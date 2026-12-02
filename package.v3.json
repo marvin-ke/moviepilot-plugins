@@ -1,0 +1,14 @@
+{
+  "JavOrganizer": {
+    "name": "成人电影刮削整理",
+    "description": "qB 与 115 转存双入口自动化：番号识别、多源刮削、Gemini 中文翻译、封面裁切水印、4级字幕同步、115 分流上传、OneSTRM 与 Emby 联动。",
+    "version": "1.0.1",
+    "icon": "mdi-movie-open-star",
+    "author": "wei9527633",
+    "level": 1,
+    "history": {
+      "v1.0.1": "优化封面占位图拦截（自动跳过 DMM NOW PRINTING/noimage 并回退 JavDB）、新增 XCity 日文简介兜底、过滤 JavDB 无性别标注男优及增强 Gfriends 女优括号/空格别名头像匹配。",
+      "v1.0.0": "支持 MP 原生整理链补充识别与重命名分流、115 转存双引擎监控与防风控限流、多源聚合刮削（含 FANZA 简介与 Gfriends 高清头像）、Gemini/OpenAI/DeepSeek 翻译、多字体封面角标水印、4级字幕同步、OneSTRM 完整 Webhook 补发、Emby 延迟刷新与馒头 LTX 批量下载。"
+    }
+  }
+}

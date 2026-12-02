@@ -868,6 +868,186 @@ class TestNfoAndTranslator(unittest.TestCase):
         self.assertEqual(t2, "")
         self.assertEqual(p2, "")
 
+    def test_local_transfer_modes_and_hardlink_fallback(self):
+        import os
+        from unittest.mock import patch
+        from javorganizer import JavOrganizer
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            src = root / "src" / "ABC-001.mp4"
+            src.parent.mkdir(parents=True, exist_ok=True)
+            src.write_bytes(b"video-data")
+
+            # link -> hardlink (same inode)
+            dst_link = root / "lib1" / "ABC-001.mp4"
+            mode1 = JavOrganizer._transfer_local_file(src, dst_link, mode="link")
+            self.assertEqual(mode1, "link")
+            self.assertEqual(src.stat().st_ino, dst_link.stat().st_ino)
+
+            # link fallback to copy on OSError
+            dst_fb = root / "lib2" / "ABC-001.mp4"
+            with patch.object(os, "link", side_effect=OSError(18, "Invalid cross-device link")):
+                mode2 = JavOrganizer._transfer_local_file(src, dst_fb, mode="link")
+            self.assertEqual(mode2, "copy")
+            self.assertTrue(dst_fb.is_file())
+            self.assertNotEqual(src.stat().st_ino, dst_fb.stat().st_ino)
+
+            # softlink
+            dst_sym = root / "lib3" / "ABC-001.mp4"
+            mode3 = JavOrganizer._transfer_local_file(src, dst_sym, mode="softlink")
+            self.assertEqual(mode3, "softlink")
+            self.assertTrue(dst_sym.is_symlink())
+
+            # move
+            dst_move = root / "lib4" / "ABC-001.mp4"
+            mode4 = JavOrganizer._transfer_local_file(src, dst_move, mode="move")
+            self.assertEqual(mode4, "move")
+            self.assertTrue(dst_move.is_file())
+            self.assertFalse(src.exists())
+
+    def test_local_organize_end_to_end_without_115(self):
+        import threading
+        from unittest.mock import MagicMock, patch
+        import javorganizer as jmod
+        from javorganizer import JavOrganizer
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            watch_dir = root / "pt"
+            lib_dir = root / "media"
+            watch_dir.mkdir()
+            src_video = watch_dir / "START-663-UC.mp4"
+            src_video.write_bytes(b"dummy-mp4")
+
+            plugin = JavOrganizer.__new__(JavOrganizer)
+            plugin._data_dir = root / "pdata"
+            plugin._data_dir.mkdir()
+            plugin._history_db = plugin._data_dir / "history.db"
+            plugin._init_history_db()
+            plugin._rescue_lock = threading.Lock()
+            plugin._rescue_exec_lock = threading.Lock()
+            plugin._rescue_inflight = set()
+            plugin._mteam_store = None
+            plugin._sub_finder = None
+            plugin._enabled = True
+            rules = f"cracked => {lib_dir}/无码破解\ncensored => {lib_dir}/有码"
+            plugin._config = {
+                "enabled": True,
+                "target_storage": "local",
+                "local_transfer_mode": "link",
+                "watch_local_dirs": str(watch_dir),
+                "target_115_root": str(lib_dir),
+                "routing_rules": rules,
+                "preserve_suffix": True,
+                "sub_enabled": False,
+                "watermark_enabled": False,
+                "emby_refresh_enabled": False,
+                "qb_auto_delete_enabled": False,
+                "webhook_url": "http://example.com/should_not_fire",
+            }
+            fake_meta = JavMetadata(
+                number="START-663",
+                title="Orig",
+                original_title="Orig",
+                title_zh="本地整理测试标题",
+                plot_zh="本地整理测试简介",
+                source="dmm",
+                sources_used=["dmm"],
+            )
+            fake_sc = MagicMock(side_effect=AssertionError("StorageChain must not be called in local mode"))
+            with patch.object(plugin, "_scrape_and_translate", return_value=fake_meta), \
+                 patch.object(plugin, "_reconcile_mp_transfer_history", return_value=False), \
+                 patch.object(jmod, "StorageChain", fake_sc):
+                res = plugin._direct_transfer_local_file(src_video)
+
+            self.assertTrue(res.get("success"))
+            self.assertEqual(res.get("storage"), "local")
+            expected_video = lib_dir / "无码破解" / "START-663" / "START-663-UC.mp4"
+            expected_nfo = lib_dir / "无码破解" / "START-663" / "START-663-UC.nfo"
+            self.assertTrue(expected_video.is_file())
+            self.assertEqual(src_video.stat().st_ino, expected_video.stat().st_ino)
+            self.assertTrue(expected_nfo.is_file())
+            nfo_text = expected_nfo.read_text(encoding="utf-8")
+            self.assertIn("本地整理测试标题", nfo_text)
+            self.assertIn("本地整理测试简介", nfo_text)
+            rows = plugin._get_history(limit=10)
+            self.assertEqual(len(rows), 1)
+            self.assertEqual(rows[0]["entry_type"], "本地整理")
+            self.assertEqual(rows[0]["status"], "成功")
+
+    def test_local_manual_rescrape_without_115(self):
+        from unittest.mock import MagicMock, patch
+        import javorganizer as jmod
+        from javorganizer import JavOrganizer
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            movie_dir = root / "media" / "ABF-399"
+            movie_dir.mkdir(parents=True)
+            (movie_dir / "ABF-399-C.mp4").write_bytes(b"dummy")
+
+            import threading
+            plugin = JavOrganizer.__new__(JavOrganizer)
+            plugin._data_dir = root / "pdata"
+            plugin._data_dir.mkdir()
+            plugin._history_db = plugin._data_dir / "history.db"
+            plugin._init_history_db()
+            plugin._manual_rescrape_lock = threading.Lock()
+            plugin._enabled = True
+            plugin._config = {
+                "enabled": True,
+                "target_storage": "local",
+                "emby_refresh_enabled": False,
+                "watermark_enabled": False,
+            }
+            plugin._scraper = MagicMock()
+            plugin._scraper.scrape.return_value = JavMetadata(
+                number="ABF-399", title="Orig", title_zh="本地重刮新标题", plot="Orig plot", source="avbase", sources_used=["avbase"]
+            )
+            plugin._translator = MagicMock()
+            plugin._translator.provider = "gemini"
+            plugin._translator.plot_translate_mode = "follow_ai"
+            plugin._translator.translate_text.return_value = "本地重刮新标题"
+            plugin._translator.translate_plot.return_value = "本地重刮新简介"
+
+            with patch.object(jmod, "StorageChain", side_effect=AssertionError("must not call 115")):
+                res = plugin.run_manual_rescrape_dirs(str(movie_dir), refresh_artwork=False, sync_emby=False)
+
+            self.assertTrue(res.get("success"))
+            self.assertEqual(res.get("ok"), 1)
+            nfo_file = movie_dir / "ABF-399-C.nfo"
+            self.assertTrue(nfo_file.is_file())
+            self.assertIn("本地重刮新标题", nfo_file.read_text(encoding="utf-8"))
+
+    def test_local_ui_defaults_and_service_registration(self):
+        from unittest.mock import patch
+        from javorganizer import JavOrganizer
+
+        plugin = JavOrganizer.__new__(JavOrganizer)
+        plugin._enabled = True
+        plugin._config = {
+            "target_storage": "local",
+            "cloud115_enabled": False,
+            "local_watch_enabled": True,
+            "local_watch_interval": 3,
+            "qb_auto_delete_enabled": False,
+        }
+        with patch.object(JavOrganizer, "_fetch_qb_downloader_options", return_value=[]):
+            form, defaults = plugin.get_form()
+        form_str = str(form)
+        self.assertIn("target_storage", form_str)
+        self.assertIn("local_transfer_mode", form_str)
+        self.assertIn("local_watch_enabled", form_str)
+        self.assertIn("local_watch_run_once", form_str)
+        self.assertEqual(defaults["target_storage"], "u115")
+        self.assertEqual(defaults["local_transfer_mode"], "link")
+        self.assertFalse(defaults["local_watch_enabled"])
+        svcs = plugin.get_service()
+        svc_ids = [s["id"] for s in svcs]
+        self.assertIn("JavOrganizerLocalWatch", svc_ids)
+        self.assertNotIn("JavOrganizer115Watch", svc_ids)
+
 
 if __name__ == "__main__":
     unittest.main()

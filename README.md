@@ -1,6 +1,6 @@
-# MoviePilot-Plugins — JavOrganizer (V1.1.1)
+# MoviePilot-Plugins — JavOrganizer (V1.2.0)
 
-专为 **MoviePilot v3** 打造的成人电影（JAV / 素人 / 无码 / FC2 / 国产传媒）全自动识别、多源聚合刮削、AI 中文翻译、封面裁切角标、字幕同步、115 分流上传与 Emby / OneSTRM 联动插件。
+专为 **MoviePilot v3** 打造的成人电影（JAV / 素人 / 无码 / FC2 / 国产传媒）全自动识别、多源聚合刮削、AI 中文翻译、封面裁切角标、字幕同步、**本地 / 115 双存储分流整理**与 Emby / OneSTRM 联动插件。
 
 > 详细配置表格与常见问题排查请查看仓库根目录的 [**安装与配置说明.md**](./安装与配置说明.md)。  
 > 本仓库已完成隐私与环境信息脱敏（无任何个人 Cookie、API Key、内网 IP 或账号密码），所有个人配置均在 MoviePilot 插件界面中填写并独立保存在本地数据库中。
@@ -25,7 +25,13 @@ https://github.com/wei9527633/MoviePilot-Plugins/
 
 ## 二、版本更新日志
 
-### V1.1.1（当前版本）
+### V1.2.0（当前版本）
+- **新增「本地整理（无 115 网盘）」完整模式**：无 115 网盘用户只需在「qB 与本地入库 → 入库存储位置」选择 **`本地存储 (local)`** 即可完整启用全流程自动化！
+  - 支持 **`link`（硬链接，不占双份空间，跨盘自动降级复制）**、**`move`（移动）**、**`copy`（复制）**、**`softlink`（软链接）** 四种本地整理方式。
+  - 新增**「启用本地目录定时扫描整理」**定时服务及 **`/scan_local`** 接口，可直接监控本地目录下载完成的视频并自动按特征规则分流、写 NFO、裁切封面打角标、匹配字幕与刷新 Emby，全程不触碰 `u115`。
+  - 「手动重刮」与「批量 AI 重译」同步支持本地磁盘路径；MP 原生整理成功回调 (`TransferComplete` `local`) 与失败接管 (`TransferFailed`) 双路径原生支持本地存储。
+
+### V1.1.1
 - **Gemini 安全阈值放开与硬拦截自动兜底**：调用 Gemini 时显式将 4 项可配置安全分类（骚扰/仇恨/色情/危险内容）阈值设为 `OFF`（不支持 `OFF` 时兼容回退 `BLOCK_NONE`），大幅降低常规成人标题/简介误拦率；同时将真实拦截原因（如 `blocked:PROHIBITED_CONTENT`、`finish:SAFETY`）记录至插件告警日志，并在批量 AI 重译遇到平台级硬红线拦截时自动降级为 Google 翻译兜底补全。
 
 ### V1.1.0
@@ -83,12 +89,12 @@ https://github.com/wei9527633/MoviePilot-Plugins/
 
 | 模块 | 关键配置项 | 说明 |
 | :--- | :--- | :--- |
-| **基础与目录** | `u115` 存储 / `qBittorrent 下载器` / `qB 下载目录` / `115 默认上传目录` | 需先在 MP「设定 → 存储」绑定 `u115`；支持多选 qB 负载均衡推种，并支持特征自动分流 |
+| **基础与目录** | `入库存储位置` / `本地整理方式` / `qB 与本地目录` / `默认目标入库目录` | 支持 **115 网盘 (`u115`)** 与 **纯本地存储 (`local`，无需 115)**；支持多选 qB 负载均衡与特征自动分流 |
 | **网络与翻译** | `网络代理` / `AI API Key` / `简介翻译选项` | 默认复用 MP 系统代理；未填 AI Key 时自动降级免费翻译 |
 | **角标与字幕** | `角标风格/字体/位置` / `破解模型角标` / `4级字幕` | 表单支持实时预览角标效果；自定义字体放 `/config/plugins/JavOrganizer/fonts/` |
-| **115 转存防风控** | `115 Cookie` | 按 `CID=xxx; KID=xxx; SEID=xxx; UID=xxx` 填写，开启生活事件驱动大幅降低风控概率 |
-| **媒体库联动** | `OneSTRM Webhook` / `自动刷新 Emby` | 填入 OneSTRM `/update_db/moviepilot` 地址可秒触发 `.strm`，并同步中文标题/简介与女优头像 |
-| **手动重刮（115 目录）** | `待重新刮削的 115 目录` / `强制指定番号` | 对已入库但缺简介或识别失败的 115 目录直接手动重刮、重绘封面并同步刷新 Emby，无需重下 |
+| **115 转存（可选）** | `115 Cookie` | 仅 115 用户使用；按 `CID=xxx; KID=xxx; SEID=xxx; UID=xxx` 填写开启生活事件驱动防风控 |
+| **媒体库联动** | `OneSTRM Webhook` / `自动刷新 Emby` | 本地模式直接刷新 Emby；115 模式支持补发 OneSTRM `/update_db/moviepilot` 与镜像同步 |
+| **手动重刮（本地 / 115）** | `待重刮的影片目录` / `强制指定番号` | 对已入库但缺简介或识别失败的本地或 115 目录直接手动重刮、重绘封面并同步刷新 Emby |
 | **M-Team（可选）** | `馒头 LTX 批量下载` | **默认关闭**，开启前请确认已配好站点并保留 Free 过滤与磁盘保护阈值 |
 
 ---
@@ -97,7 +103,7 @@ https://github.com/wei9527633/MoviePilot-Plugins/
 
 ```text
 MoviePilot-Plugins/
-├── package.v3.json          # MoviePilot v3 插件清单描述文件（1.1.1）
+├── package.v3.json          # MoviePilot v3 插件清单描述文件（1.2.0）
 ├── README.md                # 本仓库说明
 ├── 安装与配置说明.md          # 完整安装、配置与排错指南
 ├── icons/
@@ -105,5 +111,5 @@ MoviePilot-Plugins/
 ├── plugins.v3/
 │   └── javorganizer/        # JavOrganizer 主源码、内置字体与刮削器
 └── tests/
-    └── test_core.py         # 36 项核心单元测试
+    └── test_core.py         # 40 项核心单元测试
 ```

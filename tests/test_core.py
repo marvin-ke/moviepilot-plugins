@@ -658,7 +658,8 @@ class TestNfoAndTranslator(unittest.TestCase):
         plugin = JavOrganizer.__new__(JavOrganizer)
         apis = {ep["path"]: ep for ep in plugin.get_api()}
         self.assertIn("/manual_rescrape", apis)
-        with patch.object(JavOrganizer, "_fetch_u115_dir_options", return_value=["/媒体库/小姐姐"]):
+        with patch.object(JavOrganizer, "_fetch_u115_dir_options", return_value=["/媒体库/小姐姐"]), \
+             patch.object(JavOrganizer, "_fetch_qb_downloader_options", return_value=[{"title": "qb（默认）", "value": "qb"}]):
             form, defaults = plugin.get_form()
         self.assertEqual(defaults["manual_rescrape_dir"], "")
         self.assertEqual(defaults["manual_rescrape_number"], "")
@@ -684,7 +685,6 @@ class TestNfoAndTranslator(unittest.TestCase):
         mock_gem.assert_called_once()
 
     def test_ui_tabs_detail_page_and_logo_icon(self):
-        import sqlite3
         from unittest.mock import patch
         from javorganizer import JavOrganizer
 
@@ -694,14 +694,23 @@ class TestNfoAndTranslator(unittest.TestCase):
         self.assertTrue(JavOrganizer.plugin_icon.endswith("/icons/javorganizer.png"))
 
         plugin = JavOrganizer.__new__(JavOrganizer)
-        with patch.object(JavOrganizer, "_fetch_u115_dir_options", return_value=["/媒体库/小姐姐"]):
+        with patch.object(JavOrganizer, "_fetch_u115_dir_options", return_value=["/媒体库/小姐姐"]), \
+             patch.object(JavOrganizer, "_fetch_qb_downloader_options", return_value=[{"title": "下载器 1（默认）", "value": "下载器 1"}]):
             form, defaults = plugin.get_form()
 
         form_str = str(form)
         self.assertIn("VTabs", form_str)
+        self.assertIn("vertical", form_str)
         self.assertIn("VWindow", form_str)
-        for tab_val in ("base_tab", "ai_sub_tab", "artwork_tab", "cloud_emby_tab", "tools_tab", "mteam_tab"):
+        self.assertIn("VExpansionPanels", form_str)
+        self.assertIn("VPathField", form_str)
+        self.assertIn("qb_downloaders", form_str)
+        for tab_val in ("base_tab", "qb_tab", "cloud115_tab", "scrape_ai_tab", "artwork_sub_tab", "external_tab", "mteam_tab", "tools_tab"):
             self.assertIn(tab_val, form_str)
+        self.assertEqual(defaults["qb_downloaders"], [])
+        self.assertEqual(defaults["_exp_artwork"], [0])
+        self.assertEqual(defaults["_exp_mteam"], [0, 1])
+        self.assertEqual(defaults["_exp_tools"], [0, 1])
         self.assertIn("batch_retranslate_run_once", defaults)
         self.assertIn("manual_rescrape_run_once", defaults)
         self.assertEqual(defaults["_tabs"], "base_tab")
@@ -716,6 +725,91 @@ class TestNfoAndTranslator(unittest.TestCase):
         self.assertIn("累计成功整理", page_str)
         self.assertIn("VChip", page_str)
         self.assertIn("ABF-399", page_str)
+
+    def test_qb_downloader_selection_default_and_multi(self):
+        from types import SimpleNamespace
+        from unittest.mock import MagicMock, patch
+        import javorganizer as jmod
+        from javorganizer import JavOrganizer
+
+        qb1 = MagicMock(name="qb_8082")
+        qb1.get_torrents.return_value = ([], None)
+        qb2 = MagicMock(name="qb_8081")
+        qb2.get_torrents.return_value = ([], None)
+
+        fake_services = {
+            "下载器 2": SimpleNamespace(type="qbittorrent", config=SimpleNamespace(default=False), instance=qb1),
+            "下载器 1": SimpleNamespace(type="qbittorrent", config=SimpleNamespace(default=True), instance=qb2),
+        }
+        fake_helper = MagicMock()
+        fake_helper.get_services.return_value = fake_services
+
+        plugin = JavOrganizer.__new__(JavOrganizer)
+        plugin._config = {"qb_downloaders": []}
+
+        with patch.object(jmod, "DownloaderHelper", return_value=fake_helper):
+            svcs = plugin._get_qb_services()
+            self.assertEqual([n for n, _ in svcs], ["下载器 1"])
+            self.assertIs(plugin._get_qb_instance(), qb2)
+
+            plugin._config = {"qb_downloaders": ["下载器 2"]}
+            self.assertEqual([n for n, _ in plugin._get_qb_services()], ["下载器 2"])
+            self.assertIs(plugin._get_qb_instance(), qb1)
+
+            plugin._config = {"qb_downloaders": ["不存在的qB"]}
+            self.assertEqual(plugin._get_qb_services(), [])
+            self.assertIsNone(plugin._get_qb_instance())
+
+            plugin._config = {"qb_downloaders": ["下载器 1", "下载器 2"]}
+            self.assertEqual([n for n, _ in plugin._get_qb_services()], ["下载器 1", "下载器 2"])
+
+    def test_reconcile_mp_transfer_history(self):
+        import sys
+        import types
+        from types import SimpleNamespace
+        from unittest.mock import MagicMock, patch
+        from javorganizer import JavOrganizer
+        from app.schemas import FileItem
+
+        fake_oper = MagicMock()
+        fake_oper.get_by_src.return_value = SimpleNamespace(
+            id=4617, status=False, downloader="qb", download_hash="abc123"
+        )
+        fake_oper_mod = types.ModuleType("app.db.transferhistory_oper")
+        fake_oper_mod.TransferHistoryOper = MagicMock(return_value=fake_oper)
+
+        fake_meta_mod = types.ModuleType("app.core.metainfo")
+        fake_meta_mod.MetaInfo = MagicMock(return_value=SimpleNamespace(title="START-010"))
+
+        class DummyMediaInfo:
+            pass
+
+        fake_ctx_mod = types.ModuleType("app.core.context")
+        fake_ctx_mod.MediaInfo = DummyMediaInfo
+
+        plugin = JavOrganizer.__new__(JavOrganizer)
+        parsed = parse_file("/pt/小姐姐/START-010-LTX.mp4")
+        meta = JavMetadata(number="START-010", title="Original", title_zh="彩月七绪出道作", year="2024", cover_url="https://example.com/p.jpg")
+        target_item = FileItem(storage="u115", type="file", path="/媒体库/小姐姐/岛国AV/无码破解/START-010/START-010-LTX-4K.mp4")
+        dest_dir = FileItem(storage="u115", type="dir", path="/媒体库/小姐姐/岛国AV/无码破解/START-010")
+
+        with tempfile.TemporaryDirectory() as td:
+            local_file = Path(td) / "START-010-LTX.mp4"
+            local_file.write_bytes(b"123456")
+            with patch.dict(sys.modules, {
+                "app.db.transferhistory_oper": fake_oper_mod,
+                "app.core.metainfo": fake_meta_mod,
+                "app.core.context": fake_ctx_mod,
+            }):
+                ok = plugin._reconcile_mp_transfer_history(local_file, parsed, meta, target_item, dest_dir)
+
+        self.assertTrue(ok)
+        fake_oper.add_success.assert_called_once()
+        kwargs = fake_oper.add_success.call_args.kwargs
+        self.assertEqual(kwargs["mediainfo"].media_id, "START-010")
+        self.assertIn("START-010", kwargs["mediainfo"].title)
+        self.assertEqual(kwargs["transferinfo"].target_item.path, target_item.path)
+        self.assertEqual(kwargs["download_hash"], "abc123")
 
 
 if __name__ == "__main__":

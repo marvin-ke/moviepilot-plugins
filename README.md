@@ -1,4 +1,4 @@
-# MoviePilot-Plugins — JavOrganizer (V1.0.9)
+# MoviePilot-Plugins — JavOrganizer (V1.1.0)
 
 专为 **MoviePilot v3** 打造的成人电影（JAV / 素人 / 无码 / FC2 / 国产传媒）全自动识别、多源聚合刮削、AI 中文翻译、封面裁切角标、字幕同步、115 分流上传与 Emby / OneSTRM 联动插件。
 
@@ -25,7 +25,12 @@ https://github.com/wei9527633/MoviePilot-Plugins/
 
 ## 二、版本更新日志
 
-### V1.0.9（当前版本）
+### V1.1.0（当前版本）
+- **左侧导航栏 + 手风琴折叠面板界面**：设置页重构为左侧「设置导航」（基础设置 / qB 入库 / 115 网盘 / 刮削与翻译 / 封面与字幕 / 外部联动 / 馒头与清理 / 手动工具）+ 右侧模块化卡片 + `VExpansionPanels` 可折叠子分组，本地目录字段支持 MP 原生 `VPathField` 可视化浏览。
+- **qBittorrent 下载器选型与负载分配修复**：修复插件原先优先查找键名 `"qb"`、忽略 MP「默认下载器」标记与自定义中文名称而误落回列表第一个 qB 的问题；在「qB 入库」新增多选下拉（留空自动优先采用 MP 默认 qB；多选时馒头推种按负载自动均衡分配，删种同步覆盖选中的多个 qB 实例）。
+- **TMDB 撞名剧集失败记录自动修复**：在 `TransferFailed` 自动接管将视频成功上传至 115 并完成刮削后，自动将 MP 原生 `TransferHistory` 中的红色失败记录更新为对应番号/标题的成功记录，避免无效重试告警（同时建议在 MP 目录设置中将 Jav 下载目录媒体类型设为「全部」）。
+
+### V1.0.9
 - **全新 6 标签页模块化设置界面**：顶部常驻核心开关卡片，下方划分为「基础与目录 / AI 与字幕 / 封面与角标 / 115 与 Emby / 手动工具 / 馒头推种」6 个清晰标签页；精简控件标题并统一栅格对齐。
 - **「手动工具」新增批量 AI 重译可视化卡片**：无需调接口即可直接在界面设置起始时间并一键启动断点续跑重译。
 - **详情页视觉升级 & 专属应用 Logo**：顶部新增 4 项概览统计卡片，整理记录中的入口、角标与状态全部改为彩色胶囊标签；新增专属高清圆角 Logo (`icons/javorganizer.png`)。
@@ -75,7 +80,7 @@ https://github.com/wei9527633/MoviePilot-Plugins/
 
 | 模块 | 关键配置项 | 说明 |
 | :--- | :--- | :--- |
-| **基础与目录** | `u115` 存储 / `qB 成人下载目录` / `默认 115 分流根目录` | 需先在 MP「设定 → 存储」绑定 `u115`；支持按规则自动分流到不同 115 目录 |
+| **基础与目录** | `u115` 存储 / `qBittorrent 下载器` / `qB 下载目录` / `115 默认上传目录` | 需先在 MP「设定 → 存储」绑定 `u115`；支持多选 qB 负载均衡推种，并支持特征自动分流 |
 | **网络与翻译** | `网络代理` / `AI API Key` / `简介翻译选项` | 默认复用 MP 系统代理；未填 AI Key 时自动降级免费翻译 |
 | **角标与字幕** | `角标风格/字体/位置` / `破解模型角标` / `4级字幕` | 表单支持实时预览角标效果；自定义字体放 `/config/plugins/JavOrganizer/fonts/` |
 | **115 转存防风控** | `115 Cookie` | 按 `CID=xxx; KID=xxx; SEID=xxx; UID=xxx` 填写，开启生活事件驱动大幅降低风控概率 |
@@ -89,7 +94,7 @@ https://github.com/wei9527633/MoviePilot-Plugins/
 
 ```text
 MoviePilot-Plugins/
-├── package.v3.json          # MoviePilot v3 插件清单描述文件（1.0.9）
+├── package.v3.json          # MoviePilot v3 插件清单描述文件（1.1.0）
 ├── README.md                # 本仓库说明
 ├── 安装与配置说明.md          # 完整安装、配置与排错指南
 ├── icons/
@@ -97,5 +102,5 @@ MoviePilot-Plugins/
 ├── plugins.v3/
 │   └── javorganizer/        # JavOrganizer 主源码、内置字体与刮削器
 └── tests/
-    └── test_core.py         # 32 项核心单元测试
+    └── test_core.py         # 34 项核心单元测试
 ```

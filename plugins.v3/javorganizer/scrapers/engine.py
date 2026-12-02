@@ -98,7 +98,7 @@ class ScraperEngine:
         elif category == "fc2":
             order = ["fc2", "javdb", "javbus"]
         elif category == "amateur":
-            order = ["mgstage", "dmm", "javdb", "javbus", "r18dev"]
+            order = ["mgstage", "javdb", "javbus", "dmm", "r18dev"]
         elif category == "uncensored":
             order = ["javbus", "javdb", "avbase"]
         else:
@@ -131,7 +131,7 @@ class ScraperEngine:
         meta = self._call_source_once(source, number)
         if meta is not None:
             return meta
-        if source in ("javbus", "r18dev", "dmm"):
+        if source == "javbus":
             stripped = re.sub(r"^\d{3,4}([A-Z]{2,6}-\d{2,5})$", r"\1", number.upper().strip())
             if stripped != number.upper().strip():
                 meta = self._call_source_once(source, stripped)
@@ -282,6 +282,9 @@ class ScraperEngine:
             if meta:
                 results[src] = meta
                 has_plot = any(r.plot for r in results.values())
+                # Amateur releases (390JAC/550ENE etc.) rarely exist on R18/DMM; stop once MGStage or JavDB succeeds
+                if parsed.category == "amateur" and ("mgstage" in results or "javdb" in results) and any(r.title for r in results.values()):
+                    break
                 # If we already have R18.dev + JavDB + plot, we have plenty
                 if "r18dev" in results and "javdb" in results and has_plot:
                     break

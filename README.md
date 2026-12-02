@@ -1,4 +1,4 @@
-# MoviePilot-Plugins — JavOrganizer (V1.0.4)
+# MoviePilot-Plugins — JavOrganizer (V1.0.5)
 
 专为 **MoviePilot v3** 打造的成人电影（JAV / 素人 / 无码 / FC2 / 国产传媒）全自动识别、多源聚合刮削、AI 中文翻译、封面裁切角标、字幕同步、115 分流上传与 Emby / OneSTRM 联动插件。
 
@@ -25,7 +25,11 @@ https://github.com/wei9527633/MoviePilot-Plugins/
 
 ## 二、版本更新日志
 
-### V1.0.4（当前版本）
+### V1.0.5（当前版本）
+- **加速素人番号刮削与早停**：调整 `amateur` 分类刮削优先级为 `MGStage → JavDB → JavBus → DMM → R18.dev`，`MGStage` 或 `JavDB` 命中标题后即提前结束冗余请求（同时保留 DMM 官方无水印高清封面探测），避免陷入 404 长超时；移除 `DMM`/`R18.dev` 冗余去前缀重试与重复 `dvd_id` 请求。
+- **自动接管与补救整理串行化**：为本地接管/`rescue_local` 增加执行互斥锁，防止并发共享 `HttpClient` 会话触发站点限流或竞态丢包，并在元数据缺失或上传异常时输出明确告警日志。
+
+### V1.0.4
 - **兼容素人数字前缀厂牌回退刮削**：修复 `390JAC-095`、`550ENE-001` 等 MGStage 3-4 位数字前缀番号在直连受限后回退 `JavDB` / `JavBus` / `R18.dev` / `DMM` 时的匹配失败问题，支持自动剥离前缀匹配（如 `390JAC-095` → `JAC-095`）并保留原标准番号命名入库。
 - **修复中文括号包裹番号解析**：调整标准番号识别规则（支持 `【DPMI-080】...` 等被中文标点紧贴包裹的文件名正确提取番号并自动触发整理与补救）。
 
@@ -68,7 +72,7 @@ https://github.com/wei9527633/MoviePilot-Plugins/
 
 ```text
 MoviePilot-Plugins/
-├── package.v3.json          # MoviePilot v3 插件清单描述文件（1.0.4）
+├── package.v3.json          # MoviePilot v3 插件清单描述文件（1.0.5）
 ├── README.md                # 本仓库说明
 ├── 安装与配置说明.md          # 完整安装、配置与排错指南
 ├── plugins.v3/

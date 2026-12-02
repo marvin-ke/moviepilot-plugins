@@ -29,13 +29,7 @@ def _number_to_cid_candidates(number: str) -> List[str]:
 
 
 def _resolve_cid(client: HttpClient, number: str) -> Optional[str]:
-    # 1. Try direct dvd_id lookup endpoint if available
-    dvd_url = f"https://r18.dev/videos/vod/movies/detail/-/dvd_id={number.upper()}/json"
-    data = client.get_json(dvd_url)
-    if isinstance(data, dict) and data.get("content_id"):
-        return data.get("content_id")
-
-    # 2. Try common CID candidates
+    # Try common CID candidates (dvd_id lookup was already checked by scrape())
     for cid in _number_to_cid_candidates(number):
         url = f"https://r18.dev/videos/vod/movies/detail/-/combined={cid}/json"
         data = client.get_json(url)

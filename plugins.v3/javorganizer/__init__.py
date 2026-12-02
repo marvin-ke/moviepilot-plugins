@@ -54,7 +54,7 @@ class JavOrganizer(_PluginBase):
     plugin_name = "JavOrganizer"
     plugin_desc = "qB 与 115 转存双入口自动化：番号识别、多源刮削、Gemini 中文翻译、封面裁切水印、4级字幕同步、115 分流上传、OneSTRM 与 Emby 联动。"
     plugin_icon = "mdi-movie-open-star"
-    plugin_version = "1.0.4"
+    plugin_version = "1.0.5"
     plugin_author = "wei9527633"
     author_url = "https://github.com/wei9527633"
     plugin_config_prefix = "javorganizer_"
@@ -76,6 +76,7 @@ class JavOrganizer(_PluginBase):
         self._mteam_lock = threading.Lock()
         self._cleanup_lock = threading.Lock()
         self._rescue_lock = threading.Lock()
+        self._rescue_exec_lock = threading.Lock()
         self._rescue_inflight: set[str] = set()
         self._last_115_full_scan: float = 0.0
 
@@ -591,43 +592,47 @@ class JavOrganizer(_PluginBase):
     def _direct_transfer_local_file(self, local_file: Path) -> Dict[str, Any]:
         src_path = str(local_file)
         try:
-            if not local_file.is_file() or not self._is_in_local_watch(src_path):
-                return {"success": False, "reason": "invalid_local_file"}
-            parsed = parse_file(local_file)
-            if not parsed:
-                return {"success": False, "reason": "not_jav"}
-            parsed = self._enrich_parsed_from_mteam(parsed)
-            meta = self._scrape_and_translate(parsed)
-            if not meta or meta.source == "local":
-                return {"success": False, "reason": "no_online_meta", "number": parsed.number}
+            with self._rescue_exec_lock:
+                if not local_file.is_file() or not self._is_in_local_watch(src_path):
+                    return {"success": False, "reason": "invalid_local_file"}
+                parsed = parse_file(local_file)
+                if not parsed:
+                    return {"success": False, "reason": "not_jav"}
+                parsed = self._enrich_parsed_from_mteam(parsed)
+                meta = self._scrape_and_translate(parsed)
+                if not meta or meta.source == "local":
+                    logger.warning(f"[JavOrganizer] 自动接管跳过 ({parsed.number}): 未匹配到在线元数据 (source={getattr(meta, 'source', None)})")
+                    return {"success": False, "reason": "no_online_meta", "number": parsed.number}
 
-            preserve_suffix = bool(self._config.get("preserve_suffix", True))
-            folder_abs, file_abs, _ = build_target_paths(
-                parsed=parsed,
-                default_root=self._default_target_root(),
-                raw_rules=self._routing_rules_text(),
-                preserve_suffix=preserve_suffix,
-                meta=meta,
-            )
-            with _U115_LOCK:
-                sc = StorageChain()
-                dest_dir = Cloud115Watcher.ensure_u115_folder(sc, folder_abs)
-                if not dest_dir:
-                    return {"success": False, "reason": "cannot_create_115_dir", "folder": folder_abs}
+                preserve_suffix = bool(self._config.get("preserve_suffix", True))
+                folder_abs, file_abs, _ = build_target_paths(
+                    parsed=parsed,
+                    default_root=self._default_target_root(),
+                    raw_rules=self._routing_rules_text(),
+                    preserve_suffix=preserve_suffix,
+                    meta=meta,
+                )
+                with _U115_LOCK:
+                    sc = StorageChain()
+                    dest_dir = Cloud115Watcher.ensure_u115_folder(sc, folder_abs)
+                    if not dest_dir:
+                        logger.warning(f"[JavOrganizer] 自动接管失败 ({parsed.number}): 无法创建 115 目录 {folder_abs}")
+                        return {"success": False, "reason": "cannot_create_115_dir", "folder": folder_abs}
 
-                dest_name = PurePosixPath(file_abs).name
-                existing = sc.get_item(FileItem(storage="u115", path=file_abs))
-                if existing:
-                    target_item = existing
-                else:
-                    logger.info(f"[JavOrganizer] 接管上传本地影片到 115: {local_file.name} -> {file_abs}")
-                    uploaded = sc.upload_file(dest_dir, local_file, dest_name)
-                    target_item = uploaded or sc.get_item(FileItem(storage="u115", path=file_abs))
-                if not target_item:
-                    return {"success": False, "reason": "upload_failed", "dest": file_abs}
+                    dest_name = PurePosixPath(file_abs).name
+                    existing = sc.get_item(FileItem(storage="u115", path=file_abs))
+                    if existing:
+                        target_item = existing
+                    else:
+                        logger.info(f"[JavOrganizer] 接管上传本地影片到 115: {local_file.name} -> {file_abs}")
+                        uploaded = sc.upload_file(dest_dir, local_file, dest_name)
+                        target_item = uploaded or sc.get_item(FileItem(storage="u115", path=file_abs))
+                    if not target_item:
+                        logger.warning(f"[JavOrganizer] 自动接管失败 ({parsed.number}): 115 上传未返回目标文件 ({file_abs})")
+                        return {"success": False, "reason": "upload_failed", "dest": file_abs}
 
-            self._safe_post_process("qB整理", parsed, local_file, target_item, dest_dir)
-            return {"success": True, "number": parsed.number, "dest": file_abs}
+                self._safe_post_process("qB整理", parsed, local_file, target_item, dest_dir)
+                return {"success": True, "number": parsed.number, "dest": file_abs}
         except Exception as e:
             logger.error(f"[JavOrganizer] 自动接管整理异常 ({src_path}): {e}", exc_info=True)
             return {"success": False, "error": str(e)}

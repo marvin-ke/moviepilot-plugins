@@ -54,7 +54,7 @@ class JavOrganizer(_PluginBase):
     plugin_name = "JavOrganizer"
     plugin_desc = "qB / 本地目录 / 115 转存全入口自动化（支持本地存储与 115 网盘双目标）：番号识别、多源刮削、Gemini 中文翻译、封面裁切水印、4级字幕同步、特征分流、OneSTRM 与 Emby 联动。"
     plugin_icon = "https://raw.githubusercontent.com/wei9527633/MoviePilot-Plugins/main/icons/javorganizer.png"
-    plugin_version = "1.2.1"
+    plugin_version = "1.2.2"
     plugin_author = "wei9527633"
     author_url = "https://github.com/wei9527633"
     plugin_config_prefix = "javorganizer_"
@@ -78,10 +78,12 @@ class JavOrganizer(_PluginBase):
         self._cleanup_lock = threading.Lock()
         self._rescue_lock = threading.Lock()
         self._rescue_exec_lock = threading.Lock()
+        self._stranded_rescue_lock = threading.Lock()
         self._manual_rescrape_lock = threading.Lock()
         self._batch_retranslate_lock = threading.Lock()
         self._batch_retranslate_status: Dict[str, Any] = {"running": False}
         self._rescue_inflight: set[str] = set()
+        self._rescue_fail_ts: Dict[str, float] = {}
         self._last_115_full_scan: float = 0.0
 
     def init_plugin(self, config: dict = None):
@@ -383,6 +385,16 @@ class JavOrganizer(_PluginBase):
                     "name": "qB 已整理成人种自动清理",
                     "trigger": IntervalTrigger(minutes=2),
                     "func": self.run_qb_cleanup,
+                    "kwargs": {},
+                }
+            )
+        if not bool(self._config.get("local_watch_enabled", False)) and self._watch_local_dirs():
+            services.append(
+                {
+                    "id": "JavOrganizerStrandedRescue",
+                    "name": "qB 滞留未入库影片定时补救",
+                    "trigger": IntervalTrigger(minutes=15),
+                    "func": self.run_stranded_rescue,
                     "kwargs": {},
                 }
             )
@@ -759,18 +771,22 @@ class JavOrganizer(_PluginBase):
 
     def _direct_transfer_local_file(self, local_file: Path) -> Dict[str, Any]:
         src_path = str(local_file)
+        res_out: Dict[str, Any] = {"success": False, "reason": "unknown"}
         try:
             with self._rescue_exec_lock:
                 if not local_file.is_file() or not self._is_in_local_watch(src_path):
-                    return {"success": False, "reason": "invalid_local_file"}
+                    res_out = {"success": False, "reason": "invalid_local_file"}
+                    return res_out
                 parsed = parse_file(local_file)
                 if not parsed:
-                    return {"success": False, "reason": "not_jav"}
+                    res_out = {"success": False, "reason": "not_jav"}
+                    return res_out
                 parsed = self._enrich_parsed_from_mteam(parsed)
                 meta = self._scrape_and_translate(parsed)
                 if not meta or meta.source == "local":
                     logger.warning(f"[JavOrganizer] 自动接管跳过 ({parsed.number}): 未匹配到在线元数据 (source={getattr(meta, 'source', None)})")
-                    return {"success": False, "reason": "no_online_meta", "number": parsed.number}
+                    res_out = {"success": False, "reason": "no_online_meta", "number": parsed.number}
+                    return res_out
 
                 preserve_suffix = bool(self._config.get("preserve_suffix", True))
                 folder_abs, file_abs, _ = build_target_paths(
@@ -809,20 +825,22 @@ class JavOrganizer(_PluginBase):
                     self._reconcile_mp_transfer_history(
                         local_file, parsed, meta, target_item, dest_dir, transfer_mode=actual_mode
                     )
-                    return {
+                    res_out = {
                         "success": True,
                         "number": parsed.number,
                         "dest": file_abs,
                         "storage": "local",
                         "mode": actual_mode,
                     }
+                    return res_out
 
                 with _U115_LOCK:
                     sc = StorageChain()
                     dest_dir = Cloud115Watcher.ensure_u115_folder(sc, folder_abs)
                     if not dest_dir:
                         logger.warning(f"[JavOrganizer] 自动接管失败 ({parsed.number}): 无法创建 115 目录 {folder_abs}")
-                        return {"success": False, "reason": "cannot_create_115_dir", "folder": folder_abs}
+                        res_out = {"success": False, "reason": "cannot_create_115_dir", "folder": folder_abs}
+                        return res_out
 
                     dest_name = PurePosixPath(file_abs).name
                     existing = sc.get_item(FileItem(storage="u115", path=file_abs))
@@ -834,15 +852,24 @@ class JavOrganizer(_PluginBase):
                         target_item = uploaded or sc.get_item(FileItem(storage="u115", path=file_abs))
                     if not target_item:
                         logger.warning(f"[JavOrganizer] 自动接管失败 ({parsed.number}): 115 上传未返回目标文件 ({file_abs})")
-                        return {"success": False, "reason": "upload_failed", "dest": file_abs}
+                        res_out = {"success": False, "reason": "upload_failed", "dest": file_abs}
+                        return res_out
 
                 self._safe_post_process("qB整理", parsed, local_file, target_item, dest_dir)
                 self._reconcile_mp_transfer_history(local_file, parsed, meta, target_item, dest_dir)
-                return {"success": True, "number": parsed.number, "dest": file_abs, "storage": "u115"}
+                res_out = {"success": True, "number": parsed.number, "dest": file_abs, "storage": "u115"}
+                return res_out
         except Exception as e:
             logger.error(f"[JavOrganizer] 自动接管整理异常 ({src_path}): {e}", exc_info=True)
-            return {"success": False, "error": str(e)}
+            res_out = {"success": False, "error": str(e)}
+            return res_out
         finally:
+            fail_ts = getattr(self, "_rescue_fail_ts", None)
+            if isinstance(fail_ts, dict):
+                if res_out.get("success"):
+                    fail_ts.pop(src_path, None)
+                else:
+                    fail_ts[src_path] = time.time()
             with self._rescue_lock:
                 self._rescue_inflight.discard(src_path)
 
@@ -2113,6 +2140,72 @@ class JavOrganizer(_PluginBase):
             return summary
         finally:
             self._local_scan_lock.release()
+
+    def run_stranded_rescue(
+        self,
+        min_age_sec: float = 600.0,
+        retry_cooldown_sec: float = 1800.0,
+        max_per_run: int = 5,
+    ) -> Dict[str, Any]:
+        """Periodically rescue aged, unorganized finished videos in qB/local watch directories."""
+        if not self._enabled:
+            return {"skipped": True, "reason": "disabled"}
+        if not self._scraper or not self._translator:
+            self.init_plugin(self._config)
+        lock = getattr(self, "_stranded_rescue_lock", None)
+        if lock is None:
+            lock = threading.Lock()
+            self._stranded_rescue_lock = lock
+        if not lock.acquire(blocking=False):
+            return {"skipped": True, "reason": "already_running"}
+
+        summary: Dict[str, Any] = {"success": True, "scanned": 0, "processed": 0, "failed": 0, "items": []}
+        try:
+            done_nums = self._done_numbers_from_history()
+            fail_ts = getattr(self, "_rescue_fail_ts", None)
+            if not isinstance(fail_ts, dict):
+                fail_ts = {}
+                self._rescue_fail_ts = fail_ts
+
+            now = time.time()
+            candidates: List[Path] = []
+            for wdir in self._watch_local_dirs():
+                root = Path(wdir)
+                if not root.exists():
+                    continue
+                for f in sorted(root.rglob("*")):
+                    if not f.is_file() or not is_video_file(f) or not self._is_file_settled(f, min_age_sec=min_age_sec):
+                        continue
+                    parsed = parse_file(f)
+                    if not parsed or parsed.number.upper() in done_nums:
+                        continue
+                    sp = str(f)
+                    if now - float(fail_ts.get(sp, 0.0)) < retry_cooldown_sec:
+                        continue
+                    candidates.append(f)
+
+            summary["scanned"] = len(candidates)
+            for fp in candidates[:max(1, int(max_per_run))]:
+                if not self._enabled:
+                    break
+                sp = str(fp)
+                with self._rescue_lock:
+                    if sp in self._rescue_inflight:
+                        continue
+                    self._rescue_inflight.add(sp)
+                res = self._direct_transfer_local_file(fp)
+                if res.get("success"):
+                    summary["processed"] += 1
+                    summary["items"].append({"number": res.get("number"), "dest": res.get("dest")})
+                else:
+                    summary["failed"] += 1
+            if summary["processed"] or summary["failed"]:
+                logger.info(
+                    f"[JavOrganizer] 滞留影片定时补救完成: 发现 {summary['scanned']} 个, 成功 {summary['processed']} 个, 跳过/失败 {summary['failed']} 个"
+                )
+            return summary
+        finally:
+            lock.release()
 
     def api_scan_115(self):
         return {"success": True, "data": self.run_cloud115_watch()}

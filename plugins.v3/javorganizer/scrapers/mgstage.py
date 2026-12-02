@@ -5,13 +5,17 @@ import re
 from typing import List, Optional
 
 from ..models import ActorInfo, JavMetadata
-from .avbase import _amateur_number_candidates
+from .avbase import _amateur_number_candidates, _strip_leading_zero_number
 from .base import HttpClient, clean_text
 
 
 def scrape(client: HttpClient, number: str) -> Optional[JavMetadata]:
     upper_num = number.upper().strip()
-    candidates = [upper_num] + _amateur_number_candidates(upper_num)
+    raw_candidates = [upper_num] + _amateur_number_candidates(upper_num)
+    alt_num = _strip_leading_zero_number(upper_num)
+    if alt_num:
+        raw_candidates.extend([alt_num] + _amateur_number_candidates(alt_num))
+    candidates = list(dict.fromkeys(raw_candidates))
     soup = None
     url = ""
     title = ""

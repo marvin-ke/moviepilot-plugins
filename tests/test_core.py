@@ -1217,6 +1217,128 @@ class TestNfoAndTranslator(unittest.TestCase):
         self.assertEqual(meta.cover_url, "https://image.mgstage.com/images/jackson/sp/390jac/068/pake-03_sp-390jac-068.jpg")
         self.assertEqual(meta.plot, "素人作品详细剧情简介文本")
 
+    def test_bluray_bdrip_with_jav_id_parsed(self):
+        p_full = parse_file("/pt/小姐姐/STARBD-409/STARBD-409.BDRip.LTX.mp4")
+        self.assertIsNotNone(p_full)
+        self.assertEqual(p_full.number, "STARBD-409")
+        self.assertEqual(p_full.category, "censored")
+        self.assertTrue(p_full.is_ltx)
+        self.assertTrue(p_full.is_cracked)
+
+        # Even without parent directory context, explicit hyphenated JAV ID must parse
+        p_bare = parse_file("STARBD-409.BDRip.LTX.mp4")
+        self.assertIsNotNone(p_bare)
+        self.assertEqual(p_bare.number, "STARBD-409")
+        self.assertTrue(p_bare.is_ltx)
+
+        # Regular movies with BDRip/BluRay must remain ignored
+        self.assertIsNone(parse_file("/pt/电影/Matrix.1999.1080p.BDRip.x264.mkv"))
+
+    def test_avbase_leading_zero_amateur_fallback(self):
+        import json
+        from unittest.mock import MagicMock
+        from bs4 import BeautifulSoup
+        from javorganizer.scrapers import avbase
+
+        next_data = {
+            "props": {
+                "pageProps": {
+                    "work": {
+                        "title": "259LUXU-593 ラグジュTV 608",
+                        "min_date": "2016-05-01",
+                        "products": [
+                            {
+                                "source": "mgstage",
+                                "image_url": "https://image.mgstage.com/images/luxutv/sp/259luxu/593/pake-03_sp-259luxu-593.jpg",
+                                "iteminfo": {"description": "LUXU 608 简介文本", "volume": "60分"},
+                            }
+                        ],
+                    }
+                }
+            }
+        }
+        search_html = "<html><body><a href='/works/mgstage:259LUXU-593'>259LUXU-593</a></body></html>"
+        detail_html = f"<html><body><h1>259LUXU-593 ラグジュTV 608</h1><script id='__NEXT_DATA__' type='application/json'>{json.dumps(next_data)}</script></body></html>"
+
+        def fake_get_soup(url, **kwargs):
+            if url.endswith("/works?q=LUXU-593"):
+                return BeautifulSoup(search_html, "lxml")
+            if url.endswith("/works/mgstage:259LUXU-593"):
+                return BeautifulSoup(detail_html, "lxml")
+            return None
+
+        client = MagicMock()
+        client.get_soup.side_effect = fake_get_soup
+        meta = avbase.scrape(client, "LUXU-0593")
+        self.assertIsNotNone(meta)
+        self.assertEqual(meta.number, "LUXU-0593")
+        self.assertEqual(meta.title, "ラグジュTV 608")
+        self.assertEqual(meta.cover_url, "https://image.mgstage.com/images/luxutv/sp/259luxu/593/pake-03_sp-259luxu-593.jpg")
+
+    def test_stranded_rescue_skips_fresh_and_retries_old_with_cooldown(self):
+        import os
+        import threading
+        import time as _t
+        from unittest.mock import patch
+        from javorganizer import JavOrganizer
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            watch_dir = root / "pt"
+            watch_dir.mkdir()
+            fresh_file = watch_dir / "ABC-101-LTX.mp4"
+            old_file = watch_dir / "STARBD-409.BDRip.LTX.mp4"
+            fresh_file.write_bytes(b"fresh")
+            old_file.write_bytes(b"old")
+            old_ts = _t.time() - 1200.0
+            os.utime(old_file, (old_ts, old_ts))
+
+            plugin = JavOrganizer.__new__(JavOrganizer)
+            plugin._data_dir = root / "pdata"
+            plugin._data_dir.mkdir()
+            plugin._history_db = plugin._data_dir / "history.db"
+            plugin._init_history_db()
+            plugin._rescue_lock = threading.Lock()
+            plugin._rescue_exec_lock = threading.Lock()
+            plugin._stranded_rescue_lock = threading.Lock()
+            plugin._rescue_inflight = set()
+            plugin._rescue_fail_ts = {}
+            plugin._mteam_store = None
+            plugin._scraper = object()
+            plugin._translator = object()
+            plugin._enabled = True
+            plugin._config = {
+                "enabled": True,
+                "target_storage": "u115",
+                "watch_local_dirs": str(watch_dir),
+                "local_watch_enabled": False,
+                "cloud115_enabled": False,
+                "mteam_enabled": False,
+                "qb_auto_delete_enabled": False,
+            }
+
+            svcs = plugin.get_service()
+            self.assertIn("JavOrganizerStrandedRescue", [s["id"] for s in svcs])
+
+            calls = []
+
+            def fake_transfer(fp):
+                sp = str(fp)
+                calls.append(sp)
+                plugin._rescue_fail_ts[sp] = _t.time()
+                return {"success": False, "reason": "no_online_meta"}
+
+            with patch.object(plugin, "_direct_transfer_local_file", side_effect=fake_transfer):
+                res1 = plugin.run_stranded_rescue(min_age_sec=600.0, retry_cooldown_sec=1800.0)
+                self.assertEqual(res1["scanned"], 1)
+                self.assertEqual(res1["failed"], 1)
+                self.assertEqual(calls, [str(old_file)])
+
+                # Second run within cooldown must skip old_file (0 scanned)
+                res2 = plugin.run_stranded_rescue(min_age_sec=600.0, retry_cooldown_sec=1800.0)
+                self.assertEqual(res2["scanned"], 0)
+                self.assertEqual(len(calls), 1)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,4 +1,4 @@
-# MoviePilot-Plugins — JavOrganizer (V1.2.1)
+# MoviePilot-Plugins — JavOrganizer (V1.2.2)
 
 专为 **MoviePilot v3** 打造的成人电影（JAV / 素人 / 无码 / FC2 / 国产传媒）全自动识别、多源聚合刮削、AI 中文翻译、封面裁切角标、字幕同步、**本地 / 115 双存储分流整理**与 Emby / OneSTRM 联动插件。
 
@@ -25,7 +25,12 @@ https://github.com/wei9527633/MoviePilot-Plugins/
 
 ## 二、版本更新日志
 
-### V1.2.1（当前版本）
+### V1.2.2（当前版本）
+- **修复 `BDRip` / `BluRay` 正规番号被误过滤**：调整 `NON_JAV_RE` 规则，对带有明确连字符 JAV 番号的 `BDRip`/`BluRay` 资源（如 `STARBD-409.BDRip.LTX.mp4`）正常识别放行，同时继续拦截无番号的常规影视剧（如 `Inception.2010.1080p.BluRay.x264.mkv`）。
+- **素人番号去前导零自动匹配 (`AVBase` / `MGStage`)**：针对种子命名多补前导零的素人番号（如 `LUXU-0593`），回退阶段自动尝试剥离前导零与厂牌数字前缀（命中 `259LUXU-593`）补全高清封面与简介。
+- **115 模式新增每 15 分钟定时滞留影片补救 (`JavOrganizerStrandedRescue`)**：当已完成种子因站点瞬时波动（如 `JavDB` 超时）导致初次接管跳过时，后台每 15 分钟自动巡检超过 10 分钟未入库的完成文件并带 30 分钟失败冷却重试入库，入库成功后自动衔接 qB 延迟删种。
+
+### V1.2.1
 - **高清封面择优与 DMM 占位图早停修复**：拦截 DMM 素人区 `/digital/amateur/*jp.jpg` 等 `300×300` 低清小图与 `NOW PRINTING` 占位图，早停判定前先验证 DMM 封面有效性，不再误止于低清/占位结果；自动过滤过低分辨率 `poster_url` 强制改裁高清 `cover`，并新增 `Jav321` 作为 DMM 下架老片封面兜底源。
 - **统一 `2:3` 竖版裁切防 Emby 切角标**：不仅对正方形封面，同时对偏宽的竖版图（高宽比 `< 1.40`，如 `1.19~1.33` 的宽竖版封面）统一居中裁切为 `2:3` 标准竖版后再渲染左上/右上角标，彻底解决 Emby 卡片居中铺满时切掉左半边角标的问题。
 - **素人数字厂牌前缀自动回退 (`AVBase` / `MGStage`)**：对剥离了 3-4 位数字前缀的素人番号（如 `JAC-068`、`POW-040`），在直查未果时自动按厂牌映射回退探测带前缀条目（如 `390JAC-068`），同步补全高清封面与剧情简介。
@@ -108,7 +113,7 @@ https://github.com/wei9527633/MoviePilot-Plugins/
 
 ```text
 MoviePilot-Plugins/
-├── package.v3.json          # MoviePilot v3 插件清单描述文件（1.2.1）
+├── package.v3.json          # MoviePilot v3 插件清单描述文件（1.2.2）
 ├── README.md                # 本仓库说明
 ├── 安装与配置说明.md          # 完整安装、配置与排错指南
 ├── icons/
@@ -116,5 +121,5 @@ MoviePilot-Plugins/
 ├── plugins.v3/
 │   └── javorganizer/        # JavOrganizer 主源码、内置字体与刮削器
 └── tests/
-    └── test_core.py         # 44 项核心单元测试
+    └── test_core.py         # 47 项核心单元测试
 ```

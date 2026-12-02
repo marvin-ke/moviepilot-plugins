@@ -58,6 +58,37 @@ def _is_valid_work_page(soup: Optional[BeautifulSoup], work: Dict[str, Any]) -> 
     return bool(h1_txt and "404" not in h1_txt)
 
 
+AMATEUR_NUMERIC_PREFIXES: Dict[str, Tuple[str, ...]] = {
+    "JAC": ("390",),
+    "LUXU": ("259",),
+    "MIUM": ("300",),
+    "MAAN": ("300",),
+    "NTK": ("300",),
+    "GANA": ("200",),
+    "ARA": ("261",),
+    "ORE": ("230",),
+    "OREC": ("230",),
+    "POW": ("420",),
+    "HOI": ("420",),
+    "SIMM": ("345",),
+    "DCV": ("277",),
+    "KNB": ("336",),
+    "KAGP": ("326",),
+    "EVA": ("326",),
+    "SCP": ("326",),
+    "URF": ("326",),
+    "MAG": ("326",),
+}
+
+
+def _amateur_number_candidates(upper_num: str) -> List[str]:
+    m = re.match(r"^([A-Z]{2,6})-(\d{2,5})$", upper_num)
+    if not m:
+        return []
+    prefixes = AMATEUR_NUMERIC_PREFIXES.get(m.group(1), ())
+    return [f"{p}{upper_num}" for p in prefixes]
+
+
 def _search_avbase_work(client: HttpClient, upper_num: str) -> Tuple[Optional[BeautifulSoup], Dict[str, Any], str]:
     target_norm = upper_num.replace("-", "")
     q = urllib.parse.quote(upper_num)
@@ -77,7 +108,8 @@ def _search_avbase_work(client: HttpClient, upper_num: str) -> Tuple[Optional[Be
         if not slug or slug.startswith(("date", "recent", "rank")):
             continue
         tail = slug.split(":", 1)[-1].upper().replace("-", "")
-        if tail == target_norm and path not in candidates:
+        stripped_tail = re.sub(r"^\d{3,4}(?=[A-Z])", "", tail)
+        if (tail == target_norm or stripped_tail == target_norm) and path not in candidates:
             candidates.append(path)
 
     for path in candidates[:3]:
@@ -91,21 +123,39 @@ def _search_avbase_work(client: HttpClient, upper_num: str) -> Tuple[Optional[Be
 
 def scrape(client: HttpClient, number: str) -> Optional[JavMetadata]:
     upper_num = number.upper().strip()
+    matched_num = upper_num
     url = f"https://www.avbase.net/works/{upper_num}"
     soup = client.get_soup(url)
     work = _extract_work(soup) if soup else {}
 
     if not _is_valid_work_page(soup, work):
         soup, work, searched_url = _search_avbase_work(client, upper_num)
-        if not soup:
-            return None
-        url = searched_url
+        if soup:
+            url = searched_url
+        else:
+            soup = None
+            work = {}
+            for cand_num in _amateur_number_candidates(upper_num):
+                cand_url = f"https://www.avbase.net/works/{cand_num}"
+                cand_soup = client.get_soup(cand_url)
+                cand_work = _extract_work(cand_soup) if cand_soup else {}
+                if _is_valid_work_page(cand_soup, cand_work):
+                    soup = cand_soup
+                    work = cand_work
+                    url = cand_url
+                    matched_num = cand_num
+                    break
+            if not soup:
+                return None
 
     h1 = soup.select_one("h1")
     raw_title = clean_text(str(work.get("title") or "")) or clean_text(h1.get_text() if h1 else "")
     if not raw_title or "404" in raw_title:
         return None
-    title = re.sub(rf"^{re.escape(upper_num)}\s*", "", raw_title, flags=re.IGNORECASE).strip() or raw_title
+    title = re.sub(rf"^{re.escape(upper_num)}\s*", "", raw_title, flags=re.IGNORECASE).strip()
+    if matched_num != upper_num:
+        title = re.sub(rf"^{re.escape(matched_num)}\s*", "", title, flags=re.IGNORECASE).strip()
+    title = title or raw_title
 
     products = [p for p in (work.get("products") or []) if isinstance(p, dict)]
 

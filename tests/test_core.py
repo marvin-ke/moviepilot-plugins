@@ -1048,6 +1048,175 @@ class TestNfoAndTranslator(unittest.TestCase):
         self.assertIn("JavOrganizerLocalWatch", svc_ids)
         self.assertNotIn("JavOrganizer115Watch", svc_ids)
 
+    def test_amateur_dmm_low_res_cover_prefers_avbase_hd(self):
+        from unittest.mock import patch
+        from javorganizer.scrapers.engine import ScraperEngine
+
+        with tempfile.TemporaryDirectory() as td:
+            eng = ScraperEngine(cache_dir=Path(td), use_mp_proxy=False, enabled_sources=["r18dev", "dmm", "javbus", "javdb", "avbase"])
+            m_r18 = JavMetadata(
+                number="POW-040",
+                title="べりさ 2",
+                plot="orig plot",
+                cover_url="https://pics.dmm.co.jp/digital/amateur/pow040/pow040jp.jpg",
+                poster_url="https://pics.dmm.co.jp/digital/amateur/pow040/pow040js.jpg",
+                source="r18dev",
+                sources_used=["r18dev"],
+            )
+            m_jb = None
+            m_db = JavMetadata(
+                number="POW-040",
+                title="べりさ 2",
+                cover_url="https://c0.jdbstatic.com/covers/xx/POW040.jpg",
+                source="javdb",
+                sources_used=["javdb"],
+            )
+            m_av = JavMetadata(
+                number="POW-040",
+                title="べりさ 2",
+                cover_url="https://image.mgstage.com/images/hoihoiz/sp/420pow/040/pake-03_sp-420pow-040.jpg",
+                source="avbase",
+                sources_used=["avbase"],
+            )
+
+            def fake_call(src, number):
+                return {"r18dev": m_r18, "dmm": None, "javbus": m_jb, "javdb": m_db, "avbase": m_av}.get(src)
+
+            with patch.object(eng, "_call_source", side_effect=fake_call):
+                meta = eng.scrape(parse_file("/pt/POW-040.mp4"), force_refresh=True)
+
+        self.assertIsNotNone(meta)
+        self.assertEqual(meta.cover_url, "https://image.mgstage.com/images/hoihoiz/sp/420pow/040/pake-03_sp-420pow-040.jpg")
+        self.assertEqual(meta.poster_url, "")
+        self.assertIn("avbase", meta.sources_used)
+
+    def test_artwork_rejects_tiny_poster_and_crops_square_to_2_3(self):
+        from unittest.mock import patch
+        from PIL import Image
+        from javorganizer.artwork import crop_poster_from_cover, generate_artwork_files
+
+        # Square 300x300 cover must center-crop to vertical ~2:3 (202x300)
+        sq = Image.new("RGB", (300, 300), (10, 20, 30))
+        cropped_sq = crop_poster_from_cover(sq)
+        self.assertEqual(cropped_sq.size, (202, 300))
+
+        # Tiny 150x150 poster_url must be rejected in favor of 900x506 HD cover crop -> >= 360px vertical poster
+        hd_cover = Image.new("RGB", (900, 506), (20, 40, 80))
+        tiny_poster = Image.new("RGB", (150, 150), (80, 20, 20))
+        with tempfile.TemporaryDirectory() as td:
+            with patch("javorganizer.artwork.download_image", side_effect=[hd_cover, tiny_poster]):
+                saved = generate_artwork_files(
+                    out_dir=Path(td),
+                    stem="POW-040",
+                    cover_url="https://example.com/hd.jpg",
+                    poster_url="https://example.com/tiny.jpg",
+                    badges=["LTX"],
+                    watermark_enabled=True,
+                )
+            with Image.open(saved["poster"]) as out_p:
+                w, h = out_p.size
+                self.assertGreaterEqual(w, 360)
+                self.assertGreater(h, w * 1.45)
+
+        # Slightly-tall 631x758 (h/w=1.20, e.g. SIRO-1736) or 396x472 (JAC-068) must center-crop to ~2:3
+        wide_poster = Image.new("RGB", (631, 758), (30, 50, 70))
+        with tempfile.TemporaryDirectory() as td:
+            with patch("javorganizer.artwork.download_image", side_effect=[hd_cover, wide_poster]):
+                saved2 = generate_artwork_files(
+                    out_dir=Path(td),
+                    stem="SIRO-1736",
+                    cover_url="https://example.com/hd.jpg",
+                    poster_url="https://example.com/wide_poster.jpg",
+                    badges=["中字", "LTX"],
+                    watermark_enabled=True,
+                )
+            with Image.open(saved2["poster"]) as out_p2:
+                w2, h2 = out_p2.size
+                self.assertGreaterEqual(h2 / w2, 1.45)
+
+    def test_dmm_placeholder_cover_does_not_block_avbase_hd(self):
+        from unittest.mock import MagicMock, patch
+        from javorganizer.scrapers.engine import ScraperEngine
+
+        with tempfile.TemporaryDirectory() as td:
+            eng = ScraperEngine(cache_dir=Path(td), use_mp_proxy=False, enabled_sources=["r18dev", "dmm", "javbus", "javdb", "avbase"])
+            m_r18 = JavMetadata(
+                number="POW-040",
+                title="べりさ 2",
+                plot="orig plot",
+                cover_url="http://pics.dmm.co.jp/digital/amateur/pow040/pow040jp.jpg",
+                source="r18dev",
+                sources_used=["r18dev"],
+            )
+            m_dmm = JavMetadata(
+                number="POW-040",
+                title="べりさ 2",
+                plot="orig plot",
+                cover_url="https://pics.dmm.co.jp/digital/video/pow040/pow040pl.jpg",
+                source="dmm",
+                sources_used=["dmm"],
+            )
+            m_av = JavMetadata(
+                number="POW-040",
+                title="べりさ 2",
+                cover_url="https://image.mgstage.com/images/hoihoiz/sp/420pow/040/pake-03_sp-420pow-040.jpg",
+                source="avbase",
+                sources_used=["avbase"],
+            )
+
+            def fake_call(src, number):
+                return {"r18dev": m_r18, "dmm": m_dmm, "avbase": m_av}.get(src)
+
+            with patch.object(eng, "_call_source", side_effect=fake_call), \
+                 patch.object(eng.client, "get", return_value=MagicMock(status_code=200, url="https://pics.dmm.co.jp/now_printing.jpg", content=b"tiny")):
+                meta = eng.scrape(parse_file("/pt/POW-040.mp4"), force_refresh=True)
+
+        self.assertIsNotNone(meta)
+        self.assertEqual(meta.cover_url, "https://image.mgstage.com/images/hoihoiz/sp/420pow/040/pake-03_sp-420pow-040.jpg")
+        self.assertEqual(meta.plot, "orig plot")
+        self.assertIn("avbase", meta.sources_used)
+
+    def test_avbase_amateur_numeric_prefix_fallback(self):
+        import json
+        from unittest.mock import MagicMock
+        from bs4 import BeautifulSoup
+        from javorganizer.scrapers import avbase
+
+        next_data = {
+            "props": {
+                "pageProps": {
+                    "work": {
+                        "title": "390JAC-068 真由美",
+                        "min_date": "2020-01-10",
+                        "casts": [{"actor": {"name": "真由美"}}],
+                        "genres": [{"name": "素人"}],
+                        "products": [
+                            {
+                                "source": "mgstage",
+                                "image_url": "https://image.mgstage.com/images/jackson/sp/390jac/068/pake-03_sp-390jac-068.jpg",
+                                "iteminfo": {"description": "素人作品详细剧情简介文本", "volume": "120分"},
+                            }
+                        ],
+                    }
+                }
+            }
+        }
+        valid_html = f"<html><body><h1>390JAC-068 真由美</h1><script id='__NEXT_DATA__' type='application/json'>{json.dumps(next_data)}</script></body></html>"
+
+        def fake_get_soup(url, **kwargs):
+            if url.endswith("/390JAC-068"):
+                return BeautifulSoup(valid_html, "lxml")
+            return None
+
+        client = MagicMock()
+        client.get_soup.side_effect = fake_get_soup
+        meta = avbase.scrape(client, "JAC-068")
+        self.assertIsNotNone(meta)
+        self.assertEqual(meta.number, "JAC-068")
+        self.assertEqual(meta.title, "真由美")
+        self.assertEqual(meta.cover_url, "https://image.mgstage.com/images/jackson/sp/390jac/068/pake-03_sp-390jac-068.jpg")
+        self.assertEqual(meta.plot, "素人作品详细剧情简介文本")
+
 
 if __name__ == "__main__":
     unittest.main()

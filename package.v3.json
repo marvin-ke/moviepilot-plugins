@@ -2,11 +2,12 @@
   "JavOrganizer": {
     "name": "JavOrganizer",
     "description": "qB 与 115 转存双入口自动化：番号识别、多源刮削、Gemini 中文翻译、封面裁切水印、4级字幕同步、115 分流上传、OneSTRM 与 Emby 联动。",
-    "version": "1.2.0",
+    "version": "1.2.1",
     "icon": "https://raw.githubusercontent.com/wei9527633/MoviePilot-Plugins/main/icons/javorganizer.png",
     "author": "wei9527633",
     "level": 1,
     "history": {
+      "v1.2.1": "修复海报角标被切与素人封面/简介漏刮：1) 海报高宽比低于 1.40（含正方形及 1.15~1.33 宽竖图）统一先居中裁切为 2:3 标准竖版再打角标，防止 Emby 居中铺满时切掉左右半个角标；2) 校验 DMM 封面真实可用性，拦截 DMM 素人 300x300 小图与 NOW PRINTING 占位图不再早停并继续向 AVBase/MGStage 抓取高清原图与完整简介；3) AVBase/MGStage 新增素人数字厂牌前缀自动回退（如 JAC-068 -> 390JAC-068），并新增 Jav321 老片封面兜底。",
       "v1.2.0": "新增「本地整理（无需 115 网盘）」完整模式：在「qB 与本地入库」支持切换入库存储位置为本地存储（link 硬链接 / move / copy / softlink，跨盘自动降级复制）及启用本地下载目录定时扫描整理 (/scan_local)，特征自动分流、NFO/封面角标、4级字幕、手动重刮、批量 AI 重译与 Emby 同步全部原生兼容本地目录且完全不依赖 u115。",
       "v1.1.1": "优化 Gemini 翻译安全阈值设置（显式放开 4 项可配置安全过滤为 OFF/BLOCK_NONE 降低误拦率）、将真实拦截原因（如 PROHIBITED_CONTENT / SAFETY）记录至插件告警日志，并支持批量重译遇到平台硬红线拦截时自动降级 Google 翻译兜底补全。",
       "v1.1.0": "全面重构设置界面为左侧设置导航 + 右侧卡片 + 手风琴折叠面板布局，新增本地目录浏览选择器 (VPathField) 与 qBittorrent 下载器显式多选（按负载分配推种、优先识别 MP「默认」标记，修复非 qb 命名下载器回退取错实例的问题），并在插件自动接管后自动把 MP 原生失败记录同步修复为成功。",

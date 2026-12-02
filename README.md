@@ -1,4 +1,4 @@
-# MoviePilot-Plugins — JavOrganizer (V1.2.0)
+# MoviePilot-Plugins — JavOrganizer (V1.2.1)
 
 专为 **MoviePilot v3** 打造的成人电影（JAV / 素人 / 无码 / FC2 / 国产传媒）全自动识别、多源聚合刮削、AI 中文翻译、封面裁切角标、字幕同步、**本地 / 115 双存储分流整理**与 Emby / OneSTRM 联动插件。
 
@@ -25,7 +25,12 @@ https://github.com/wei9527633/MoviePilot-Plugins/
 
 ## 二、版本更新日志
 
-### V1.2.0（当前版本）
+### V1.2.1（当前版本）
+- **高清封面择优与 DMM 占位图早停修复**：拦截 DMM 素人区 `/digital/amateur/*jp.jpg` 等 `300×300` 低清小图与 `NOW PRINTING` 占位图，早停判定前先验证 DMM 封面有效性，不再误止于低清/占位结果；自动过滤过低分辨率 `poster_url` 强制改裁高清 `cover`，并新增 `Jav321` 作为 DMM 下架老片封面兜底源。
+- **统一 `2:3` 竖版裁切防 Emby 切角标**：不仅对正方形封面，同时对偏宽的竖版图（高宽比 `< 1.40`，如 `1.19~1.33` 的宽竖版封面）统一居中裁切为 `2:3` 标准竖版后再渲染左上/右上角标，彻底解决 Emby 卡片居中铺满时切掉左半边角标的问题。
+- **素人数字厂牌前缀自动回退 (`AVBase` / `MGStage`)**：对剥离了 3-4 位数字前缀的素人番号（如 `JAC-068`、`POW-040`），在直查未果时自动按厂牌映射回退探测带前缀条目（如 `390JAC-068`），同步补全高清封面与剧情简介。
+
+### V1.2.0
 - **新增「本地整理（无 115 网盘）」完整模式**：无 115 网盘用户只需在「qB 与本地入库 → 入库存储位置」选择 **`本地存储 (local)`** 即可完整启用全流程自动化！
   - 支持 **`link`（硬链接，不占双份空间，跨盘自动降级复制）**、**`move`（移动）**、**`copy`（复制）**、**`softlink`（软链接）** 四种本地整理方式。
   - 新增**「启用本地目录定时扫描整理」**定时服务及 **`/scan_local`** 接口，可直接监控本地目录下载完成的视频并自动按特征规则分流、写 NFO、裁切封面打角标、匹配字幕与刷新 Emby，全程不触碰 `u115`。
@@ -103,7 +108,7 @@ https://github.com/wei9527633/MoviePilot-Plugins/
 
 ```text
 MoviePilot-Plugins/
-├── package.v3.json          # MoviePilot v3 插件清单描述文件（1.2.0）
+├── package.v3.json          # MoviePilot v3 插件清单描述文件（1.2.1）
 ├── README.md                # 本仓库说明
 ├── 安装与配置说明.md          # 完整安装、配置与排错指南
 ├── icons/
@@ -111,5 +116,5 @@ MoviePilot-Plugins/
 ├── plugins.v3/
 │   └── javorganizer/        # JavOrganizer 主源码、内置字体与刮削器
 └── tests/
-    └── test_core.py         # 40 项核心单元测试
+    └── test_core.py         # 44 项核心单元测试
 ```

@@ -60,6 +60,14 @@ class TestParser(unittest.TestCase):
         self.assertIsNone(parse_file("/pt/电视/沧元图.S01E142.720p.WEB-DL.H265.mp4"))
         self.assertIsNone(parse_file("/云下载/remux/Avatar.2009.2160p.REMUX.mkv"))
 
+    def test_bracketed_number_parsing(self):
+        p = parse_file("/pt/小姐姐/【DPMI-080】パンスト妄想脚-LTX_wm.mp4")
+        self.assertIsNotNone(p)
+        self.assertEqual(p.number, "DPMI-080")
+        self.assertTrue(p.is_ltx)
+        self.assertTrue(p.is_cracked)
+        self.assertEqual(p.output_stem, "DPMI-080-LTX")
+
 
 class TestRouter(unittest.TestCase):
     def test_cracked_chinese_priority(self):
@@ -512,6 +520,30 @@ class TestNfoAndTranslator(unittest.TestCase):
         ):
             plot = fetch_xcity_plot(client, "ABW-339")
         self.assertIn("禁断ストーリー", plot)
+
+    def test_javdb_amateur_stripped_prefix_match(self):
+        from unittest.mock import patch
+        from bs4 import BeautifulSoup
+        from javorganizer.scrapers import javdb
+        from javorganizer.scrapers.base import HttpClient
+
+        search_html = '<div class="movie-list"><div class="item"><a class="box" href="/v/3MDkw"><div class="video-title"><strong>JAC-095</strong></div></a></div></div>'
+        detail_html = """
+        <h2 class="title"><strong class="current-title">JAC-095 妄想ちゃん</strong></h2>
+        <img class="video-cover" src="https://c0.jdbstatic.com/covers/3m/3MDkw.jpg" />
+        <nav class="panel movie-panel-info"></nav>
+        """
+        client = HttpClient(use_mp_proxy=False)
+        with patch.object(
+            client,
+            "get_soup",
+            side_effect=[BeautifulSoup(search_html, "lxml"), BeautifulSoup(detail_html, "lxml")],
+        ):
+            meta = javdb.scrape(client, "390JAC-095")
+        self.assertIsNotNone(meta)
+        self.assertEqual(meta.number, "390JAC-095")
+        self.assertEqual(meta.title, "妄想ちゃん")
+        self.assertEqual(meta.cover_url, "https://c0.jdbstatic.com/covers/3m/3MDkw.jpg")
 
 
 if __name__ == "__main__":

@@ -14,8 +14,13 @@ def scrape(client: HttpClient, number: str, cookie_str: str = "") -> Optional[Ja
     cookies.update(parse_cookie_string(cookie_str))
 
     detail_href = ""
-    half_compact = re.sub(r"^([A-Z0-9]+)-(\d+)", r"\1\2", number.upper())
-    queries = [number, half_compact, number.replace("-", "")]
+    upper_num = number.upper().strip()
+    stripped_num = re.sub(r"^\d{3,4}([A-Z]{2,6}-\d{2,5})$", r"\1", upper_num)
+    half_compact = re.sub(r"^([A-Z0-9]+)-(\d+)", r"\1\2", upper_num)
+    queries = [upper_num, half_compact, upper_num.replace("-", "")]
+    if stripped_num != upper_num:
+        queries.extend([stripped_num, stripped_num.replace("-", "")])
+    accepted_uids = {upper_num.replace("-", ""), stripped_num.replace("-", "")}
     for query in list(dict.fromkeys(queries)):
         q = urllib.parse.quote(query)
         search_url = f"https://javdb.com/search?q={q}&f=all"
@@ -25,7 +30,7 @@ def scrape(client: HttpClient, number: str, cookie_str: str = "") -> Optional[Ja
         for item in soup.select(".movie-list .item a.box"):
             uid_el = item.select_one(".video-title strong")
             uid_txt = clean_text(uid_el.get_text() if uid_el else "").upper()
-            if uid_txt.replace("-", "") == number.upper().replace("-", ""):
+            if uid_txt.replace("-", "") in accepted_uids:
                 detail_href = item.get("href") or ""
                 break
         if detail_href:
@@ -40,7 +45,8 @@ def scrape(client: HttpClient, number: str, cookie_str: str = "") -> Optional[Ja
 
     title_el = dsoup.select_one("h2.title strong.current-title") or dsoup.select_one("h2.title")
     title = clean_text(title_el.get_text() if title_el else "")
-    title = re.sub(rf"^{re.escape(number)}\s*", "", title, flags=re.IGNORECASE).strip()
+    strip_pat = "|".join(re.escape(x) for x in dict.fromkeys([upper_num, stripped_num]) if x)
+    title = re.sub(rf"^(?:{strip_pat})\s*", "", title, flags=re.IGNORECASE).strip()
     if not title:
         return None
 

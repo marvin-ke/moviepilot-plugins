@@ -39,7 +39,7 @@ AMATEUR_NUM_RE = re.compile(
 # Standard JAV: 2-6 letters + optional hyphen/space + 2-5 digits (+ optional trailing letter like A/B)
 # Exclude common false positives like H264, H265, MP4, MKV, X264, X265, AV1, AAC, DTS, ISO, AC3
 STANDARD_RE = re.compile(
-    r"(?:^|[^A-Z0-9])([A-Z]{2,6})[-_\s]?(\d{2,5})(?=[-_.\sA-Z]|$)",
+    r"(?:^|[^A-Z0-9])([A-Z]{2,6})[-_\s]?(\d{2,5})(?=[^0-9]|$)",
     re.IGNORECASE,
 )
 T28_RE = re.compile(r"(?:^|[^A-Z0-9])(T28|S2M|T38)[-_]?(\d{3,4})(?:[^0-9]|$)", re.IGNORECASE)

@@ -1,4 +1,4 @@
-# MoviePilot-Plugins — JavOrganizer (V1.0.2)
+# MoviePilot-Plugins — JavOrganizer (V1.0.4)
 
 专为 **MoviePilot v3** 打造的成人电影（JAV / 素人 / 无码 / FC2 / 国产传媒）全自动识别、多源聚合刮削、AI 中文翻译、封面裁切角标、字幕同步、115 分流上传与 Emby / OneSTRM 联动插件。
 
@@ -25,7 +25,11 @@ https://github.com/wei9527633/MoviePilot-Plugins/
 
 ## 二、版本更新日志
 
-### V1.0.2（当前版本）
+### V1.0.4（当前版本）
+- **兼容素人数字前缀厂牌回退刮削**：修复 `390JAC-095`、`550ENE-001` 等 MGStage 3-4 位数字前缀番号在直连受限后回退 `JavDB` / `JavBus` / `R18.dev` / `DMM` 时的匹配失败问题，支持自动剥离前缀匹配（如 `390JAC-095` → `JAC-095`）并保留原标准番号命名入库。
+- **修复中文括号包裹番号解析**：调整标准番号识别规则（支持 `【DPMI-080】...` 等被中文标点紧贴包裹的文件名正确提取番号并自动触发整理与补救）。
+
+### V1.0.2
 - **插件更名**：插件市场及已安装列表中显示名称统一改为英文 **`JavOrganizer`**。
 - **文档同步**：精简并更新 GitHub 仓库主页说明与配置指南，优先引导插件市场一键订阅安装。
 
@@ -64,11 +68,11 @@ https://github.com/wei9527633/MoviePilot-Plugins/
 
 ```text
 MoviePilot-Plugins/
-├── package.v3.json          # MoviePilot v3 插件清单描述文件（1.0.2）
+├── package.v3.json          # MoviePilot v3 插件清单描述文件（1.0.4）
 ├── README.md                # 本仓库说明
 ├── 安装与配置说明.md          # 完整安装、配置与排错指南
 ├── plugins.v3/
 │   └── javorganizer/        # JavOrganizer 主源码、内置字体与刮削器
 └── tests/
-    └── test_core.py         # 25 项核心单元测试
+    └── test_core.py         # 27 项核心单元测试
 ```

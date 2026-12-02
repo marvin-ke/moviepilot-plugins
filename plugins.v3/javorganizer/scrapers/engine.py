@@ -105,7 +105,7 @@ class ScraperEngine:
             order = ["r18dev", "dmm", "javbus", "javdb", "avbase"]
         return [s for s in order if s in self.enabled_sources]
 
-    def _call_source(self, source: str, number: str) -> Optional[JavMetadata]:
+    def _call_source_once(self, source: str, number: str) -> Optional[JavMetadata]:
         try:
             if source == "madou":
                 return madou.scrape(self.client, number)
@@ -125,6 +125,19 @@ class ScraperEngine:
                 return fc2.scrape(self.client, number)
         except Exception:
             return None
+        return None
+
+    def _call_source(self, source: str, number: str) -> Optional[JavMetadata]:
+        meta = self._call_source_once(source, number)
+        if meta is not None:
+            return meta
+        if source in ("javbus", "r18dev", "dmm"):
+            stripped = re.sub(r"^\d{3,4}([A-Z]{2,6}-\d{2,5})$", r"\1", number.upper().strip())
+            if stripped != number.upper().strip():
+                meta = self._call_source_once(source, stripped)
+                if meta is not None:
+                    meta.number = number.upper()
+                    return meta
         return None
 
     def _aggregate(self, number: str, category: str, results: Dict[str, JavMetadata]) -> JavMetadata:

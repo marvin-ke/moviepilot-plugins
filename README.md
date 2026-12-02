@@ -1,4 +1,4 @@
-# MoviePilot-Plugins — JavOrganizer (V1.0.7)
+# MoviePilot-Plugins — JavOrganizer (V1.0.8)
 
 专为 **MoviePilot v3** 打造的成人电影（JAV / 素人 / 无码 / FC2 / 国产传媒）全自动识别、多源聚合刮削、AI 中文翻译、封面裁切角标、字幕同步、115 分流上传与 Emby / OneSTRM 联动插件。
 
@@ -25,7 +25,10 @@ https://github.com/wei9527633/MoviePilot-Plugins/
 
 ## 二、版本更新日志
 
-### V1.0.7（当前版本）
+### V1.0.8（当前版本）
+- **新增批量 AI 重译与补全接口 (`/batch_retranslate`)**：支持按起止时间筛选历史入库条目，以断点续跑与 115 串行锁安全调用当前配置的 Gemini / OpenAI 引擎批量重译标题与剧情简介（支持单次结构化 JSON 合并翻译并自动重试，避免回退机翻；对缺简介老条目顺带补刮），同步覆盖 115 `.nfo`、本地镜像与 Emby 元数据。
+
+### V1.0.7
 - **新增「手动识别与重新刮削（指定 115 目录）」面板与接口**：直接在插件配置页面输入失败或缺失元数据的 115 影片目录（支持单目录或父目录批量，也可填写「强制指定番号」），打开「保存后立即执行手动重刮」即可一键重新刮削翻译、覆盖上传新 `.nfo`/高清海报/缩略图到 115 并同步刷新 Emby（无需重新下载）。
 - **增强 `AVBase` 带前缀搜索与多商品合并**：针对已脱离 FANZA 的 Prestige 等厂牌新片（如 `ABF-399`），当 `/works/<番号>` 直查 404 时自动通过 `AVBase` 搜索定位 `/works/prestige:<番号>`，并合并多个 `products` 节点补全完整简介、导演、片长与官方无水印高清封面。
 
@@ -81,11 +84,11 @@ https://github.com/wei9527633/MoviePilot-Plugins/
 
 ```text
 MoviePilot-Plugins/
-├── package.v3.json          # MoviePilot v3 插件清单描述文件（1.0.7）
+├── package.v3.json          # MoviePilot v3 插件清单描述文件（1.0.8）
 ├── README.md                # 本仓库说明
 ├── 安装与配置说明.md          # 完整安装、配置与排错指南
 ├── plugins.v3/
 │   └── javorganizer/        # JavOrganizer 主源码、内置字体与刮削器
 └── tests/
-    └── test_core.py         # 30 项核心单元测试
+    └── test_core.py         # 31 项核心单元测试
 ```

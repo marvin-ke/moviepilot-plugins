@@ -54,7 +54,7 @@ class JavOrganizer(_PluginBase):
     plugin_name = "JavOrganizer"
     plugin_desc = "qB 与 115 转存双入口自动化：番号识别、多源刮削、Gemini 中文翻译、封面裁切水印、4级字幕同步、115 分流上传、OneSTRM 与 Emby 联动。"
     plugin_icon = "mdi-movie-open-star"
-    plugin_version = "1.0.7"
+    plugin_version = "1.0.8"
     plugin_author = "wei9527633"
     author_url = "https://github.com/wei9527633"
     plugin_config_prefix = "javorganizer_"
@@ -78,6 +78,8 @@ class JavOrganizer(_PluginBase):
         self._rescue_lock = threading.Lock()
         self._rescue_exec_lock = threading.Lock()
         self._manual_rescrape_lock = threading.Lock()
+        self._batch_retranslate_lock = threading.Lock()
+        self._batch_retranslate_status: Dict[str, Any] = {"running": False}
         self._rescue_inflight: set[str] = set()
         self._last_115_full_scan: float = 0.0
 
@@ -291,6 +293,14 @@ class JavOrganizer(_PluginBase):
                 "auth": "bear",
                 "summary": "手动指定 115 目录重新识别与刮削",
                 "description": "根据手动输入的 115 影片目录（或父目录）重新识别/指定番号、强制刮削翻译、生成封面与 NFO 上传到 115 并同步刷新 Emby",
+            },
+            {
+                "path": "/batch_retranslate",
+                "endpoint": self.api_batch_retranslate,
+                "methods": ["GET", "POST"],
+                "auth": "bear",
+                "summary": "批量用当前 AI 重译历史入库影片并同步 NFO 与 Emby",
+                "description": "使用当前配置的 AI（如 Gemini）批量重译指定时间后的入库影片（带 115 锁、断点续跑，并可选重刮缺失简介），更新 NFO 与 Emby",
             },
         ]
 
@@ -1944,15 +1954,16 @@ class JavOrganizer(_PluginBase):
                 )
                 files_to_upload.extend(art_files.values())
 
-            if dir_item:
-                existing = {it.name: it for it in (sc.list_files(dir_item, recursion=False) or [])}
-                for gf in files_to_upload:
-                    if gf.name in existing and u115_oper:
-                        try:
-                            u115_oper.delete(existing[gf.name])
-                        except Exception:
-                            pass
-                    sc.upload_file(dir_item, gf, gf.name)
+            with _U115_LOCK:
+                if dir_item:
+                    existing = {it.name: it for it in (sc.list_files(dir_item, recursion=False) or [])}
+                    for gf in files_to_upload:
+                        if gf.name in existing and u115_oper:
+                            try:
+                                u115_oper.delete(existing[gf.name])
+                            except Exception:
+                                pass
+                        sc.upload_file(dir_item, gf, gf.name)
 
             if bool(self._config.get("mirror_local_media", True)) and folder_clean.startswith("/媒体库"):
                 local_dir = Path(folder_clean)
@@ -2211,6 +2222,207 @@ class JavOrganizer(_PluginBase):
             daemon=True,
         ).start()
         return {"success": True, "async": True, "message": f"已启动后台手动重刮任务（共 {len(lines)} 个目录）"}
+
+    def run_batch_retranslate(
+        self,
+        since: str = "2026-12-01 19:30:00",
+        rescrape_missing_plot: bool = True,
+        upload_115: bool = True,
+        sync_emby: bool = True,
+        reset_checkpoint: bool = False,
+    ) -> Dict[str, Any]:
+        """Batch re-translate organized movies using the current AI provider/key with checkpointing and 115 lock."""
+        if not self._scraper or not self._translator:
+            self.init_plugin(self._config)
+        if self._translator.provider in ("off", "google") or not self._translator.api_key:
+            return {"success": False, "message": "当前未配置有效的 AI 翻译引擎或 API Key"}
+
+        if not self._batch_retranslate_lock.acquire(blocking=False):
+            return {"success": False, "message": "已有批量重译任务正在运行中", "status": dict(self._batch_retranslate_status)}
+
+        ckpt_file = self._data_dir / "retranslate_done.json"
+        try:
+            done_set: set[str] = set()
+            if not reset_checkpoint and ckpt_file.exists():
+                try:
+                    raw_ckpt = json.loads(ckpt_file.read_text(encoding="utf-8"))
+                    done_set = {str(x).upper() for x in (raw_ckpt.get("done") or [])}
+                except Exception:
+                    done_set = set()
+
+            with sqlite3.connect(self._history_db) as conn:
+                rows = conn.execute(
+                    "SELECT number, dest_path, title, created_at FROM organize_history WHERE status='成功' AND created_at >= ? ORDER BY id DESC",
+                    (since,),
+                ).fetchall()
+
+            seen_nums: set[str] = set()
+            queue: List[Tuple[str, str, str, str]] = []
+            for num, dest_path, old_title, created_at in rows:
+                u_num = str(num or "").upper().strip()
+                if not u_num or u_num in seen_nums:
+                    continue
+                seen_nums.add(u_num)
+                if u_num not in done_set:
+                    queue.append((u_num, str(dest_path or ""), str(old_title or ""), str(created_at or "")))
+
+            status: Dict[str, Any] = {
+                "running": True,
+                "since": since,
+                "total": len(queue),
+                "done": 0,
+                "skipped": 0,
+                "failed": 0,
+                "plots_recovered": 0,
+                "already_checkpointed": len(done_set),
+                "current": "",
+                "recent_samples": [],
+                "started_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            }
+            self._batch_retranslate_status = status
+            logger.info(f"[JavOrganizer] 启动批量 AI 重译任务: 待处理={len(queue)} 部 (已完成断点={len(done_set)}, since={since})")
+
+            sc = StorageChain()
+            for idx, (u_num, dest_path, old_title, _) in enumerate(queue, 1):
+                if not self._enabled:
+                    break
+                status["current"] = u_num
+                dest_p = PurePosixPath(dest_path)
+                use_stem = dest_p.stem or u_num
+                folder_clean = "/" + str(dest_p.parent).strip("/")
+                parsed = parse_file(dest_p.name) or ParsedFile(raw_name=u_num, number=u_num, category="censored")
+
+                meta = self._scraper.get_cached(u_num)
+                had_plot = bool(meta and meta.plot)
+                if not meta or (rescrape_missing_plot and not meta.plot and (meta.category or parsed.category) in ("censored", "amateur")):
+                    fresh = self._scraper.scrape(parsed, force_refresh=True)
+                    if fresh:
+                        meta = fresh
+                        if not had_plot and meta.plot:
+                            status["plots_recovered"] += 1
+
+                if not meta or meta.source == "local":
+                    status["skipped"] += 1
+                    continue
+                if (meta.category or parsed.category) == "domestic":
+                    done_set.add(u_num)
+                    status["skipped"] += 1
+                    continue
+
+                src_title = meta.original_title or meta.title or u_num
+                title_zh, plot_zh, used_ai = self._translator.translate_title_and_plot(src_title, meta.plot)
+                if not used_ai:
+                    time.sleep(5)
+                    title_zh, plot_zh, used_ai = self._translator.translate_title_and_plot(src_title, meta.plot)
+                if not used_ai or not title_zh:
+                    status["failed"] += 1
+                    logger.warning(f"[JavOrganizer] 批量重译跳过 ({u_num}): AI 未返回有效译文")
+                    continue
+
+                meta.title_zh = title_zh
+                if getattr(self._translator, "plot_translate_mode", "follow_ai") == "off":
+                    meta.plot_zh = ""
+                elif plot_zh:
+                    meta.plot_zh = plot_zh
+                self._scraper.save_cache(meta)
+
+                with tempfile.TemporaryDirectory(prefix="javorg_bt_") as td:
+                    nfo_path = write_nfo(Path(td), stem=use_stem, meta=meta, parsed=parsed)
+                    if bool(self._config.get("mirror_local_media", True)) and folder_clean.startswith("/媒体库"):
+                        local_dir = Path(folder_clean)
+                        local_dir.mkdir(parents=True, exist_ok=True)
+                        shutil.copy2(nfo_path, local_dir / nfo_path.name)
+
+                    if upload_115:
+                        with _U115_LOCK:
+                            u115_oper = Cloud115Watcher.get_u115_oper(sc)
+                            dir_item = sc.get_item(FileItem(storage="u115", path=folder_clean + "/")) or sc.get_item(
+                                FileItem(storage="u115", path=folder_clean)
+                            )
+                            if dir_item:
+                                existing = {it.name: it for it in (sc.list_files(dir_item, recursion=False) or [])}
+                                if nfo_path.name in existing and u115_oper:
+                                    try:
+                                        u115_oper.delete(existing[nfo_path.name])
+                                    except Exception:
+                                        pass
+                                sc.upload_file(dir_item, nfo_path, nfo_path.name)
+
+                try:
+                    with sqlite3.connect(self._history_db) as conn:
+                        conn.execute(
+                            "UPDATE organize_history SET title = ? WHERE number = ? AND status = '成功'",
+                            (meta.display_title, u_num),
+                        )
+                        conn.commit()
+                except Exception:
+                    pass
+
+                if sync_emby and bool(self._config.get("emby_refresh_enabled", True)):
+                    self._sync_emby_item_metadata(
+                        FileItem(storage="u115", path=dest_path, name=dest_p.name, type="file"),
+                        meta,
+                    )
+
+                done_set.add(u_num)
+                status["done"] += 1
+                samples = status["recent_samples"]
+                samples.append({"number": u_num, "old": old_title[:40], "new": meta.display_title[:45], "has_plot": bool(meta.display_plot)})
+                if len(samples) > 10:
+                    del samples[:-10]
+
+                try:
+                    ckpt_file.write_text(json.dumps({"done": sorted(done_set)}, ensure_ascii=False), encoding="utf-8")
+                except Exception:
+                    pass
+
+                if status["done"] % 10 == 0 or status["done"] <= 3:
+                    logger.info(
+                        f"[JavOrganizer] 批量重译进度: {status['done']}/{status['total']} "
+                        f"(失败={status['failed']}, 补全简介={status['plots_recovered']}) | 最新: {u_num} -> {meta.display_title[:36]}"
+                    )
+                time.sleep(1.2)
+
+            status["running"] = False
+            status["current"] = ""
+            status["finished_at"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+            logger.info(
+                f"[JavOrganizer] 批量 AI 重译完成: 成功={status['done']}, 跳过={status['skipped']}, "
+                f"失败={status['failed']}, 补全简介={status['plots_recovered']}"
+            )
+            return {"success": True, **status}
+        except Exception as e:
+            logger.error(f"[JavOrganizer] 批量 AI 重译异常: {e}", exc_info=True)
+            self._batch_retranslate_status["running"] = False
+            self._batch_retranslate_status["error"] = str(e)
+            return {"success": False, "message": str(e)}
+        finally:
+            self._batch_retranslate_status["running"] = False
+            self._batch_retranslate_lock.release()
+
+    def api_batch_retranslate(
+        self,
+        since: str = "2026-12-01 19:30:00",
+        rescrape_missing_plot: bool = True,
+        upload_115: bool = True,
+        sync_emby: bool = True,
+        status_only: bool = False,
+        reset_checkpoint: bool = False,
+    ):
+        if status_only or self._batch_retranslate_status.get("running"):
+            return {"success": True, "status": dict(self._batch_retranslate_status)}
+        threading.Thread(
+            target=self.run_batch_retranslate,
+            kwargs={
+                "since": since,
+                "rescrape_missing_plot": rescrape_missing_plot,
+                "upload_115": upload_115,
+                "sync_emby": sync_emby,
+                "reset_checkpoint": reset_checkpoint,
+            },
+            daemon=True,
+        ).start()
+        return {"success": True, "started": True, "message": f"已启动后台批量 AI 重译任务 (since={since})"}
 
     # ------------------------------------------------------------------
     # Dynamic 115 directory options for UI form

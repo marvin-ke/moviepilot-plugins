@@ -669,6 +669,20 @@ class TestNfoAndTranslator(unittest.TestCase):
         self.assertIn("manual_rescrape_dir", form_text)
         self.assertIn("manual_rescrape_run_once", form_text)
 
+    def test_translator_title_and_plot_json_batch(self):
+        import json
+        from unittest.mock import patch
+
+        tr = Translator(provider="gemini", api_key="AQ.test_key_placeholder", model="gemini-4-hydrogen", use_mp_proxy=False)
+        fake_json = json.dumps({"title": "好想上的性感美臀网红 凉森玲梦", "plot": "尽情享受凉森玲梦的精彩剧情。"}, ensure_ascii=False)
+        with patch.object(tr, "_translate_gemini", return_value=f"```json\n{fake_json}\n```") as mock_gem:
+            with patch.object(tr, "_translate_google", side_effect=AssertionError("should not fallback")):
+                t_zh, p_zh, used_ai = tr.translate_title_and_plot("ヤリたいエロ尻インフルエンサー 涼森れむ", "涼森れむのストーリー")
+        self.assertTrue(used_ai)
+        self.assertEqual(t_zh, "好想上的性感美臀网红 凉森玲梦")
+        self.assertEqual(p_zh, "尽情享受凉森玲梦的精彩剧情。")
+        mock_gem.assert_called_once()
+
 
 if __name__ == "__main__":
     unittest.main()

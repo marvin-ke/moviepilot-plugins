@@ -5,7 +5,7 @@ import json
 import os
 import re
 import urllib.parse
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
 
 import requests
 
@@ -191,6 +191,52 @@ class Translator:
             meta.plot_zh = self.translate_plot(meta.plot)
 
         return meta
+
+    def translate_title_and_plot(self, title: str, plot: str = "") -> Tuple[str, str, bool]:
+        """Translate title and optional plot in one structured AI JSON request. Returns (title_zh, plot_zh, used_ai)."""
+        src_title = (title or "").strip()
+        src_plot = (plot or "").strip()
+        want_plot = bool(src_plot and self.plot_translate_mode == "follow_ai")
+
+        if self.provider not in ("gemini", "openai") or not self.api_key or not src_title:
+            return "", "", False
+
+        payload: Dict[str, str] = {"title": src_title}
+        if want_plot:
+            payload["plot"] = src_plot
+        prompt = (
+            "你是一个专业的日本影视元数据翻译助手。请将下面 JSON 中的日文/外文字段准确、自然地翻译为流畅的简体中文"
+            "（女优姓名请使用中文常见写法如“凉森玲梦”，不要音译为英文拼音），"
+            "严格返回相同键名的纯 JSON 对象，不要包含 Markdown 代码块或任何解释：\n"
+            + json.dumps(payload, ensure_ascii=False)
+        )
+        raw = self._translate_gemini(prompt) if self.provider == "gemini" else self._translate_openai(prompt)
+        if raw:
+            cleaned = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw.strip(), flags=re.IGNORECASE)
+            try:
+                obj = json.loads(cleaned)
+                if isinstance(obj, dict) and str(obj.get("title") or "").strip():
+                    out_title = to_simplified(str(obj.get("title") or "").strip())
+                    out_plot = to_simplified(str(obj.get("plot") or "").strip()) if want_plot else ""
+                    if want_plot and not out_plot:
+                        p_raw = self._translate_gemini(f"将以下日本成人影片剧情简介精准翻译为自然流畅的简体中文，只输出译文：\n{src_plot}") if self.provider == "gemini" else self._translate_openai(f"将以下日本成人影片剧情简介精准翻译为自然流畅的简体中文，只输出译文：\n{src_plot}")
+                        out_plot = to_simplified(p_raw) if p_raw else ""
+                    return out_title, out_plot, True
+            except Exception:
+                pass
+
+        # Single-request fallback per field (only returns True if AI succeeded, never Google Translate)
+        t_prompt = f"将以下日本成人影片标题精准翻译为自然流畅的简体中文（女优名用中文），只输出译文：\n{src_title}"
+        t_raw = self._translate_gemini(t_prompt) if self.provider == "gemini" else self._translate_openai(t_prompt)
+        if not t_raw:
+            return "", "", False
+        out_title = to_simplified(t_raw)
+        out_plot = ""
+        if want_plot:
+            p_prompt = f"将以下日本成人影片剧情简介精准翻译为自然流畅的简体中文，只输出译文：\n{src_plot}"
+            p_raw = self._translate_gemini(p_prompt) if self.provider == "gemini" else self._translate_openai(p_prompt)
+            out_plot = to_simplified(p_raw) if p_raw else ""
+        return out_title, out_plot, True
 
     def translate_srt_blocks(self, srt_text: str, batch_size: int = 25) -> str:
         """Translate SRT subtitle blocks to Simplified Chinese preserving indices & timestamps."""

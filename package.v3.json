@@ -2,11 +2,12 @@
   "JavOrganizer": {
     "name": "JavOrganizer",
     "description": "qB 与 115 转存双入口自动化：番号识别、多源刮削、Gemini 中文翻译、封面裁切水印、4级字幕同步、115 分流上传、OneSTRM 与 Emby 联动。",
-    "version": "1.0.7",
+    "version": "1.0.8",
     "icon": "mdi-movie-open-star",
     "author": "wei9527633",
     "level": 1,
     "history": {
+      "v1.0.8": "新增批量 AI 重译接口 (/batch_retranslate)，支持按时间筛选并断点续跑使用当前 Gemini/AI 批量重译标题与简介（可自动补全缺失简介），加锁安全更新 115 NFO、本地镜像与 Emby 元数据，并优化结构化标题/简介合并单次请求翻译。",
       "v1.0.7": "新增插件界面与 API「手动识别与重新刮削」入口（输入 115 单个影片目录或父目录即可一键重刮、重传 NFO/封面到 115 并同步刷新 Emby）；修复 AVBase 对 prestige:ABF-399 等带前缀条目的搜索回退及多商品简介/高清封面合并，解决脱离 FANZA 影片缺简介与 JavDB 水印封面问题。",
       "v1.0.6": "增强 AVBase 刮削器支持解析 __NEXT_DATA__ 完整元数据（官方高清无水印封面、真实女优名、简介、厂牌/系列、发售日与剧照），并将 AVBase 加入素人番号优先链路，解决 MGStage 地区锁与 JavDB 403 限流时的兜底问题。",
       "v1.0.5": "优化素人番号刮削顺序与早停策略（优先 MGStage -> JavDB，去除 DMM/R18.dev 冗余去前缀重试与重复请求），补救整理线程串行化防共享会话并发冲突并补充失败告警日志。",

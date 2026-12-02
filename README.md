@@ -10,7 +10,7 @@
 https://github.com/wei9527633/MoviePilot-Plugins/
 ```
 
-添加后在插件市场搜索「**成人电影刮削整理**」即可直接安装；后续更新只需在插件市场点击升级即可无损保留配置。
+添加后在插件市场搜索「**JavOrganizer**」即可直接安装；后续更新只需在插件市场点击升级即可无损保留配置。
 
 > 本仓库已完成隐私与环境信息脱敏（无任何个人 Cookie、API Key、内网 IP 或账号密码），所有敏感配置均需在 MoviePilot 插件界面中自行填写。
 
@@ -83,7 +83,7 @@ https://github.com/wei9527633/MoviePilot-Plugins/
        --data-urlencode "repo_url=local://JavOrganizer?path=/config/local_plugins/JavOrganizer&version=v3" \
        --data-urlencode "force=true"
      ```
-   - 如使用插件市场本地仓库，在添加 `local://JavOrganizer?path=/config/local_plugins/JavOrganizer&version=v3` 后搜索「**成人电影刮削整理**」点击安装/更新即可。
+   - 如使用插件市场本地仓库，在添加 `local://JavOrganizer?path=/config/local_plugins/JavOrganizer&version=v3` 后搜索「**JavOrganizer**」点击安装/更新即可。
 
 3. **验证全部 25 项单元测试**：
    ```bash

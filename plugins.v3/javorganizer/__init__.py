@@ -51,10 +51,10 @@ _U115_DIR_CACHE: Tuple[float, List[str]] = (0.0, [])
 
 
 class JavOrganizer(_PluginBase):
-    plugin_name = "成人电影刮削整理"
+    plugin_name = "JavOrganizer"
     plugin_desc = "qB 与 115 转存双入口自动化：番号识别、多源刮削、Gemini 中文翻译、封面裁切水印、4级字幕同步、115 分流上传、OneSTRM 与 Emby 联动。"
     plugin_icon = "mdi-movie-open-star"
-    plugin_version = "1.0.1"
+    plugin_version = "1.0.2"
     plugin_author = "wei9527633"
     author_url = "https://github.com/wei9527633"
     plugin_config_prefix = "javorganizer_"

@@ -1,4 +1,4 @@
-# MoviePilot-Plugins — JavOrganizer (V1.0.6)
+# MoviePilot-Plugins — JavOrganizer (V1.0.7)
 
 专为 **MoviePilot v3** 打造的成人电影（JAV / 素人 / 无码 / FC2 / 国产传媒）全自动识别、多源聚合刮削、AI 中文翻译、封面裁切角标、字幕同步、115 分流上传与 Emby / OneSTRM 联动插件。
 
@@ -25,7 +25,11 @@ https://github.com/wei9527633/MoviePilot-Plugins/
 
 ## 二、版本更新日志
 
-### V1.0.6（当前版本）
+### V1.0.7（当前版本）
+- **新增「手动识别与重新刮削（指定 115 目录）」面板与接口**：直接在插件配置页面输入失败或缺失元数据的 115 影片目录（支持单目录或父目录批量，也可填写「强制指定番号」），打开「保存后立即执行手动重刮」即可一键重新刮削翻译、覆盖上传新 `.nfo`/高清海报/缩略图到 115 并同步刷新 Emby（无需重新下载）。
+- **增强 `AVBase` 带前缀搜索与多商品合并**：针对已脱离 FANZA 的 Prestige 等厂牌新片（如 `ABF-399`），当 `/works/<番号>` 直查 404 时自动通过 `AVBase` 搜索定位 `/works/prestige:<番号>`，并合并多个 `products` 节点补全完整简介、导演、片长与官方无水印高清封面。
+
+### V1.0.6
 - **增强 `AVBase` 完整元数据解析**：深度解析 `__NEXT_DATA__` 结构化 JSON，支持抓取官方高清无水印封面、真实女优名、完整剧情简介、厂牌/系列、发售日与剧照。
 - **素人番号防失联多源兜底**：将 `AVBase` 加入 `amateur`（如 `550ENE`、`390JAC` 等）优先刮削链路（`MGStage → AVBase → JavDB`），在 MGStage 地区锁且 JavDB 触发 403 限流时仍能完整刮削入库。
 
@@ -68,6 +72,7 @@ https://github.com/wei9527633/MoviePilot-Plugins/
 | **角标与字幕** | `角标风格/字体/位置` / `破解模型角标` / `4级字幕` | 表单支持实时预览角标效果；自定义字体放 `/config/plugins/JavOrganizer/fonts/` |
 | **115 转存防风控** | `115 Cookie` | 按 `CID=xxx; KID=xxx; SEID=xxx; UID=xxx` 填写，开启生活事件驱动大幅降低风控概率 |
 | **媒体库联动** | `OneSTRM Webhook` / `自动刷新 Emby` | 填入 OneSTRM `/update_db/moviepilot` 地址可秒触发 `.strm`，并同步中文标题/简介与女优头像 |
+| **手动重刮（115 目录）** | `待重新刮削的 115 目录` / `强制指定番号` | 对已入库但缺简介或识别失败的 115 目录直接手动重刮、重绘封面并同步刷新 Emby，无需重下 |
 | **M-Team（可选）** | `馒头 LTX 批量下载` | **默认关闭**，开启前请确认已配好站点并保留 Free 过滤与磁盘保护阈值 |
 
 ---
@@ -76,11 +81,11 @@ https://github.com/wei9527633/MoviePilot-Plugins/
 
 ```text
 MoviePilot-Plugins/
-├── package.v3.json          # MoviePilot v3 插件清单描述文件（1.0.6）
+├── package.v3.json          # MoviePilot v3 插件清单描述文件（1.0.7）
 ├── README.md                # 本仓库说明
 ├── 安装与配置说明.md          # 完整安装、配置与排错指南
 ├── plugins.v3/
 │   └── javorganizer/        # JavOrganizer 主源码、内置字体与刮削器
 └── tests/
-    └── test_core.py         # 28 项核心单元测试
+    └── test_core.py         # 30 项核心单元测试
 ```

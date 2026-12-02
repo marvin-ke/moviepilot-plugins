@@ -54,7 +54,7 @@ class JavOrganizer(_PluginBase):
     plugin_name = "JavOrganizer"
     plugin_desc = "qB 与 115 转存双入口自动化：番号识别、多源刮削、Gemini 中文翻译、封面裁切水印、4级字幕同步、115 分流上传、OneSTRM 与 Emby 联动。"
     plugin_icon = "mdi-movie-open-star"
-    plugin_version = "1.0.6"
+    plugin_version = "1.0.7"
     plugin_author = "wei9527633"
     author_url = "https://github.com/wei9527633"
     plugin_config_prefix = "javorganizer_"
@@ -77,6 +77,7 @@ class JavOrganizer(_PluginBase):
         self._cleanup_lock = threading.Lock()
         self._rescue_lock = threading.Lock()
         self._rescue_exec_lock = threading.Lock()
+        self._manual_rescrape_lock = threading.Lock()
         self._rescue_inflight: set[str] = set()
         self._last_115_full_scan: float = 0.0
 
@@ -141,6 +142,26 @@ class JavOrganizer(_PluginBase):
                 self._config = cfg
                 self.update_config(cfg)
                 threading.Thread(target=self.run_mteam_batch, daemon=True).start()
+            if bool(cfg.get("manual_rescrape_run_once", False)):
+                manual_dirs = str(cfg.get("manual_rescrape_dir", "") or "").strip()
+                manual_num = str(cfg.get("manual_rescrape_number", "") or "").strip()
+                refresh_art = bool(cfg.get("manual_rescrape_refresh_artwork", True))
+                sync_emby = bool(cfg.get("manual_rescrape_sync_emby", True))
+                cfg["manual_rescrape_run_once"] = False
+                self._config = cfg
+                self.update_config(cfg)
+                if manual_dirs:
+                    threading.Thread(
+                        target=self.run_manual_rescrape_dirs,
+                        args=(manual_dirs,),
+                        kwargs={
+                            "override_number": manual_num,
+                            "refresh_artwork": refresh_art,
+                            "sync_emby": sync_emby,
+                            "force_scrape": True,
+                        },
+                        daemon=True,
+                    ).start()
 
     def get_state(self) -> bool:
         return self._enabled
@@ -262,6 +283,14 @@ class JavOrganizer(_PluginBase):
                 "auth": "bear",
                 "summary": "按指定 115 路径补发 STRM 通知",
                 "description": "解析指定 115 视频文件或目录的 fileid 并向 OneSTRM 补发完整 TransferComplete Webhook",
+            },
+            {
+                "path": "/manual_rescrape",
+                "endpoint": self.api_manual_rescrape,
+                "methods": ["GET", "POST"],
+                "auth": "bear",
+                "summary": "手动指定 115 目录重新识别与刮削",
+                "description": "根据手动输入的 115 影片目录（或父目录）重新识别/指定番号、强制刮削翻译、生成封面与 NFO 上传到 115 并同步刷新 Emby",
             },
         ]
 
@@ -1963,6 +1992,226 @@ class JavOrganizer(_PluginBase):
             **actors_sync,
         }
 
+    def run_manual_rescrape_dirs(
+        self,
+        dirs_text: str,
+        override_number: str = "",
+        refresh_artwork: bool = True,
+        sync_emby: bool = True,
+        force_scrape: bool = True,
+    ) -> Dict[str, Any]:
+        """Manually re-identify/re-scrape specified 115 video directories, upload NFO/artwork, and sync Emby."""
+        if not self._scraper or not self._translator:
+            self.init_plugin(self._config)
+
+        raw_lines = [ln.strip() for ln in str(dirs_text or "").splitlines() if ln.strip()]
+        if not raw_lines:
+            return {"success": False, "message": "请输入至少一个 115 目录路径"}
+
+        results: List[Dict[str, Any]] = []
+        with self._manual_rescrape_lock:
+            sc = StorageChain()
+            targets: List[Tuple[str, FileItem, FileItem]] = []
+
+            for raw_dir in raw_lines:
+                clean_path = "/" + raw_dir.strip().strip("/")
+                with _U115_LOCK:
+                    item = sc.get_item(FileItem(storage="u115", path=clean_path + "/")) or sc.get_item(
+                        FileItem(storage="u115", path=clean_path)
+                    )
+                    if not item:
+                        msg = f"115 路径不存在: {clean_path}"
+                        logger.warning(f"[JavOrganizer] 手动重刮失败: {msg}")
+                        self._add_history("手动重刮", override_number.strip().upper() or PurePosixPath(clean_path).name, "", clean_path, clean_path, [], "", "失败", msg)
+                        results.append({"dir": clean_path, "success": False, "reason": "not_found"})
+                        continue
+
+                    if item.type != "dir":
+                        if is_video_file(item.name):
+                            parent_path = str(PurePosixPath(item.path).parent)
+                            parent_item = sc.get_item(FileItem(storage="u115", path=parent_path.rstrip("/") + "/")) or sc.get_item(
+                                FileItem(storage="u115", path=parent_path)
+                            )
+                            if parent_item:
+                                targets.append((parent_path, parent_item, item))
+                        continue
+
+                    entries = sc.list_files(item, recursion=False) or []
+                    direct_videos = [f for f in entries if f.type == "file" and is_video_file(f.name)]
+                    if direct_videos:
+                        for v in direct_videos:
+                            targets.append((clean_path, item, v))
+                    else:
+                        child_dirs = [f for f in entries if f.type == "dir"]
+                        for cdir in child_dirs:
+                            cpath = "/" + cdir.path.strip("/")
+                            cfiles = sc.list_files(cdir, recursion=False) or []
+                            for v in cfiles:
+                                if v.type == "file" and is_video_file(v.name):
+                                    targets.append((cpath, cdir, v))
+                            time.sleep(0.2)
+
+            override_clean = override_number.strip().upper()
+            apply_override = bool(override_clean and len(targets) == 1)
+
+            for idx, (folder_clean, folder_diritem, video_item) in enumerate(targets):
+                if idx > 0:
+                    time.sleep(0.5)
+                parsed = parse_file(video_item.name) or parse_file(f"{PurePosixPath(folder_clean).name}.mp4")
+                if apply_override:
+                    ov = parse_file(f"{override_clean}.mp4")
+                    if parsed:
+                        parsed.number = ov.number if ov else override_clean
+                        if ov:
+                            parsed.category = ov.category
+                    else:
+                        parsed = ov or ParsedFile(raw_name=video_item.name, number=override_clean, category="censored", ext=PurePosixPath(video_item.name).suffix or ".mp4")
+
+                if not parsed:
+                    msg = f"无法识别番号，请在“强制指定番号”中填写后重试: {video_item.name}"
+                    logger.warning(f"[JavOrganizer] 手动重刮失败 ({folder_clean}): {msg}")
+                    self._add_history("手动重刮", PurePosixPath(folder_clean).name, "", video_item.path, video_item.path, [], "", "失败", msg)
+                    results.append({"dir": folder_clean, "file": video_item.name, "success": False, "reason": "unrecognized"})
+                    continue
+
+                meta = self._scraper.scrape(parsed, force_refresh=force_scrape)
+                if not meta or meta.source == "local":
+                    msg = f"未匹配到在线元数据 ({parsed.number})"
+                    logger.warning(f"[JavOrganizer] 手动重刮失败 ({folder_clean}): {msg}")
+                    self._add_history("手动重刮", parsed.number, "", video_item.path, video_item.path, [], "", "失败", msg)
+                    results.append({"dir": folder_clean, "number": parsed.number, "success": False, "reason": "no_online_meta"})
+                    continue
+
+                src_title = meta.original_title or meta.title
+                if parsed.category == "domestic":
+                    from .translator import to_simplified
+                    meta.title_zh = to_simplified(meta.title_zh or meta.title)
+                    if meta.plot and not meta.plot_zh:
+                        meta.plot_zh = to_simplified(meta.plot)
+                else:
+                    if src_title:
+                        meta.title_zh = self._translator.translate_text(src_title, kind="title") or meta.title_zh
+                    if getattr(self._translator, "plot_translate_mode", "follow_ai") == "off":
+                        meta.plot_zh = ""
+                    elif meta.plot:
+                        meta.plot_zh = self._translator.translate_plot(meta.plot) or meta.plot_zh
+                self._scraper.save_cache(meta)
+
+                use_stem = PurePosixPath(video_item.name).stem
+                use_crack_model = bool(self._config.get("watermark_crack_model", True))
+                badges = self._filter_enabled_badges(parsed.get_watermark_badges(use_crack_model_badge=use_crack_model))
+
+                with tempfile.TemporaryDirectory(prefix="javorg_man_") as td:
+                    tmp = Path(td)
+                    nfo_path = write_nfo(tmp, stem=use_stem, meta=meta, parsed=parsed)
+                    files_to_upload = [nfo_path]
+
+                    if refresh_artwork:
+                        art_files = generate_artwork_files(
+                            out_dir=tmp,
+                            stem=use_stem,
+                            cover_url=meta.cover_url,
+                            poster_url=meta.poster_url,
+                            badges=badges,
+                            watermark_enabled=bool(self._config.get("watermark_enabled", True)),
+                            watermark_style=str(self._config.get("watermark_style", "pill_row") or "pill_row"),
+                            watermark_position=str(self._config.get("watermark_position", "top_left") or "top_left"),
+                            watermark_thumb=bool(self._config.get("watermark_thumb", True)),
+                            watermark_font=str(self._config.get("watermark_font", "pmzd") or "pmzd"),
+                            watermark_custom_font=str(self._config.get("watermark_custom_font", "") or "").strip(),
+                            proxy=str(self._config.get("proxy", "") or "").strip() or None,
+                            use_mp_proxy=bool(self._config.get("use_mp_proxy", True)),
+                        )
+                        files_to_upload.extend(art_files.values())
+
+                    with _U115_LOCK:
+                        u115_oper = Cloud115Watcher.get_u115_oper(sc)
+                        existing = {it.name: it for it in (sc.list_files(folder_diritem, recursion=False) or [])}
+                        for gf in files_to_upload:
+                            if gf.name in existing and u115_oper:
+                                try:
+                                    u115_oper.delete(existing[gf.name])
+                                except Exception:
+                                    pass
+                            sc.upload_file(folder_diritem, gf, gf.name)
+
+                    if bool(self._config.get("mirror_local_media", True)) and folder_clean.startswith("/媒体库"):
+                        local_dir = Path(folder_clean)
+                        local_dir.mkdir(parents=True, exist_ok=True)
+                        for gf in files_to_upload:
+                            shutil.copy2(gf, local_dir / gf.name)
+
+                webhook_url = str(self._config.get("webhook_url", "") or "").strip()
+                if webhook_url:
+                    local_dir = Path(folder_clean)
+                    has_strm = local_dir.is_dir() and any(f.suffix.lower() == ".strm" for f in local_dir.iterdir() if f.is_file())
+                    if not has_strm:
+                        self._send_webhook(webhook_url, video_item, folder_clean, target_diritem=folder_diritem)
+
+                if sync_emby and bool(self._config.get("emby_refresh_enabled", True)):
+                    self._refresh_emby(video_item, actors=meta.actors, meta=meta)
+
+                self._add_history(
+                    "手动重刮",
+                    parsed.number,
+                    meta.display_title,
+                    video_item.path,
+                    video_item.path,
+                    badges,
+                    "",
+                    "成功",
+                    f"源:{','.join(meta.sources_used)}",
+                )
+                logger.info(f"[JavOrganizer] 完成手动重刮 [{parsed.number}]: {folder_clean} (源={','.join(meta.sources_used)}, 有简介={bool(meta.display_plot)})")
+                results.append(
+                    {
+                        "dir": folder_clean,
+                        "number": parsed.number,
+                        "success": True,
+                        "title_zh": meta.display_title,
+                        "plot_zh": meta.display_plot[:120],
+                        "cover_url": meta.cover_url,
+                        "sources_used": meta.sources_used,
+                    }
+                )
+
+        ok_count = sum(1 for r in results if r.get("success"))
+        return {"success": ok_count > 0 or len(results) == 0, "total": len(results), "ok": ok_count, "items": results}
+
+    def api_manual_rescrape(
+        self,
+        dir_path: str = "",
+        number: str = "",
+        refresh_artwork: bool = True,
+        sync_emby: bool = True,
+        force_scrape: bool = True,
+        sync: bool = False,
+    ):
+        target_dirs = (dir_path or "").strip() or str(self._config.get("manual_rescrape_dir", "") or "").strip()
+        if not target_dirs:
+            return {"success": False, "message": "请提供 115 目录路径 (dir_path)"}
+        lines = [ln.strip() for ln in target_dirs.splitlines() if ln.strip()]
+        if sync or len(lines) == 1:
+            return self.run_manual_rescrape_dirs(
+                target_dirs,
+                override_number=number,
+                refresh_artwork=refresh_artwork,
+                sync_emby=sync_emby,
+                force_scrape=force_scrape,
+            )
+        threading.Thread(
+            target=self.run_manual_rescrape_dirs,
+            args=(target_dirs,),
+            kwargs={
+                "override_number": number,
+                "refresh_artwork": refresh_artwork,
+                "sync_emby": sync_emby,
+                "force_scrape": force_scrape,
+            },
+            daemon=True,
+        ).start()
+        return {"success": True, "async": True, "message": f"已启动后台手动重刮任务（共 {len(lines)} 个目录）"}
+
     # ------------------------------------------------------------------
     # Dynamic 115 directory options for UI form
     # ------------------------------------------------------------------
@@ -2506,7 +2755,6 @@ class JavOrganizer(_PluginBase):
                                         "props": {
                                             "model": "webhook_url",
                                             "label": "OneSTRM Webhook 补发地址",
-                                            "placeholder": "http://<OneSTRM_IP>:18003/update_db/moviepilot",
                                         },
                                     }
                                 ],
@@ -2525,6 +2773,70 @@ class JavOrganizer(_PluginBase):
                                         "props": {"model": "emby_refresh_delay", "label": "Emby 刷新延迟(秒)", "type": "number"},
                                     }
                                 ],
+                            },
+                        ],
+                    },
+                    {
+                        "component": "VRow",
+                        "content": [
+                            {
+                                "component": "VCol",
+                                "props": {"cols": 12},
+                                "content": [
+                                    {
+                                        "component": "VAlert",
+                                        "props": {
+                                            "type": "info",
+                                            "variant": "tonal",
+                                            "density": "compact",
+                                            "text": "手动识别与重新刮削（115 目录补救）：填写 115 影片目录（支持单个目录或父目录批量，一行一个），开启“保存后立即执行手动重刮”并保存，即可重新刮削元数据、生成封面与 NFO 上传到 115 并同步更新 Emby（无需重新下载）。",
+                                        },
+                                    }
+                                ],
+                            },
+                            {
+                                "component": "VCol",
+                                "props": {"cols": 12, "md": 8},
+                                "content": [
+                                    {
+                                        "component": "VTextarea",
+                                        "props": {
+                                            "model": "manual_rescrape_dir",
+                                            "label": "待重新刮削的 115 目录（单部目录或父目录批量，一行一个）",
+                                            "placeholder": "/媒体库/小姐姐/岛国AV/无码破解/ABF-399",
+                                            "rows": 2,
+                                        },
+                                    }
+                                ],
+                            },
+                            {
+                                "component": "VCol",
+                                "props": {"cols": 12, "md": 4},
+                                "content": [
+                                    {
+                                        "component": "VTextField",
+                                        "props": {
+                                            "model": "manual_rescrape_number",
+                                            "label": "强制指定番号（可选，单目录识别失败时填写）",
+                                            "placeholder": "留空自动识别，如 ABF-399",
+                                        },
+                                    }
+                                ],
+                            },
+                            {
+                                "component": "VCol",
+                                "props": {"cols": 12, "md": 4},
+                                "content": [{"component": "VSwitch", "props": {"model": "manual_rescrape_refresh_artwork", "label": "重下封面并重绘角标"}}],
+                            },
+                            {
+                                "component": "VCol",
+                                "props": {"cols": 12, "md": 4},
+                                "content": [{"component": "VSwitch", "props": {"model": "manual_rescrape_sync_emby", "label": "同步刷新 Emby 与女优头像"}}],
+                            },
+                            {
+                                "component": "VCol",
+                                "props": {"cols": 12, "md": 4},
+                                "content": [{"component": "VSwitch", "props": {"model": "manual_rescrape_run_once", "label": "保存后立即执行手动重刮"}}],
                             },
                         ],
                     },
@@ -2658,6 +2970,11 @@ class JavOrganizer(_PluginBase):
             "webhook_url": "",
             "emby_refresh_enabled": True,
             "emby_refresh_delay": 10,
+            "manual_rescrape_dir": "",
+            "manual_rescrape_number": "",
+            "manual_rescrape_refresh_artwork": True,
+            "manual_rescrape_sync_emby": True,
+            "manual_rescrape_run_once": False,
             "mteam_enabled": False,
             "mteam_run_once": False,
             "mteam_keyword": "LTX",

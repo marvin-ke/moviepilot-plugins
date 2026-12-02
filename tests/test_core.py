@@ -596,6 +596,79 @@ class TestNfoAndTranslator(unittest.TestCase):
         self.assertEqual(meta.genres, ["美尻", "素人"])
         self.assertEqual(meta.sample_images, ["https://example.com/l1.jpg"])
 
+    def test_avbase_search_fallback_and_multi_product_merge(self):
+        import json
+        from unittest.mock import patch
+        from bs4 import BeautifulSoup
+        from javorganizer.scrapers import avbase
+        from javorganizer.scrapers.base import HttpClient
+
+        search_html = '<html><body><a href="/works/date/2026-11-12">date</a><a href="/works/prestige:ABF-399">ABF-399</a></body></html>'
+        next_payload = {
+            "props": {
+                "pageProps": {
+                    "work": {
+                        "work_id": "ABF-399",
+                        "title": "ヤリたいエロ尻インフルエンサー 涼森れむ",
+                        "min_date": "Thu Nov 12 2026 09:00:00 GMT+0900 (Japan Standard Time)",
+                        "casts": [{"actor": {"name": "涼森れむ"}}],
+                        "genres": [{"name": "美尻"}],
+                        "products": [
+                            {
+                                "source": "fanza",
+                                "product_id": "118abf399",
+                                "image_url": "https://pics.dmm.co.jp/mono/movie/adult/118abf399/118abf399pl.jpg",
+                                "maker": {"name": "プレステージ"},
+                                "label": {"name": "ABSOLUTELY FANTASIA"},
+                                "series": None,
+                                "iteminfo": {"director": "肩ひろし", "volume": "125"},
+                            },
+                            {
+                                "source": "mgstage",
+                                "product_id": "ABF-399",
+                                "image_url": "https://image.mgstage.com/images/prestige/abf/399/pb_e_abf-399.jpg",
+                                "maker": {"name": "プレステージ"},
+                                "series": {"name": "ヤリたいエロ尻インフルエンサー"},
+                                "iteminfo": {"description": "プレステージ専属女優『涼森 れむ』のエロ尻をとことん堪能！"},
+                            },
+                        ],
+                    }
+                }
+            }
+        }
+        detail_html = f'<html><body><script id="__NEXT_DATA__" type="application/json">{json.dumps(next_payload)}</script></body></html>'
+        client = HttpClient(use_mp_proxy=False)
+        with patch.object(
+            client,
+            "get_soup",
+            side_effect=[None, BeautifulSoup(search_html, "lxml"), BeautifulSoup(detail_html, "lxml")],
+        ):
+            meta = avbase.scrape(client, "ABF-399")
+        self.assertIsNotNone(meta)
+        self.assertEqual(meta.director, "肩ひろし")
+        self.assertEqual(meta.runtime, 125)
+        self.assertEqual(meta.series, "ヤリたいエロ尻インフルエンサー")
+        self.assertIn("エロ尻をとことん堪能", meta.plot)
+        self.assertEqual(meta.cover_url, "https://image.mgstage.com/images/prestige/abf/399/pb_e_abf-399.jpg")
+
+    def test_manual_rescrape_form_defaults_and_api(self):
+        from unittest.mock import patch
+        from javorganizer import JavOrganizer
+
+        plugin = JavOrganizer.__new__(JavOrganizer)
+        apis = {ep["path"]: ep for ep in plugin.get_api()}
+        self.assertIn("/manual_rescrape", apis)
+        with patch.object(JavOrganizer, "_fetch_u115_dir_options", return_value=["/媒体库/小姐姐"]):
+            form, defaults = plugin.get_form()
+        self.assertEqual(defaults["manual_rescrape_dir"], "")
+        self.assertEqual(defaults["manual_rescrape_number"], "")
+        self.assertTrue(defaults["manual_rescrape_refresh_artwork"])
+        self.assertTrue(defaults["manual_rescrape_sync_emby"])
+        self.assertFalse(defaults["manual_rescrape_run_once"])
+        form_text = str(form)
+        self.assertIn("manual_rescrape_dir", form_text)
+        self.assertIn("manual_rescrape_run_once", form_text)
+
 
 if __name__ == "__main__":
     unittest.main()

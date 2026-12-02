@@ -53,6 +53,7 @@ class Translator:
         self.proxy = self._resolve_proxy(proxy, use_mp_proxy)
         mode = (plot_translate_mode or "follow_ai").lower().strip()
         self.plot_translate_mode = mode if mode in ("follow_ai", "google", "off") else "follow_ai"
+        self.last_ai_error: str = ""
 
     @staticmethod
     def _resolve_proxy(proxy: Optional[str], use_mp_proxy: bool) -> str:
@@ -93,9 +94,38 @@ class Translator:
             return ""
         return ""
 
+    @staticmethod
+    def _log_warn(msg: str) -> None:
+        try:
+            from app.log import logger  # type: ignore
+
+            logger.warn(msg)
+        except Exception:
+            pass
+
+    @staticmethod
+    def _build_gemini_config():
+        try:
+            from google.genai import types  # type: ignore
+
+            off_threshold = getattr(types.HarmBlockThreshold, "OFF", types.HarmBlockThreshold.BLOCK_NONE)
+            cats = [
+                types.HarmCategory.HARM_CATEGORY_HARASSMENT,
+                types.HarmCategory.HARM_CATEGORY_HATE_SPEECH,
+                types.HarmCategory.HARM_CATEGORY_SEXUALLY_EXPLICIT,
+                types.HarmCategory.HARM_CATEGORY_DANGEROUS_CONTENT,
+            ]
+            return types.GenerateContentConfig(
+                safety_settings=[types.SafetySetting(category=c, threshold=off_threshold) for c in cats]
+            )
+        except Exception:
+            return None
+
     def _translate_gemini(self, prompt: str) -> str:
         if not self.api_key:
+            self.last_ai_error = "missing_api_key"
             return ""
+        http_client = None
         try:
             import httpx
             from google import genai  # type: ignore
@@ -104,16 +134,43 @@ class Translator:
             if self.base_url:
                 http_opts["base_url"] = self.base_url
             if self.proxy:
-                http_opts["httpx_client"] = httpx.Client(proxy=self.proxy, timeout=30)
+                http_client = httpx.Client(proxy=self.proxy, timeout=30)
+                http_opts["httpx_client"] = http_client
             client = genai.Client(api_key=self.api_key, http_options=http_opts or None)
-            resp = client.models.generate_content(
-                model=self.model,
-                contents=prompt,
-            )
+            cfg_obj = self._build_gemini_config()
+            kwargs: Dict[str, object] = {"model": self.model, "contents": prompt}
+            if cfg_obj is not None:
+                kwargs["config"] = cfg_obj
+            resp = client.models.generate_content(**kwargs)
             txt = (getattr(resp, "text", None) or "").strip()
-            return txt
-        except Exception:
+            if txt:
+                self.last_ai_error = ""
+                return txt
+
+            pf = getattr(resp, "prompt_feedback", None)
+            block_reason = getattr(pf, "block_reason", None) if pf is not None else None
+            cands = getattr(resp, "candidates", None) or []
+            finish_reason = getattr(cands[0], "finish_reason", None) if cands else None
+            if block_reason:
+                reason = f"blocked:{block_reason}"
+            elif finish_reason:
+                reason = f"finish:{finish_reason}"
+            else:
+                reason = "empty_response"
+            self.last_ai_error = reason
+            self._log_warn(f"[JavOrganizer] Gemini 未返回译文 ({self.model}): {reason}")
             return ""
+        except Exception as e:
+            err = f"{type(e).__name__}: {str(e)[:120]}"
+            self.last_ai_error = err
+            self._log_warn(f"[JavOrganizer] Gemini 调用异常 ({self.model}): {err}")
+            return ""
+        finally:
+            if http_client is not None:
+                try:
+                    http_client.close()
+                except Exception:
+                    pass
 
     def _translate_openai(self, prompt: str) -> str:
         if not self.api_key:
@@ -192,13 +249,23 @@ class Translator:
 
         return meta
 
-    def translate_title_and_plot(self, title: str, plot: str = "") -> Tuple[str, str, bool]:
+    def translate_title_and_plot(
+        self,
+        title: str,
+        plot: str = "",
+        fallback_google_on_block: bool = False,
+    ) -> Tuple[str, str, bool]:
         """Translate title and optional plot in one structured AI JSON request. Returns (title_zh, plot_zh, used_ai)."""
         src_title = (title or "").strip()
         src_plot = (plot or "").strip()
         want_plot = bool(src_plot and self.plot_translate_mode == "follow_ai")
 
         if self.provider not in ("gemini", "openai") or not self.api_key or not src_title:
+            if fallback_google_on_block and src_title:
+                t_g = to_simplified(self._translate_google(src_title) or "")
+                p_g = to_simplified(self._translate_google(src_plot) or "") if want_plot else ""
+                if t_g:
+                    return t_g, p_g, False
             return "", "", False
 
         payload: Dict[str, str] = {"title": src_title}
@@ -221,6 +288,8 @@ class Translator:
                     if want_plot and not out_plot:
                         p_raw = self._translate_gemini(f"将以下日本成人影片剧情简介精准翻译为自然流畅的简体中文，只输出译文：\n{src_plot}") if self.provider == "gemini" else self._translate_openai(f"将以下日本成人影片剧情简介精准翻译为自然流畅的简体中文，只输出译文：\n{src_plot}")
                         out_plot = to_simplified(p_raw) if p_raw else ""
+                        if not out_plot and fallback_google_on_block:
+                            out_plot = to_simplified(self._translate_google(src_plot) or "")
                     return out_title, out_plot, True
             except Exception:
                 pass
@@ -229,6 +298,11 @@ class Translator:
         t_prompt = f"将以下日本成人影片标题精准翻译为自然流畅的简体中文（女优名用中文），只输出译文：\n{src_title}"
         t_raw = self._translate_gemini(t_prompt) if self.provider == "gemini" else self._translate_openai(t_prompt)
         if not t_raw:
+            if fallback_google_on_block:
+                t_g = to_simplified(self._translate_google(src_title) or "")
+                p_g = to_simplified(self._translate_google(src_plot) or "") if want_plot else ""
+                if t_g:
+                    return t_g, p_g, False
             return "", "", False
         out_title = to_simplified(t_raw)
         out_plot = ""
@@ -236,6 +310,8 @@ class Translator:
             p_prompt = f"将以下日本成人影片剧情简介精准翻译为自然流畅的简体中文，只输出译文：\n{src_plot}"
             p_raw = self._translate_gemini(p_prompt) if self.provider == "gemini" else self._translate_openai(p_prompt)
             out_plot = to_simplified(p_raw) if p_raw else ""
+            if not out_plot and fallback_google_on_block:
+                out_plot = to_simplified(self._translate_google(src_plot) or "")
         return out_title, out_plot, True
 
     def translate_srt_blocks(self, srt_text: str, batch_size: int = 25) -> str:

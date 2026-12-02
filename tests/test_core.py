@@ -811,6 +811,63 @@ class TestNfoAndTranslator(unittest.TestCase):
         self.assertEqual(kwargs["transferinfo"].target_item.path, target_item.path)
         self.assertEqual(kwargs["download_hash"], "abc123")
 
+    def test_gemini_safety_settings_and_block_reason(self):
+        import sys
+        import types
+        from types import SimpleNamespace
+        from unittest.mock import MagicMock, patch
+
+        fake_client_inst = MagicMock()
+        fake_client_inst.models.generate_content.return_value = SimpleNamespace(
+            text="",
+            prompt_feedback=SimpleNamespace(block_reason="PROHIBITED_CONTENT"),
+            candidates=[],
+        )
+        fake_genai = types.ModuleType("google.genai")
+        fake_genai.Client = MagicMock(return_value=fake_client_inst)
+        fake_types = types.ModuleType("google.genai.types")
+        fake_types.HarmCategory = SimpleNamespace(
+            HARM_CATEGORY_HARASSMENT="HARASSMENT",
+            HARM_CATEGORY_HATE_SPEECH="HATE",
+            HARM_CATEGORY_SEXUALLY_EXPLICIT="SEXUAL",
+            HARM_CATEGORY_DANGEROUS_CONTENT="DANGEROUS",
+        )
+        fake_types.HarmBlockThreshold = SimpleNamespace(OFF="OFF", BLOCK_NONE="BLOCK_NONE")
+        fake_types.SafetySetting = lambda category, threshold: {"category": category, "threshold": threshold}
+        fake_types.GenerateContentConfig = lambda safety_settings: {"safety_settings": safety_settings}
+        fake_genai.types = fake_types
+        fake_google = types.ModuleType("google")
+        fake_google.genai = fake_genai
+
+        tr = Translator(provider="gemini", api_key="AQ.test_key_placeholder", model="gemini-4-hydrogen", use_mp_proxy=False)
+        with patch.dict(sys.modules, {"google": fake_google, "google.genai": fake_genai, "google.genai.types": fake_types}):
+            out = tr._translate_gemini("test prompt")
+
+        self.assertEqual(out, "")
+        self.assertEqual(tr.last_ai_error, "blocked:PROHIBITED_CONTENT")
+        call_kwargs = fake_client_inst.models.generate_content.call_args.kwargs
+        self.assertIn("config", call_kwargs)
+        self.assertEqual(len(call_kwargs["config"]["safety_settings"]), 4)
+        self.assertTrue(all(s["threshold"] == "OFF" for s in call_kwargs["config"]["safety_settings"]))
+
+    def test_translate_title_and_plot_google_fallback_on_block(self):
+        from unittest.mock import patch
+
+        tr = Translator(provider="gemini", api_key="AQ.test_key_placeholder", model="gemini-4-hydrogen", use_mp_proxy=False)
+        with patch.object(tr, "_translate_gemini", return_value=""):
+            with patch.object(tr, "_translate_google", side_effect=["兜底标题", "兜底简介"]):
+                t_zh, p_zh, used_ai = tr.translate_title_and_plot("タイトル", "あらすじ", fallback_google_on_block=True)
+        self.assertFalse(used_ai)
+        self.assertEqual(t_zh, "兜底标题")
+        self.assertEqual(p_zh, "兜底简介")
+
+        with patch.object(tr, "_translate_gemini", return_value=""):
+            with patch.object(tr, "_translate_google", side_effect=AssertionError("default must stay strict")):
+                t2, p2, used2 = tr.translate_title_and_plot("タイトル", "あらすじ")
+        self.assertFalse(used2)
+        self.assertEqual(t2, "")
+        self.assertEqual(p2, "")
+
 
 if __name__ == "__main__":
     unittest.main()

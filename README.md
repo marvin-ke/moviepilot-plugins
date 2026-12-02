@@ -1,4 +1,4 @@
-# MoviePilot-Plugins — JavOrganizer (V1.1.0)
+# MoviePilot-Plugins — JavOrganizer (V1.1.1)
 
 专为 **MoviePilot v3** 打造的成人电影（JAV / 素人 / 无码 / FC2 / 国产传媒）全自动识别、多源聚合刮削、AI 中文翻译、封面裁切角标、字幕同步、115 分流上传与 Emby / OneSTRM 联动插件。
 
@@ -25,7 +25,10 @@ https://github.com/wei9527633/MoviePilot-Plugins/
 
 ## 二、版本更新日志
 
-### V1.1.0（当前版本）
+### V1.1.1（当前版本）
+- **Gemini 安全阈值放开与硬拦截自动兜底**：调用 Gemini 时显式将 4 项可配置安全分类（骚扰/仇恨/色情/危险内容）阈值设为 `OFF`（不支持 `OFF` 时兼容回退 `BLOCK_NONE`），大幅降低常规成人标题/简介误拦率；同时将真实拦截原因（如 `blocked:PROHIBITED_CONTENT`、`finish:SAFETY`）记录至插件告警日志，并在批量 AI 重译遇到平台级硬红线拦截时自动降级为 Google 翻译兜底补全。
+
+### V1.1.0
 - **左侧导航栏 + 手风琴折叠面板界面**：设置页重构为左侧「设置导航」（基础设置 / qB 入库 / 115 网盘 / 刮削与翻译 / 封面与字幕 / 外部联动 / 馒头与清理 / 手动工具）+ 右侧模块化卡片 + `VExpansionPanels` 可折叠子分组，本地目录字段支持 MP 原生 `VPathField` 可视化浏览。
 - **qBittorrent 下载器选型与负载分配修复**：修复插件原先优先查找键名 `"qb"`、忽略 MP「默认下载器」标记与自定义中文名称而误落回列表第一个 qB 的问题；在「qB 入库」新增多选下拉（留空自动优先采用 MP 默认 qB；多选时馒头推种按负载自动均衡分配，删种同步覆盖选中的多个 qB 实例）。
 - **TMDB 撞名剧集失败记录自动修复**：在 `TransferFailed` 自动接管将视频成功上传至 115 并完成刮削后，自动将 MP 原生 `TransferHistory` 中的红色失败记录更新为对应番号/标题的成功记录，避免无效重试告警（同时建议在 MP 目录设置中将 Jav 下载目录媒体类型设为「全部」）。
@@ -94,7 +97,7 @@ https://github.com/wei9527633/MoviePilot-Plugins/
 
 ```text
 MoviePilot-Plugins/
-├── package.v3.json          # MoviePilot v3 插件清单描述文件（1.1.0）
+├── package.v3.json          # MoviePilot v3 插件清单描述文件（1.1.1）
 ├── README.md                # 本仓库说明
 ├── 安装与配置说明.md          # 完整安装、配置与排错指南
 ├── icons/
@@ -102,5 +105,5 @@ MoviePilot-Plugins/
 ├── plugins.v3/
 │   └── javorganizer/        # JavOrganizer 主源码、内置字体与刮削器
 └── tests/
-    └── test_core.py         # 34 项核心单元测试
+    └── test_core.py         # 36 项核心单元测试
 ```

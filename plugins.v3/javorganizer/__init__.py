@@ -54,7 +54,7 @@ class JavOrganizer(_PluginBase):
     plugin_name = "JavOrganizer"
     plugin_desc = "qB 与 115 转存双入口自动化：番号识别、多源刮削、Gemini 中文翻译、封面裁切水印、4级字幕同步、115 分流上传、OneSTRM 与 Emby 联动。"
     plugin_icon = "https://raw.githubusercontent.com/wei9527633/MoviePilot-Plugins/main/icons/javorganizer.png"
-    plugin_version = "1.1.0"
+    plugin_version = "1.1.1"
     plugin_author = "wei9527633"
     author_url = "https://github.com/wei9527633"
     plugin_config_prefix = "javorganizer_"
@@ -2533,14 +2533,22 @@ class JavOrganizer(_PluginBase):
                     continue
 
                 src_title = meta.original_title or meta.title or u_num
-                title_zh, plot_zh, used_ai = self._translator.translate_title_and_plot(src_title, meta.plot)
-                if not used_ai:
+                title_zh, plot_zh, used_ai = self._translator.translate_title_and_plot(
+                    src_title, meta.plot, fallback_google_on_block=True
+                )
+                if not used_ai and not title_zh:
                     time.sleep(5)
-                    title_zh, plot_zh, used_ai = self._translator.translate_title_and_plot(src_title, meta.plot)
-                if not used_ai or not title_zh:
+                    title_zh, plot_zh, used_ai = self._translator.translate_title_and_plot(
+                        src_title, meta.plot, fallback_google_on_block=True
+                    )
+                if not title_zh:
                     status["failed"] += 1
-                    logger.warning(f"[JavOrganizer] 批量重译跳过 ({u_num}): AI 未返回有效译文")
+                    err_reason = getattr(self._translator, "last_ai_error", "") or "未知原因"
+                    logger.warning(f"[JavOrganizer] 批量重译跳过 ({u_num}): AI 与兜底翻译均失败 ({err_reason})")
                     continue
+                if not used_ai:
+                    err_reason = getattr(self._translator, "last_ai_error", "") or "AI 拦截"
+                    logger.warning(f"[JavOrganizer] 批量重译降级 Google 翻译 ({u_num}): {err_reason}")
 
                 meta.title_zh = title_zh
                 if getattr(self._translator, "plot_translate_mode", "follow_ai") == "off":

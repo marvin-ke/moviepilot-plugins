@@ -545,6 +545,57 @@ class TestNfoAndTranslator(unittest.TestCase):
         self.assertEqual(meta.title, "妄想ちゃん")
         self.assertEqual(meta.cover_url, "https://c0.jdbstatic.com/covers/3m/3MDkw.jpg")
 
+    def test_avbase_next_data_amateur(self):
+        import json
+        from unittest.mock import patch
+        from bs4 import BeautifulSoup
+        from javorganizer.scrapers import avbase
+        from javorganizer.scrapers.base import HttpClient
+
+        next_payload = {
+            "props": {
+                "pageProps": {
+                    "work": {
+                        "work_id": "550ENE-001",
+                        "title": "550ENE-001 東京カンチョー01 のあちゃん(23)",
+                        "min_date": "Tue Oct 26 2021 09:00:00 GMT+0900 (Japan Standard Time)",
+                        "casts": [{"actor": {"name": "七碧のあ"}}],
+                        "genres": [{"name": "美尻"}, {"name": "素人"}],
+                        "products": [
+                            {
+                                "product_id": "550ENE-001",
+                                "date": "Tue Oct 26 2021 09:00:00 GMT+0900 (Japan Standard Time)",
+                                "image_url": "https://image.mgstage.com/images/enema/sp/550ene/001/pake-03_sp-550ene-001.jpg",
+                                "maker": {"name": "ENEMA"},
+                                "label": {"name": "ENEMA_L"},
+                                "series": {"name": "東京カンチョー"},
+                                "iteminfo": {"description": "MGS動画限定の特典映像付き"},
+                                "sample_image_urls": [
+                                    {"s": "https://example.com/s1.jpg", "l": "https://example.com/l1.jpg"},
+                                ],
+                            }
+                        ],
+                    }
+                }
+            }
+        }
+        html = f'<html><body><h1>550ENE-001 fallback</h1><script id="__NEXT_DATA__" type="application/json">{json.dumps(next_payload)}</script></body></html>'
+        client = HttpClient(use_mp_proxy=False)
+        with patch.object(client, "get_soup", return_value=BeautifulSoup(html, "lxml")):
+            meta = avbase.scrape(client, "550ENE-001")
+        self.assertIsNotNone(meta)
+        self.assertEqual(meta.title, "東京カンチョー01 のあちゃん(23)")
+        self.assertEqual(meta.cover_url, "https://image.mgstage.com/images/enema/sp/550ene/001/pake-03_sp-550ene-001.jpg")
+        self.assertEqual([a.name for a in meta.actors], ["七碧のあ"])
+        self.assertEqual(meta.studio, "ENEMA")
+        self.assertEqual(meta.label, "ENEMA_L")
+        self.assertEqual(meta.series, "東京カンチョー")
+        self.assertEqual(meta.release_date, "2021-10-26")
+        self.assertEqual(meta.year, "2021")
+        self.assertEqual(meta.plot, "MGS動画限定の特典映像付き")
+        self.assertEqual(meta.genres, ["美尻", "素人"])
+        self.assertEqual(meta.sample_images, ["https://example.com/l1.jpg"])
+
 
 if __name__ == "__main__":
     unittest.main()

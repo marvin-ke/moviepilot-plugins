@@ -2,11 +2,12 @@
   "JavOrganizer": {
     "name": "JavOrganizer",
     "description": "qB 与 115 转存双入口自动化：番号识别、多源刮削、Gemini 中文翻译、封面裁切水印、4级字幕同步、115 分流上传、OneSTRM 与 Emby 联动。",
-    "version": "1.0.5",
+    "version": "1.0.6",
     "icon": "mdi-movie-open-star",
     "author": "wei9527633",
     "level": 1,
     "history": {
+      "v1.0.6": "增强 AVBase 刮削器支持解析 __NEXT_DATA__ 完整元数据（官方高清无水印封面、真实女优名、简介、厂牌/系列、发售日与剧照），并将 AVBase 加入素人番号优先链路，解决 MGStage 地区锁与 JavDB 403 限流时的兜底问题。",
       "v1.0.5": "优化素人番号刮削顺序与早停策略（优先 MGStage -> JavDB，去除 DMM/R18.dev 冗余去前缀重试与重复请求），补救整理线程串行化防共享会话并发冲突并补充失败告警日志。",
       "v1.0.4": "兼容 MGStage 3-4位数字厂牌前缀在 JavDB 去前缀匹配（如 390JAC-095 -> JAC-095），扩展 javbus/r18dev/dmm 去前缀回退，并支持【DPMI-080】等中文括号包裹番号识别。",
       "v1.0.2": "插件显示名称更改为英文 JavOrganizer。",

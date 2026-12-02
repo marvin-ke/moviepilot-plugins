@@ -98,7 +98,7 @@ class ScraperEngine:
         elif category == "fc2":
             order = ["fc2", "javdb", "javbus"]
         elif category == "amateur":
-            order = ["mgstage", "javdb", "javbus", "dmm", "r18dev"]
+            order = ["mgstage", "avbase", "javdb", "javbus", "dmm", "r18dev"]
         elif category == "uncensored":
             order = ["javbus", "javdb", "avbase"]
         else:
@@ -161,17 +161,17 @@ class ScraperEngine:
         merged.original_title = pick_first(["r18dev", "dmm", "mgstage", "javbus", "avbase", "fc2", "madou", "javdb"], "original_title") or ""
         merged.title = pick_first(["madou", "javdb", "r18dev", "dmm", "mgstage", "javbus", "avbase", "fc2"], "title") or merged.original_title
         merged.title_zh = pick_first(["madou", "javdb"], "title_zh") or ""
-        merged.plot = pick_first(["r18dev", "dmm", "mgstage", "javdb", "javbus", "madou"], "plot") or ""
+        merged.plot = pick_first(["r18dev", "dmm", "mgstage", "javdb", "avbase", "javbus", "madou"], "plot") or ""
         if not merged.plot and category in ("censored", "amateur"):
             merged.plot = dmm.fetch_xcity_plot(self.client, number) or dmm.fetch_jav321_plot(self.client, number) or ""
         merged.release_date = pick_first(["r18dev", "dmm", "javdb", "javbus", "mgstage", "fc2", "madou", "avbase"], "release_date") or ""
         merged.year = pick_first(["r18dev", "dmm", "javdb", "javbus", "mgstage", "fc2", "madou", "avbase"], "year") or ""
         merged.runtime = pick_first(["r18dev", "dmm", "javdb", "javbus", "mgstage"], "runtime") or 0
         merged.director = pick_first(["r18dev", "dmm", "javbus", "javdb"], "director") or ""
-        merged.studio = pick_first(["madou", "r18dev", "dmm", "mgstage", "javbus", "javdb", "fc2"], "studio") or ""
-        merged.maker = pick_first(["madou", "r18dev", "dmm", "mgstage", "javbus", "javdb", "fc2"], "maker") or merged.studio
-        merged.label = pick_first(["r18dev", "dmm", "mgstage", "javbus", "javdb"], "label") or ""
-        merged.series = pick_first(["r18dev", "dmm", "mgstage", "javbus", "javdb"], "series") or ""
+        merged.studio = pick_first(["madou", "r18dev", "dmm", "mgstage", "avbase", "javbus", "javdb", "fc2"], "studio") or ""
+        merged.maker = pick_first(["madou", "r18dev", "dmm", "mgstage", "avbase", "javbus", "javdb", "fc2"], "maker") or merged.studio
+        merged.label = pick_first(["r18dev", "dmm", "mgstage", "avbase", "javbus", "javdb"], "label") or ""
+        merged.series = pick_first(["r18dev", "dmm", "mgstage", "avbase", "javbus", "javdb"], "series") or ""
         merged.cover_url = ""
         rejected_covers = set()
         # Strictly prefer unwatermarked HD sources first (avoid ps.jpg low-res, DMM now_printing, & javdb watermarked covers)
@@ -262,7 +262,7 @@ class ScraperEngine:
         merged.genres = genres[:20]
 
         # Sample images
-        for s in ["r18dev", "dmm", "mgstage", "javbus", "javdb"]:
+        for s in ["r18dev", "dmm", "mgstage", "avbase", "javbus", "javdb"]:
             if s in results and results[s].sample_images:
                 merged.sample_images = results[s].sample_images
                 break
@@ -282,8 +282,8 @@ class ScraperEngine:
             if meta:
                 results[src] = meta
                 has_plot = any(r.plot for r in results.values())
-                # Amateur releases (390JAC/550ENE etc.) rarely exist on R18/DMM; stop once MGStage or JavDB succeeds
-                if parsed.category == "amateur" and ("mgstage" in results or "javdb" in results) and any(r.title for r in results.values()):
+                # Amateur releases (390JAC/550ENE etc.) rarely exist on R18/DMM; stop once MGStage, AVBase, or JavDB yields title & cover
+                if parsed.category == "amateur" and ("mgstage" in results or "avbase" in results or "javdb" in results) and any(r.title and r.cover_url for r in results.values()):
                     break
                 # If we already have R18.dev + JavDB + plot, we have plenty
                 if "r18dev" in results and "javdb" in results and has_plot:

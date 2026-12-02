@@ -1,4 +1,4 @@
-# MoviePilot-Plugins — JavOrganizer (V1.0.5)
+# MoviePilot-Plugins — JavOrganizer (V1.0.6)
 
 专为 **MoviePilot v3** 打造的成人电影（JAV / 素人 / 无码 / FC2 / 国产传媒）全自动识别、多源聚合刮削、AI 中文翻译、封面裁切角标、字幕同步、115 分流上传与 Emby / OneSTRM 联动插件。
 
@@ -25,7 +25,11 @@ https://github.com/wei9527633/MoviePilot-Plugins/
 
 ## 二、版本更新日志
 
-### V1.0.5（当前版本）
+### V1.0.6（当前版本）
+- **增强 `AVBase` 完整元数据解析**：深度解析 `__NEXT_DATA__` 结构化 JSON，支持抓取官方高清无水印封面、真实女优名、完整剧情简介、厂牌/系列、发售日与剧照。
+- **素人番号防失联多源兜底**：将 `AVBase` 加入 `amateur`（如 `550ENE`、`390JAC` 等）优先刮削链路（`MGStage → AVBase → JavDB`），在 MGStage 地区锁且 JavDB 触发 403 限流时仍能完整刮削入库。
+
+### V1.0.5
 - **加速素人番号刮削与早停**：调整 `amateur` 分类刮削优先级为 `MGStage → JavDB → JavBus → DMM → R18.dev`，`MGStage` 或 `JavDB` 命中标题后即提前结束冗余请求（同时保留 DMM 官方无水印高清封面探测），避免陷入 404 长超时；移除 `DMM`/`R18.dev` 冗余去前缀重试与重复 `dvd_id` 请求。
 - **自动接管与补救整理串行化**：为本地接管/`rescue_local` 增加执行互斥锁，防止并发共享 `HttpClient` 会话触发站点限流或竞态丢包，并在元数据缺失或上传异常时输出明确告警日志。
 
@@ -72,11 +76,11 @@ https://github.com/wei9527633/MoviePilot-Plugins/
 
 ```text
 MoviePilot-Plugins/
-├── package.v3.json          # MoviePilot v3 插件清单描述文件（1.0.5）
+├── package.v3.json          # MoviePilot v3 插件清单描述文件（1.0.6）
 ├── README.md                # 本仓库说明
 ├── 安装与配置说明.md          # 完整安装、配置与排错指南
 ├── plugins.v3/
 │   └── javorganizer/        # JavOrganizer 主源码、内置字体与刮削器
 └── tests/
-    └── test_core.py         # 27 项核心单元测试
+    └── test_core.py         # 28 项核心单元测试
 ```

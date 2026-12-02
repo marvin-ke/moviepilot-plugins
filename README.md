@@ -1,4 +1,4 @@
-# MoviePilot-Plugins — JavOrganizer (V1.0.8)
+# MoviePilot-Plugins — JavOrganizer (V1.0.9)
 
 专为 **MoviePilot v3** 打造的成人电影（JAV / 素人 / 无码 / FC2 / 国产传媒）全自动识别、多源聚合刮削、AI 中文翻译、封面裁切角标、字幕同步、115 分流上传与 Emby / OneSTRM 联动插件。
 
@@ -25,7 +25,12 @@ https://github.com/wei9527633/MoviePilot-Plugins/
 
 ## 二、版本更新日志
 
-### V1.0.8（当前版本）
+### V1.0.9（当前版本）
+- **全新 6 标签页模块化设置界面**：顶部常驻核心开关卡片，下方划分为「基础与目录 / AI 与字幕 / 封面与角标 / 115 与 Emby / 手动工具 / 馒头推种」6 个清晰标签页；精简控件标题并统一栅格对齐。
+- **「手动工具」新增批量 AI 重译可视化卡片**：无需调接口即可直接在界面设置起始时间并一键启动断点续跑重译。
+- **详情页视觉升级 & 专属应用 Logo**：顶部新增 4 项概览统计卡片，整理记录中的入口、角标与状态全部改为彩色胶囊标签；新增专属高清圆角 Logo (`icons/javorganizer.png`)。
+
+### V1.0.8
 - **新增批量 AI 重译与补全接口 (`/batch_retranslate`)**：支持按起止时间筛选历史入库条目，以断点续跑与 115 串行锁安全调用当前配置的 Gemini / OpenAI 引擎批量重译标题与剧情简介（支持单次结构化 JSON 合并翻译并自动重试，避免回退机翻；对缺简介老条目顺带补刮），同步覆盖 115 `.nfo`、本地镜像与 Emby 元数据。
 
 ### V1.0.7
@@ -84,11 +89,13 @@ https://github.com/wei9527633/MoviePilot-Plugins/
 
 ```text
 MoviePilot-Plugins/
-├── package.v3.json          # MoviePilot v3 插件清单描述文件（1.0.8）
+├── package.v3.json          # MoviePilot v3 插件清单描述文件（1.0.9）
 ├── README.md                # 本仓库说明
 ├── 安装与配置说明.md          # 完整安装、配置与排错指南
+├── icons/
+│   └── javorganizer.png     # JavOrganizer 专属插件 Logo（512×512 PNG）
 ├── plugins.v3/
 │   └── javorganizer/        # JavOrganizer 主源码、内置字体与刮削器
 └── tests/
-    └── test_core.py         # 31 项核心单元测试
+    └── test_core.py         # 32 项核心单元测试
 ```

@@ -683,6 +683,40 @@ class TestNfoAndTranslator(unittest.TestCase):
         self.assertEqual(p_zh, "尽情享受凉森玲梦的精彩剧情。")
         mock_gem.assert_called_once()
 
+    def test_ui_tabs_detail_page_and_logo_icon(self):
+        import sqlite3
+        from unittest.mock import patch
+        from javorganizer import JavOrganizer
+
+        icon_path = Path(__file__).resolve().parents[1] / "icons" / "javorganizer.png"
+        self.assertTrue(icon_path.exists())
+        self.assertGreater(icon_path.stat().st_size, 10000)
+        self.assertTrue(JavOrganizer.plugin_icon.endswith("/icons/javorganizer.png"))
+
+        plugin = JavOrganizer.__new__(JavOrganizer)
+        with patch.object(JavOrganizer, "_fetch_u115_dir_options", return_value=["/媒体库/小姐姐"]):
+            form, defaults = plugin.get_form()
+
+        form_str = str(form)
+        self.assertIn("VTabs", form_str)
+        self.assertIn("VWindow", form_str)
+        for tab_val in ("base_tab", "ai_sub_tab", "artwork_tab", "cloud_emby_tab", "tools_tab", "mteam_tab"):
+            self.assertIn(tab_val, form_str)
+        self.assertIn("batch_retranslate_run_once", defaults)
+        self.assertIn("manual_rescrape_run_once", defaults)
+        self.assertEqual(defaults["_tabs"], "base_tab")
+
+        with tempfile.TemporaryDirectory() as td:
+            db_path = Path(td) / "history.db"
+            plugin._history_db = db_path
+            plugin._init_history_db()
+            plugin._add_history("手动重刮", "ABF-399", "美臀网红", "/a", "/媒体库/ABF-399/ABF-399.mp4", ["中字", "LTX"], "", "成功", "源:avbase")
+            page = plugin.get_page()
+        page_str = str(page)
+        self.assertIn("累计成功整理", page_str)
+        self.assertIn("VChip", page_str)
+        self.assertIn("ABF-399", page_str)
+
 
 if __name__ == "__main__":
     unittest.main()

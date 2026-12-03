@@ -1,4 +1,4 @@
-# MoviePilot-Plugins — JavOrganizer (V1.2.3)
+# MoviePilot-Plugins — JavOrganizer (V1.2.4)
 
 专为 **MoviePilot v3** 打造的成人电影（JAV / 素人 / 无码 / FC2 / 国产传媒）全自动识别、多源聚合刮削、AI 中文翻译、封面裁切角标、字幕同步、**本地 / 115 双存储分流整理**与 Emby / OneSTRM 联动插件。
 
@@ -25,7 +25,10 @@ https://github.com/wei9527633/MoviePilot-Plugins/
 
 ## 二、版本更新日志
 
-### V1.2.3（当前版本）
+### V1.2.4（当前版本）
+- **「输出命名」设置页新增实时命名预览卡片**：在修改子目录模板、文件名模板、多人合演人数阈值、无女优兜底名或特征分流规则时，界面即刻同步渲染演示单人主演、4 人合演、素人无名 3 种场景的完整落盘路径及 NFO / 海报 / 字幕配套文件名。
+
+### V1.2.3
 - **自定义输出命名规则 & 按女优分类**：新增「**输出命名**」设置页，支持自定义**子目录模板**（默认 `{number}`，可改 `{actor}/{number}`、`{year}/{actor}/{number}`、`{studio}/{number}` 等）与**文件名模板**（默认 `{stem}`，可选 `{number}{suffix} {title}`、`{actor} - {stem}` 等）。
   - 支持配置**多人合演人数阈值**（默认超过 3 人自动归入 **`多人合演`**，设 `0` 始终取第一位主演）与**无女优兜底目录名**（默认 **`佚名`**）。
   - 特征自动分流规则右侧目录同样支持 `{actor}`、`{studio}`、`{year}`、`{brand}` 变量；不修改配置时保持原 `{number}/{stem}` 目录结构不变，改动仅影响新入库影片。
@@ -119,7 +122,7 @@ https://github.com/wei9527633/MoviePilot-Plugins/
 
 ```text
 MoviePilot-Plugins/
-├── package.v3.json          # MoviePilot v3 插件清单描述文件（1.2.3）
+├── package.v3.json          # MoviePilot v3 插件清单描述文件（1.2.4）
 ├── README.md                # 本仓库说明
 ├── 安装与配置说明.md          # 完整安装、配置与排错指南
 ├── icons/
@@ -127,5 +130,5 @@ MoviePilot-Plugins/
 ├── plugins.v3/
 │   └── javorganizer/        # JavOrganizer 主源码、内置字体与刮削器
 └── tests/
-    └── test_core.py         # 51 项核心单元测试
+    └── test_core.py         # 52 项核心单元测试
 ```

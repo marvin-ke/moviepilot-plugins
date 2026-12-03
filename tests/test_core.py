@@ -1510,6 +1510,41 @@ class TestNfoAndTranslator(unittest.TestCase):
                 self.assertEqual(called_pages, [1, 15, 16])
                 self.assertEqual(res2["next_page"], 1)
 
+    def test_naming_live_preview_expressions(self):
+        from unittest.mock import patch
+        from javorganizer import JavOrganizer
+
+        plugin = JavOrganizer.__new__(JavOrganizer)
+        plugin._enabled = True
+        plugin._config = {}
+        with patch.object(JavOrganizer, "_fetch_u115_dir_options", return_value=[]), \
+             patch.object(JavOrganizer, "_fetch_qb_downloader_options", return_value=[]):
+            form, _ = plugin.get_form()
+
+        alerts = []
+
+        def _walk(node):
+            if isinstance(node, list):
+                for item in node:
+                    _walk(item)
+            elif isinstance(node, dict):
+                if node.get("component") == "VAlert" and isinstance((node.get("props") or {}).get("text"), str):
+                    alerts.append(node["props"])
+                for k in ("content",):
+                    if k in node:
+                        _walk(node[k])
+
+        _walk(form)
+        self.assertEqual(len(alerts), 4)
+        for pr in alerts:
+            expr = pr["text"]
+            self.assertTrue(expr.startswith("{{ ") and expr.endswith(" }}"))
+            self.assertIn("const m = model", expr)
+            self.assertIn("m.folder_template", expr)
+            self.assertIn("m.file_template", expr)
+            self.assertIn("m.multi_actor_threshold", expr)
+            self.assertIn("m.unknown_actor", expr)
+
 
 if __name__ == "__main__":
     unittest.main()

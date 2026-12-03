@@ -64,7 +64,7 @@ class JavOrganizer(_PluginBase):
     plugin_name = "JavOrganizer"
     plugin_desc = "qB / 本地目录 / 115 转存全入口自动化（支持本地存储与 115 网盘双目标）：番号识别、多源刮削、Gemini 中文翻译、封面裁切水印、4级字幕同步、特征分流、OneSTRM 与 Emby 联动。"
     plugin_icon = "https://raw.githubusercontent.com/wei9527633/MoviePilot-Plugins/main/icons/javorganizer.png"
-    plugin_version = "1.2.3"
+    plugin_version = "1.2.4"
     plugin_author = "wei9527633"
     author_url = "https://github.com/wei9527633"
     plugin_config_prefix = "javorganizer_"
@@ -3630,6 +3630,110 @@ class JavOrganizer(_PluginBase):
             ),
         ]
 
+        def _naming_preview_expr(
+            sample_num: str,
+            sample_suf: str,
+            sample_actors: List[str],
+            sample_title: str,
+            sample_orig: str,
+            sample_year: str,
+            sample_date: str,
+            sample_studio: str,
+            sample_label: str,
+            sample_series: str,
+            sample_brand: str,
+            sample_conds: List[str],
+            show_sidecars: bool = False,
+        ) -> str:
+            payload = {
+                "num": sample_num,
+                "suf": sample_suf,
+                "actors": sample_actors,
+                "title": sample_title,
+                "orig": sample_orig,
+                "year": sample_year,
+                "date": sample_date,
+                "studio": sample_studio,
+                "label": sample_label,
+                "series": sample_series,
+                "brand": sample_brand,
+                "conds": sample_conds,
+                "sidecars": show_sidecars,
+            }
+            s_json = json.dumps(payload, ensure_ascii=False)
+            js = (
+                "(() => { try { "
+                f"const s = {s_json}; "
+                "const m = model || {}; "
+                "const san = (v, mx=80) => { "
+                "  let x = String(v || '').replace(/[\\\\/:*?\"<>|\\r\\n\\t]+/g, ' ').replace(/\\s+/g, ' ').replace(/^[ .]+|[ .]+$/g, ''); "
+                "  if (mx > 0 && x.length > mx) x = x.slice(0, mx).replace(/^[ .]+|[ .]+$/g, ''); "
+                "  return x; "
+                "}; "
+                "const unk = san(m.unknown_actor || '佚名', 40) || '佚名'; "
+                "const mlbl = san(m.multi_actor_label || '多人合演', 40) || '多人合演'; "
+                "const rawThr = m.multi_actor_threshold; "
+                "const parsedThr = parseInt(rawThr, 10); "
+                "const thr = (rawThr === undefined || rawThr === null || rawThr === '' || Number.isNaN(parsedThr)) ? 3 : Math.max(0, parsedThr); "
+                "const names = []; "
+                "for (const a of s.actors) { const nm = san(a, 60); if (nm && !names.includes(nm)) names.push(nm); } "
+                "const actor = !names.length ? unk : (thr > 0 && names.length > thr ? mlbl : names[0]); "
+                "const actors = !names.length ? unk : (san(names.slice(0, 3).join(', '), 80) || names[0]); "
+                "const ps = m.preserve_suffix !== false; "
+                "const stemRaw = ps ? (s.num + s.suf) : s.num; "
+                "const sufRaw = ps ? s.suf : ''; "
+                "const ctx = { "
+                "  number: san(s.num, 50) || s.num, "
+                "  stem: san(stemRaw, 80) || s.num, "
+                "  suffix: san(sufRaw, 40), "
+                "  part: '', "
+                "  actor: actor, "
+                "  actors: actors, "
+                "  title: san(s.title, 80) || s.num, "
+                "  original_title: san(s.orig, 80) || s.num, "
+                "  year: san(s.year || '未知年份', 10), "
+                "  date: san(s.date || '未知日期', 20), "
+                "  studio: san(s.studio || '未知厂商', 50) || '未知厂商', "
+                "  maker: san(s.studio || '未知厂商', 50) || '未知厂商', "
+                "  label: san(s.label || '未知厂牌', 50), "
+                "  series: san(s.series || '无系列', 50), "
+                "  brand: san(s.brand || s.studio || '其他', 50) "
+                "}; "
+                "const exp = (tpl, isDir) => { "
+                "  const raw = String(tpl || '').trim(); "
+                "  if (!raw) return isDir ? ctx.number : ctx.stem; "
+                "  const out = raw.replace(/\\{([a-z_]+)\\}/g, (_, k) => ctx[k] !== undefined ? ctx[k] : ''); "
+                "  if (isDir) { "
+                "    const segs = out.replace(/\\\\/g, '/').split('/').map(p => san(p, 100)).filter(p => p && p !== '.' && p !== '..'); "
+                "    return segs.length ? segs.join('/') : ctx.number; "
+                "  } "
+                "  const cf = san(out, 120); "
+                "  return (cf && cf !== '.' && cf !== '..') ? cf : ctx.stem; "
+                "}; "
+                "let base = '/' + String(m.target_115_root || '/媒体库/小姐姐/岛国AV/有码').trim().replace(/^\\/+|\\/+$/g, ''); "
+                "const rules = String(m.routing_rules || '').split(/\\r?\\n/); "
+                "const alias = { '流出': 'leak', '无码': 'uncensored', '無碼': 'uncensored', '破解': 'cracked', '中字': 'chinese', 'sub': 'chinese', '素人': 'amateur', '国产': 'domestic', '國產': 'domestic' }; "
+                "for (const ln of rules) { "
+                "  const l = ln.trim(); "
+                "  if (!l || l.startsWith('#')) continue; "
+                "  const sp = l.includes('=>') ? l.split('=>') : (l.includes('=') ? l.split('=') : null); "
+                "  if (!sp || sp.length < 2) continue; "
+                "  const cTokens = sp[0].trim().toLowerCase().replace(/,/g, '|').split('|').map(x => alias[x.trim()] || x.trim()).filter(Boolean); "
+                "  if (cTokens.some(t => s.conds.includes(t))) { "
+                "    const tgt = sp.slice(1).join('=').trim().replace(/\\{([a-z_]+)\\}/g, (_, k) => ctx[k] !== undefined ? ctx[k] : ''); "
+                "    const bSegs = tgt.split('/').map(p => san(p, 80)).filter(p => p && p !== '.' && p !== '..'); "
+                "    if (bSegs.length) base = '/' + bSegs.join('/'); "
+                "    break; "
+                "  } "
+                "} "
+                "const relFolder = exp(m.folder_template || '{number}', true); "
+                "const fileStem = exp(m.file_template || '{stem}', false); "
+                "if (s.sidecars) return fileStem + '.nfo  |  ' + fileStem + '-poster.jpg  |  ' + fileStem + '-fanart.jpg  |  ' + fileStem + '.chs.srt'; "
+                "return base + '/' + relFolder + '/' + fileStem + '.mp4'; "
+                "} catch (e) { return '预览计算异常: ' + e.message; } })()"
+            )
+            return "{{ " + js + " }}"
+
         naming_tab_panel = [
             *_section_header("输出命名与女优分类", "自定义子目录层级与文件命名模板（支持按女优/年份/厂商分类），仅影响新入库影片，不影响已入库目录。"),
             _row(
@@ -3692,6 +3796,117 @@ class JavOrganizer(_PluginBase):
                     persistentHint=True,
                 ),
             ),
+            {
+                "component": "VCard",
+                "props": {"variant": "outlined", "rounded": "lg", "class": "pa-4 mt-2 mb-3"},
+                "content": [
+                    {
+                        "component": "div",
+                        "props": {"class": "d-flex align-center mb-2"},
+                        "content": [
+                            {"component": "VIcon", "props": {"icon": "mdi-eye-outline", "color": "primary", "size": "small", "class": "me-2"}},
+                            {"component": "span", "props": {"class": "text-subtitle-2 font-weight-bold"}, "text": "实时命名预览（修改上方模板或分流规则即刻刷新）"},
+                        ],
+                    },
+                    {
+                        "component": "VAlert",
+                        "props": {
+                            "type": "success",
+                            "variant": "tonal",
+                            "density": "compact",
+                            "class": "mb-2 text-body-2",
+                            "title": "示例 1 · 单人主演（无码破解 + 中字）",
+                            "text": _naming_preview_expr(
+                                "SSIS-001",
+                                "-LTX-C",
+                                ["三上悠亚"],
+                                "完全专属 终极美颜视觉冲击",
+                                "完全専属 究極のビジュアル",
+                                "2023",
+                                "2023-06-27",
+                                "S1 NO.1 STYLE",
+                                "S1 NO.1 STYLE",
+                                "NO.1 STYLE",
+                                "S1 NO.1 STYLE",
+                                ["cracked", "ltx", "chinese"],
+                            ),
+                        },
+                    },
+                    {
+                        "component": "VAlert",
+                        "props": {
+                            "type": "primary",
+                            "variant": "tonal",
+                            "density": "compact",
+                            "class": "mb-2 text-body-2",
+                            "title": "示例 2 · 多人合演（4 位女优 · 随阈值实时切换）",
+                            "text": _naming_preview_expr(
+                                "MIDE-999",
+                                "-LTX",
+                                ["三上悠亚", "桥本有菜", "桃乃木香奈", "河北彩花"],
+                                "梦幻豪华合演特别篇",
+                                "夢の豪華共演スペシャル",
+                                "2024",
+                                "2024-02-15",
+                                "MOODYZ",
+                                "MOODYZ DIVA",
+                                "豪华合演",
+                                "MOODYZ",
+                                ["cracked", "ltx"],
+                            ),
+                        },
+                    },
+                    {
+                        "component": "VAlert",
+                        "props": {
+                            "type": "warning",
+                            "variant": "tonal",
+                            "density": "compact",
+                            "class": "mb-2 text-body-2",
+                            "title": "示例 3 · 无女优 / 素人无名（随兜底目录名实时变化）",
+                            "text": _naming_preview_expr(
+                                "SIRO-1736",
+                                "-LTX",
+                                [],
+                                "续 Nana 20年老豆腐店",
+                                "続・なな 20年続くお豆腐屋さん",
+                                "2014",
+                                "2014-01-12",
+                                "シロウトTV",
+                                "シロウトTV",
+                                "シロウトTV",
+                                "シロウトTV",
+                                ["cracked", "ltx", "amateur"],
+                            ),
+                        },
+                    },
+                    {
+                        "component": "VAlert",
+                        "props": {
+                            "type": "info",
+                            "variant": "tonal",
+                            "density": "compact",
+                            "class": "text-body-2",
+                            "title": "配套元数据 / 海报 / 字幕文件名（以示例 1 为例）",
+                            "text": _naming_preview_expr(
+                                "SSIS-001",
+                                "-LTX-C",
+                                ["三上悠亚"],
+                                "完全专属 终极美颜视觉冲击",
+                                "完全専属 究極のビジュアル",
+                                "2023",
+                                "2023-06-27",
+                                "S1 NO.1 STYLE",
+                                "S1 NO.1 STYLE",
+                                "NO.1 STYLE",
+                                "S1 NO.1 STYLE",
+                                ["cracked", "ltx", "chinese"],
+                                show_sidecars=True,
+                            ),
+                        },
+                    },
+                ],
+            },
             {
                 "component": "VAlert",
                 "props": {"type": "info", "variant": "tonal", "class": "mt-2 text-body-2"},

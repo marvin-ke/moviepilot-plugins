@@ -1735,7 +1735,7 @@ class JavOrganizer(_PluginBase):
                                     logger.info(
                                         f"[JavOrganizer] 已清理 115 监控残留文件夹 ({len(rem)} 项残留): {dir_item.path}"
                                     )
-                                    time.sleep(0.3)
+                                    time.sleep(1.5)
                         except Exception:
                             pass
         finally:

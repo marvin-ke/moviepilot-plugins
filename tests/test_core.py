@@ -1704,6 +1704,80 @@ class TestNfoAndTranslator(unittest.TestCase):
             self.assertEqual(final_b, "/媒体库/小姐姐/岛国AV/有码中字/SSIS-123/SSIS-123.mp4")
             fake_oper.move.assert_called_once()
 
+    def test_cleanable_watch_subfolder_rules(self):
+        from app.schemas import FileItem
+        from javorganizer.cloud115 import is_cleanable_watch_subfolder
+
+        self.assertTrue(is_cleanable_watch_subfolder("VAGU-296", []))
+        self.assertTrue(is_cleanable_watch_subfolder("HSODA-053", [FileItem(storage="u115", type="dir", path="/云下载/HSODA-053/@eaDir/", name="@eaDir")]))
+        self.assertTrue(is_cleanable_watch_subfolder("MIDA-459", [FileItem(storage="u115", type="file", path="/云下载/MIDA-459/MIDA-459-U.ltx.srt", name="MIDA-459-U.ltx.srt", size=11042)]))
+        self.assertTrue(is_cleanable_watch_subfolder("SSDV-19", [FileItem(storage="u115", type="file", path="/云下载/SSDV-19/(_1024社区最新地址.mht", name="(_1024社区最新地址.mht", size=500000)]))
+
+        # Safety guards: must NOT delete folders with videos, real subdirs, protected names, or non-JAV personal folders
+        self.assertFalse(is_cleanable_watch_subfolder("115bot", []))
+        self.assertFalse(is_cleanable_watch_subfolder("HSODA-053", [FileItem(storage="u115", type="dir", path="/云下载/HSODA-053/extras/", name="extras")]))
+        self.assertFalse(is_cleanable_watch_subfolder("ABC-123", [FileItem(storage="u115", type="file", path="/云下载/ABC-123/ABC-123.mp4", name="ABC-123.mp4", size=2 * 1024**3)]))
+        self.assertFalse(is_cleanable_watch_subfolder("家庭旅游", [FileItem(storage="u115", type="file", path="/云下载/家庭旅游/notes.txt", name="notes.txt", size=120)]))
+        self.assertFalse(is_cleanable_watch_subfolder("外语电影", [FileItem(storage="u115", type="file", path="/云下载/外语电影/movie.srt", name="movie.srt", size=12000)]))
+
+    def test_run_cloud115_watch_sweeps_leftover_and_empty_dirs(self):
+        import threading
+        from unittest.mock import MagicMock, patch
+        from app.schemas import FileItem
+        from javorganizer import JavOrganizer
+        from javorganizer.cloud115 import Cloud115Watcher
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            plugin = JavOrganizer.__new__(JavOrganizer)
+            plugin._data_dir = root
+            plugin._history_db = root / "history.db"
+            plugin._init_history_db()
+            plugin._watcher = Cloud115Watcher(root / "cloud115.db")
+            plugin._scan_lock = threading.Lock()
+            plugin._last_115_full_scan = 0.0
+            plugin._enabled = True
+            plugin._config = {
+                "cloud115_enabled": True,
+                "cloud115_mode": "move",
+                "cloud115_clean_empty": True,
+                "cloud115_clean_junk": True,
+                "cloud115_watch_dirs": "/云下载",
+                "cloud115_exclude_dirs": "remux,115bot",
+            }
+
+            dir_empty = FileItem(storage="u115", type="dir", path="/云下载/VAGU-296/", name="VAGU-296", fileid="101")
+            dir_eadir = FileItem(storage="u115", type="dir", path="/云下载/HSODA-053/", name="HSODA-053", fileid="102")
+            dir_srt = FileItem(storage="u115", type="dir", path="/云下载/MIDA-459/", name="MIDA-459", fileid="103")
+            dir_keep = FileItem(storage="u115", type="dir", path="/云下载/个人备份/", name="个人备份", fileid="104")
+
+            entries_by_path = {
+                "/云下载/": [dir_empty, dir_eadir, dir_srt, dir_keep],
+                "/云下载": [dir_empty, dir_eadir, dir_srt, dir_keep],
+                "/云下载/VAGU-296/": [],
+                "/云下载/HSODA-053/": [FileItem(storage="u115", type="dir", path="/云下载/HSODA-053/@eaDir/", name="@eaDir", fileid="201")],
+                "/云下载/MIDA-459/": [FileItem(storage="u115", type="file", path="/云下载/MIDA-459/MIDA-459-U.ltx.srt", name="MIDA-459-U.ltx.srt", fileid="202", size=11042)],
+                "/云下载/个人备份/": [FileItem(storage="u115", type="file", path="/云下载/个人备份/photos.zip", name="photos.zip", fileid="203", size=50000)],
+            }
+
+            fake_sc = MagicMock()
+            fake_sc.get_item.side_effect = lambda fi: FileItem(storage="u115", type="dir", path="/云下载/", name="云下载", fileid="1") if "云下载" in fi.path else None
+            fake_sc.list_files.side_effect = lambda fi, recursion=False: entries_by_path.get(fi.path, [])
+            fake_oper = MagicMock()
+            fake_oper.delete.return_value = True
+
+            with patch("javorganizer.StorageChain", return_value=fake_sc), \
+                 patch("javorganizer.cloud115.Cloud115Watcher.get_u115_oper", return_value=fake_oper), \
+                 patch("time.sleep"):
+                res = plugin.run_cloud115_watch(force=True)
+
+            self.assertEqual(len(res["cleaned_dirs"]), 3)
+            self.assertIn("/云下载/VAGU-296/", res["cleaned_dirs"])
+            self.assertIn("/云下载/HSODA-053/", res["cleaned_dirs"])
+            self.assertIn("/云下载/MIDA-459/", res["cleaned_dirs"])
+            deleted_paths = [c.args[0].path for c in fake_oper.delete.call_args_list]
+            self.assertNotIn("/云下载/个人备份/", deleted_paths)
+
 
 if __name__ == "__main__":
     unittest.main()

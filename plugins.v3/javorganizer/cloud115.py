@@ -9,11 +9,15 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import requests
 
-from .parser import is_video_file, parse_file
+from .parser import extract_number, is_video_file, parse_file
 from .subtitles import SUB_EXTS
 
 LIFE_HISTORY_URL = "https://life.115.com/api/1.0/web/1.0/life/life_list"
 MIN_VIDEO_SIZE_BYTES = 50 * 1024 * 1024
+
+SYSTEM_JUNK_DIRS = {"@eadir", ".@__thumb", "#recycle", "__macosx"}
+SYSTEM_JUNK_FILES = {".ds_store", "thumbs.db", "desktop.ini"}
+PROTECTED_WATCH_DIRS = {"115bot", "download", "downloads", "temp", "tmp"}
 
 JUNK_EXTS = {
     ".mht", ".mhtml", ".chm", ".apk", ".url", ".lnk", ".html", ".htm",
@@ -57,12 +61,81 @@ def is_junk_ad_file(name: str, size: Optional[int] = None) -> bool:
     return False
 
 
+def is_disposable_cloud_entry(item: Any, allow_subtitles: bool = False) -> bool:
+    """Return True if a 115 directory entry is system/ad junk (and optionally a leftover subtitle)."""
+    itype = str(getattr(item, "type", "") or "").lower()
+    name = str(getattr(item, "name", "") or "").strip()
+    low = PurePosixPath(name).name.lower() if name else ""
+    if not low:
+        return False
+    if itype == "dir":
+        return low in SYSTEM_JUNK_DIRS
+    if itype == "file":
+        if low in SYSTEM_JUNK_FILES or is_junk_ad_file(name, getattr(item, "size", None)):
+            return True
+        if allow_subtitles and Path(low).suffix in SUB_EXTS:
+            return True
+    return False
+
+
+def is_cleanable_watch_subfolder(dir_name: str, sub_entries: List[Any], clean_junk: bool = True) -> bool:
+    """
+    Return True when a 115 watch subfolder should be auto-removed:
+    - completely empty, OR only Synology/macOS/Windows metadata (@eaDir/.DS_Store),
+    - OR (when clean_junk=True) only ad junk and/or leftover subtitles of a JAV release.
+    """
+    dname = str(dir_name or "").strip()
+    if not dname or dname.startswith(".") or dname.lower() in PROTECTED_WATCH_DIRS:
+        return False
+
+    for entry in sub_entries:
+        etype = str(getattr(entry, "type", "") or "").lower()
+        ename = str(getattr(entry, "name", "") or "").strip()
+        elow = PurePosixPath(ename).name.lower() if ename else ""
+        if etype == "dir":
+            if elow not in SYSTEM_JUNK_DIRS:
+                return False
+        elif etype == "file":
+            if is_video_file(ename) and not is_junk_ad_file(ename, getattr(entry, "size", None)):
+                return False
+
+    if not sub_entries:
+        return True
+
+    if all(
+        (str(getattr(x, "type", "") or "").lower() == "dir" and str(getattr(x, "name", "") or "").strip().lower() in SYSTEM_JUNK_DIRS)
+        or (str(getattr(x, "type", "") or "").lower() == "file" and str(getattr(x, "name", "") or "").strip().lower() in SYSTEM_JUNK_FILES)
+        for x in sub_entries
+    ):
+        return True
+
+    if not clean_junk:
+        return False
+
+    if not all(is_disposable_cloud_entry(x, allow_subtitles=True) for x in sub_entries):
+        return False
+
+    file_entries = [x for x in sub_entries if str(getattr(x, "type", "") or "").lower() == "file"]
+    if not file_entries:
+        return True
+    if extract_number(dname) is not None:
+        return True
+    if any(extract_number(str(getattr(f, "name", "") or "")) is not None for f in file_entries):
+        return True
+    return all(
+        str(getattr(f, "name", "") or "").strip().lower() in SYSTEM_JUNK_FILES
+        or is_junk_ad_file(str(getattr(f, "name", "") or ""), getattr(f, "size", None))
+        for f in file_entries
+    )
+
+
 class Cloud115Watcher:
     """Monitors custom 115 directories for newly saved/transferred JAV files."""
 
     def __init__(self, db_path: Path):
         self.db_path = Path(db_path)
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
+        self.last_cleanable_dirs: List[Tuple[Any, List[Any]]] = []
         self._init_db()
 
     def _init_db(self) -> None:
@@ -239,6 +312,7 @@ class Cloud115Watcher:
         exclude_set = {e.strip().lower() for e in exclude_dirs if e.strip()}
         min_bytes = max(0, int(min_video_size_mb or 0)) * 1024 * 1024
         candidates: List[Tuple[Any, List[Any], Optional[Any]]] = []
+        self.last_cleanable_dirs = []
 
         def _should_skip_video(item: Any) -> bool:
             sz = getattr(item, "size", None)
@@ -279,6 +353,7 @@ class Cloud115Watcher:
                     time.sleep(0.5)
                     sub_entries = storagechain.list_files(entry, recursion=False) or []
                     sub_subs = [s for s in sub_entries if s.type == "file" and Path(s.name).suffix.lower() in SUB_EXTS]
+                    found_in_sub = False
                     for sf in sub_entries:
                         if sf.type != "file" or not is_video_file(sf.name) or _should_skip_video(sf):
                             continue
@@ -287,4 +362,7 @@ class Cloud115Watcher:
                             continue
                         if parse_file(sf.path, extra_context=entry.name):
                             candidates.append((sf, sub_subs, entry))
+                            found_in_sub = True
+                    if not found_in_sub and is_cleanable_watch_subfolder(entry.name, sub_entries, clean_junk=True):
+                        self.last_cleanable_dirs.append((entry, sub_entries))
         return candidates

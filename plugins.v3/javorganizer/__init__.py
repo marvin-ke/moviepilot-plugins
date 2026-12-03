@@ -35,7 +35,12 @@ from .artwork import (
     list_custom_font_files,
     render_style_preview_bytes,
 )
-from .cloud115 import Cloud115Watcher, is_junk_ad_file
+from .cloud115 import (
+    Cloud115Watcher,
+    is_cleanable_watch_subfolder,
+    is_disposable_cloud_entry,
+    is_junk_ad_file,
+)
 from .models import ActorInfo, JavMetadata, ParsedFile, SubtitleResult
 from .mteam import MTeamClient, MTeamRateLimitError, MTeamStore, detect_mteam_features, is_torrent_free
 from .nfo import write_nfo
@@ -64,7 +69,7 @@ class JavOrganizer(_PluginBase):
     plugin_name = "JavOrganizer"
     plugin_desc = "qB / 本地目录 / 115 转存全入口自动化（支持本地存储与 115 网盘双目标）：番号识别、多源刮削、Gemini 中文翻译、封面裁切水印、4级字幕同步、特征分流、OneSTRM 与 Emby 联动。"
     plugin_icon = "https://raw.githubusercontent.com/wei9527633/MoviePilot-Plugins/main/icons/javorganizer.png"
-    plugin_version = "1.2.6"
+    plugin_version = "1.2.7"
     plugin_author = "wei9527633"
     author_url = "https://github.com/wei9527633"
     plugin_config_prefix = "javorganizer_"
@@ -1544,16 +1549,16 @@ class JavOrganizer(_PluginBase):
     # ------------------------------------------------------------------
     # 115 Transfer Watcher Service
     # ------------------------------------------------------------------
-    def run_cloud115_watch(self) -> Dict[str, Any]:
+    def run_cloud115_watch(self, force: bool = False) -> Dict[str, Any]:
         if not self._enabled or not self._watcher:
             return {"skipped": True, "reason": "disabled"}
         if not self._scan_lock.acquire(blocking=False):
             return {"skipped": True, "reason": "already_running"}
 
-        summary = {"scanned": 0, "processed": 0, "errors": 0, "life_events": 0, "items": []}
+        summary: Dict[str, Any] = {"scanned": 0, "processed": 0, "errors": 0, "life_events": 0, "items": [], "cleaned_dirs": []}
         try:
             cookie = str(self._config.get("cloud115_cookie", "") or "").strip()
-            if cookie:
+            if cookie and not force:
                 evs = self._watcher.poll_life_events(cookie)
                 summary["life_events"] = len(evs)
                 if (
@@ -1578,6 +1583,7 @@ class JavOrganizer(_PluginBase):
                     exclude_dirs=self._cloud115_exclude_dirs(),
                     min_video_size_mb=min_mb,
                 )
+                cleanable_dirs = list(getattr(self._watcher, "last_cleanable_dirs", []) or [])
                 self._last_115_full_scan = time.time()
             finally:
                 _U115_LOCK.release()
@@ -1586,6 +1592,7 @@ class JavOrganizer(_PluginBase):
             preserve_suffix = bool(self._config.get("preserve_suffix", True))
             clean_empty = bool(self._config.get("cloud115_clean_empty", True))
             clean_junk = bool(self._config.get("cloud115_clean_junk", True))
+            deleted_parent_ids: set[str] = set()
 
             for video_item, sibling_subs, parent_dir_item in candidates:
                 fkey = f"u115:{video_item.fileid or video_item.path}"
@@ -1617,6 +1624,7 @@ class JavOrganizer(_PluginBase):
                 )
                 dest_name = PurePosixPath(file_abs).name
                 dest_stem = PurePosixPath(file_abs).stem
+                moved_file_abs = file_abs
 
                 with _U115_LOCK:
                     dest_dir_item = Cloud115Watcher.ensure_u115_folder(storagechain, folder_abs)
@@ -1629,6 +1637,12 @@ class JavOrganizer(_PluginBase):
                         if mode == "copy"
                         else u115_oper.move(video_item, Path(folder_abs), dest_name)
                     )
+                    if not ok and mode != "copy":
+                        if storagechain.get_item(FileItem(storage="u115", path=video_item.path)) is None:
+                            moved_fallback = f"{folder_abs}/{video_item.name}"
+                            if storagechain.get_item(FileItem(storage="u115", path=moved_fallback)):
+                                moved_file_abs = moved_fallback
+                            ok = True
                     if not ok:
                         summary["errors"] += 1
                         continue
@@ -1643,11 +1657,19 @@ class JavOrganizer(_PluginBase):
                             if mode == "copy"
                             else u115_oper.move(sub_item, Path(folder_abs), sub_new_name)
                         )
+                        if not sub_ok and mode != "copy":
+                            if storagechain.get_item(FileItem(storage="u115", path=f"{folder_abs}/{sub_new_name}")):
+                                try:
+                                    u115_oper.delete(sub_item)
+                                    sub_ok = True
+                                except Exception:
+                                    pass
                         if sub_ok:
                             moved_subs.append(sub_item)
 
-                    new_video_item = storagechain.get_item(FileItem(storage="u115", path=file_abs)) or FileItem(
-                        storage="u115", path=file_abs, name=dest_name, type="file"
+                    moved_name = PurePosixPath(moved_file_abs).name
+                    new_video_item = storagechain.get_item(FileItem(storage="u115", path=moved_file_abs)) or FileItem(
+                        storage="u115", path=moved_file_abs, name=moved_name, type="file"
                     )
 
                 final_file_abs = self._post_process_item(
@@ -1657,19 +1679,27 @@ class JavOrganizer(_PluginBase):
                     target_item=new_video_item,
                     target_diritem=dest_dir_item,
                     cloud_sibling_subs=moved_subs,
-                ) or file_abs
+                ) or moved_file_abs
                 self._watcher.mark_processed(fkey, video_item.path, final_file_abs, "done")
 
-                # Clean bundled ad junk files & empty source subfolder after move
+                # Clean leftover subtitles, system/ad junk, & empty source subfolder after move
                 if mode == "move" and parent_dir_item and (clean_junk or clean_empty):
                     with _U115_LOCK:
                         try:
                             rem = storagechain.list_files(parent_dir_item, recursion=False) or []
-                            if (
+                            if clean_empty and is_cleanable_watch_subfolder(
+                                parent_dir_item.name, rem, clean_junk=clean_junk
+                            ):
+                                if u115_oper.delete(parent_dir_item):
+                                    deleted_parent_ids.add(str(getattr(parent_dir_item, "fileid", "") or parent_dir_item.path))
+                                    summary["cleaned_dirs"].append(parent_dir_item.path)
+                                    logger.info(
+                                        f"[JavOrganizer] 已清理 115 来源目录（空/系统元数据/广告与残留字幕）: {parent_dir_item.path}"
+                                    )
+                            elif (
                                 clean_junk
                                 and rem
-                                and not any(x.type == "dir" for x in rem)
-                                and all(x.type == "file" and is_junk_ad_file(x.name, getattr(x, "size", None)) for x in rem)
+                                and all(is_disposable_cloud_entry(x, allow_subtitles=False) for x in rem)
                             ):
                                 deleted_names: List[str] = []
                                 for jf in rem:
@@ -1680,17 +1710,34 @@ class JavOrganizer(_PluginBase):
                                         pass
                                 if deleted_names:
                                     logger.info(
-                                        f"[JavOrganizer] 已清理 115 来源目录广告垃圾 ({len(deleted_names)} 个): "
+                                        f"[JavOrganizer] 已清理 115 来源目录垃圾文件 ({len(deleted_names)} 个): "
                                         f"{parent_dir_item.path} -> {', '.join(deleted_names)}"
                                     )
-                                rem = storagechain.list_files(parent_dir_item, recursion=False) or []
-                            if clean_empty and not rem:
-                                u115_oper.delete(parent_dir_item)
                         except Exception:
                             pass
 
                 summary["processed"] += 1
                 summary["items"].append({"number": parsed.number, "dest": final_file_abs})
+
+            # Sweep historical empty / @eaDir-only / leftover-sub-only JAV folders left in 115 watch dirs
+            if mode == "move" and clean_empty and cleanable_dirs:
+                for dir_item, _ in cleanable_dirs:
+                    dkey = str(getattr(dir_item, "fileid", "") or dir_item.path)
+                    if dkey in deleted_parent_ids:
+                        continue
+                    with _U115_LOCK:
+                        try:
+                            rem = storagechain.list_files(dir_item, recursion=False) or []
+                            if is_cleanable_watch_subfolder(dir_item.name, rem, clean_junk=clean_junk):
+                                if u115_oper.delete(dir_item):
+                                    deleted_parent_ids.add(dkey)
+                                    summary["cleaned_dirs"].append(dir_item.path)
+                                    logger.info(
+                                        f"[JavOrganizer] 已清理 115 监控残留文件夹 ({len(rem)} 项残留): {dir_item.path}"
+                                    )
+                                    time.sleep(0.3)
+                        except Exception:
+                            pass
         finally:
             self._scan_lock.release()
         return summary
@@ -2362,8 +2409,8 @@ class JavOrganizer(_PluginBase):
         finally:
             lock.release()
 
-    def api_scan_115(self):
-        return {"success": True, "data": self.run_cloud115_watch()}
+    def api_scan_115(self, force: bool = False):
+        return {"success": True, "data": self.run_cloud115_watch(force=force)}
 
     def api_scan_local(self):
         return {"success": True, "data": self.run_local_watch()}

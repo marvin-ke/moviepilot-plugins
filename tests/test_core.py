@@ -1613,12 +1613,12 @@ class TestNfoAndTranslator(unittest.TestCase):
             self.assertEqual(res, "")
             self.assertEqual(t.last_ai_error, "safety_refusal")
 
-    def test_cloud115_no_mteam_pollution_and_reroutes_on_sub(self):
-        import threading
+    def test_cloud115_matches_qb_mteam_enrichment_and_reroutes_on_sub(self):
         from unittest.mock import MagicMock, patch
         from app.schemas import FileItem
         from javorganizer import JavOrganizer
         from javorganizer.mteam import MTeamStore
+        from javorganizer.models import SubtitleResult
 
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
@@ -1645,20 +1645,43 @@ class TestNfoAndTranslator(unittest.TestCase):
             plugin._send_webhook = MagicMock()
 
             fake_sub_finder = MagicMock()
-            sub_tmp = root / "CAWD-992.chs.srt"
-            sub_tmp.write_text("1\n00:00:01,000 --> 00:00:02,000\nhi\n", encoding="utf-8")
-            from javorganizer.models import SubtitleResult
-            fake_sub_finder.find_and_prepare.return_value = SubtitleResult(local_path=sub_tmp, language="chs", source="thunder")
+            sub_tmp_a = root / "CAWD-992-LTX.chs.srt"
+            sub_tmp_a.write_text("1\n00:00:01,000 --> 00:00:02,000\nhi\n", encoding="utf-8")
+            fake_sub_finder.find_and_prepare.return_value = SubtitleResult(local_path=sub_tmp_a, language="chs", source="thunder")
             plugin._sub_finder = fake_sub_finder
 
-            parsed = parse_file("/云下载/www.98T.la@CAWD-992.mp4")
-            self.assertFalse(parsed.is_ltx)
-            self.assertFalse(parsed.has_chinese_sub)
+            # Case A: LTX record exists in mteam.db -> 115 transfer enrichment & paths match qB exactly
+            parsed_ltx = plugin._enrich_parsed_from_mteam(parse_file("/云下载/www.98T.la@CAWD-992.mp4"))
+            qb_folder, qb_file, _ = build_target_paths(parsed_ltx, default_root="/媒体库/小姐姐/岛国AV/有码", meta=meta)
+            self.assertTrue(parsed_ltx.is_ltx)
+            self.assertEqual(qb_folder, "/媒体库/小姐姐/岛国AV/无码破解/CAWD-992")
+            self.assertEqual(qb_file, "/媒体库/小姐姐/岛国AV/无码破解/CAWD-992/CAWD-992-LTX.mp4")
 
-            old_dir = FileItem(storage="u115", type="dir", path="/媒体库/小姐姐/岛国AV/有码/CAWD-992/", name="CAWD-992", fileid="d1")
-            vid = FileItem(storage="u115", type="file", path="/媒体库/小姐姐/岛国AV/有码/CAWD-992/CAWD-992.mp4", name="CAWD-992.mp4", fileid="f1")
-            new_dir = FileItem(storage="u115", type="dir", path="/媒体库/小姐姐/岛国AV/有码中字/CAWD-992/", name="CAWD-992", fileid="d2")
-            new_vid = FileItem(storage="u115", type="file", path="/媒体库/小姐姐/岛国AV/有码中字/CAWD-992/CAWD-992.mp4", name="CAWD-992.mp4", fileid="f1")
+            ltx_dir = FileItem(storage="u115", type="dir", path=qb_folder + "/", name="CAWD-992", fileid="d0")
+            ltx_vid = FileItem(storage="u115", type="file", path=qb_file, name="CAWD-992-LTX.mp4", fileid="f0")
+            with patch("javorganizer.StorageChain", return_value=MagicMock()):
+                final_a = plugin._post_process_item(
+                    entry_type="115转存",
+                    parsed=parse_file("/云下载/www.98T.la@CAWD-992.mp4"),
+                    source_video=None,
+                    target_item=ltx_vid,
+                    target_diritem=ltx_dir,
+                )
+            self.assertEqual(final_a, qb_file)
+
+            # Case B: Regular censored movie NOT in mteam.db -> Thunder finds sub -> re-routes to 有码中字
+            parsed_plain = parse_file("/云下载/www.98T.la@SSIS-123.mp4")
+            self.assertFalse(parsed_plain.is_ltx)
+            meta_b = JavMetadata(number="SSIS-123", title="orig2", title_zh="测试片名2", source="r18dev")
+            plugin._scrape_and_translate = MagicMock(return_value=meta_b)
+            sub_tmp_b = root / "SSIS-123.chs.srt"
+            sub_tmp_b.write_text("1\n00:00:01,000 --> 00:00:02,000\nhi\n", encoding="utf-8")
+            fake_sub_finder.find_and_prepare.return_value = SubtitleResult(local_path=sub_tmp_b, language="chs", source="thunder")
+
+            old_dir = FileItem(storage="u115", type="dir", path="/媒体库/小姐姐/岛国AV/有码/SSIS-123/", name="SSIS-123", fileid="d1")
+            vid = FileItem(storage="u115", type="file", path="/媒体库/小姐姐/岛国AV/有码/SSIS-123/SSIS-123.mp4", name="SSIS-123.mp4", fileid="f1")
+            new_dir = FileItem(storage="u115", type="dir", path="/媒体库/小姐姐/岛国AV/有码中字/SSIS-123/", name="SSIS-123", fileid="d2")
+            new_vid = FileItem(storage="u115", type="file", path="/媒体库/小姐姐/岛国AV/有码中字/SSIS-123/SSIS-123.mp4", name="SSIS-123.mp4", fileid="f1")
 
             fake_sc = MagicMock()
             fake_sc.get_item.side_effect = lambda fi: new_vid if "有码中字" in fi.path and fi.type != "dir" else None
@@ -1669,18 +1692,16 @@ class TestNfoAndTranslator(unittest.TestCase):
             with patch("javorganizer.StorageChain", return_value=fake_sc), \
                  patch("javorganizer.cloud115.Cloud115Watcher.get_u115_oper", return_value=fake_oper), \
                  patch("javorganizer.cloud115.Cloud115Watcher.ensure_u115_folder", return_value=new_dir):
-                final_path = plugin._post_process_item(
+                final_b = plugin._post_process_item(
                     entry_type="115转存",
-                    parsed=parsed,
+                    parsed=parsed_plain,
                     source_video=None,
                     target_item=vid,
                     target_diritem=old_dir,
                 )
 
-            # 1) Must NOT get M-Team LTX badge
-            self.assertFalse(parsed.is_ltx)
-            # 2) Must be moved to 有码中字 after Thunder sub discovered
-            self.assertEqual(final_path, "/媒体库/小姐姐/岛国AV/有码中字/CAWD-992/CAWD-992.mp4")
+            self.assertFalse(parsed_plain.is_ltx)
+            self.assertEqual(final_b, "/媒体库/小姐姐/岛国AV/有码中字/SSIS-123/SSIS-123.mp4")
             fake_oper.move.assert_called_once()
 
 

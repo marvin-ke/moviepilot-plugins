@@ -64,7 +64,7 @@ class JavOrganizer(_PluginBase):
     plugin_name = "JavOrganizer"
     plugin_desc = "qB / 本地目录 / 115 转存全入口自动化（支持本地存储与 115 网盘双目标）：番号识别、多源刮削、Gemini 中文翻译、封面裁切水印、4级字幕同步、特征分流、OneSTRM 与 Emby 联动。"
     plugin_icon = "https://raw.githubusercontent.com/wei9527633/MoviePilot-Plugins/main/icons/javorganizer.png"
-    plugin_version = "1.2.5"
+    plugin_version = "1.2.6"
     plugin_author = "wei9527633"
     author_url = "https://github.com/wei9527633"
     plugin_config_prefix = "javorganizer_"
@@ -1035,8 +1035,7 @@ class JavOrganizer(_PluginBase):
     ) -> str:
         is_local = target_item.storage == "local"
         storagechain = None if is_local else StorageChain()
-        if entry_type == "qB整理":
-            parsed = self._enrich_parsed_from_mteam(parsed)
+        parsed = self._enrich_parsed_from_mteam(parsed)
         target_path = PurePosixPath(target_item.path)
         target_folder = str(target_path.parent)
         stem = target_path.stem
@@ -1593,8 +1592,15 @@ class JavOrganizer(_PluginBase):
                 parsed = parse_file(video_item.path, extra_context=parent_dir_item.name if parent_dir_item else "")
                 if not parsed:
                     continue
-                if sibling_subs and bool(self._config.get("sub_auto_badge", True)):
+                parsed = self._enrich_parsed_from_mteam(parsed)
+                if sibling_subs and bool(self._config.get("sub_auto_badge", True)) and not parsed.has_chinese_sub:
                     parsed.has_chinese_sub = True
+                    if parsed.suffix_tokens:
+                        if "U" in parsed.suffix_tokens:
+                            parsed.suffix_tokens = ["UC" if t == "U" else t for t in parsed.suffix_tokens]
+                        elif "C" not in parsed.suffix_tokens and "UC" not in parsed.suffix_tokens:
+                            res_idx = next((i for i, t in enumerate(parsed.suffix_tokens) if t in ("4K", "8K")), len(parsed.suffix_tokens))
+                            parsed.suffix_tokens.insert(res_idx, "C")
 
                 meta = self._scrape_and_translate(parsed)
                 if not meta or meta.source == "local":

@@ -1922,16 +1922,46 @@ class TestNfoAndTranslator(unittest.TestCase):
             self.assertTrue((dest_dir / "WAAA-408-LTX-C.nfo").exists())
             self.assertFalse(src_dir.exists())
 
-            # Re-running against a duplicate copy in another source dir must skip with dest_exists (no overwrite)
+            # Re-running against a duplicate copy with default on_exists="skip" must mark status="跳过", log warning, and not overwrite
             dup_dir = root / "dup" / "WAAA-408"
             dup_dir.mkdir(parents=True)
             (dup_dir / "WAAA-408-LTX-C.mp4").write_bytes(b"new-dup")
             (dup_dir / "WAAA-408.chs.srt").write_text("sub", encoding="utf-8")
-            with patch.object(plugin, "_scrape_and_translate", return_value=meta):
-                res_dup = plugin.run_manual_rescrape_dirs(str(dup_dir), forced_tag="ltx", sync_emby=False)
+            with patch.object(plugin, "_scrape_and_translate", return_value=meta), \
+                 patch("javorganizer.logger") as mock_logger:
+                res_dup = plugin.run_manual_rescrape_dirs(str(dup_dir), forced_tag="ltx", sync_emby=False, on_exists="skip")
             self.assertFalse(res_dup["success"])
+            self.assertEqual(res_dup["skipped"], 1)
             self.assertEqual(res_dup["items"][0]["reason"], "dest_exists")
+            self.assertTrue(res_dup["items"][0]["skipped"])
             self.assertEqual((dest_dir / "WAAA-408-LTX-C.mp4").read_bytes(), b"video-data")
+            self.assertTrue(any("跳过" in str(c) for c in mock_logger.warning.call_args_list))
+
+            hist_rows = plugin._get_history(limit=5)
+            self.assertEqual(hist_rows[0]["status"], "跳过")
+            self.assertIn("目标文件已存在", hist_rows[0]["message"])
+            page_json = __import__("json").dumps(plugin.get_page(), ensure_ascii=False)
+            self.assertIn("warning", page_json)
+            self.assertIn("目标文件已存在", page_json)
+
+            # on_exists="refresh" refreshes target metadata without overwriting video or deleting source
+            meta_refreshed = JavMetadata(number="WAAA-408", title="Orig", title_zh="刷新后的标题", source="dmm", sources_used=["dmm"])
+            with patch.object(plugin, "_scrape_and_translate", return_value=meta_refreshed), \
+                 patch("javorganizer.generate_artwork_files", return_value={}):
+                res_ref = plugin.run_manual_rescrape_dirs(str(dup_dir), forced_tag="ltx", sync_emby=False, on_exists="refresh")
+            self.assertTrue(res_ref["success"])
+            self.assertTrue(res_ref["items"][0]["refreshed"])
+            self.assertEqual((dest_dir / "WAAA-408-LTX-C.mp4").read_bytes(), b"video-data")
+            self.assertTrue((dup_dir / "WAAA-408-LTX-C.mp4").exists())
+            self.assertIn("刷新后的标题", (dest_dir / "WAAA-408-LTX-C.nfo").read_text(encoding="utf-8"))
+
+            # on_exists="overwrite" replaces target video and cleans old source dir
+            with patch.object(plugin, "_scrape_and_translate", return_value=meta_refreshed), \
+                 patch("javorganizer.generate_artwork_files", return_value={}):
+                res_ov = plugin.run_manual_rescrape_dirs(str(dup_dir), forced_tag="ltx", sync_emby=False, on_exists="overwrite")
+            self.assertTrue(res_ov["success"])
+            self.assertEqual((dest_dir / "WAAA-408-LTX-C.mp4").read_bytes(), b"new-dup")
+            self.assertFalse(dup_dir.exists())
 
     def test_manual_organize_115_cross_dir_and_same_dir_rename(self):
         import threading

@@ -1339,6 +1339,177 @@ class TestNfoAndTranslator(unittest.TestCase):
                 self.assertEqual(res2["scanned"], 0)
                 self.assertEqual(len(calls), 1)
 
+    def test_custom_naming_actress_folder_and_multi_actor(self):
+        from javorganizer.models import ActorInfo
+
+        parsed = parse_file("/pt/小姐姐/SSIS-001-LTX-C.mp4")
+        # 1 actress -> {actor}/{number}
+        m1 = JavMetadata(
+            number="SSIS-001",
+            title="Orig",
+            title_zh="危险字符:A/B*C?",
+            year="2023",
+            studio="S1 NO.1 STYLE",
+            actors=[ActorInfo(name="三上悠亚")],
+        )
+        folder1, file1, rel1 = build_target_paths(
+            parsed,
+            meta=m1,
+            library_root="/媒体库/小姐姐/岛国AV/无码破解",
+            folder_template="{actor}/{number}",
+            file_template="{number}{suffix} {title}",
+        )
+        self.assertEqual(folder1, "/媒体库/小姐姐/岛国AV/无码破解/三上悠亚/SSIS-001")
+        self.assertEqual(file1, "/媒体库/小姐姐/岛国AV/无码破解/三上悠亚/SSIS-001/SSIS-001-LTX-C 危险字符 A B C.mp4")
+        self.assertEqual(rel1, "三上悠亚/SSIS-001/SSIS-001-LTX-C 危险字符 A B C.mp4")
+
+        # 3 actresses <= threshold(3) -> first actress; 4 actresses > threshold(3) -> 多人合演
+        m3 = JavMetadata(number="SSIS-001", actors=[ActorInfo(name="女优A"), ActorInfo(name="女优B"), ActorInfo(name="女优C")])
+        f3, _, _ = build_target_paths(parsed, meta=m3, folder_template="{actor}/{number}", multi_actor_threshold=3)
+        self.assertTrue(f3.endswith("/女优A/SSIS-001"))
+
+        m4 = JavMetadata(number="SSIS-001", actors=[ActorInfo(name=n) for n in ("A", "B", "C", "D")])
+        f4, _, _ = build_target_paths(parsed, meta=m4, folder_template="{actor}/{number}", multi_actor_threshold=3)
+        self.assertTrue(f4.endswith("/多人合演/SSIS-001"))
+        f4_t0, _, _ = build_target_paths(parsed, meta=m4, folder_template="{actor}/{number}", multi_actor_threshold=0)
+        self.assertTrue(f4_t0.endswith("/A/SSIS-001"))
+
+        # Empty actors -> 佚名; {actor} inside routing_rules
+        m0 = JavMetadata(number="SSIS-001", actors=[])
+        f0, _, _ = build_target_paths(parsed, meta=m0, folder_template="{actor}/{number}", unknown_actor="未知女优")
+        self.assertTrue(f0.endswith("/未知女优/SSIS-001"))
+
+        fr, _, _ = build_target_paths(
+            parsed,
+            meta=m1,
+            raw_rules="cracked => /媒体库/小姐姐/岛国AV/无码破解/{actor}",
+            folder_template="{number}",
+        )
+        self.assertEqual(fr, "/媒体库/小姐姐/岛国AV/无码破解/三上悠亚/SSIS-001")
+
+    def test_custom_naming_backwards_compat_and_ui_defaults(self):
+        from unittest.mock import patch
+        from javorganizer import JavOrganizer
+
+        parsed = parse_file("/pt/小姐姐/START-663-UC.mp4")
+        f_def, p_def, _ = build_target_paths(parsed)
+        self.assertEqual(f_def, "/媒体库/小姐姐/岛国AV/无码破解/START-663")
+        self.assertEqual(p_def, "/媒体库/小姐姐/岛国AV/无码破解/START-663/START-663-UC.mp4")
+
+        plugin = JavOrganizer.__new__(JavOrganizer)
+        plugin._enabled = True
+        plugin._config = {}
+        with patch.object(JavOrganizer, "_fetch_u115_dir_options", return_value=[]), \
+             patch.object(JavOrganizer, "_fetch_qb_downloader_options", return_value=[]):
+            form, defaults = plugin.get_form()
+        form_str = str(form)
+        self.assertIn("naming_tab", form_str)
+        self.assertIn("folder_template", form_str)
+        self.assertIn("file_template", form_str)
+        self.assertEqual(defaults["folder_template"], "{number}")
+        self.assertEqual(defaults["file_template"], "{stem}")
+        self.assertEqual(defaults["unknown_actor"], "佚名")
+        self.assertEqual(defaults["multi_actor_threshold"], 3)
+        self.assertEqual(defaults["multi_actor_label"], "多人合演")
+
+    def test_mteam_rate_limit_raises_and_preserves_cursor(self):
+        import threading
+        from unittest.mock import MagicMock, patch
+        from javorganizer import JavOrganizer
+        from javorganizer.mteam import MTeamClient, MTeamRateLimitError, MTeamStore
+
+        resp_code4 = MagicMock(status_code=200)
+        resp_code4.json.return_value = {"code": 4, "message": "請求過於頻繁"}
+        with patch("javorganizer.mteam.requests.post", return_value=resp_code4):
+            with self.assertRaises(MTeamRateLimitError):
+                MTeamClient.search_adult(apikey="k", domain="m-team.cc", keyword="LTX", page_number=11)
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            plugin = JavOrganizer.__new__(JavOrganizer)
+            plugin._data_dir = root
+            plugin._history_db = root / "history.db"
+            plugin._init_history_db()
+            plugin._mteam_lock = threading.Lock()
+            plugin._mteam_store = MTeamStore(root / "mteam.db")
+            plugin._mteam_store.set_state("next_page:ltx", "11")
+            plugin._mteam_page_delay = 0.0
+            plugin._enabled = True
+            plugin._config = {"enabled": True, "mteam_keyword": "LTX", "mteam_max_pages": 20, "mteam_min_free_gb": 0}
+
+            fake_qb = MagicMock()
+            fake_qb.get_torrents.return_value = ([], None)
+
+            def fake_search(apikey, domain, keyword, page_number, page_size, proxies):
+                if page_number == 1:
+                    return [], 17
+                raise MTeamRateLimitError("code=4 請求過於頻繁")
+
+            with patch.object(plugin, "_get_mteam_site_config", return_value=("k", "m-team.cc", False)), \
+                 patch.object(plugin, "_get_qb_services", return_value=[("qb", fake_qb)]), \
+                 patch("javorganizer.mteam.MTeamClient.search_adult", side_effect=fake_search), \
+                 patch("shutil.disk_usage", return_value=MagicMock(free=500 * 1024**3)):
+                # When page 1 returns empty, break occurs cleanly; test page 1 has dup item, page 11 hits rate limit
+                pass
+
+            def fake_search_dup_then_rl(apikey, domain, keyword, page_number, page_size, proxies):
+                if page_number == 1:
+                    return [{"id": "1", "name": "ABC-001", "status": {"discount": "FREE", "seeders": 10}, "size": 1024**3}], 17
+                raise MTeamRateLimitError("code=4 請求過於頻繁")
+
+            plugin._mteam_store.record_pushed(torrent_id="1", number="ABC-001", status="done")
+            with patch.object(plugin, "_get_mteam_site_config", return_value=("k", "m-team.cc", False)), \
+                 patch.object(plugin, "_get_qb_services", return_value=[("qb", fake_qb)]), \
+                 patch("javorganizer.mteam.MTeamClient.search_adult", side_effect=fake_search_dup_then_rl), \
+                 patch("shutil.disk_usage", return_value=MagicMock(free=500 * 1024**3)):
+                res = plugin.run_mteam_batch(dry_run=False)
+            self.assertTrue(res["rate_limited"])
+            self.assertEqual(res["next_page"], 11)
+            self.assertEqual(plugin._mteam_store.get_state("next_page:ltx"), "11")
+
+    def test_mteam_persistent_page_cursor_resumes_and_wraps(self):
+        import threading
+        from unittest.mock import MagicMock, patch
+        from javorganizer import JavOrganizer
+        from javorganizer.mteam import MTeamStore
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            plugin = JavOrganizer.__new__(JavOrganizer)
+            plugin._data_dir = root
+            plugin._history_db = root / "history.db"
+            plugin._init_history_db()
+            plugin._mteam_lock = threading.Lock()
+            plugin._mteam_store = MTeamStore(root / "mteam.db")
+            plugin._mteam_store.set_state("next_page:ltx", "11")
+            plugin._mteam_store.record_pushed(torrent_id="1", number="DUP-001", status="done")
+            plugin._mteam_page_delay = 0.0
+            plugin._enabled = True
+            plugin._config = {"enabled": True, "mteam_keyword": "LTX", "mteam_max_pages": 20, "mteam_min_free_gb": 0, "mteam_batch_limit": 5}
+
+            fake_qb = MagicMock()
+            fake_qb.get_torrents.return_value = ([], None)
+            called_pages = []
+
+            def fake_search(apikey, domain, keyword, page_number, page_size, proxies):
+                called_pages.append(page_number)
+                return [{"id": f"d{page_number}", "name": "DUP-001", "status": {"discount": "FREE", "seeders": 10}, "size": 1024**3}], 16
+
+            with patch.object(plugin, "_get_mteam_site_config", return_value=("k", "m-team.cc", False)), \
+                 patch.object(plugin, "_get_qb_services", return_value=[("qb", fake_qb)]), \
+                 patch("javorganizer.mteam.MTeamClient.search_adult", side_effect=fake_search), \
+                 patch("shutil.disk_usage", return_value=MagicMock(free=500 * 1024**3)):
+                res1 = plugin.run_mteam_batch(dry_run=False)
+                # Should scan [1, 11, 12, 13, 14] (5 pages max per run), skipping 2..10, and advance cursor to 15
+                self.assertEqual(called_pages, [1, 11, 12, 13, 14])
+                self.assertEqual(res1["next_page"], 15)
+
+                called_pages.clear()
+                res2 = plugin.run_mteam_batch(dry_run=False)
+                # Next run scans [1, 15, 16] and wraps back to 1 on reaching total_pages=16
+                self.assertEqual(called_pages, [1, 15, 16])
+                self.assertEqual(res2["next_page"], 1)
+
 
 if __name__ == "__main__":
     unittest.main()

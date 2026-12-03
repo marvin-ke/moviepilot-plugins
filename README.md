@@ -1,4 +1,4 @@
-# MoviePilot-Plugins — JavOrganizer (V1.2.2)
+# MoviePilot-Plugins — JavOrganizer (V1.2.3)
 
 专为 **MoviePilot v3** 打造的成人电影（JAV / 素人 / 无码 / FC2 / 国产传媒）全自动识别、多源聚合刮削、AI 中文翻译、封面裁切角标、字幕同步、**本地 / 115 双存储分流整理**与 Emby / OneSTRM 联动插件。
 
@@ -25,7 +25,13 @@ https://github.com/wei9527633/MoviePilot-Plugins/
 
 ## 二、版本更新日志
 
-### V1.2.2（当前版本）
+### V1.2.3（当前版本）
+- **自定义输出命名规则 & 按女优分类**：新增「**输出命名**」设置页，支持自定义**子目录模板**（默认 `{number}`，可改 `{actor}/{number}`、`{year}/{actor}/{number}`、`{studio}/{number}` 等）与**文件名模板**（默认 `{stem}`，可选 `{number}{suffix} {title}`、`{actor} - {stem}` 等）。
+  - 支持配置**多人合演人数阈值**（默认超过 3 人自动归入 **`多人合演`**，设 `0` 始终取第一位主演）与**无女优兜底目录名**（默认 **`佚名`**）。
+  - 特征自动分流规则右侧目录同样支持 `{actor}`、`{studio}`、`{year}`、`{brand}` 变量；不修改配置时保持原 `{number}/{stem}` 目录结构不变，改动仅影响新入库影片。
+- **馒头批量推种断点续扫 & 限流退避**：在 `mteam.db` 持久化记录翻页游标，每轮先扫第 1 页抓取新种后直接续扫上次断点页码（每轮最多推进 5 页、页间间隔 `2.5s`）；当检测到馒头 `code=4 請求過於頻繁` 或 `HTTP 429` 时记录告警并立即停手保断点退避，解决后几页反复触发限流停止推种的问题。
+
+### V1.2.2
 - **修复 `BDRip` / `BluRay` 正规番号被误过滤**：调整 `NON_JAV_RE` 规则，对带有明确连字符 JAV 番号的 `BDRip`/`BluRay` 资源（如 `STARBD-409.BDRip.LTX.mp4`）正常识别放行，同时继续拦截无番号的常规影视剧（如 `Inception.2010.1080p.BluRay.x264.mkv`）。
 - **素人番号去前导零自动匹配 (`AVBase` / `MGStage`)**：针对种子命名多补前导零的素人番号（如 `LUXU-0593`），回退阶段自动尝试剥离前导零与厂牌数字前缀（命中 `259LUXU-593`）补全高清封面与简介。
 - **115 模式新增每 15 分钟定时滞留影片补救 (`JavOrganizerStrandedRescue`)**：当已完成种子因站点瞬时波动（如 `JavDB` 超时）导致初次接管跳过时，后台每 15 分钟自动巡检超过 10 分钟未入库的完成文件并带 30 分钟失败冷却重试入库，入库成功后自动衔接 qB 延迟删种。
@@ -113,7 +119,7 @@ https://github.com/wei9527633/MoviePilot-Plugins/
 
 ```text
 MoviePilot-Plugins/
-├── package.v3.json          # MoviePilot v3 插件清单描述文件（1.2.2）
+├── package.v3.json          # MoviePilot v3 插件清单描述文件（1.2.3）
 ├── README.md                # 本仓库说明
 ├── 安装与配置说明.md          # 完整安装、配置与排错指南
 ├── icons/
@@ -121,5 +127,5 @@ MoviePilot-Plugins/
 ├── plugins.v3/
 │   └── javorganizer/        # JavOrganizer 主源码、内置字体与刮削器
 └── tests/
-    └── test_core.py         # 47 项核心单元测试
+    └── test_core.py         # 51 项核心单元测试
 ```

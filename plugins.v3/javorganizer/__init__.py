@@ -37,10 +37,20 @@ from .artwork import (
 )
 from .cloud115 import Cloud115Watcher
 from .models import ActorInfo, JavMetadata, ParsedFile, SubtitleResult
-from .mteam import MTeamClient, MTeamStore, detect_mteam_features, is_torrent_free
+from .mteam import MTeamClient, MTeamRateLimitError, MTeamStore, detect_mteam_features, is_torrent_free
 from .nfo import write_nfo
 from .parser import is_video_file, parse_file
-from .router import DEFAULT_ROUTING_RULES, DEFAULT_TARGET_ROOT, build_target_paths, resolve_target_dir
+from .router import (
+    DEFAULT_FILE_TEMPLATE,
+    DEFAULT_FOLDER_TEMPLATE,
+    DEFAULT_MULTI_ACTOR_LABEL,
+    DEFAULT_MULTI_ACTOR_THRESHOLD,
+    DEFAULT_ROUTING_RULES,
+    DEFAULT_TARGET_ROOT,
+    DEFAULT_UNKNOWN_ACTOR,
+    build_target_paths,
+    resolve_target_dir,
+)
 from .scrapers import ScraperEngine
 from .subtitles import SubtitleFinder
 from .translator import DEFAULT_GEMINI_MODEL, Translator
@@ -54,12 +64,13 @@ class JavOrganizer(_PluginBase):
     plugin_name = "JavOrganizer"
     plugin_desc = "qB / 本地目录 / 115 转存全入口自动化（支持本地存储与 115 网盘双目标）：番号识别、多源刮削、Gemini 中文翻译、封面裁切水印、4级字幕同步、特征分流、OneSTRM 与 Emby 联动。"
     plugin_icon = "https://raw.githubusercontent.com/wei9527633/MoviePilot-Plugins/main/icons/javorganizer.png"
-    plugin_version = "1.2.2"
+    plugin_version = "1.2.3"
     plugin_author = "wei9527633"
     author_url = "https://github.com/wei9527633"
     plugin_config_prefix = "javorganizer_"
     plugin_order = 15
     auth_level = 1
+    _mteam_page_delay = 2.5
 
     def __init__(self):
         super().__init__()
@@ -570,6 +581,21 @@ class JavOrganizer(_PluginBase):
     def _routing_rules_text(self) -> str:
         return str(self._config.get("routing_rules", DEFAULT_ROUTING_RULES) or DEFAULT_ROUTING_RULES)
 
+    def _naming_kwargs(self) -> Dict[str, Any]:
+        cfg = self._config or {}
+        raw_thresh = cfg.get("multi_actor_threshold", DEFAULT_MULTI_ACTOR_THRESHOLD)
+        try:
+            thresh = max(0, int(DEFAULT_MULTI_ACTOR_THRESHOLD if raw_thresh is None or raw_thresh == "" else raw_thresh))
+        except (TypeError, ValueError):
+            thresh = DEFAULT_MULTI_ACTOR_THRESHOLD
+        return {
+            "folder_template": str(cfg.get("folder_template", DEFAULT_FOLDER_TEMPLATE) or DEFAULT_FOLDER_TEMPLATE).strip(),
+            "file_template": str(cfg.get("file_template", DEFAULT_FILE_TEMPLATE) or DEFAULT_FILE_TEMPLATE).strip(),
+            "unknown_actor": str(cfg.get("unknown_actor", DEFAULT_UNKNOWN_ACTOR) or DEFAULT_UNKNOWN_ACTOR).strip(),
+            "multi_actor_threshold": thresh,
+            "multi_actor_label": str(cfg.get("multi_actor_label", DEFAULT_MULTI_ACTOR_LABEL) or DEFAULT_MULTI_ACTOR_LABEL).strip(),
+        }
+
     def _cloud115_watch_dirs(self) -> List[str]:
         raw = str(self._config.get("cloud115_watch_dirs", "/云下载") or "/云下载")
         return ["/" + x.strip().strip("/") for x in raw.replace("\n", ",").split(",") if x.strip()]
@@ -688,19 +714,34 @@ class JavOrganizer(_PluginBase):
         dest_base = getattr(ed, "path", None)
         preserve_suffix = bool(self._config.get("preserve_suffix", True))
 
-        _, _, rename_str = build_target_paths(
+        naming_kw = self._naming_kwargs()
+        folder_abs, file_abs, rename_str = build_target_paths(
             parsed=parsed,
             default_root=self._default_target_root(),
             raw_rules=self._routing_rules_text(),
             preserve_suffix=preserve_suffix,
             meta=meta,
             library_root=str(dest_base) if dest_base else None,
+            **naming_kw,
         )
 
         # If target_115_root differs from MP directory setting root, keep relative fallback for MP
         if rename_str.startswith("/") and dest_base:
-            stem = parsed.output_stem if preserve_suffix else f"{parsed.number}{parsed.part_suffix}"
-            rename_str = f"{parsed.number}/{stem}{parsed.ext}"
+            base_dir_resolved = resolve_target_dir(
+                parsed,
+                default_root=self._default_target_root(),
+                raw_rules=self._routing_rules_text(),
+                meta=meta,
+                unknown_actor=naming_kw["unknown_actor"],
+                multi_actor_threshold=naming_kw["multi_actor_threshold"],
+                multi_actor_label=naming_kw["multi_actor_label"],
+            )
+            prefix = base_dir_resolved.rstrip("/") + "/"
+            if file_abs.startswith(prefix):
+                rename_str = file_abs[len(prefix):]
+            else:
+                stem = PurePosixPath(file_abs).stem
+                rename_str = f"{PurePosixPath(folder_abs).name}/{stem}{parsed.ext}"
 
         ed.updated = True
         ed.updated_str = rename_str
@@ -795,6 +836,7 @@ class JavOrganizer(_PluginBase):
                     raw_rules=self._routing_rules_text(),
                     preserve_suffix=preserve_suffix,
                     meta=meta,
+                    **self._naming_kwargs(),
                 )
                 target_storage = self._target_storage()
                 if target_storage == "local":
@@ -1012,13 +1054,14 @@ class JavOrganizer(_PluginBase):
                     parsed.has_chinese_sub = True
 
             # 2. Re-evaluate routing after subtitle discovery; move on local or 115 if needed
-            desired_base = resolve_target_dir(
-                parsed,
+            desired_folder, _, _ = build_target_paths(
+                parsed=parsed,
                 default_root=self._default_target_root(),
                 raw_rules=self._routing_rules_text(),
+                preserve_suffix=bool(self._config.get("preserve_suffix", True)),
                 meta=meta,
+                **self._naming_kwargs(),
             )
-            desired_folder = f"{desired_base}/{parsed.number}"
             if target_folder != desired_folder and entry_type in ("qB整理", "本地整理"):
                 if is_local:
                     try:
@@ -1529,6 +1572,7 @@ class JavOrganizer(_PluginBase):
                     raw_rules=self._routing_rules_text(),
                     preserve_suffix=preserve_suffix,
                     meta=meta,
+                    **self._naming_kwargs(),
                 )
                 dest_name = PurePosixPath(file_abs).name
                 dest_stem = PurePosixPath(file_abs).stem
@@ -1852,16 +1896,52 @@ class JavOrganizer(_PluginBase):
             scanned_pages = 0
             target_count = batch_limit if dry_run else allowed_slots
 
-            for page in range(1, max_pages + 1):
-                rows, total_pages = MTeamClient.search_adult(
-                    apikey=apikey,
-                    domain=domain,
-                    keyword=keyword,
-                    page_number=page,
-                    page_size=100,
-                    proxies=proxies,
-                )
-                scanned_pages = page
+            cursor_key = f"next_page:{keyword.lower()}"
+            try:
+                saved_page = max(1, int(self._mteam_store.get_state(cursor_key, "1") or "1"))
+            except (TypeError, ValueError):
+                saved_page = 1
+            if saved_page > max_pages:
+                saved_page = 1
+
+            pages_to_scan = [1] + (
+                list(range(saved_page, max_pages + 1)) if saved_page > 1 else list(range(2, max_pages + 1))
+            )
+            max_pages_per_run = 3 if dry_run else 5
+            pages_to_scan = pages_to_scan[:max_pages_per_run]
+
+            page_delay = max(0.0, float(getattr(self, "_mteam_page_delay", 2.5)))
+            rate_limited = False
+            rate_limit_msg = ""
+            last_page = 1
+            last_total_pages = 1
+
+            for idx_p, page in enumerate(pages_to_scan):
+                if idx_p > 0 and page_delay > 0:
+                    time.sleep(page_delay)
+                try:
+                    rows, total_pages = MTeamClient.search_adult(
+                        apikey=apikey,
+                        domain=domain,
+                        keyword=keyword,
+                        page_number=page,
+                        page_size=100,
+                        proxies=proxies,
+                    )
+                except MTeamRateLimitError as rle:
+                    rate_limited = True
+                    rate_limit_msg = str(rle)
+                    logger.warning(
+                        f"[JavOrganizer] 馒头搜索触发限流 (第 {page} 页): {rle}，保留页码断点 ({page if page > 1 else saved_page}) 待下轮继续"
+                    )
+                    if not dry_run and page > 1:
+                        self._mteam_store.set_state(cursor_key, str(page))
+                    break
+
+                scanned_pages += 1
+                last_page = page
+                if total_pages > 0:
+                    last_total_pages = total_pages
                 if not rows:
                     break
 
@@ -1963,22 +2043,36 @@ class JavOrganizer(_PluginBase):
                         )
                         time.sleep(1.5)
 
-                if len(items_out) >= target_count or page >= total_pages:
+                if len(items_out) >= target_count or page >= last_total_pages:
                     break
-                time.sleep(0.5)
 
-            return {
+            next_page = saved_page
+            if not dry_run and not rate_limited and scanned_pages > 0:
+                if last_page >= last_total_pages or last_page >= max_pages:
+                    next_page = 1
+                elif len(items_out) >= target_count:
+                    next_page = last_page if last_page > 1 else saved_page
+                else:
+                    next_page = last_page + 1 if last_page < min(max_pages, last_total_pages) else 1
+                self._mteam_store.set_state(cursor_key, str(next_page))
+
+            out_res: Dict[str, Any] = {
                 "success": True,
                 "dry_run": dry_run,
                 "disk_free_gb": free_gb,
                 "active_qb": active_qb,
                 "allowed_slots": allowed_slots,
                 "scanned_pages": scanned_pages,
+                "next_page": next_page,
+                "rate_limited": rate_limited,
                 "pushed": len(items_out) if not dry_run else 0,
-                "candidates": len(items_out) if dry_run else len(items_out),
+                "candidates": len(items_out),
                 "skipped": skipped,
                 "items": items_out,
             }
+            if rate_limit_msg:
+                out_res["rate_limit_message"] = rate_limit_msg
+            return out_res
         finally:
             self._mteam_lock.release()
 
@@ -2088,6 +2182,7 @@ class JavOrganizer(_PluginBase):
             raw_rules=self._routing_rules_text(),
             preserve_suffix=bool(self._config.get("preserve_suffix", True)),
             meta=meta,
+            **self._naming_kwargs(),
         )
         return {
             "success": True,
@@ -3143,6 +3238,7 @@ class JavOrganizer(_PluginBase):
             ("base_tab", "基础设置", "mdi-tune-variant"),
             ("qb_tab", "qB 与本地入库", "mdi-folder-move-outline"),
             ("cloud115_tab", "115 网盘", "mdi-cloud-outline"),
+            ("naming_tab", "输出命名", "mdi-format-letter-case"),
             ("scrape_ai_tab", "刮削与翻译", "mdi-translate"),
             ("artwork_sub_tab", "封面与字幕", "mdi-image-multiple-outline"),
             ("external_tab", "外部联动", "mdi-connection"),
@@ -3267,7 +3363,7 @@ class JavOrganizer(_PluginBase):
                     "特征自动分流规则（115 与本地通用）",
                     md=12,
                     rows=5,
-                    hint="每行一条：条件 => 目标目录，支持 leak / uncensored / cracked / chinese / fc2 / amateur / 4k 及 {brand}",
+                    hint="每行一条：条件 => 目标目录，支持 leak / uncensored / cracked / chinese / fc2 / amateur / 4k 及 {brand}/{actor}/{studio}/{year}",
                     persistentHint=True,
                 ),
             ),
@@ -3534,10 +3630,80 @@ class JavOrganizer(_PluginBase):
             ),
         ]
 
+        naming_tab_panel = [
+            *_section_header("输出命名与女优分类", "自定义子目录层级与文件命名模板（支持按女优/年份/厂商分类），仅影响新入库影片，不影响已入库目录。"),
+            _row(
+                _field(
+                    "VCombobox",
+                    "folder_template",
+                    "子目录模板",
+                    md=6,
+                    items=[
+                        "{number}",
+                        "{actor}/{number}",
+                        "{actor}/{number} {title}",
+                        "{year}/{actor}/{number}",
+                        "{studio}/{number}",
+                    ],
+                    hint="按女优分类建议填 {actor}/{number}；保持原结构请填默认 {number}",
+                    persistentHint=True,
+                ),
+                _field(
+                    "VCombobox",
+                    "file_template",
+                    "文件名模板",
+                    md=6,
+                    items=[
+                        "{stem}",
+                        "{number}{suffix}",
+                        "{number}{suffix} {title}",
+                        "{actor} - {stem}",
+                    ],
+                    hint="{stem} 为默认标准名（含自动保留的 -LTX/-UC/-C 等后缀与分片）",
+                    persistentHint=True,
+                ),
+            ),
+            _row(
+                _field(
+                    "VTextField",
+                    "unknown_actor",
+                    "无女优兜底目录名",
+                    md=4,
+                    placeholder="佚名",
+                    hint="素人或未标注女优时的目录名",
+                    persistentHint=True,
+                ),
+                _field(
+                    "VTextField",
+                    "multi_actor_threshold",
+                    "多人合演人数阈值",
+                    md=4,
+                    type="number",
+                    hint="女优人数超过该值归入合演目录；填 0 则始终取第一位主演",
+                    persistentHint=True,
+                ),
+                _field(
+                    "VTextField",
+                    "multi_actor_label",
+                    "多人合演目录名",
+                    md=4,
+                    placeholder="多人合演",
+                    hint="超出多人合演人数阈值时使用的 {actor} 目录名",
+                    persistentHint=True,
+                ),
+            ),
+            {
+                "component": "VAlert",
+                "props": {"type": "info", "variant": "tonal", "class": "mt-2 text-body-2"},
+                "text": "可用变量：{number} 番号 | {stem} 含后缀标准名 | {suffix} 纯后缀 | {part} 分片 | {actor} 主力女优/合演分组 | {actors} 前3位女优 | {title} 中文标题 | {original_title} 原标题 | {year} 年份 | {date} 发售日 | {studio} 厂商 | {maker} 制作商 | {label} 厂牌 | {series} 系列 | {brand} 品牌",
+            },
+        ]
+
         tab_contents = {
             "base_tab": base_tab_panel,
             "qb_tab": qb_tab_panel,
             "cloud115_tab": cloud115_tab_panel,
+            "naming_tab": naming_tab_panel,
             "scrape_ai_tab": scrape_ai_tab_panel,
             "artwork_sub_tab": artwork_sub_tab_panel,
             "external_tab": external_tab_panel,
@@ -3637,6 +3803,11 @@ class JavOrganizer(_PluginBase):
             "watch_local_dirs": "/pt/小姐姐/",
             "target_115_root": DEFAULT_TARGET_ROOT,
             "routing_rules": DEFAULT_ROUTING_RULES,
+            "folder_template": DEFAULT_FOLDER_TEMPLATE,
+            "file_template": DEFAULT_FILE_TEMPLATE,
+            "unknown_actor": DEFAULT_UNKNOWN_ACTOR,
+            "multi_actor_threshold": DEFAULT_MULTI_ACTOR_THRESHOLD,
+            "multi_actor_label": DEFAULT_MULTI_ACTOR_LABEL,
             "ai_provider": "gemini",
             "ai_model": DEFAULT_GEMINI_MODEL,
             "ai_api_key": "",

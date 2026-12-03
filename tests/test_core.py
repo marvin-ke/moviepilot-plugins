@@ -1778,6 +1778,286 @@ class TestNfoAndTranslator(unittest.TestCase):
             deleted_paths = [c.args[0].path for c in fake_oper.delete.call_args_list]
             self.assertNotIn("/云下载/个人备份/", deleted_paths)
 
+    def test_apply_forced_feature_tag_all_modes(self):
+        from javorganizer.parser import apply_forced_feature_tag, parse_file
+        from javorganizer.router import build_target_paths
+
+        p0 = parse_file("/云下载/WAAA-408.restored.4K.mp4")
+        self.assertIsNotNone(p0)
+        # Empty / auto preserves original
+        apply_forced_feature_tag(p0, "")
+        self.assertFalse(p0.is_ltx)
+        self.assertEqual(p0.output_stem, "WAAA-408-4K")
+
+        # chinese keeps existing state and adds C
+        apply_forced_feature_tag(p0, "chinese")
+        self.assertTrue(p0.has_chinese_sub)
+        self.assertEqual(p0.output_stem, "WAAA-408-C-4K")
+        self.assertEqual(p0.get_watermark_badges(), ["中字", "4K"])
+
+        # ltx overlays LTX while keeping chinese + 4K
+        apply_forced_feature_tag(p0, "ltx")
+        self.assertTrue(p0.is_ltx)
+        self.assertTrue(p0.is_cracked)
+        self.assertEqual(p0.crack_model, "LTX")
+        self.assertEqual(p0.output_stem, "WAAA-408-LTX-C-4K")
+        self.assertEqual(p0.get_watermark_badges(), ["中字", "LTX", "4K"])
+        folder, _, _ = build_target_paths(p0)
+        self.assertEqual(folder, "/媒体库/小姐姐/岛国AV/无码破解/WAAA-408")
+
+        # cracked clears LTX model to generic cracked UC/U
+        apply_forced_feature_tag(p0, "cracked")
+        self.assertTrue(p0.is_cracked)
+        self.assertFalse(p0.is_ltx)
+        self.assertEqual(p0.output_stem, "WAAA-408-UC-4K")
+        self.assertEqual(p0.get_watermark_badges(), ["中字", "破解", "4K"])
+
+        # leak
+        apply_forced_feature_tag(p0, "leak")
+        self.assertTrue(p0.is_leak)
+        self.assertFalse(p0.is_cracked)
+        self.assertEqual(p0.output_stem, "WAAA-408-流出-C-4K")
+        folder_leak, _, _ = build_target_paths(p0)
+        self.assertEqual(folder_leak, "/媒体库/小姐姐/岛国AV/无码流出/WAAA-408")
+
+        # uncensored
+        apply_forced_feature_tag(p0, "uncensored")
+        self.assertTrue(p0.is_uncensored)
+        self.assertFalse(p0.is_leak)
+        self.assertEqual(p0.category, "uncensored")
+        self.assertEqual(p0.output_stem, "WAAA-408-C-4K")
+        folder_unc, _, _ = build_target_paths(p0)
+        self.assertEqual(folder_unc, "/媒体库/小姐姐/岛国AV/无码/WAAA-408")
+
+    def test_is_cleanable_manual_source_dir(self):
+        from app.schemas import FileItem
+        from javorganizer.cloud115 import is_cleanable_manual_source_dir
+
+        self.assertTrue(is_cleanable_manual_source_dir("WAAA-408", []))
+        self.assertTrue(
+            is_cleanable_manual_source_dir(
+                "WAAA-408",
+                [
+                    FileItem(storage="u115", type="dir", path="/a/@eaDir/", name="@eaDir"),
+                    FileItem(storage="u115", type="file", path="/a/WAAA-408.nfo", name="WAAA-408.nfo", size=1200),
+                    FileItem(storage="u115", type="file", path="/a/WAAA-408-poster.jpg", name="WAAA-408-poster.jpg", size=90000),
+                    FileItem(storage="u115", type="file", path="/a/WAAA-408.strm", name="WAAA-408.strm", size=80),
+                    FileItem(storage="u115", type="file", path="/a/1024最新地址.mht", name="1024最新地址.mht", size=1000),
+                ],
+            )
+        )
+        # Remaining real video -> unsafe
+        self.assertFalse(
+            is_cleanable_manual_source_dir(
+                "WAAA-408",
+                [FileItem(storage="u115", type="file", path="/a/WAAA-408(1).mp4", name="WAAA-408(1).mp4", size=2 * 1024**3)],
+            )
+        )
+        # Non-system subdir -> unsafe
+        self.assertFalse(
+            is_cleanable_manual_source_dir(
+                "WAAA-408",
+                [FileItem(storage="u115", type="dir", path="/a/CD2/", name="CD2")],
+            )
+        )
+        # Protected name -> unsafe
+        self.assertFalse(is_cleanable_manual_source_dir("115bot", []))
+
+    def test_manual_organize_local_to_local_moves_and_cleans(self):
+        import threading
+        from unittest.mock import MagicMock, patch
+        from javorganizer import JavOrganizer
+        from javorganizer.cloud115 import Cloud115Watcher
+        from javorganizer.mteam import MTeamStore
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            src_dir = root / "有码中字" / "WAAA-408"
+            src_dir.mkdir(parents=True)
+            (src_dir / "WAAA-408.mp4").write_bytes(b"video-data")
+            (src_dir / "WAAA-408.chs.srt").write_text("1\n00:00:01,000 --> 00:00:02,000\nhi\n", encoding="utf-8")
+            (src_dir / "WAAA-408.nfo").write_text("<movie/>", encoding="utf-8")
+            (src_dir / "WAAA-408-poster.jpg").write_bytes(b"old-jpg")
+
+            target_root = root / "有码"
+            cracked_root = root / "无码破解"
+
+            plugin = JavOrganizer.__new__(JavOrganizer)
+            plugin._data_dir = root / "data"
+            plugin._data_dir.mkdir()
+            plugin._history_db = plugin._data_dir / "history.db"
+            plugin._init_history_db()
+            plugin._mteam_store = MTeamStore(plugin._data_dir / "mteam.db")
+            plugin._watcher = Cloud115Watcher(plugin._data_dir / "cloud115.db")
+            plugin._manual_rescrape_lock = threading.Lock()
+            plugin._translator = MagicMock()
+            plugin._scraper = MagicMock()
+            plugin._sub_finder = None
+            plugin._enabled = True
+            plugin._config = {
+                "target_storage": "local",
+                "local_transfer_mode": "move",
+                "target_local_root": str(target_root),
+                "routing_rules": f"cracked => {cracked_root}\nchinese => {root / '有码中字'}",
+                "cloud115_min_size_mb": 0,
+                "preserve_suffix": True,
+                "sub_auto_badge": True,
+                "cloud115_clean_empty": True,
+                "cloud115_clean_junk": True,
+                "emby_refresh_enabled": False,
+                "watermark_enabled": False,
+            }
+
+            meta = JavMetadata(number="WAAA-408", title="Orig", title_zh="中文测试", source="dmm", sources_used=["dmm"])
+            with patch.object(plugin, "_scrape_and_translate", return_value=meta), \
+                 patch("javorganizer.write_nfo", side_effect=lambda d, stem, meta, parsed: (d / f"{stem}.nfo").write_text("<movie/>", encoding="utf-8") and False or (d / f"{stem}.nfo")), \
+                 patch("javorganizer.generate_artwork_files", return_value={}):
+                res = plugin.run_manual_rescrape_dirs(str(src_dir), forced_tag="ltx", sync_emby=False)
+
+            self.assertTrue(res["success"])
+            self.assertEqual(res["ok"], 1)
+            dest_dir = cracked_root / "WAAA-408"
+            self.assertTrue((dest_dir / "WAAA-408-LTX-C.mp4").exists())
+            self.assertTrue((dest_dir / "WAAA-408-LTX-C.chs.srt").exists())
+            self.assertTrue((dest_dir / "WAAA-408-LTX-C.nfo").exists())
+            self.assertFalse(src_dir.exists())
+
+            # Re-running against a duplicate copy in another source dir must skip with dest_exists (no overwrite)
+            dup_dir = root / "dup" / "WAAA-408"
+            dup_dir.mkdir(parents=True)
+            (dup_dir / "WAAA-408-LTX-C.mp4").write_bytes(b"new-dup")
+            (dup_dir / "WAAA-408.chs.srt").write_text("sub", encoding="utf-8")
+            with patch.object(plugin, "_scrape_and_translate", return_value=meta):
+                res_dup = plugin.run_manual_rescrape_dirs(str(dup_dir), forced_tag="ltx", sync_emby=False)
+            self.assertFalse(res_dup["success"])
+            self.assertEqual(res_dup["items"][0]["reason"], "dest_exists")
+            self.assertEqual((dest_dir / "WAAA-408-LTX-C.mp4").read_bytes(), b"video-data")
+
+    def test_manual_organize_115_cross_dir_and_same_dir_rename(self):
+        import threading
+        from unittest.mock import MagicMock, patch
+        from app.schemas import FileItem
+        from javorganizer import JavOrganizer
+        from javorganizer.cloud115 import Cloud115Watcher
+        from javorganizer.mteam import MTeamStore
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            plugin = JavOrganizer.__new__(JavOrganizer)
+            plugin._data_dir = root / "data"
+            plugin._data_dir.mkdir()
+            plugin._history_db = plugin._data_dir / "history.db"
+            plugin._init_history_db()
+            plugin._mteam_store = MTeamStore(plugin._data_dir / "mteam.db")
+            plugin._watcher = Cloud115Watcher(plugin._data_dir / "cloud115.db")
+            plugin._manual_rescrape_lock = threading.Lock()
+            plugin._translator = MagicMock()
+            plugin._scraper = MagicMock()
+            plugin._sub_finder = None
+            plugin._enabled = True
+            plugin._config = {
+                "target_storage": "u115",
+                "cloud115_min_size_mb": 0,
+                "preserve_suffix": True,
+                "sub_auto_badge": True,
+                "cloud115_clean_empty": True,
+                "cloud115_clean_junk": True,
+                "mirror_local_media": False,
+                "emby_refresh_enabled": False,
+                "webhook_url": "",
+                "watermark_enabled": False,
+                "target_115_root": "/媒体库/小姐姐/岛国AV/有码",
+                "routing_rules": (
+                    "cracked => /媒体库/小姐姐/岛国AV/无码破解\n"
+                    "chinese => /媒体库/小姐姐/岛国AV/有码中字"
+                ),
+            }
+
+            # Case 1: Cross-directory 115 move + old source dir deletion
+            src_dir = FileItem(storage="u115", type="dir", path="/云下载/DSOD-138/", name="DSOD-138", fileid="10")
+            src_vid = FileItem(storage="u115", type="file", path="/云下载/DSOD-138/DSOD-138.mp4", name="DSOD-138.mp4", fileid="11", size=2 * 1024**3)
+            src_srt = FileItem(storage="u115", type="file", path="/云下载/DSOD-138/DSOD-138.chs.srt", name="DSOD-138.chs.srt", fileid="12", size=4096)
+            src_junk = FileItem(storage="u115", type="file", path="/云下载/DSOD-138/1024最新地址.mht", name="1024最新地址.mht", fileid="13", size=5000)
+            dest_dir = FileItem(storage="u115", type="dir", path="/媒体库/小姐姐/岛国AV/无码破解/DSOD-138/", name="DSOD-138", fileid="20")
+            moved_vid = FileItem(storage="u115", type="file", path="/媒体库/小姐姐/岛国AV/无码破解/DSOD-138/DSOD-138-LTX-C.mp4", name="DSOD-138-LTX-C.mp4", fileid="11", size=2 * 1024**3)
+            moved_srt = FileItem(storage="u115", type="file", path="/媒体库/小姐姐/岛国AV/无码破解/DSOD-138/DSOD-138-LTX-C.chs.srt", name="DSOD-138-LTX-C.chs.srt", fileid="12", size=4096)
+
+            state = {"moved": False}
+
+            def fake_get_item(fi):
+                if fi.path.rstrip("/") == "/云下载/DSOD-138":
+                    return src_dir
+                if fi.path == "/媒体库/小姐姐/岛国AV/无码破解/DSOD-138/DSOD-138-LTX-C.mp4" and state["moved"]:
+                    return moved_vid
+                if fi.path == "/媒体库/小姐姐/岛国AV/无码破解/DSOD-138/DSOD-138-LTX-C.chs.srt" and state["moved"]:
+                    return moved_srt
+                return None
+
+            def fake_list_files(fi, recursion=False):
+                if fi.path.rstrip("/") == "/云下载/DSOD-138":
+                    return [src_junk] if state["moved"] else [src_vid, src_srt, src_junk]
+                if fi.path.rstrip("/") == "/媒体库/小姐姐/岛国AV/无码破解/DSOD-138":
+                    return [moved_vid, moved_srt] if state["moved"] else []
+                return []
+
+            fake_sc = MagicMock()
+            fake_sc.get_item.side_effect = fake_get_item
+            fake_sc.list_files.side_effect = fake_list_files
+            fake_oper = MagicMock()
+
+            def fake_move(fi, path, new_name):
+                state["moved"] = True
+                return True
+
+            fake_oper.move.side_effect = fake_move
+            fake_oper.delete.return_value = True
+
+            meta1 = JavMetadata(number="DSOD-138", title="Orig", title_zh="中文DSOD", source="dmm", sources_used=["dmm"])
+            with patch("javorganizer.StorageChain", return_value=fake_sc), \
+                 patch("javorganizer.cloud115.Cloud115Watcher.get_u115_oper", return_value=fake_oper), \
+                 patch("javorganizer.cloud115.Cloud115Watcher.ensure_u115_folder", return_value=dest_dir), \
+                 patch.object(plugin, "_scrape_and_translate", return_value=meta1), \
+                 patch("javorganizer.generate_artwork_files", return_value={}), \
+                 patch("time.sleep"):
+                res1 = plugin.run_manual_rescrape_dirs("/云下载/DSOD-138", forced_tag="ltx", sync_emby=False)
+
+            self.assertTrue(res1["success"])
+            self.assertEqual(res1["items"][0]["dest"], "/媒体库/小姐姐/岛国AV/无码破解/DSOD-138/DSOD-138-LTX-C.mp4")
+            fake_oper.move.assert_any_call(src_vid, Path("/媒体库/小姐姐/岛国AV/无码破解/DSOD-138"), "DSOD-138-LTX-C.mp4")
+            fake_oper.delete.assert_any_call(src_dir)
+
+            # Case 2: Same-directory 115 rename (e.g. START-663-UC.mp4 -> START-663-LTX-C.mp4) uses rename(), never move()
+            s_dir = FileItem(storage="u115", type="dir", path="/媒体库/小姐姐/岛国AV/无码破解/START-663/", name="START-663", fileid="30")
+            s_vid = FileItem(storage="u115", type="file", path="/媒体库/小姐姐/岛国AV/无码破解/START-663/START-663-UC.mp4", name="START-663-UC.mp4", fileid="31", size=3 * 1024**3)
+            s_old_nfo = FileItem(storage="u115", type="file", path="/媒体库/小姐姐/岛国AV/无码破解/START-663/START-663-UC.nfo", name="START-663-UC.nfo", fileid="32", size=500)
+            s_new_vid = FileItem(storage="u115", type="file", path="/媒体库/小姐姐/岛国AV/无码破解/START-663/START-663-LTX-C.mp4", name="START-663-LTX-C.mp4", fileid="31", size=3 * 1024**3)
+
+            same_state = {"renamed": False}
+            fake_sc2 = MagicMock()
+            fake_sc2.get_item.side_effect = lambda fi: (
+                s_dir if fi.path.rstrip("/") == "/媒体库/小姐姐/岛国AV/无码破解/START-663"
+                else (s_new_vid if fi.path.endswith("START-663-LTX-C.mp4") and same_state["renamed"] else None)
+            )
+            fake_sc2.list_files.side_effect = lambda fi, recursion=False: (
+                [s_new_vid, s_old_nfo] if same_state["renamed"] else [s_vid, s_old_nfo]
+            )
+            fake_oper2 = MagicMock()
+            fake_oper2.rename.side_effect = lambda fi, nm: same_state.__setitem__("renamed", True) or True
+            fake_oper2.delete.return_value = True
+
+            meta2 = JavMetadata(number="START-663", title="Orig", title_zh="中文START", source="dmm", sources_used=["dmm"])
+            with patch("javorganizer.StorageChain", return_value=fake_sc2), \
+                 patch("javorganizer.cloud115.Cloud115Watcher.get_u115_oper", return_value=fake_oper2), \
+                 patch.object(plugin, "_scrape_and_translate", return_value=meta2), \
+                 patch("javorganizer.generate_artwork_files", return_value={}), \
+                 patch("time.sleep"):
+                res2 = plugin.run_manual_rescrape_dirs("/媒体库/小姐姐/岛国AV/无码破解/START-663", forced_tag="ltx", sync_emby=False)
+
+            self.assertTrue(res2["success"])
+            fake_oper2.move.assert_not_called()
+            fake_oper2.rename.assert_called_once_with(s_vid, "START-663-LTX-C.mp4")
+            fake_oper2.delete.assert_any_call(s_old_nfo)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -31,6 +31,7 @@ _ARTWORK_PROTECTED_NAMES = {
 _ARTWORK_PROTECTED_SUFFIXES = (
     "-poster.jpg", "-fanart.jpg", "-thumb.jpg", "-landscape.jpg", "-clearart.png", "-disc.png",
 )
+_MANUAL_CLEANABLE_META_EXTS = {".nfo", ".jpg", ".jpeg", ".png", ".gif", ".bmp", ".webp", ".strm"}
 JUNK_NAME_RE = re.compile(
     r"(?:1024|社区|最新地址|免翻墙|发布器|bt合集|合集发布|98t|98堂|草榴|核基地|2048|"
     r"宣传|推广|扫码|网址|地址发布|回家|防走失|av解说|美女荷官|澳门|葡京|威尼斯|"
@@ -127,6 +128,33 @@ def is_cleanable_watch_subfolder(dir_name: str, sub_entries: List[Any], clean_ju
         or is_junk_ad_file(str(getattr(f, "name", "") or ""), getattr(f, "size", None))
         for f in file_entries
     )
+
+
+def is_cleanable_manual_source_dir(dir_name: str, sub_entries: List[Any]) -> bool:
+    """
+    Return True when a source folder after manual organization can be safely deleted:
+    - no real subdirs (only optional system dirs like @eaDir)
+    - no remaining real video files (ad promo clips <50MB ignored)
+    - only disposable system/ad/subtitle files or old artwork/NFO/STRM metadata remain.
+    """
+    dname = str(dir_name or "").strip()
+    if not dname or dname.startswith(".") or dname.lower() in PROTECTED_WATCH_DIRS:
+        return False
+
+    for entry in sub_entries:
+        etype = str(getattr(entry, "type", "") or "").lower()
+        ename = str(getattr(entry, "name", "") or "").strip()
+        elow = PurePosixPath(ename).name.lower() if ename else ""
+        if etype == "dir":
+            if elow not in SYSTEM_JUNK_DIRS:
+                return False
+        elif etype == "file":
+            if is_video_file(ename) and not is_junk_ad_file(ename, getattr(entry, "size", None)):
+                return False
+            ext = Path(elow).suffix
+            if not is_disposable_cloud_entry(entry, allow_subtitles=True) and ext not in _MANUAL_CLEANABLE_META_EXTS:
+                return False
+    return True
 
 
 class Cloud115Watcher:

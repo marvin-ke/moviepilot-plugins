@@ -345,3 +345,68 @@ def parse_file(file_path: str | Path, extra_context: str = "") -> Optional[Parse
         is_8k=is_8k,
         ext=ext,
     )
+
+
+def apply_forced_feature_tag(parsed: ParsedFile, forced_tag: str) -> ParsedFile:
+    """Apply an explicit user-selected feature override tag onto a ParsedFile and rebuild suffix_tokens."""
+    tag = str(forced_tag or "").strip().lower()
+    if not tag or tag == "auto":
+        return parsed
+
+    if tag in ("ltx",):
+        parsed.is_cracked = True
+        parsed.is_ltx = True
+        parsed.crack_model = "LTX"
+        parsed.is_leak = False
+        parsed.is_uncensored = False
+    elif tag in ("cracked", "uc", "u"):
+        parsed.is_cracked = True
+        parsed.is_ltx = False
+        parsed.crack_model = ""
+        parsed.is_leak = False
+        parsed.is_uncensored = False
+    elif tag in ("leak", "流出"):
+        parsed.is_leak = True
+        parsed.is_cracked = False
+        parsed.is_ltx = False
+        parsed.crack_model = ""
+        parsed.is_uncensored = False
+    elif tag in ("uncensored", "无码"):
+        parsed.is_uncensored = True
+        parsed.is_cracked = False
+        parsed.is_ltx = False
+        parsed.crack_model = ""
+        parsed.is_leak = False
+        if parsed.category == "censored":
+            parsed.category = "uncensored"
+    elif tag in ("chinese", "c", "sub", "中字"):
+        parsed.has_chinese_sub = True
+    else:
+        return parsed
+
+    tokens: List[str] = []
+    if parsed.is_leak:
+        tokens.append("流出")
+        if parsed.has_chinese_sub:
+            tokens.append("C")
+    elif parsed.is_ltx:
+        tokens.append("LTX")
+        if parsed.has_chinese_sub:
+            tokens.append("C")
+    elif parsed.is_cracked:
+        model = (parsed.crack_model or "").strip()
+        if model and model != "AI":
+            tokens.append(model)
+            if parsed.has_chinese_sub:
+                tokens.append("C")
+        else:
+            tokens.append("UC" if parsed.has_chinese_sub else "U")
+    elif parsed.has_chinese_sub:
+        tokens.append("C")
+
+    if parsed.is_8k:
+        tokens.append("8K")
+    elif parsed.is_4k:
+        tokens.append("4K")
+    parsed.suffix_tokens = tokens
+    return parsed

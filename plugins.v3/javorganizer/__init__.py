@@ -35,7 +35,7 @@ from .artwork import (
     list_custom_font_files,
     render_style_preview_bytes,
 )
-from .cloud115 import Cloud115Watcher
+from .cloud115 import Cloud115Watcher, is_junk_ad_file
 from .models import ActorInfo, JavMetadata, ParsedFile, SubtitleResult
 from .mteam import MTeamClient, MTeamRateLimitError, MTeamStore, detect_mteam_features, is_torrent_free
 from .nfo import write_nfo
@@ -52,7 +52,7 @@ from .router import (
     resolve_target_dir,
 )
 from .scrapers import ScraperEngine
-from .subtitles import SubtitleFinder
+from .subtitles import SUB_EXTS, SubtitleFinder
 from .translator import DEFAULT_GEMINI_MODEL, Translator
 
 _POST_LOCK = threading.Lock()
@@ -64,7 +64,7 @@ class JavOrganizer(_PluginBase):
     plugin_name = "JavOrganizer"
     plugin_desc = "qB / 本地目录 / 115 转存全入口自动化（支持本地存储与 115 网盘双目标）：番号识别、多源刮削、Gemini 中文翻译、封面裁切水印、4级字幕同步、特征分流、OneSTRM 与 Emby 联动。"
     plugin_icon = "https://raw.githubusercontent.com/wei9527633/MoviePilot-Plugins/main/icons/javorganizer.png"
-    plugin_version = "1.2.4"
+    plugin_version = "1.2.5"
     plugin_author = "wei9527633"
     author_url = "https://github.com/wei9527633"
     plugin_config_prefix = "javorganizer_"
@@ -349,6 +349,14 @@ class JavOrganizer(_PluginBase):
                 "auth": "bear",
                 "summary": "批量用当前 AI 重译历史入库影片并同步 NFO 与 Emby",
                 "description": "使用当前配置的 AI（如 Gemini）批量重译指定时间后的入库影片（带 115 锁、断点续跑，并可选重刮缺失简介），更新 NFO 与 Emby",
+            },
+            {
+                "path": "/clean_junk",
+                "endpoint": self.api_clean_junk,
+                "methods": ["GET", "POST"],
+                "auth": "bear",
+                "summary": "扫描或清理指定目录中的广告垃圾文件",
+                "description": "支持 115 与本地目录深度扫描，默认 dry_run=true 仅预览，传 dry_run=false 时才执行删除",
             },
         ]
 
@@ -1024,10 +1032,11 @@ class JavOrganizer(_PluginBase):
         target_diritem: Optional[FileItem],
         raw_event_data: Optional[Dict[str, Any]] = None,
         cloud_sibling_subs: Optional[List[FileItem]] = None,
-    ) -> None:
+    ) -> str:
         is_local = target_item.storage == "local"
         storagechain = None if is_local else StorageChain()
-        parsed = self._enrich_parsed_from_mteam(parsed)
+        if entry_type == "qB整理":
+            parsed = self._enrich_parsed_from_mteam(parsed)
         target_path = PurePosixPath(target_item.path)
         target_folder = str(target_path.parent)
         stem = target_path.stem
@@ -1062,7 +1071,7 @@ class JavOrganizer(_PluginBase):
                 meta=meta,
                 **self._naming_kwargs(),
             )
-            if target_folder != desired_folder and entry_type in ("qB整理", "本地整理"):
+            if target_folder != desired_folder and entry_type in ("qB整理", "本地整理", "115转存"):
                 if is_local:
                     try:
                         old_local_dir = Path(target_folder)
@@ -1103,8 +1112,27 @@ class JavOrganizer(_PluginBase):
                         new_dir_item = Cloud115Watcher.ensure_u115_folder(storagechain, desired_folder)
                         if u115_oper and new_dir_item:
                             if u115_oper.move(target_item, Path(desired_folder), target_path.name):
+                                if old_dir_item:
+                                    try:
+                                        for old_f in (storagechain.list_files(old_dir_item, recursion=False) or []):
+                                            if (
+                                                old_f.type == "file"
+                                                and Path(old_f.name).suffix.lower() in SUB_EXTS
+                                                and old_f.name.startswith(stem)
+                                            ):
+                                                u115_oper.move(old_f, Path(desired_folder), old_f.name)
+                                    except Exception:
+                                        pass
                                 target_folder = desired_folder
-                                target_item = storagechain.get_item(FileItem(storage="u115", path=f"{desired_folder}/{target_path.name}")) or target_item
+                                target_item = storagechain.get_item(FileItem(storage="u115", path=f"{desired_folder}/{target_path.name}")) or FileItem(
+                                    storage="u115",
+                                    path=f"{desired_folder}/{target_path.name}",
+                                    name=target_path.name,
+                                    type="file",
+                                    fileid=getattr(target_item, "fileid", None),
+                                    pickcode=getattr(target_item, "pickcode", None),
+                                    size=getattr(target_item, "size", None),
+                                )
                                 target_diritem = new_dir_item
                                 logger.info(f"[JavOrganizer] 已跨目录分流到 115: {desired_folder}/{target_path.name}")
                                 if old_dir_item:
@@ -1236,6 +1264,8 @@ class JavOrganizer(_PluginBase):
                     )
                     threading.Timer(delay_mins * 60 + 5, self.run_qb_cleanup).start()
                     logger.info(f"[JavOrganizer] 已加入 qB 延迟删种队列 ({delay_mins} 分钟后清理): {source_video}")
+
+        return f"{target_folder}/{stem}{parsed.ext}"
 
     def _filter_enabled_badges(self, badges: List[str]) -> List[str]:
         allowed_raw = self._config.get("watermark_badges")
@@ -1542,10 +1572,12 @@ class JavOrganizer(_PluginBase):
                 if not u115_oper:
                     return {**summary, "skipped": True, "reason": "u115_not_configured"}
 
+                min_mb = max(0, int(self._config.get("cloud115_min_size_mb", 50) or 50))
                 candidates = self._watcher.scan_watch_dirs(
                     storagechain=storagechain,
                     watch_dirs=self._cloud115_watch_dirs(),
                     exclude_dirs=self._cloud115_exclude_dirs(),
+                    min_video_size_mb=min_mb,
                 )
                 self._last_115_full_scan = time.time()
             finally:
@@ -1554,12 +1586,15 @@ class JavOrganizer(_PluginBase):
             mode = str(self._config.get("cloud115_mode", "move") or "move").lower()
             preserve_suffix = bool(self._config.get("preserve_suffix", True))
             clean_empty = bool(self._config.get("cloud115_clean_empty", True))
+            clean_junk = bool(self._config.get("cloud115_clean_junk", True))
 
             for video_item, sibling_subs, parent_dir_item in candidates:
                 fkey = f"u115:{video_item.fileid or video_item.path}"
                 parsed = parse_file(video_item.path, extra_context=parent_dir_item.name if parent_dir_item else "")
                 if not parsed:
                     continue
+                if sibling_subs and bool(self._config.get("sub_auto_badge", True)):
+                    parsed.has_chinese_sub = True
 
                 meta = self._scrape_and_translate(parsed)
                 if not meta or meta.source == "local":
@@ -1609,28 +1644,47 @@ class JavOrganizer(_PluginBase):
                         storage="u115", path=file_abs, name=dest_name, type="file"
                     )
 
-                self._post_process_item(
+                final_file_abs = self._post_process_item(
                     entry_type="115转存",
                     parsed=parsed,
                     source_video=None,
                     target_item=new_video_item,
                     target_diritem=dest_dir_item,
                     cloud_sibling_subs=moved_subs,
-                )
-                self._watcher.mark_processed(fkey, video_item.path, file_abs, "done")
+                ) or file_abs
+                self._watcher.mark_processed(fkey, video_item.path, final_file_abs, "done")
 
-                # Clean empty source subfolder after move
-                if mode == "move" and clean_empty and parent_dir_item:
+                # Clean bundled ad junk files & empty source subfolder after move
+                if mode == "move" and parent_dir_item and (clean_junk or clean_empty):
                     with _U115_LOCK:
                         try:
                             rem = storagechain.list_files(parent_dir_item, recursion=False) or []
-                            if not rem:
+                            if (
+                                clean_junk
+                                and rem
+                                and not any(x.type == "dir" for x in rem)
+                                and all(x.type == "file" and is_junk_ad_file(x.name, getattr(x, "size", None)) for x in rem)
+                            ):
+                                deleted_names: List[str] = []
+                                for jf in rem:
+                                    try:
+                                        if u115_oper.delete(jf):
+                                            deleted_names.append(jf.name)
+                                    except Exception:
+                                        pass
+                                if deleted_names:
+                                    logger.info(
+                                        f"[JavOrganizer] 已清理 115 来源目录广告垃圾 ({len(deleted_names)} 个): "
+                                        f"{parent_dir_item.path} -> {', '.join(deleted_names)}"
+                                    )
+                                rem = storagechain.list_files(parent_dir_item, recursion=False) or []
+                            if clean_empty and not rem:
                                 u115_oper.delete(parent_dir_item)
                         except Exception:
                             pass
 
                 summary["processed"] += 1
-                summary["items"].append({"number": parsed.number, "dest": file_abs})
+                summary["items"].append({"number": parsed.number, "dest": final_file_abs})
         finally:
             self._scan_lock.release()
         return summary
@@ -2333,6 +2387,103 @@ class JavOrganizer(_PluginBase):
             "run_result": res,
             "stats": self._mteam_store.stats(),
             "pending": self._mteam_store.list_pending_cleanups(),
+        }
+
+    def api_clean_junk(self, dir_path: str = "", dry_run: bool = True, max_depth: int = 2):
+        raw_dir = str(dir_path or "").strip()
+        if not raw_dir:
+            return {"success": False, "message": "请提供 dir_path 参数"}
+        clean_path = "/" + raw_dir.strip("/")
+        depth = max(1, min(3, int(max_depth or 2)))
+        found: List[Dict[str, Any]] = []
+        deleted: List[Dict[str, Any]] = []
+        scanned_dirs = 0
+
+        use_local = self._target_storage() == "local"
+        if not use_local and Path(clean_path).exists():
+            # Explicit non-library local path only exists on local disk; check u115 first otherwise
+            pass
+
+        if not use_local:
+            sc = StorageChain()
+            with _U115_LOCK:
+                u115_oper = Cloud115Watcher.get_u115_oper(sc)
+                root_item = sc.get_item(FileItem(storage="u115", path=clean_path + "/")) or sc.get_item(
+                    FileItem(storage="u115", path=clean_path)
+                )
+                if not root_item or not u115_oper:
+                    if not Path(clean_path).exists():
+                        return {"success": False, "message": f"115 路径不存在或未挂载: {clean_path}"}
+                    use_local = True
+                else:
+                    queue: List[Tuple[FileItem, int]] = [(root_item, 1)]
+                    while queue:
+                        cur_dir, cur_d = queue.pop(0)
+                        scanned_dirs += 1
+                        entries = sc.list_files(cur_dir, recursion=False) or []
+                        for it in entries:
+                            if it.type == "dir":
+                                if cur_d < depth:
+                                    queue.append((it, cur_d + 1))
+                            elif it.type == "file":
+                                sz = getattr(it, "size", None)
+                                if is_junk_ad_file(it.name, sz):
+                                    rec = {"path": it.path, "name": it.name, "size": sz, "storage": "u115"}
+                                    found.append(rec)
+                                    if not dry_run:
+                                        try:
+                                            if u115_oper.delete(it):
+                                                deleted.append(rec)
+                                                mirror_p = Path(it.path)
+                                                if it.path.startswith("/媒体库") and mirror_p.is_file():
+                                                    mirror_p.unlink(missing_ok=True)
+                                        except Exception:
+                                            pass
+                        if queue:
+                            time.sleep(0.2)
+
+        if use_local:
+            lp = Path(clean_path)
+            if not lp.exists() or not lp.is_dir():
+                return {"success": False, "message": f"本地目录不存在: {clean_path}"}
+            queue_local: List[Tuple[Path, int]] = [(lp, 1)]
+            while queue_local:
+                cur_lp, cur_d = queue_local.pop(0)
+                scanned_dirs += 1
+                try:
+                    entries_local = sorted(cur_lp.iterdir())
+                except OSError:
+                    continue
+                for p in entries_local:
+                    if p.is_dir():
+                        if cur_d < depth:
+                            queue_local.append((p, cur_d + 1))
+                    elif p.is_file():
+                        try:
+                            sz = p.stat().st_size
+                        except OSError:
+                            sz = None
+                        if is_junk_ad_file(p.name, sz):
+                            rec = {"path": str(p), "name": p.name, "size": sz, "storage": "local"}
+                            found.append(rec)
+                            if not dry_run:
+                                try:
+                                    p.unlink()
+                                    deleted.append(rec)
+                                except Exception:
+                                    pass
+
+        return {
+            "success": True,
+            "storage": "local" if use_local else "u115",
+            "dry_run": bool(dry_run),
+            "dir": clean_path,
+            "max_depth": depth,
+            "scanned_dirs": scanned_dirs,
+            "found_count": len(found),
+            "deleted_count": len(deleted),
+            "found": found,
+            "deleted": deleted,
         }
 
     @staticmethod
@@ -3387,8 +3538,9 @@ class JavOrganizer(_PluginBase):
                 _field("VTextField", "cloud115_interval", "监控间隔(分钟)", md=3, type="number"),
             ),
             _row(
-                _field("VCombobox", "cloud115_watch_dirs", "115 转存监控目录", md=6, items=dir_options, placeholder="/云下载（多个用逗号分隔）"),
-                _field("VTextField", "cloud115_exclude_dirs", "监控排除子目录", md=6, placeholder="remux,4k特效remux,纪录片,种子文件"),
+                _field("VCombobox", "cloud115_watch_dirs", "115 转存监控目录", md=5, items=dir_options, placeholder="/云下载（多个用逗号分隔）"),
+                _field("VTextField", "cloud115_exclude_dirs", "监控排除子目录", md=4, placeholder="remux,4k特效remux,纪录片,种子文件"),
+                _switch("cloud115_clean_junk", "清理广告垃圾文件", md=3),
             ),
             _row(
                 _field(
@@ -4045,6 +4197,7 @@ class JavOrganizer(_PluginBase):
             "cloud115_mode": "move",
             "cloud115_interval": 3,
             "cloud115_clean_empty": True,
+            "cloud115_clean_junk": True,
             "cloud115_watch_dirs": "/云下载",
             "cloud115_exclude_dirs": "remux,4k特效remux,纪录片,种子文件",
             "cloud115_cookie": "",

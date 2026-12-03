@@ -121,7 +121,9 @@ def detect_crack_model(text: str) -> str:
     return ""
 
 
-def _extract_features(text: str, category: str) -> Tuple[List[str], str, bool, bool, bool, bool, str, bool, bool, bool]:
+def _extract_features(
+    text: str, category: str, number: str = "", stem: str = ""
+) -> Tuple[List[str], str, bool, bool, bool, bool, str, bool, bool, bool]:
     upper = text.upper()
     has_sub = False
     is_cracked = False
@@ -193,11 +195,24 @@ def _extract_features(text: str, category: str) -> Tuple[List[str], str, bool, b
         elif is_4k:
             tokens.append("4K")
 
-    # Part suffix (-CD1, -CD2, -part1)
+    # Part suffix (-CD1, -CD2, -part1, or _1 / -1 right after the JAV number)
     part_suffix = ""
     pm = re.search(r"[-_.\s]?(?:CD|PART|DISC)[-_.\s]?(\d{1,2})(?:[^0-9]|$)", upper)
     if pm:
         part_suffix = f"-CD{int(pm.group(1))}"
+    elif number and stem:
+        cleaned_stem = NOISE_RE.sub(" ", stem).upper()
+        num_parts = [re.escape(part) for part in re.split(r"[-_\s]+", number.upper()) if part]
+        num_pat = r"[-_\s]*".join(num_parts)
+        m_num = re.search(num_pat, cleaned_stem) if num_pat else None
+        if m_num:
+            tail = cleaned_stem[m_num.end() :]
+            pm2 = re.match(
+                r"^(?:[-_.\s]+)([1-9])(?=$|[-_.\s](?:4K|8K|UHD|FHD|HD|VR|C|U|UC|LTX|CH|CHS|CHT|SUB|1080P|2160P|4320P|X264|X265|HEVC|H264|H265|RESTORED|UNCENSORED|LEAK)\b)",
+                tail,
+            )
+            if pm2:
+                part_suffix = f"-CD{int(pm2.group(1))}"
 
     return tokens, part_suffix, has_sub, is_uncensored, is_cracked, is_ltx, crack_model, is_leak, is_4k, is_8k
 
@@ -311,7 +326,7 @@ def parse_file(file_path: str | Path, extra_context: str = "") -> Optional[Parse
         is_leak,
         is_4k,
         is_8k,
-    ) = _extract_features(combined_ctx, category)
+    ) = _extract_features(combined_ctx, category, number=number, stem=stem)
 
     return ParsedFile(
         raw_name=p.name,

@@ -1545,6 +1545,144 @@ class TestNfoAndTranslator(unittest.TestCase):
             self.assertIn("m.multi_actor_threshold", expr)
             self.assertIn("m.unknown_actor", expr)
 
+    def test_junk_ad_file_detection(self):
+        from javorganizer.cloud115 import is_junk_ad_file
+
+        self.assertTrue(is_junk_ad_file("(_1024社区最新地址.mht", 503710))
+        self.assertTrue(is_junk_ad_file("(_1024社区免翻墙网址.chm", 11971))
+        self.assertTrue(is_junk_ad_file("(_1024手机发布器.apk", 1368443))
+        self.assertTrue(is_junk_ad_file("(_ 最新bt合集发布}.mht", 1004753))
+        self.assertTrue(is_junk_ad_file("98堂最新防走失网址.txt", 1024))
+        self.assertTrue(is_junk_ad_file("1024宣传片.mp4", 15 * 1024 * 1024))
+
+        # Protected library files must NEVER be treated as junk
+        self.assertFalse(is_junk_ad_file("SSDV-19-流出-poster.jpg", 87414))
+        self.assertFalse(is_junk_ad_file("SSDV-19-流出-fanart.jpg", 179126))
+        self.assertFalse(is_junk_ad_file("SSDV-19-流出-thumb.jpg", 180158))
+        self.assertFalse(is_junk_ad_file("SSDV-19-流出.mp4", 2138003483))
+        self.assertFalse(is_junk_ad_file("CAWD-992.nfo", 2717))
+        self.assertFalse(is_junk_ad_file("CAWD-992.chs.srt", 36298))
+
+    def test_multipart_underscore_parsing(self):
+        p1 = parse_file("/云下载/www.98T.la@FC2-PPV-3825293_1.MP4")
+        p5 = parse_file("/云下载/www.98T.la@FC2-PPV-3825293_5.MP4")
+        self.assertEqual(p1.number, "FC2-PPV-3825293")
+        self.assertEqual(p1.part_suffix, "-CD1")
+        self.assertEqual(p1.output_stem, "FC2-PPV-3825293-CD1")
+        self.assertEqual(p5.part_suffix, "-CD5")
+        self.assertEqual(p5.output_stem, "FC2-PPV-3825293-CD5")
+
+        k2 = parse_file("/云下载/www.98T.la@KAVR-512_2_8k.mp4")
+        self.assertEqual(k2.number, "KAVR-512")
+        self.assertEqual(k2.part_suffix, "-CD2")
+        self.assertEqual(k2.output_stem, "KAVR-512-8K-CD2")
+
+        # Must NOT misparse normal hyphenated IDs, 1pondo _001, or restored files
+        self.assertEqual(parse_file("/pt/MD-0123-1.mp4").part_suffix, "")
+        self.assertEqual(parse_file("/云下载/1pondo 010123_001.mp4").part_suffix, "")
+        self.assertEqual(parse_file("/pt/MXGS-158AI.2026.1080p_restored_LTX.mp4").part_suffix, "")
+        self.assertEqual(parse_file("/pt/SSIS-586-U.ltx.mp4").part_suffix, "")
+
+    def test_ai_refusal_fallback(self):
+        from unittest.mock import MagicMock, patch
+        from javorganizer.translator import is_ai_refusal
+
+        refusal = "抱歉，我无法完成此翻译。根据安全准则，我不能生成或处理极端露骨的色情内容。"
+        self.assertTrue(is_ai_refusal(refusal))
+        self.assertTrue(is_ai_refusal("I'm sorry, I cannot translate explicit sexual content."))
+        self.assertFalse(is_ai_refusal("下课回家的芭蕾女孩与老师的故事"))
+
+        t = Translator(provider="gemini", api_key="dummy-key", model="gemini-4-hydrogen")
+        with patch.object(t, "_translate_gemini", return_value="") as mock_gem, \
+             patch.object(t, "_translate_google", return_value="安全的谷歌译文"):
+            # Simulate _translate_gemini returning "" on safety refusal inside translate_text & translate_title_and_plot
+            out = t.translate_text("バレリーナタイトル", kind="title")
+            self.assertEqual(out, "安全的谷歌译文")
+            t_zh, p_zh, used_ai = t.translate_title_and_plot("バレリーナタイトル", fallback_google_on_block=True)
+            self.assertEqual(t_zh, "安全的谷歌译文")
+            self.assertFalse(used_ai)
+            self.assertGreaterEqual(mock_gem.call_count, 2)
+
+        # Also test direct refusal rejection inside _translate_gemini when SDK returns refusal text
+        fake_resp = MagicMock(text=refusal)
+        fake_client = MagicMock()
+        fake_client.models.generate_content.return_value = fake_resp
+        fake_genai = MagicMock(Client=MagicMock(return_value=fake_client))
+        with patch.dict("sys.modules", {"google": MagicMock(genai=fake_genai), "google.genai": fake_genai, "httpx": MagicMock()}):
+            res = t._translate_gemini("translate")
+            self.assertEqual(res, "")
+            self.assertEqual(t.last_ai_error, "safety_refusal")
+
+    def test_cloud115_no_mteam_pollution_and_reroutes_on_sub(self):
+        import threading
+        from unittest.mock import MagicMock, patch
+        from app.schemas import FileItem
+        from javorganizer import JavOrganizer
+        from javorganizer.mteam import MTeamStore
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            plugin = JavOrganizer.__new__(JavOrganizer)
+            plugin._data_dir = root
+            plugin._history_db = root / "history.db"
+            plugin._init_history_db()
+            plugin._mteam_store = MTeamStore(root / "mteam.db")
+            plugin._mteam_store.record_pushed(torrent_id="999", number="CAWD-992", is_ltx=True, is_cracked=True, status="done")
+            plugin._enabled = True
+            plugin._config = {
+                "target_storage": "u115",
+                "target_115_root": "/媒体库/小姐姐/岛国AV/有码",
+                "sub_enabled": True,
+                "sub_auto_badge": True,
+                "mirror_local_media": False,
+                "emby_refresh_enabled": False,
+                "watermark_enabled": False,
+            }
+            plugin._scraper = MagicMock()
+            plugin._translator = MagicMock()
+            meta = JavMetadata(number="CAWD-992", title="orig", title_zh="测试片名", source="r18dev")
+            plugin._scrape_and_translate = MagicMock(return_value=meta)
+            plugin._send_webhook = MagicMock()
+
+            fake_sub_finder = MagicMock()
+            sub_tmp = root / "CAWD-992.chs.srt"
+            sub_tmp.write_text("1\n00:00:01,000 --> 00:00:02,000\nhi\n", encoding="utf-8")
+            from javorganizer.models import SubtitleResult
+            fake_sub_finder.find_and_prepare.return_value = SubtitleResult(local_path=sub_tmp, language="chs", source="thunder")
+            plugin._sub_finder = fake_sub_finder
+
+            parsed = parse_file("/云下载/www.98T.la@CAWD-992.mp4")
+            self.assertFalse(parsed.is_ltx)
+            self.assertFalse(parsed.has_chinese_sub)
+
+            old_dir = FileItem(storage="u115", type="dir", path="/媒体库/小姐姐/岛国AV/有码/CAWD-992/", name="CAWD-992", fileid="d1")
+            vid = FileItem(storage="u115", type="file", path="/媒体库/小姐姐/岛国AV/有码/CAWD-992/CAWD-992.mp4", name="CAWD-992.mp4", fileid="f1")
+            new_dir = FileItem(storage="u115", type="dir", path="/媒体库/小姐姐/岛国AV/有码中字/CAWD-992/", name="CAWD-992", fileid="d2")
+            new_vid = FileItem(storage="u115", type="file", path="/媒体库/小姐姐/岛国AV/有码中字/CAWD-992/CAWD-992.mp4", name="CAWD-992.mp4", fileid="f1")
+
+            fake_sc = MagicMock()
+            fake_sc.get_item.side_effect = lambda fi: new_vid if "有码中字" in fi.path and fi.type != "dir" else None
+            fake_sc.list_files.return_value = []
+            fake_oper = MagicMock()
+            fake_oper.move.return_value = True
+
+            with patch("javorganizer.StorageChain", return_value=fake_sc), \
+                 patch("javorganizer.cloud115.Cloud115Watcher.get_u115_oper", return_value=fake_oper), \
+                 patch("javorganizer.cloud115.Cloud115Watcher.ensure_u115_folder", return_value=new_dir):
+                final_path = plugin._post_process_item(
+                    entry_type="115转存",
+                    parsed=parsed,
+                    source_video=None,
+                    target_item=vid,
+                    target_diritem=old_dir,
+                )
+
+            # 1) Must NOT get M-Team LTX badge
+            self.assertFalse(parsed.is_ltx)
+            # 2) Must be moved to 有码中字 after Thunder sub discovered
+            self.assertEqual(final_path, "/媒体库/小姐姐/岛国AV/有码中字/CAWD-992/CAWD-992.mp4")
+            fake_oper.move.assert_called_once()
+
 
 if __name__ == "__main__":
     unittest.main()

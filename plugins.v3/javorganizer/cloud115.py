@@ -1,6 +1,7 @@
 """115 Cloud transfer monitor (115 Life Events + MP u115 OpenAPI incremental snapshot) & cloud organizer."""
 from __future__ import annotations
 
+import re
 import sqlite3
 import time
 from pathlib import Path, PurePosixPath
@@ -12,6 +13,48 @@ from .parser import is_video_file, parse_file
 from .subtitles import SUB_EXTS
 
 LIFE_HISTORY_URL = "https://life.115.com/api/1.0/web/1.0/life/life_list"
+MIN_VIDEO_SIZE_BYTES = 50 * 1024 * 1024
+
+JUNK_EXTS = {
+    ".mht", ".mhtml", ".chm", ".apk", ".url", ".lnk", ".html", ".htm",
+    ".torrent", ".exe", ".bat", ".cmd", ".scr", ".vbs", ".rtf", ".doc", ".docx",
+}
+JUNK_TEXT_EXTS = {".txt", ".nfo", ".jpg", ".jpeg", ".png", ".gif", ".bmp", ".webp"}
+_ARTWORK_PROTECTED_NAMES = {
+    "poster.jpg", "fanart.jpg", "thumb.jpg", "folder.jpg",
+    "banner.jpg", "landscape.jpg", "clearart.png", "disc.png",
+}
+_ARTWORK_PROTECTED_SUFFIXES = (
+    "-poster.jpg", "-fanart.jpg", "-thumb.jpg", "-landscape.jpg", "-clearart.png", "-disc.png",
+)
+JUNK_NAME_RE = re.compile(
+    r"(?:1024|社区|最新地址|免翻墙|发布器|bt合集|合集发布|98t|98堂|草榴|核基地|2048|"
+    r"宣传|推广|扫码|网址|地址发布|回家|防走失|av解说|美女荷官|澳门|葡京|威尼斯|"
+    r"彩票|棋牌|直播app|下载app|www\.[a-z0-9-]+\.[a-z]{2,})",
+    re.IGNORECASE,
+)
+
+
+def is_junk_ad_file(name: str, size: Optional[int] = None) -> bool:
+    """Return True if filename/size looks like a bundled forum ad or tiny promo clip."""
+    raw = str(name or "").strip()
+    if not raw:
+        return False
+    low = PurePosixPath(raw).name.lower()
+    ext = Path(low).suffix
+    if ext in SUB_EXTS:
+        return False
+    if low in _ARTWORK_PROTECTED_NAMES or low.endswith(_ARTWORK_PROTECTED_SUFFIXES):
+        return False
+    if ext in JUNK_EXTS:
+        return True
+    if ext in JUNK_TEXT_EXTS and JUNK_NAME_RE.search(low):
+        return True
+    if is_video_file(low):
+        if size is not None and 0 < int(size) < MIN_VIDEO_SIZE_BYTES and JUNK_NAME_RE.search(low):
+            return True
+        return False
+    return False
 
 
 class Cloud115Watcher:
@@ -185,6 +228,7 @@ class Cloud115Watcher:
         storagechain: Any,
         watch_dirs: List[str],
         exclude_dirs: List[str],
+        min_video_size_mb: int = 50,
     ) -> List[Tuple[Any, List[Any], Optional[Any]]]:
         """
         Scan custom 115 watch directories (top-level + 1 sub-level) for unprocessed JAV videos.
@@ -193,7 +237,17 @@ class Cloud115Watcher:
         from app.schemas import FileItem  # type: ignore
 
         exclude_set = {e.strip().lower() for e in exclude_dirs if e.strip()}
+        min_bytes = max(0, int(min_video_size_mb or 0)) * 1024 * 1024
         candidates: List[Tuple[Any, List[Any], Optional[Any]]] = []
+
+        def _should_skip_video(item: Any) -> bool:
+            sz = getattr(item, "size", None)
+            sz_int = int(sz) if isinstance(sz, (int, float)) and sz is not None else None
+            if is_junk_ad_file(getattr(item, "name", ""), sz_int):
+                return True
+            if min_bytes > 0 and sz_int is not None and 0 < sz_int < min_bytes:
+                return True
+            return False
 
         for raw_dir in watch_dirs:
             wdir = "/" + raw_dir.strip().strip("/")
@@ -210,7 +264,7 @@ class Cloud115Watcher:
 
             for entry in entries:
                 if entry.type == "file":
-                    if not is_video_file(entry.name):
+                    if not is_video_file(entry.name) or _should_skip_video(entry):
                         continue
                     fkey = f"u115:{entry.fileid or entry.path}"
                     if self.is_processed(fkey):
@@ -226,7 +280,7 @@ class Cloud115Watcher:
                     sub_entries = storagechain.list_files(entry, recursion=False) or []
                     sub_subs = [s for s in sub_entries if s.type == "file" and Path(s.name).suffix.lower() in SUB_EXTS]
                     for sf in sub_entries:
-                        if sf.type != "file" or not is_video_file(sf.name):
+                        if sf.type != "file" or not is_video_file(sf.name) or _should_skip_video(sf):
                             continue
                         fkey = f"u115:{sf.fileid or sf.path}"
                         if self.is_processed(fkey):

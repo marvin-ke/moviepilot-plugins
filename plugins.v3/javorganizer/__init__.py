@@ -72,7 +72,7 @@ class JavOrganizer(_PluginBase):
     plugin_name = "JavOrganizer"
     plugin_desc = "qB / 本地目录 / 115 转存全入口自动化（支持本地存储与 115 网盘双目标）：番号识别、多源刮削、Gemini 中文翻译、封面裁切水印、4级字幕同步、特征分流、OneSTRM 与 Emby 联动。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/JavOrganizer/main/icons/javorganizer.png"
-    plugin_version = "1.3.0"
+    plugin_version = "1.3.1"
     plugin_author = "wei9527633 / marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "javorganizer_"
@@ -4694,8 +4694,8 @@ class JavOrganizer(_PluginBase):
                     md=4,
                     items=[
                         {"title": "跳过刮削与整理（目标存在即跳过）", "value": "skip"},
-                        {"title": "同大小跳过，不同大小自动重命名保留 (1, 2…)", "value": "rename_diff_size"},
-                        {"title": "总是自动重命名保留 (1, 2…)", "value": "rename"},
+                        {"title": "同大小跳过，不同大小保留 (1) (2)", "value": "rename_diff_size"},
+                        {"title": "总是重命名保留 (1) (2)", "value": "rename"},
                         {"title": "覆盖替换目标视频", "value": "overwrite"},
                     ],
                     hint="115转存/qB/本地自动整理时若目标目录已存在同名视频的处理方式",
@@ -5031,8 +5031,8 @@ class JavOrganizer(_PluginBase):
                                     md=4,
                                     items=[
                                         {"title": "跳过不覆盖（推荐）", "value": "skip"},
-                                        {"title": "同大小跳过，不同大小自动重命名保留 (1, 2…)", "value": "rename_diff_size"},
-                                        {"title": "总是自动重命名保留 (1, 2…)", "value": "rename"},
+                                        {"title": "同大小跳过，不同大小保留 (1) (2)", "value": "rename_diff_size"},
+                                        {"title": "总是重命名保留 (1) (2)", "value": "rename"},
                                         {"title": "仅刷新目标封面与 NFO", "value": "refresh"},
                                         {"title": "覆盖替换目标视频", "value": "overwrite"},
                                     ],

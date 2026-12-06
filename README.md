@@ -1,4 +1,4 @@
-# MoviePilot-Plugins — JavOrganizer (V1.2.9)
+# JavOrganizer (V1.2.9)
 
 专为 **MoviePilot v3** 打造的成人电影（JAV / 素人 / 无码 / FC2 / 国产传媒）全自动识别、多源聚合刮削、AI 中文翻译、封面裁切角标、字幕同步、**本地 / 115 双存储分流整理**与 Emby / OneSTRM 联动插件。
 

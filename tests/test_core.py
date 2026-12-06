@@ -2270,6 +2270,74 @@ class TestNfoAndTranslator(unittest.TestCase):
                 src_vid, Path("/媒体库/小姐姐/岛国AV/无码破解/DSOD-138"), "DSOD-138-LTX-C (1).mp4"
             )
 
+    def test_prescrape_skip_and_auto_dest_on_exists(self):
+        import threading
+        from unittest.mock import MagicMock, patch
+        from javorganizer import JavOrganizer
+        from javorganizer.cloud115 import Cloud115Watcher
+        from javorganizer.mteam import MTeamStore
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            watch_dir = root / "watch"
+            watch_dir.mkdir()
+            cracked_root = root / "无码破解"
+            dest_dir = cracked_root / "WAAA-408"
+            dest_dir.mkdir(parents=True)
+            (dest_dir / "WAAA-408-LTX-C.mp4").write_bytes(b"0123456789")
+
+            plugin = JavOrganizer.__new__(JavOrganizer)
+            plugin._data_dir = root / "data"
+            plugin._data_dir.mkdir()
+            plugin._history_db = plugin._data_dir / "history.db"
+            plugin._init_history_db()
+            plugin._mteam_store = MTeamStore(plugin._data_dir / "mteam.db")
+            plugin._watcher = Cloud115Watcher(plugin._data_dir / "cloud115.db")
+            plugin._manual_rescrape_lock = threading.Lock()
+            plugin._rescue_exec_lock = threading.Lock()
+            plugin._rescue_lock = threading.Lock()
+            plugin._rescue_inflight = set()
+            plugin._rescue_fail_ts = {}
+            plugin._translator = MagicMock()
+            plugin._scraper = MagicMock()
+            plugin._sub_finder = None
+            plugin._enabled = True
+            plugin._config = {
+                "target_storage": "local",
+                "local_transfer_mode": "move",
+                "watch_local_dirs": str(watch_dir),
+                "target_local_root": str(root / "target"),
+                "routing_rules": f"cracked => {cracked_root}",
+                "cloud115_min_size_mb": 0,
+                "preserve_suffix": True,
+                "dest_on_exists": "rename_diff_size",
+                "emby_refresh_enabled": False,
+                "watermark_enabled": False,
+            }
+
+            # Same size -> pre-check skips BEFORE _scrape_and_translate is called!
+            same_file = watch_dir / "WAAA-408-LTX-C.mp4"
+            same_file.write_bytes(b"abcdefghij")
+            with patch.object(plugin, "_scrape_and_translate") as mock_scrape:
+                res_skip = plugin._direct_transfer_local_file(same_file)
+            self.assertTrue(res_skip["success"])
+            self.assertTrue(res_skip.get("skipped"))
+            self.assertEqual(res_skip["reason"], "dest_exists_same_size")
+            mock_scrape.assert_not_called()
+
+            # Different size -> scrapes and renames to (1)
+            diff_file = watch_dir / "WAAA-408-LTX-C.mp4"
+            diff_file.write_bytes(b"123456789012345")
+            meta = JavMetadata(number="WAAA-408", title="Orig", title_zh="中文测试", source="dmm", sources_used=["dmm"])
+            with patch.object(plugin, "_scrape_and_translate", return_value=meta), \
+                 patch.object(plugin, "_safe_post_process"), \
+                 patch.object(plugin, "_reconcile_mp_transfer_history"):
+                res_keep = plugin._direct_transfer_local_file(diff_file)
+            self.assertTrue(res_keep["success"])
+            self.assertFalse(res_keep.get("skipped", False))
+            self.assertEqual(res_keep["dest"], str(dest_dir / "WAAA-408-LTX-C (1).mp4"))
+            self.assertTrue((dest_dir / "WAAA-408-LTX-C (1).mp4").exists())
+
 
 if __name__ == "__main__":
     unittest.main()

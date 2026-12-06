@@ -73,7 +73,7 @@ class JavOrganizer(_PluginBase):
     plugin_desc = "qB / 本地目录 / 115 转存全入口自动化（支持本地存储与 115 网盘双目标）：番号识别、多源刮削、Gemini 中文翻译、封面裁切水印、4级字幕同步、特征分流、OneSTRM 与 Emby 联动。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/JavOrganizer/main/icons/javorganizer.png"
     plugin_version = "1.3.0"
-    plugin_author = "marvin-ke"
+    plugin_author = "wei9527633 / marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "javorganizer_"
     plugin_order = 15

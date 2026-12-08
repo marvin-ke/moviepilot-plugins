@@ -72,7 +72,7 @@ class JavOrganizer(_PluginBase):
     plugin_name = "JavOrganizer"
     plugin_desc = "qB / 本地目录 / 115 转存全入口自动化（支持本地存储与 115 网盘双目标）：番号识别、多源刮削、Gemini 中文翻译、封面裁切水印、4级字幕同步、特征分流、OneSTRM 与 Emby 联动。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/JavOrganizer/main/icons/javorganizer.png"
-    plugin_version = "1.3.4"
+    plugin_version = "1.3.5"
     plugin_author = "wei9527633 / marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "javorganizer_"
@@ -384,6 +384,19 @@ class JavOrganizer(_PluginBase):
                     "name": "本地下载目录成人影片监控整理",
                     "trigger": IntervalTrigger(minutes=local_mins),
                     "func": self.run_local_watch,
+                    "kwargs": {},
+                }
+            )
+        if bool(self._config.get("manual_rescrape_watch_enabled", False)) and str(
+            self._config.get("manual_rescrape_dir", "") or ""
+        ).strip():
+            manual_mins = max(1, int(self._config.get("manual_rescrape_watch_interval", 10) or 10))
+            services.append(
+                {
+                    "id": "JavOrganizerManualWatch",
+                    "name": "手动指定目录定时整理入库",
+                    "trigger": IntervalTrigger(minutes=manual_mins),
+                    "func": self.run_manual_rescrape_watch,
                     "kwargs": {},
                 }
             )
@@ -2574,6 +2587,8 @@ class JavOrganizer(_PluginBase):
                     candidates.append(f)
 
             summary["scanned"] = len(candidates)
+            item_delay = max(0.0, float(self._config.get("local_item_delay", 0) or 0))
+            need_delay = False
             for fp in candidates:
                 if not self._enabled:
                     break
@@ -2582,7 +2597,10 @@ class JavOrganizer(_PluginBase):
                     if sp in self._rescue_inflight:
                         continue
                     self._rescue_inflight.add(sp)
+                if need_delay and item_delay > 0:
+                    time.sleep(item_delay)
                 res = self._direct_transfer_local_file(fp)
+                need_delay = not bool(res.get("skipped"))
                 if res.get("success"):
                     summary["processed"] += 1
                     summary["items"].append({"number": res.get("number"), "dest": res.get("dest"), "mode": res.get("mode")})
@@ -3539,6 +3557,26 @@ class JavOrganizer(_PluginBase):
                 return (skip_reason, matched_abs, f"目标文件已存在且大小相同，跳过刮削与整理: {matched_abs}")
         return None
 
+    def run_manual_rescrape_watch(self) -> Dict[str, Any]:
+        """Scheduled scan for the configured manual_rescrape_dir."""
+        if not self._enabled:
+            return {"skipped": True, "reason": "disabled"}
+        cfg = getattr(self, "_config", {}) or {}
+        manual_dirs = str(cfg.get("manual_rescrape_dir", "") or "").strip()
+        if not manual_dirs:
+            return {"skipped": True, "reason": "no_dir"}
+        if self._manual_rescrape_lock.locked():
+            return {"skipped": True, "reason": "already_running"}
+        return self.run_manual_rescrape_dirs(
+            dirs_text=manual_dirs,
+            override_number=str(cfg.get("manual_rescrape_number", "") or "").strip(),
+            refresh_artwork=bool(cfg.get("manual_rescrape_refresh_artwork", True)),
+            sync_emby=bool(cfg.get("manual_rescrape_sync_emby", True)),
+            force_scrape=True,
+            forced_tag=str(cfg.get("manual_rescrape_forced_tag", "") or "").strip(),
+            on_exists=str(cfg.get("manual_rescrape_on_exists", "skip") or "skip").strip().lower(),
+        )
+
     def run_manual_rescrape_dirs(
         self,
         dirs_text: str,
@@ -3656,10 +3694,15 @@ class JavOrganizer(_PluginBase):
 
             override_clean = override_number.strip().upper()
             apply_override = bool(override_clean and len(targets) == 1)
+            item_delay = max(0.0, float((getattr(self, "_config", {}) or {}).get("manual_rescrape_item_delay", 0) or 0))
+            need_delay = False
 
             for idx, (src_folder, src_diritem, video_item, all_subs, is_local_source, is_single_video_dir) in enumerate(targets):
-                if idx > 0 and not is_local_source:
-                    time.sleep(0.5)
+                if need_delay:
+                    delay_sec = item_delay if item_delay > 0 else (0.5 if not is_local_source else 0.0)
+                    if delay_sec > 0:
+                        time.sleep(delay_sec)
+                need_delay = False
 
                 src_folder_name = PurePosixPath(src_folder).name
                 parsed = parse_file(video_item.path, extra_context=src_folder_name)
@@ -3730,6 +3773,7 @@ class JavOrganizer(_PluginBase):
                         )
                         continue
 
+                need_delay = True
                 meta = self._scrape_and_translate(parsed, force_refresh=force_scrape)
                 if not meta or meta.source == "local":
                     msg = f"未匹配到在线元数据 ({parsed.number})"
@@ -4881,9 +4925,18 @@ class JavOrganizer(_PluginBase):
                 ),
             ),
             _row(
-                _switch("local_watch_enabled", "启用本地目录定时扫描整理", md=4),
-                _field("VTextField", "local_watch_interval", "本地扫描间隔(分钟)", md=4, type="number"),
-                _switch("local_watch_run_once", "保存后立即扫描一次本地目录", md=4),
+                _switch("local_watch_enabled", "启用本地目录定时扫描整理", md=3),
+                _field("VTextField", "local_watch_interval", "本地扫描间隔(分钟)", md=3, type="number"),
+                _field(
+                    "VTextField",
+                    "local_item_delay",
+                    "单部刮削间隔(秒)",
+                    md=3,
+                    type="number",
+                    hint="每整理完一部后的等待秒数，0 为不等待",
+                    persistentHint=True,
+                ),
+                _switch("local_watch_run_once", "保存后立即扫描一次本地目录", md=3),
             ),
             _row(
                 _field(
@@ -5164,9 +5217,30 @@ class JavOrganizer(_PluginBase):
                                 ),
                             ),
                             _row(
-                                _switch("manual_rescrape_refresh_artwork", "重下封面并重绘角标", md=4),
-                                _switch("manual_rescrape_sync_emby", "同步刷新 Emby 与头像", md=4),
-                                _switch("manual_rescrape_run_once", "保存后立即执行手动整理入库", md=4),
+                                _field(
+                                    "VTextField",
+                                    "manual_rescrape_item_delay",
+                                    "单部刮削间隔(秒)",
+                                    md=3,
+                                    type="number",
+                                    hint="每整理完一部后的等待秒数，0 为不等待",
+                                    persistentHint=True,
+                                ),
+                                _switch("manual_rescrape_refresh_artwork", "重下封面并重绘角标", md=3),
+                                _switch("manual_rescrape_sync_emby", "同步刷新 Emby 与头像", md=3),
+                                _switch("manual_rescrape_run_once", "保存后立即执行手动整理入库", md=3),
+                            ),
+                            _row(
+                                _switch("manual_rescrape_watch_enabled", "启用该目录定时自动扫描", md=6),
+                                _field(
+                                    "VTextField",
+                                    "manual_rescrape_watch_interval",
+                                    "定时扫描间隔(分钟)",
+                                    md=6,
+                                    type="number",
+                                    hint="开启定时扫描后，每隔多少分钟自动整理一次上述目录",
+                                    persistentHint=True,
+                                ),
                             ),
                         ],
                     ),
@@ -5582,6 +5656,7 @@ class JavOrganizer(_PluginBase):
             "local_transfer_mode": "link",
             "local_watch_enabled": False,
             "local_watch_interval": 5,
+            "local_item_delay": 0,
             "local_watch_run_once": False,
             "watch_local_dirs": "/pt/小姐姐/",
             "target_115_root": DEFAULT_TARGET_ROOT,
@@ -5627,6 +5702,9 @@ class JavOrganizer(_PluginBase):
             "manual_rescrape_number": "",
             "manual_rescrape_forced_tag": "",
             "manual_rescrape_on_exists": "skip",
+            "manual_rescrape_item_delay": 0,
+            "manual_rescrape_watch_enabled": False,
+            "manual_rescrape_watch_interval": 10,
             "dest_on_exists": "skip",
             "manual_rescrape_refresh_artwork": True,
             "manual_rescrape_sync_emby": True,

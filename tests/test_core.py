@@ -2442,6 +2442,79 @@ class TestNfoAndTranslator(unittest.TestCase):
         self.assertIn("/vol4/1000/4E16T/456/有码中字/白峰ミウ/IPX-621/", page_text)
         self.assertIn("IPX-621 - 白峰ミウ.mp4", page_text)
 
+    def test_local_watch_item_delay(self):
+        import threading
+        from unittest.mock import MagicMock, patch
+        from javorganizer import JavOrganizer
+
+        with tempfile.TemporaryDirectory() as tmp:
+            watch_dir = Path(tmp) / "watch"
+            watch_dir.mkdir(parents=True)
+            (watch_dir / "IPX-101.mp4").write_bytes(b"a")
+            (watch_dir / "IPX-102.mp4").write_bytes(b"b")
+            (watch_dir / "IPX-103.mp4").write_bytes(b"c")
+
+            plugin = JavOrganizer.__new__(JavOrganizer)
+            plugin._enabled = True
+            plugin._scraper = MagicMock()
+            plugin._translator = MagicMock()
+            plugin._local_scan_lock = threading.Lock()
+            plugin._rescue_lock = threading.Lock()
+            plugin._rescue_inflight = set()
+            plugin._config = {
+                "watch_local_dirs": str(watch_dir),
+                "local_item_delay": 3,
+                "cloud115_min_size_mb": 0,
+            }
+
+            with patch.object(plugin, "_done_numbers_from_history", return_value=set()), \
+                 patch.object(plugin, "_is_file_settled", return_value=True), \
+                 patch.object(
+                     plugin,
+                     "_direct_transfer_local_file",
+                     side_effect=[
+                         {"success": True, "number": "IPX-101"},
+                         {"success": True, "skipped": True, "number": "IPX-102"},
+                         {"success": True, "number": "IPX-103"},
+                     ],
+                 ), \
+                 patch("javorganizer.time.sleep") as mock_sleep:
+                res = plugin.run_local_watch()
+
+            self.assertTrue(res["success"])
+            self.assertEqual(res["processed"], 3)
+            # Sleeps after IPX-101 (not skipped) and does NOT sleep after IPX-102 (skipped)
+            mock_sleep.assert_called_once_with(3.0)
+
+    def test_manual_rescrape_item_delay_form_default(self):
+        from unittest.mock import patch
+        from javorganizer import JavOrganizer
+
+        plugin = JavOrganizer.__new__(JavOrganizer)
+        with patch.object(JavOrganizer, "_fetch_u115_dir_options", return_value=["/媒体库"]), \
+             patch.object(JavOrganizer, "_fetch_qb_downloader_options", return_value=[]):
+            form, defaults = plugin.get_form()
+        self.assertEqual(defaults["manual_rescrape_item_delay"], 0)
+        self.assertEqual(defaults["local_item_delay"], 0)
+        self.assertFalse(defaults["manual_rescrape_watch_enabled"])
+        self.assertEqual(defaults["manual_rescrape_watch_interval"], 10)
+        form_text = str(form)
+        self.assertIn("manual_rescrape_item_delay", form_text)
+        self.assertIn("local_item_delay", form_text)
+        self.assertIn("manual_rescrape_watch_enabled", form_text)
+        self.assertIn("manual_rescrape_watch_interval", form_text)
+
+        plugin._enabled = True
+        plugin._config = {
+            "manual_rescrape_watch_enabled": True,
+            "manual_rescrape_watch_interval": 5,
+            "manual_rescrape_dir": "/vol4/1000/4E16T/123",
+            "cloud115_enabled": False,
+            "qb_auto_delete_enabled": False,
+        }
+        svcs = {s["id"]: s for s in plugin.get_service()}
+        self.assertIn("JavOrganizerManualWatch", svcs)
+
 
 if __name__ == "__main__":
     unittest.main()

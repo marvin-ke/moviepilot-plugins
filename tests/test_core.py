@@ -2338,6 +2338,60 @@ class TestNfoAndTranslator(unittest.TestCase):
             self.assertEqual(res_keep["dest"], str(dest_dir / "WAAA-408-LTX-C (1).mp4"))
             self.assertTrue((dest_dir / "WAAA-408-LTX-C (1).mp4").exists())
 
+    def test_organize_mp_notification(self):
+        from unittest.mock import MagicMock, patch
+        from javorganizer import JavOrganizer
+
+        plugin = JavOrganizer.__new__(JavOrganizer)
+        plugin._config = {"notify_enabled": True, "notify_with_image": True}
+        plugin.post_message = MagicMock()
+
+        parsed = parse_file("/pt/START-463/START-463-UC.mp4")
+        meta = JavMetadata(
+            number="START-463",
+            title="Original",
+            title_zh="中文测试标题",
+            actors=[ActorInfo(name="彩月七緒")],
+            cover_url="https://example.com/cover.jpg",
+            source="dmm",
+        )
+        plugin._send_organize_notification(
+            entry_type="手动整理",
+            parsed=parsed,
+            meta=meta,
+            dest_path="/媒体库/无码破解/START-463/START-463-UC.mp4",
+            badges=["中字", "破解"],
+            sub_src="thunder",
+        )
+        plugin.post_message.assert_called_once()
+        kw = plugin.post_message.call_args.kwargs
+        self.assertIn("START-463", kw["title"])
+        self.assertIn("中文测试标题", kw["text"])
+        self.assertIn("彩月七緒", kw["text"])
+        self.assertIn("手动整理", kw["text"])
+        self.assertIn("中字 / 破解", kw["text"])
+        self.assertIn("thunder", kw["text"])
+        self.assertEqual(kw["image"], "https://example.com/cover.jpg")
+
+        # Disabled -> no message sent
+        plugin.post_message.reset_mock()
+        plugin._config = {"notify_enabled": False}
+        plugin._send_organize_notification(
+            entry_type="115转存",
+            parsed=parsed,
+            meta=meta,
+            dest_path="/媒体库/START-463.mp4",
+            badges=[],
+        )
+        plugin.post_message.assert_not_called()
+
+        with patch.object(JavOrganizer, "_fetch_u115_dir_options", return_value=["/媒体库"]), \
+             patch.object(JavOrganizer, "_fetch_qb_downloader_options", return_value=[]):
+            form, defaults = plugin.get_form()
+        self.assertTrue(defaults["notify_enabled"])
+        self.assertTrue(defaults["notify_with_image"])
+        self.assertIn("notify_enabled", str(form))
+
 
 if __name__ == "__main__":
     unittest.main()

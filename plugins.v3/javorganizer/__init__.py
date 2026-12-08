@@ -24,7 +24,7 @@ from app.helper.mediaserver import MediaServerHelper
 from app.log import logger
 from app.plugins import _PluginBase
 from app.schemas import FileItem, RefreshMediaItem
-from app.schemas.types import ChainEventType, EventType, MediaType
+from app.schemas.types import ChainEventType, EventType, MediaType, NotificationType
 
 from .artwork import (
     WATERMARK_FONTS,
@@ -72,7 +72,7 @@ class JavOrganizer(_PluginBase):
     plugin_name = "JavOrganizer"
     plugin_desc = "qB / 本地目录 / 115 转存全入口自动化（支持本地存储与 115 网盘双目标）：番号识别、多源刮削、Gemini 中文翻译、封面裁切水印、4级字幕同步、特征分流、OneSTRM 与 Emby 联动。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/JavOrganizer/main/icons/javorganizer.png"
-    plugin_version = "1.3.2"
+    plugin_version = "1.3.3"
     plugin_author = "wei9527633 / marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "javorganizer_"
@@ -492,6 +492,48 @@ class JavOrganizer(_PluginBase):
                 conn.commit()
         except Exception as e:
             logger.debug(f"写入 JavOrganizer 历史失败: {e}")
+
+    def _send_organize_notification(
+        self,
+        entry_type: str,
+        parsed: ParsedFile,
+        meta: JavMetadata,
+        dest_path: str,
+        badges: List[str],
+        sub_src: str = "",
+    ) -> None:
+        """Send a MoviePilot system notification after organizing/scraping succeeds."""
+        if not bool(self._config.get("notify_enabled", True)):
+            return
+        try:
+            title = f"JavOrganizer 入库成功：{parsed.number}"
+            lines: List[str] = []
+            if meta.display_title:
+                lines.append(f"片名：{meta.display_title}")
+            actors_list = [a.name for a in (meta.actors or []) if getattr(a, "name", "")]
+            if actors_list:
+                lines.append(f"女优：{'、'.join(actors_list[:5])}")
+            lines.append(f"入口：{entry_type}")
+            if badges:
+                lines.append(f"特征：{' / '.join(badges)}")
+            if sub_src:
+                lines.append(f"字幕：{sub_src}")
+            lines.append(f"路径：{dest_path}")
+
+            kwargs: Dict[str, Any] = {
+                "title": title,
+                "text": "\n".join(lines),
+            }
+            mtype = getattr(NotificationType, "Organize", None) or getattr(NotificationType, "Plugin", None)
+            if mtype is not None:
+                kwargs["mtype"] = mtype
+            if bool(self._config.get("notify_with_image", True)):
+                image = str(meta.cover_url or meta.poster_url or "").strip()
+                if image:
+                    kwargs["image"] = image
+            self.post_message(**kwargs)
+        except Exception as e:
+            logger.debug(f"[JavOrganizer] 发送 MP 通知失败 ({parsed.number}): {e}")
 
     def _get_history(self, limit: int = 30) -> List[Dict[str, Any]]:
         try:
@@ -1379,18 +1421,27 @@ class JavOrganizer(_PluginBase):
             threading.Timer(delay_sec, self._refresh_emby, args=(target_item, meta.actors, meta)).start()
 
         sub_src = sub_res.source if sub_res else ("cloud_sibling" if cloud_sibling_subs else "")
+        dest_full_path = f"{target_folder}/{stem}{parsed.ext}"
         self._add_history(
             entry_type=entry_type,
             number=parsed.number,
             title=meta.display_title,
             src_path=src_path_override or str(source_video or ""),
-            dest_path=f"{target_folder}/{stem}{parsed.ext}",
+            dest_path=dest_full_path,
             badges=badges,
             subtitle_source=sub_src,
             status="成功",
             message=f"源:{','.join(meta.sources_used or [meta.source])}",
         )
-        logger.info(f"[JavOrganizer] 完成整理 [{entry_type}]: {parsed.number} -> {target_folder}/{stem}{parsed.ext}")
+        self._send_organize_notification(
+            entry_type=entry_type,
+            parsed=parsed,
+            meta=meta,
+            dest_path=dest_full_path,
+            badges=badges,
+            sub_src=sub_src,
+        )
+        logger.info(f"[JavOrganizer] 完成整理 [{entry_type}]: {parsed.number} -> {dest_full_path}")
 
         mteam_store = getattr(self, "_mteam_store", None)
         if mteam_store:
@@ -4988,13 +5039,17 @@ class JavOrganizer(_PluginBase):
         ]
 
         external_tab_panel = [
-            *_section_header("外部联动", "入库 115 后自动触发 OneSTRM Webhook 生成 .strm，并局部刷新 Emby 与高清女优头像。"),
+            *_section_header("外部联动", "入库后自动触发 OneSTRM Webhook 生成 .strm、局部刷新 Emby 与女优头像，并通过 MoviePilot 系统消息通知机器人。"),
             _row(
                 _field("VTextField", "webhook_url", "OneSTRM Webhook", md=12, placeholder="http://172.17.0.1:18003/update_db/moviepilot"),
             ),
             _row(
                 _switch("emby_refresh_enabled", "自动刷新 Emby 与女优头像", md=6),
                 _field("VTextField", "emby_refresh_delay", "刷新延迟(秒)", md=6, type="number"),
+            ),
+            _row(
+                _switch("notify_enabled", "入库成功发送 MP 消息通知", md=6),
+                _switch("notify_with_image", "通知附带封面海报图", md=6),
             ),
         ]
 
@@ -5563,6 +5618,8 @@ class JavOrganizer(_PluginBase):
             "webhook_url": "http://172.17.0.1:18003/update_db/moviepilot",
             "emby_refresh_enabled": True,
             "emby_refresh_delay": 10,
+            "notify_enabled": True,
+            "notify_with_image": True,
             "manual_rescrape_dir": "",
             "manual_rescrape_number": "",
             "manual_rescrape_forced_tag": "",

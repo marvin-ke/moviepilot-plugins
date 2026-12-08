@@ -72,7 +72,7 @@ class JavOrganizer(_PluginBase):
     plugin_name = "JavOrganizer"
     plugin_desc = "qB / 本地目录 / 115 转存全入口自动化（支持本地存储与 115 网盘双目标）：番号识别、多源刮削、Gemini 中文翻译、封面裁切水印、4级字幕同步、特征分流、OneSTRM 与 Emby 联动。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/JavOrganizer/main/icons/javorganizer.png"
-    plugin_version = "1.3.5"
+    plugin_version = "1.3.6"
     plugin_author = "wei9527633 / marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "javorganizer_"
@@ -178,6 +178,7 @@ class JavOrganizer(_PluginBase):
                 manual_on_exists = str(cfg.get("manual_rescrape_on_exists", "skip") or "skip").strip().lower()
                 refresh_art = bool(cfg.get("manual_rescrape_refresh_artwork", True))
                 sync_emby = bool(cfg.get("manual_rescrape_sync_emby", True))
+                in_place = bool(cfg.get("manual_rescrape_in_place", False))
                 cfg["manual_rescrape_run_once"] = False
                 self._config = cfg
                 self.update_config(cfg)
@@ -192,6 +193,7 @@ class JavOrganizer(_PluginBase):
                             "force_scrape": True,
                             "forced_tag": manual_tag,
                             "on_exists": manual_on_exists,
+                            "in_place": in_place,
                         },
                         daemon=True,
                     ).start()
@@ -1213,6 +1215,7 @@ class JavOrganizer(_PluginBase):
         pre_scraped_meta: Optional[JavMetadata] = None,
         replace_existing_115_meta: bool = False,
         src_path_override: str = "",
+        allow_reroute: bool = True,
     ) -> str:
         is_local = target_item.storage == "local"
         storagechain = None if is_local else StorageChain()
@@ -1256,13 +1259,13 @@ class JavOrganizer(_PluginBase):
                 meta=meta,
                 **self._naming_kwargs(),
             )
-            if target_folder != desired_folder and entry_type in ("qB整理", "本地整理", "115转存", "手动整理"):
+            if allow_reroute and target_folder != desired_folder and entry_type in ("qB整理", "本地整理", "115转存", "手动整理"):
                 if is_local and entry_type == "手动整理" and not any(
                     str(self._config.get(k, "") or "").strip()
                     for k in ("routing_rules", "target_115_root", "target_local_root")
                 ):
                     desired_folder = target_folder
-            if target_folder != desired_folder and entry_type in ("qB整理", "本地整理", "115转存", "手动整理"):
+            if allow_reroute and target_folder != desired_folder and entry_type in ("qB整理", "本地整理", "115转存", "手动整理"):
                 if is_local:
                     try:
                         old_local_dir = Path(target_folder)
@@ -3575,6 +3578,7 @@ class JavOrganizer(_PluginBase):
             force_scrape=True,
             forced_tag=str(cfg.get("manual_rescrape_forced_tag", "") or "").strip(),
             on_exists=str(cfg.get("manual_rescrape_on_exists", "skip") or "skip").strip().lower(),
+            in_place=bool(cfg.get("manual_rescrape_in_place", False)),
         )
 
     def run_manual_rescrape_dirs(
@@ -3586,6 +3590,7 @@ class JavOrganizer(_PluginBase):
         force_scrape: bool = True,
         forced_tag: str = "",
         on_exists: str = "skip",
+        in_place: bool = False,
     ) -> Dict[str, Any]:
         """Scan specified local or 115 directories and organize/route videos into target library with metadata, artwork & cleanup."""
         if not self._scraper or not self._translator:
@@ -3741,7 +3746,7 @@ class JavOrganizer(_PluginBase):
                     else self._default_target_root()
                 )
                 target_is_local = is_local_source and self._target_storage() == "local"
-                if not (target_is_local and not has_explicit_local_dest):
+                if not in_place and not (target_is_local and not has_explicit_local_dest):
                     src_size_val = (
                         self._local_file_size(Path(video_item.path))
                         if is_local_source
@@ -3779,6 +3784,76 @@ class JavOrganizer(_PluginBase):
                     msg = f"未匹配到在线元数据 ({parsed.number})"
                     self._record_manual_outcome(
                         results, "失败", parsed.number, "", video_item.path, video_item.path, src_folder, "no_online_meta", msg
+                    )
+                    continue
+
+                use_crack_model = bool(self._config.get("watermark_crack_model", True))
+                if in_place:
+                    if not is_local_source:
+                        if sc is None:
+                            sc = StorageChain()
+                        final_file_abs = self._post_process_item(
+                            entry_type="手动重刮",
+                            parsed=parsed,
+                            source_video=None,
+                            target_item=video_item,
+                            target_diritem=src_diritem,
+                            cloud_sibling_subs=sibling_subs,
+                            refresh_artwork=refresh_artwork,
+                            sync_emby=sync_emby,
+                            pre_scraped_meta=meta,
+                            replace_existing_115_meta=True,
+                            src_path_override=video_item.path,
+                            allow_reroute=False,
+                        )
+                        src_display = video_item.path
+                    else:
+                        src_local_path = Path(video_item.path)
+                        local_dir_item = FileItem(
+                            storage="local",
+                            type="dir",
+                            path=src_folder,
+                            name=src_local_path.parent.name,
+                        )
+                        local_file_item = FileItem(
+                            storage="local",
+                            type="file",
+                            path=str(src_local_path),
+                            name=src_local_path.name,
+                            basename=src_local_path.stem,
+                            extension=src_local_path.suffix.lstrip("."),
+                            size=src_local_path.stat().st_size if src_local_path.exists() else None,
+                        )
+                        final_file_abs = self._post_process_item(
+                            entry_type="手动重刮",
+                            parsed=parsed,
+                            source_video=src_local_path,
+                            target_item=local_file_item,
+                            target_diritem=local_dir_item,
+                            refresh_artwork=refresh_artwork,
+                            sync_emby=sync_emby,
+                            pre_scraped_meta=meta,
+                            src_path_override=str(src_local_path),
+                            allow_reroute=False,
+                        )
+                        src_display = str(src_local_path)
+                    final_folder = "/" + str(PurePosixPath(final_file_abs).parent).strip("/")
+                    badges = self._filter_enabled_badges(parsed.get_watermark_badges(use_crack_model_badge=use_crack_model))
+                    results.append(
+                        {
+                            "dir": final_folder,
+                            "src": src_display,
+                            "dest": final_file_abs,
+                            "number": parsed.number,
+                            "badges": badges,
+                            "success": True,
+                            "refreshed": True,
+                            "in_place": True,
+                            "title_zh": meta.display_title,
+                            "plot_zh": meta.display_plot[:120],
+                            "cover_url": meta.cover_url,
+                            "sources_used": meta.sources_used,
+                        }
                     )
                     continue
 
@@ -4370,6 +4445,7 @@ class JavOrganizer(_PluginBase):
         force_scrape: bool = True,
         forced_tag: str = "",
         on_exists: str = "skip",
+        in_place: bool = False,
         sync: bool = False,
     ):
         target_dirs = (dir_path or "").strip() or str(self._config.get("manual_rescrape_dir", "") or "").strip()
@@ -4385,6 +4461,7 @@ class JavOrganizer(_PluginBase):
                 force_scrape=force_scrape,
                 forced_tag=forced_tag,
                 on_exists=on_exists,
+                in_place=in_place,
             )
         threading.Thread(
             target=self.run_manual_rescrape_dirs,
@@ -4396,6 +4473,7 @@ class JavOrganizer(_PluginBase):
                 "force_scrape": force_scrape,
                 "forced_tag": forced_tag,
                 "on_exists": on_exists,
+                "in_place": in_place,
             },
             daemon=True,
         ).start()
@@ -5231,6 +5309,9 @@ class JavOrganizer(_PluginBase):
                                 _switch("manual_rescrape_run_once", "保存后立即执行手动整理入库", md=3),
                             ),
                             _row(
+                                _switch("manual_rescrape_in_place", "原地重刮（仅更新封面与 NFO，不移动或改名视频）", md=12),
+                            ),
+                            _row(
                                 _switch("manual_rescrape_watch_enabled", "启用该目录定时自动扫描", md=6),
                                 _field(
                                     "VTextField",
@@ -5702,6 +5783,7 @@ class JavOrganizer(_PluginBase):
             "manual_rescrape_number": "",
             "manual_rescrape_forced_tag": "",
             "manual_rescrape_on_exists": "skip",
+            "manual_rescrape_in_place": False,
             "manual_rescrape_item_delay": 0,
             "manual_rescrape_watch_enabled": False,
             "manual_rescrape_watch_interval": 10,

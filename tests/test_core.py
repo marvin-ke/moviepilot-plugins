@@ -2514,6 +2514,40 @@ class TestNfoAndTranslator(unittest.TestCase):
         }
         svcs = {s["id"]: s for s in plugin.get_service()}
         self.assertIn("JavOrganizerManualWatch", svcs)
+        self.assertFalse(defaults["manual_rescrape_in_place"])
+        self.assertIn("manual_rescrape_in_place", form_text)
+
+    def test_manual_rescrape_in_place_keeps_video_and_folder(self):
+        import threading
+        from unittest.mock import MagicMock, patch
+        from javorganizer import JavOrganizer
+
+        with tempfile.TemporaryDirectory() as tmp:
+            custom_dir = Path(tmp) / "我的收藏" / "随便放的文件夹"
+            custom_dir.mkdir(parents=True)
+            vid = custom_dir / "IPX-621-C.mp4"
+            vid.write_bytes(b"video")
+
+            plugin = JavOrganizer.__new__(JavOrganizer)
+            plugin._enabled = True
+            plugin._scraper = MagicMock()
+            plugin._translator = MagicMock()
+            plugin._manual_rescrape_lock = threading.Lock()
+            plugin._config = {"target_local_root": str(Path(tmp) / "other_target")}
+
+            meta = JavMetadata(number="IPX-621", title="Orig", title_zh="测试片名", source="dmm")
+            with patch.object(plugin, "_scrape_and_translate", return_value=meta), \
+                 patch.object(plugin, "_post_process_item", return_value=str(vid)) as mock_post:
+                res = plugin.run_manual_rescrape_dirs(str(custom_dir), in_place=True)
+
+            self.assertTrue(res["success"])
+            self.assertEqual(res["processed"], 1)
+            self.assertTrue(vid.exists())
+            mock_post.assert_called_once()
+            kw = mock_post.call_args.kwargs
+            self.assertEqual(kw["entry_type"], "手动重刮")
+            self.assertFalse(kw["allow_reroute"])
+            self.assertEqual(kw["target_item"].path, str(vid))
 
 
 if __name__ == "__main__":

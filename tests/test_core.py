@@ -703,6 +703,7 @@ class TestNfoAndTranslator(unittest.TestCase):
         self.assertIn("vertical", form_str)
         self.assertIn("VWindow", form_str)
         self.assertIn("VExpansionPanels", form_str)
+        self.assertIn("VPathField", form_str)
         self.assertIn("VCombobox", form_str)
         self.assertIn("qb_downloaders", form_str)
         for tab_val in ("base_tab", "qb_tab", "cloud115_tab", "scrape_ai_tab", "artwork_sub_tab", "external_tab", "mteam_tab", "tools_tab"):
@@ -2337,79 +2338,6 @@ class TestNfoAndTranslator(unittest.TestCase):
             self.assertFalse(res_keep.get("skipped", False))
             self.assertEqual(res_keep["dest"], str(dest_dir / "WAAA-408-LTX-C (1).mp4"))
             self.assertTrue((dest_dir / "WAAA-408-LTX-C (1).mp4").exists())
-
-    def test_organize_mp_notification(self):
-        from unittest.mock import MagicMock, patch
-        from javorganizer import JavOrganizer
-
-        plugin = JavOrganizer.__new__(JavOrganizer)
-        plugin._config = {"notify_enabled": True, "notify_with_image": True}
-        plugin.post_message = MagicMock()
-
-        parsed = parse_file("/pt/START-463/START-463-UC.mp4")
-        meta = JavMetadata(
-            number="START-463",
-            title="Original",
-            title_zh="中文测试标题",
-            actors=[ActorInfo(name="彩月七緒")],
-            cover_url="https://example.com/cover.jpg",
-            source="dmm",
-        )
-        plugin._send_organize_notification(
-            entry_type="手动整理",
-            parsed=parsed,
-            meta=meta,
-            dest_path="/媒体库/无码破解/START-463/START-463-UC.mp4",
-            badges=["中字", "破解"],
-            sub_src="thunder",
-        )
-        plugin.post_message.assert_called_once()
-        kw = plugin.post_message.call_args.kwargs
-        self.assertIn("START-463", kw["title"])
-        self.assertIn("中文测试标题", kw["text"])
-        self.assertIn("彩月七緒", kw["text"])
-        self.assertIn("手动整理", kw["text"])
-        self.assertIn("中字 / 破解", kw["text"])
-        self.assertIn("thunder", kw["text"])
-        self.assertEqual(kw["image"], "https://example.com/cover.jpg")
-
-        # DMM / JavDB / JavBus cover URLs are skipped so Telegram sendPhoto won't drop the notification
-        plugin.post_message.reset_mock()
-        dmm_meta = JavMetadata(
-            number="IPX-873",
-            title="Orig",
-            title_zh="测试",
-            cover_url="https://pics.dmm.co.jp/digital/video/ipx00873/ipx00873pl.jpg",
-            source="dmm",
-        )
-        plugin._send_organize_notification(
-            entry_type="手动整理",
-            parsed=parsed,
-            meta=dmm_meta,
-            dest_path="/媒体库/IPX-873.mp4",
-            badges=["中字"],
-        )
-        plugin.post_message.assert_called_once()
-        self.assertNotIn("image", plugin.post_message.call_args.kwargs)
-
-        # Disabled -> no message sent
-        plugin.post_message.reset_mock()
-        plugin._config = {"notify_enabled": False}
-        plugin._send_organize_notification(
-            entry_type="115转存",
-            parsed=parsed,
-            meta=meta,
-            dest_path="/媒体库/START-463.mp4",
-            badges=[],
-        )
-        plugin.post_message.assert_not_called()
-
-        with patch.object(JavOrganizer, "_fetch_u115_dir_options", return_value=["/媒体库"]), \
-             patch.object(JavOrganizer, "_fetch_qb_downloader_options", return_value=[]):
-            form, defaults = plugin.get_form()
-        self.assertTrue(defaults["notify_enabled"])
-        self.assertTrue(defaults["notify_with_image"])
-        self.assertIn("notify_enabled", str(form))
 
     def test_get_page_timeline_path_cell(self):
         from unittest.mock import patch

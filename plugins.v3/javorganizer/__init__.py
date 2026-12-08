@@ -24,7 +24,7 @@ from app.helper.mediaserver import MediaServerHelper
 from app.log import logger
 from app.plugins import _PluginBase
 from app.schemas import FileItem, RefreshMediaItem
-from app.schemas.types import ChainEventType, EventType, MediaType, NotificationType
+from app.schemas.types import ChainEventType, EventType, MediaType
 
 from .artwork import (
     WATERMARK_FONTS,
@@ -72,7 +72,7 @@ class JavOrganizer(_PluginBase):
     plugin_name = "JavOrganizer"
     plugin_desc = "qB / 本地目录 / 115 转存全入口自动化（支持本地存储与 115 网盘双目标）：番号识别、多源刮削、Gemini 中文翻译、封面裁切水印、4级字幕同步、特征分流、OneSTRM 与 Emby 联动。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/JavOrganizer/main/icons/javorganizer.png"
-    plugin_version = "1.3.6"
+    plugin_version = "1.3.7"
     plugin_author = "wei9527633 / marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "javorganizer_"
@@ -507,51 +507,6 @@ class JavOrganizer(_PluginBase):
                 conn.commit()
         except Exception as e:
             logger.debug(f"写入 JavOrganizer 历史失败: {e}")
-
-    def _send_organize_notification(
-        self,
-        entry_type: str,
-        parsed: ParsedFile,
-        meta: JavMetadata,
-        dest_path: str,
-        badges: List[str],
-        sub_src: str = "",
-    ) -> None:
-        """Send a MoviePilot system notification after organizing/scraping succeeds."""
-        if not bool(self._config.get("notify_enabled", True)):
-            return
-        try:
-            title = f"JavOrganizer 入库成功：{parsed.number}"
-            lines: List[str] = []
-            if meta.display_title:
-                lines.append(f"片名：{meta.display_title}")
-            actors_list = [a.name for a in (meta.actors or []) if getattr(a, "name", "")]
-            if actors_list:
-                lines.append(f"女优：{'、'.join(actors_list[:5])}")
-            lines.append(f"入口：{entry_type}")
-            if badges:
-                lines.append(f"特征：{' / '.join(badges)}")
-            if sub_src:
-                lines.append(f"字幕：{sub_src}")
-            lines.append(f"路径：{dest_path}")
-
-            kwargs: Dict[str, Any] = {
-                "title": title,
-                "text": "\n".join(lines),
-            }
-            mtype = getattr(NotificationType, "Organize", None) or getattr(NotificationType, "Plugin", None)
-            if mtype is not None:
-                kwargs["mtype"] = mtype
-            if bool(self._config.get("notify_with_image", True)):
-                image = str(meta.cover_url or meta.poster_url or "").strip()
-                # Telegram servers cannot fetch geo-blocked / hotlink-protected image hosts (e.g. DMM/JavDB/JavBus),
-                # which causes sendPhoto to fail and drop the entire notification.
-                blocked_img_hosts = ("dmm.co.jp", "jdbstatic.com", "javdb.com", "javbus.com")
-                if image and not any(h in image.lower() for h in blocked_img_hosts):
-                    kwargs["image"] = image
-            self.post_message(**kwargs)
-        except Exception as e:
-            logger.warning(f"[JavOrganizer] 发送 MP 通知失败 ({parsed.number}): {e}")
 
     def _get_history(self, limit: int = 30) -> List[Dict[str, Any]]:
         try:
@@ -1451,14 +1406,6 @@ class JavOrganizer(_PluginBase):
             subtitle_source=sub_src,
             status="成功",
             message=f"源:{','.join(meta.sources_used or [meta.source])}",
-        )
-        self._send_organize_notification(
-            entry_type=entry_type,
-            parsed=parsed,
-            meta=meta,
-            dest_path=dest_full_path,
-            badges=badges,
-            sub_src=sub_src,
         )
         logger.info(f"[JavOrganizer] 完成整理 [{entry_type}]: {parsed.number} -> {dest_full_path}")
 
@@ -4783,33 +4730,7 @@ class JavOrganizer(_PluginBase):
     # Vuetify UI Form & Detail Page
     # ------------------------------------------------------------------
     def get_form(self) -> Tuple[List[dict], Dict[str, Any]]:
-        local_opts = self._fetch_local_dir_options()
-        if self._target_storage() == "local" and not bool((getattr(self, "_config", None) or {}).get("cloud115_enabled", True)):
-            u115_opts = [
-                "/媒体库/小姐姐/岛国AV/有码",
-                "/媒体库/小姐姐/岛国AV/有码中字",
-                "/媒体库/小姐姐/岛国AV/无码",
-                "/媒体库/小姐姐/岛国AV/无码破解",
-                "/媒体库/小姐姐/岛国AV/无码流出",
-                "/媒体库/小姐姐/国产传媒",
-                "/媒体库/小姐姐",
-            ]
-        else:
-            u115_opts = self._fetch_u115_dir_options()
-
-        dir_options: List[str] = []
-        seen_dirs: set[str] = set()
-        for d in [*local_opts, *u115_opts]:
-            clean_d = "/" + str(d or "").strip().strip("/")
-            if clean_d and clean_d != "/" and clean_d not in seen_dirs:
-                seen_dirs.add(clean_d)
-                dir_options.append(clean_d)
-        cfg = getattr(self, "_config", None) or {}
-        for key in ("target_115_root", "watch_local_dirs", "manual_rescrape_dir"):
-            val = str(cfg.get(key, "") or "").strip()
-            if val and "\n" not in val and "," not in val and val not in seen_dirs:
-                seen_dirs.add(val)
-                dir_options.append(val)
+        target_storage_type = "local" if self._target_storage() == "local" else "u115"
         qb_options = self._fetch_qb_downloader_options()
 
         def _col(item: dict, md: int = 6, sm: Optional[int] = None) -> dict:
@@ -4925,7 +4846,7 @@ class JavOrganizer(_PluginBase):
                 _switch("use_mp_proxy", "复用 MP 系统代理", md=3),
             ),
             _row(
-                _field("VCombobox", "target_115_root", "默认目标入库目录", md=4, items=dir_options, clearable=True, hint="可下拉选择本地或 115 目录，也可手填；未命中特征规则时使用", persistentHint=True),
+                _field("VPathField", "target_115_root", "默认目标入库目录", md=4, storage=target_storage_type, clearable=True, hint="点开可逐层浏览目录（随入库存储位置自动切换本地/115），也可手填；未命中特征规则时使用", persistentHint=True),
                 _field(
                     "VSelect",
                     "dest_on_exists",
@@ -4991,14 +4912,14 @@ class JavOrganizer(_PluginBase):
             ),
             _row(
                 _field(
-                    "VCombobox",
+                    "VPathField",
                     "watch_local_dirs",
                     "qB / 本地待整理目录",
                     md=12,
-                    items=dir_options,
+                    storage="local",
                     clearable=True,
                     placeholder="/pt/小姐姐/",
-                    hint="可下拉选择本地或 115 目录，也可手填（多目录逗号分隔）；建议 MP 目录设置中该目录媒体类型设为「全部」",
+                    hint="点开可逐层浏览本地目录，也可手填（多目录逗号分隔）；建议 MP 目录设置中该目录媒体类型设为「全部」",
                     persistentHint=True,
                 ),
             ),
@@ -5047,7 +4968,7 @@ class JavOrganizer(_PluginBase):
                 _field("VTextField", "cloud115_interval", "监控间隔(分钟)", md=3, type="number"),
             ),
             _row(
-                _field("VCombobox", "cloud115_watch_dirs", "115 转存监控目录", md=5, items=dir_options, placeholder="/云下载（多个用逗号分隔）"),
+                _field("VPathField", "cloud115_watch_dirs", "115 转存监控目录", md=5, storage="u115", clearable=True, placeholder="/云下载（多个用逗号分隔）"),
                 _field("VTextField", "cloud115_exclude_dirs", "监控排除子目录", md=4, placeholder="remux,4k特效remux,纪录片,种子文件"),
                 _switch("cloud115_clean_junk", "清理广告垃圾文件", md=3),
             ),
@@ -5173,17 +5094,13 @@ class JavOrganizer(_PluginBase):
         ]
 
         external_tab_panel = [
-            *_section_header("外部联动", "入库后自动触发 OneSTRM Webhook 生成 .strm、局部刷新 Emby 与女优头像，并通过 MoviePilot 系统消息通知机器人。"),
+            *_section_header("外部联动", "入库后自动触发 OneSTRM Webhook 生成 .strm，并局部刷新 Emby 与高清女优头像。"),
             _row(
                 _field("VTextField", "webhook_url", "OneSTRM Webhook", md=12, placeholder="http://172.17.0.1:18003/update_db/moviepilot"),
             ),
             _row(
                 _switch("emby_refresh_enabled", "自动刷新 Emby 与女优头像", md=6),
                 _field("VTextField", "emby_refresh_delay", "刷新延迟(秒)", md=6, type="number"),
-            ),
-            _row(
-                _switch("notify_enabled", "入库成功发送 MP 消息通知", md=6),
-                _switch("notify_with_image", "通知附带封面海报图", md=6),
             ),
         ]
 
@@ -5241,14 +5158,14 @@ class JavOrganizer(_PluginBase):
                         [
                             _row(
                                 _field(
-                                    "VCombobox",
+                                    "VPathField",
                                     "manual_rescrape_dir",
                                     "待整理的目录或路径（本地或 115）",
                                     md=12,
-                                    items=dir_options,
+                                    storage=target_storage_type,
                                     clearable=True,
-                                    placeholder="/云下载/临时目录 或 /媒体库/小姐姐/岛国AV/有码中字/ABF-399",
-                                    hint="可下拉选择本地或 115 目录，也可手动填写单个影片或目录路径；自动按当前分流与命名规则移动/重命名入库并清理旧源目录",
+                                    placeholder="/vol4/1000/4E16T/123 或 /云下载/临时目录",
+                                    hint="点开可逐层浏览目录（随入库存储位置自动切换本地/115），也可手动填写任意本地或 115 路径",
                                     persistentHint=True,
                                 ),
                             ),
@@ -5777,8 +5694,6 @@ class JavOrganizer(_PluginBase):
             "webhook_url": "http://172.17.0.1:18003/update_db/moviepilot",
             "emby_refresh_enabled": True,
             "emby_refresh_delay": 10,
-            "notify_enabled": True,
-            "notify_with_image": True,
             "manual_rescrape_dir": "",
             "manual_rescrape_number": "",
             "manual_rescrape_forced_tag": "",

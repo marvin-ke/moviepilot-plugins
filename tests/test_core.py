@@ -703,7 +703,7 @@ class TestNfoAndTranslator(unittest.TestCase):
         self.assertIn("vertical", form_str)
         self.assertIn("VWindow", form_str)
         self.assertIn("VExpansionPanels", form_str)
-        self.assertIn("VPathField", form_str)
+        self.assertIn("VCombobox", form_str)
         self.assertIn("qb_downloaders", form_str)
         for tab_val in ("base_tab", "qb_tab", "cloud115_tab", "scrape_ai_tab", "artwork_sub_tab", "external_tab", "mteam_tab", "tools_tab"):
             self.assertIn(tab_val, form_str)

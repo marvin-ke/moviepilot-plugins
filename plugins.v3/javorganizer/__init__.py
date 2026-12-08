@@ -72,7 +72,7 @@ class JavOrganizer(_PluginBase):
     plugin_name = "JavOrganizer"
     plugin_desc = "qB / 本地目录 / 115 转存全入口自动化（支持本地存储与 115 网盘双目标）：番号识别、多源刮削、Gemini 中文翻译、封面裁切水印、4级字幕同步、特征分流、OneSTRM 与 Emby 联动。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/JavOrganizer/main/icons/javorganizer.png"
-    plugin_version = "1.3.1"
+    plugin_version = "1.3.2"
     plugin_author = "wei9527633 / marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "javorganizer_"
@@ -3499,7 +3499,10 @@ class JavOrganizer(_PluginBase):
         if not self._scraper or not self._translator:
             self.init_plugin(self._config)
 
-        raw_lines = [ln.strip() for ln in str(dirs_text or "").splitlines() if ln.strip()]
+        if isinstance(dirs_text, (list, tuple)):
+            raw_lines = [str(ln).strip() for ln in dirs_text if str(ln).strip()]
+        else:
+            raw_lines = [ln.strip() for ln in str(dirs_text or "").splitlines() if ln.strip()]
         if not raw_lines:
             return {"success": False, "message": "请输入至少一个待整理的目录或文件路径"}
 
@@ -4515,8 +4518,53 @@ class JavOrganizer(_PluginBase):
         return {"success": True, "started": True, "message": f"已启动后台批量 AI 重译任务 (since={since})"}
 
     # ------------------------------------------------------------------
-    # Dynamic 115 directory options for UI form
+    # Dynamic local & 115 directory options for UI form
     # ------------------------------------------------------------------
+    def _fetch_local_dir_options(self) -> List[str]:
+        """Collect existing local directory paths for UI combobox selection."""
+        opts: List[str] = []
+        seen: set[str] = set()
+
+        def _add(path_str: str) -> None:
+            clean = "/" + str(path_str or "").strip().strip("/")
+            if clean and clean != "/" and clean not in seen:
+                seen.add(clean)
+                opts.append(clean)
+
+        cfg = getattr(self, "_config", None) or {}
+        for key in ("watch_local_dirs", "target_local_root", "target_115_root", "manual_rescrape_dir"):
+            raw = str(cfg.get(key, "") or "")
+            for part in raw.replace("\n", ",").split(","):
+                p_str = part.strip()
+                if p_str.startswith("/") and Path(p_str).is_dir():
+                    _add(p_str)
+
+        roots = ("/媒体库", "/pt", "/downloads", "/download", "/media", "/data", "/mnt", "/volume1", "/vol1")
+        for root_str in roots:
+            rp = Path(root_str)
+            if not rp.is_dir():
+                continue
+            _add(root_str)
+            try:
+                for sub in sorted(rp.iterdir()):
+                    if len(opts) >= 80:
+                        break
+                    if not sub.is_dir() or sub.name.startswith(".") or sub.name in SYSTEM_JUNK_DIRS:
+                        continue
+                    _add(str(sub))
+                    if sub.name in ("小姐姐", "岛国AV", "AV", "JAV", "video", "movies"):
+                        try:
+                            for sub2 in sorted(sub.iterdir()):
+                                if len(opts) >= 80:
+                                    break
+                                if sub2.is_dir() and not sub2.name.startswith(".") and sub2.name not in SYSTEM_JUNK_DIRS:
+                                    _add(str(sub2))
+                        except OSError:
+                            pass
+            except OSError:
+                pass
+        return opts
+
     @staticmethod
     def _fetch_u115_dir_options() -> List[str]:
         global _U115_DIR_CACHE
@@ -4539,7 +4587,7 @@ class JavOrganizer(_PluginBase):
             return list(cached_opts) if cached_opts else opts
         try:
             sc = StorageChain()
-            for base in ("/媒体库", "/媒体库/小姐姐", "/媒体库/小姐姐/岛国AV"):
+            for base in ("/", "/云下载", "/媒体库", "/媒体库/小姐姐", "/媒体库/小姐姐/岛国AV"):
                 it = sc.get_item(FileItem(storage="u115", path=base))
                 if not it:
                     continue
@@ -4559,8 +4607,9 @@ class JavOrganizer(_PluginBase):
     # Vuetify UI Form & Detail Page
     # ------------------------------------------------------------------
     def get_form(self) -> Tuple[List[dict], Dict[str, Any]]:
+        local_opts = self._fetch_local_dir_options()
         if self._target_storage() == "local" and not bool((getattr(self, "_config", None) or {}).get("cloud115_enabled", True)):
-            dir_options = [
+            u115_opts = [
                 "/媒体库/小姐姐/岛国AV/有码",
                 "/媒体库/小姐姐/岛国AV/有码中字",
                 "/媒体库/小姐姐/岛国AV/无码",
@@ -4570,7 +4619,21 @@ class JavOrganizer(_PluginBase):
                 "/媒体库/小姐姐",
             ]
         else:
-            dir_options = self._fetch_u115_dir_options()
+            u115_opts = self._fetch_u115_dir_options()
+
+        dir_options: List[str] = []
+        seen_dirs: set[str] = set()
+        for d in [*local_opts, *u115_opts]:
+            clean_d = "/" + str(d or "").strip().strip("/")
+            if clean_d and clean_d != "/" and clean_d not in seen_dirs:
+                seen_dirs.add(clean_d)
+                dir_options.append(clean_d)
+        cfg = getattr(self, "_config", None) or {}
+        for key in ("target_115_root", "watch_local_dirs", "manual_rescrape_dir"):
+            val = str(cfg.get(key, "") or "").strip()
+            if val and "\n" not in val and "," not in val and val not in seen_dirs:
+                seen_dirs.add(val)
+                dir_options.append(val)
         qb_options = self._fetch_qb_downloader_options()
 
         def _col(item: dict, md: int = 6, sm: Optional[int] = None) -> dict:
@@ -4686,7 +4749,7 @@ class JavOrganizer(_PluginBase):
                 _switch("use_mp_proxy", "复用 MP 系统代理", md=3),
             ),
             _row(
-                _field("VCombobox", "target_115_root", "默认目标入库目录", md=4, items=dir_options, hint="115 或本地入库未命中特征规则时的兜底目录，可下拉选择或手填", persistentHint=True),
+                _field("VCombobox", "target_115_root", "默认目标入库目录", md=4, items=dir_options, clearable=True, hint="可下拉选择本地或 115 目录，也可手填；未命中特征规则时使用", persistentHint=True),
                 _field(
                     "VSelect",
                     "dest_on_exists",
@@ -4752,13 +4815,14 @@ class JavOrganizer(_PluginBase):
             ),
             _row(
                 _field(
-                    "VPathField",
+                    "VCombobox",
                     "watch_local_dirs",
                     "qB / 本地待整理目录",
                     md=12,
-                    storage="local",
+                    items=dir_options,
+                    clearable=True,
                     placeholder="/pt/小姐姐/",
-                    hint="可点击文件夹浏览 MP 容器内目录，也可手填（多目录逗号分隔）；建议 MP 目录设置中该目录媒体类型设为「全部」",
+                    hint="可下拉选择本地或 115 目录，也可手填（多目录逗号分隔）；建议 MP 目录设置中该目录媒体类型设为「全部」",
                     persistentHint=True,
                 ),
             ),
@@ -4988,13 +5052,14 @@ class JavOrganizer(_PluginBase):
                         [
                             _row(
                                 _field(
-                                    "VTextarea",
+                                    "VCombobox",
                                     "manual_rescrape_dir",
                                     "待整理的目录或路径（本地或 115）",
                                     md=12,
-                                    rows=2,
+                                    items=dir_options,
+                                    clearable=True,
                                     placeholder="/云下载/临时目录 或 /媒体库/小姐姐/岛国AV/有码中字/ABF-399",
-                                    hint="支持单个影片、单个目录或父目录批量（一行一个，最多递归3层）；自动按当前分流与命名规则移动/重命名入库并清理旧源目录",
+                                    hint="可下拉选择本地或 115 目录，也可手动填写单个影片或目录路径；自动按当前分流与命名规则移动/重命名入库并清理旧源目录",
                                     persistentHint=True,
                                 ),
                             ),

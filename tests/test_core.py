@@ -2373,6 +2373,25 @@ class TestNfoAndTranslator(unittest.TestCase):
         self.assertIn("thunder", kw["text"])
         self.assertEqual(kw["image"], "https://example.com/cover.jpg")
 
+        # DMM / JavDB / JavBus cover URLs are skipped so Telegram sendPhoto won't drop the notification
+        plugin.post_message.reset_mock()
+        dmm_meta = JavMetadata(
+            number="IPX-873",
+            title="Orig",
+            title_zh="测试",
+            cover_url="https://pics.dmm.co.jp/digital/video/ipx00873/ipx00873pl.jpg",
+            source="dmm",
+        )
+        plugin._send_organize_notification(
+            entry_type="手动整理",
+            parsed=parsed,
+            meta=dmm_meta,
+            dest_path="/媒体库/IPX-873.mp4",
+            badges=["中字"],
+        )
+        plugin.post_message.assert_called_once()
+        self.assertNotIn("image", plugin.post_message.call_args.kwargs)
+
         # Disabled -> no message sent
         plugin.post_message.reset_mock()
         plugin._config = {"notify_enabled": False}
@@ -2391,6 +2410,37 @@ class TestNfoAndTranslator(unittest.TestCase):
         self.assertTrue(defaults["notify_enabled"])
         self.assertTrue(defaults["notify_with_image"])
         self.assertIn("notify_enabled", str(form))
+
+    def test_get_page_timeline_path_cell(self):
+        from unittest.mock import patch
+        from javorganizer import JavOrganizer
+
+        plugin = JavOrganizer.__new__(JavOrganizer)
+        plugin._config = {"target_storage": "local", "target_local_root": "/vol4/1000/4E16T/456"}
+        rows = [
+            {
+                "created_at": "2026-12-08 16:26:57",
+                "entry_type": "手动整理",
+                "number": "IPX-621",
+                "title": "测试标题",
+                "badges": "中字",
+                "subtitle_source": "thunder",
+                "src_path": "/vol3/1000/3E14T/下载/IPX-621-C.mp4",
+                "dest_path": "/vol4/1000/4E16T/456/有码中字/白峰ミウ/IPX-621/IPX-621 - 白峰ミウ.mp4",
+                "status": "成功",
+                "message": "",
+            }
+        ]
+        with patch.object(plugin, "_get_history", return_value=rows), \
+             patch.object(plugin, "_get_history_summary", return_value={"total_ok": 1, "today_ok": 1, "manual_ok": 1, "fail_count": 0}):
+            page = plugin.get_page()
+        page_text = str(page)
+        self.assertIn("整理路径", page_text)
+        self.assertIn("本地", page_text)
+        self.assertIn("/vol3/1000/3E14T/下载/", page_text)
+        self.assertIn("IPX-621-C.mp4", page_text)
+        self.assertIn("/vol4/1000/4E16T/456/有码中字/白峰ミウ/IPX-621/", page_text)
+        self.assertIn("IPX-621 - 白峰ミウ.mp4", page_text)
 
 
 if __name__ == "__main__":

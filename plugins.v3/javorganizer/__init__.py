@@ -72,7 +72,7 @@ class JavOrganizer(_PluginBase):
     plugin_name = "JavOrganizer"
     plugin_desc = "qB / 本地目录 / 115 转存全入口自动化（支持本地存储与 115 网盘双目标）：番号识别、多源刮削、Gemini 中文翻译、封面裁切水印、4级字幕同步、特征分流、OneSTRM 与 Emby 联动。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/JavOrganizer/main/icons/javorganizer.png"
-    plugin_version = "1.3.3"
+    plugin_version = "1.3.4"
     plugin_author = "wei9527633 / marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "javorganizer_"
@@ -529,11 +529,14 @@ class JavOrganizer(_PluginBase):
                 kwargs["mtype"] = mtype
             if bool(self._config.get("notify_with_image", True)):
                 image = str(meta.cover_url or meta.poster_url or "").strip()
-                if image:
+                # Telegram servers cannot fetch geo-blocked / hotlink-protected image hosts (e.g. DMM/JavDB/JavBus),
+                # which causes sendPhoto to fail and drop the entire notification.
+                blocked_img_hosts = ("dmm.co.jp", "jdbstatic.com", "javdb.com", "javbus.com")
+                if image and not any(h in image.lower() for h in blocked_img_hosts):
                     kwargs["image"] = image
             self.post_message(**kwargs)
         except Exception as e:
-            logger.debug(f"[JavOrganizer] 发送 MP 通知失败 ({parsed.number}): {e}")
+            logger.warning(f"[JavOrganizer] 发送 MP 通知失败 ({parsed.number}): {e}")
 
     def _get_history(self, limit: int = 30) -> List[Dict[str, Any]]:
         try:
@@ -5693,6 +5696,120 @@ class JavOrganizer(_PluginBase):
                 "text": text,
             }
 
+        cfg = getattr(self, "_config", {}) or {}
+        local_prefixes = [
+            p.strip().rstrip("/")
+            for p in [
+                str(cfg.get("target_local_root") or ""),
+                *[x.strip() for x in str(cfg.get("watch_local_dirs") or "").replace("\n", ",").split(",") if x.strip()],
+                "/vol", "/mnt", "/data", "/pt", "/downloads", "/media", "/volume",
+            ]
+            if p.strip()
+        ]
+
+        def _infer_storage(path_str: str, is_dest: bool, etype: str) -> str:
+            if etype == "115转存":
+                return "115"
+            if etype == "本地整理":
+                return "本地"
+            clean = "/" + path_str.strip().lstrip("/")
+            if any(clean == lp or clean.startswith(lp + "/") or clean.startswith(lp) for lp in local_prefixes if lp.startswith("/vol") or clean == lp or clean.startswith(lp + "/")):
+                return "本地"
+            if is_dest and self._target_storage() == "local":
+                return "本地"
+            return "115"
+
+        def _split_path(raw_path: str) -> Tuple[str, str]:
+            clean = raw_path.strip()
+            if not clean:
+                return "", ""
+            p = PurePosixPath(clean)
+            name = p.name or clean
+            parent = str(p.parent)
+            if parent in (".", ""):
+                return "", name
+            parent_dir = "/" if parent == "/" else parent.rstrip("/") + "/"
+            return parent_dir, name
+
+        def _timeline_row(raw_path: str, storage_label: str, is_dest: bool, has_connector: bool) -> dict:
+            parent_dir, fname = _split_path(raw_path)
+            dot_style = (
+                "width: 8px; height: 8px; border-radius: 50%; background: rgb(var(--v-theme-primary)); flex-shrink: 0;"
+                if is_dest
+                else "width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid rgba(var(--v-theme-on-surface), 0.45); flex-shrink: 0;"
+            )
+            dot_col_children = [{"component": "div", "props": {"style": dot_style}}]
+            if has_connector:
+                dot_col_children.append(
+                    {
+                        "component": "div",
+                        "props": {
+                            "style": "width: 1px; flex: 1; min-height: 14px; background: rgba(var(--v-theme-on-surface), 0.22); margin-top: 3px;"
+                        },
+                    }
+                )
+            text_children = []
+            if parent_dir:
+                text_children.append({"component": "div", "props": {"class": "text-medium-emphasis"}, "text": parent_dir})
+            text_children.append({"component": "div", "props": {"class": "font-weight-medium"}, "text": fname})
+            return {
+                "component": "div",
+                "props": {"class": "d-flex align-stretch ga-2"},
+                "content": [
+                    {
+                        "component": "div",
+                        "props": {
+                            "style": "width: 12px; display: flex; flex-direction: column; align-items: center; flex-shrink: 0; padding-top: 6px;"
+                        },
+                        "content": dot_col_children,
+                    },
+                    {
+                        "component": "VChip",
+                        "props": {
+                            "size": "x-small",
+                            "variant": "tonal",
+                            "color": "secondary",
+                            "label": True,
+                            "class": "flex-shrink-0 mt-1",
+                        },
+                        "text": storage_label,
+                    },
+                    {
+                        "component": "div",
+                        "props": {
+                            "class": "text-caption" + (" pb-2" if has_connector else ""),
+                            "style": "min-width: 0; word-break: break-all; line-height: 1.35;",
+                        },
+                        "content": text_children,
+                    },
+                ],
+            }
+
+        def _path_timeline_cell(src_path: str, dest_path: str, etype: str) -> dict:
+            src_clean = str(src_path or "").strip()
+            dest_clean = str(dest_path or "").strip()
+            rows_nodes: List[dict] = []
+            if src_clean and dest_clean:
+                rows_nodes.append(_timeline_row(src_clean, _infer_storage(src_clean, False, etype), False, True))
+                rows_nodes.append(_timeline_row(dest_clean, _infer_storage(dest_clean, True, etype), True, False))
+            elif dest_clean:
+                rows_nodes.append(_timeline_row(dest_clean, _infer_storage(dest_clean, True, etype), True, False))
+            elif src_clean:
+                rows_nodes.append(_timeline_row(src_clean, _infer_storage(src_clean, False, etype), False, False))
+            else:
+                return {"component": "td", "props": {"class": "text-caption text-medium-emphasis"}, "text": "-"}
+            return {
+                "component": "td",
+                "props": {"class": "py-2"},
+                "content": [
+                    {
+                        "component": "div",
+                        "props": {"style": "min-width: 260px;"},
+                        "content": rows_nodes,
+                    }
+                ],
+            }
+
         entry_colors = {"qB整理": "primary", "本地整理": "teal", "115转存": "purple", "手动整理": "info", "手动重刮": "info", "手动补救": "cyan"}
         badge_colors = {"中字": "success", "LTX": "warning", "破解": "orange", "无码": "cyan", "流出": "pink", "4K": "indigo", "8K": "deep-purple"}
 
@@ -5722,7 +5839,7 @@ class JavOrganizer(_PluginBase):
                         {"component": "td", "text": short_title},
                         {"component": "td", "props": {"class": "text-no-wrap"}, "content": badge_nodes},
                         {"component": "td", "props": {"class": "text-caption"}, "text": str(r.get("subtitle_source") or "-")},
-                        {"component": "td", "props": {"class": "text-caption"}, "text": str(r.get("dest_path") or "")},
+                        _path_timeline_cell(str(r.get("src_path") or ""), str(r.get("dest_path") or ""), etype),
                         {"component": "td", "content": status_children},
                     ],
                 }
@@ -5788,7 +5905,7 @@ class JavOrganizer(_PluginBase):
                                                             {"component": "th", "text": "中文标题"},
                                                             {"component": "th", "text": "角标"},
                                                             {"component": "th", "text": "字幕"},
-                                                            {"component": "th", "text": "目标路径"},
+                                                            {"component": "th", "text": "整理路径"},
                                                             {"component": "th", "text": "状态"},
                                                         ],
                                                     }

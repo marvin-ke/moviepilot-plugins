@@ -36,7 +36,7 @@ class DownloaderClassifier(_PluginBase):
     # 插件图标
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/DownloaderClassifier.png"
     # 插件版本
-    plugin_version = "1.1.2"
+    plugin_version = "1.1.3"
     # 插件作者
     plugin_author = "marvin"
     # 作者主页
@@ -89,6 +89,9 @@ class DownloaderClassifier(_PluginBase):
     # 插件缺省配置
     __config_default: Dict[str, Any] = {
         'site_name_priority': True,
+        'enable_mp_tag': True,
+        'enable_organized_tag': True,
+        'enable_media_title_tag': True,
         'not_select_all_tag': '非全',
         'tag_prefix': '站点/',
         'dashboard_widget_size': 12,
@@ -345,6 +348,51 @@ class DownloaderClassifier(_PluginBase):
                             'model': 'site_name_priority',
                             'label': '站点名称优先',
                             'hint': '给种子添加站点标签时，是否优先以站点名称作为标签内容（否则将使用域名关键字）？MoviePilot需要认证，否则将不生效。'
+                        }
+                    }]
+                }]
+            }, {
+                'component': 'VRow',
+                'content': [{
+                    'component': 'VCol',
+                    'props': {
+                        'cols': 12,
+                        'xxl': 4, 'xl': 4, 'lg': 4, 'md': 4, 'sm': 6, 'xs': 12
+                    },
+                    'content': [{
+                        'component': 'VSwitch',
+                        'props': {
+                            'model': 'enable_mp_tag',
+                            'label': '自动打 MP 标签',
+                            'hint': '自动识别 MoviePilot 推送下载的种子并添加「MP」标签'
+                        }
+                    }]
+                }, {
+                    'component': 'VCol',
+                    'props': {
+                        'cols': 12,
+                        'xxl': 4, 'xl': 4, 'lg': 4, 'md': 4, 'sm': 6, 'xs': 12
+                    },
+                    'content': [{
+                        'component': 'VSwitch',
+                        'props': {
+                            'model': 'enable_organized_tag',
+                            'label': '自动打 已整理 标签',
+                            'hint': '自动识别 MoviePilot 已整理入库的种子并添加「已整理」标签'
+                        }
+                    }]
+                }, {
+                    'component': 'VCol',
+                    'props': {
+                        'cols': 12,
+                        'xxl': 4, 'xl': 4, 'lg': 4, 'md': 4, 'sm': 6, 'xs': 12
+                    },
+                    'content': [{
+                        'component': 'VSwitch',
+                        'props': {
+                            'model': 'enable_media_title_tag',
+                            'label': '自动打剧名标签',
+                            'hint': '自动提取影片/剧集名称作为种子标签（优先取 MP 历史记录，否则智能解析种子名）'
                         }
                     }]
                 }]
@@ -1385,6 +1433,61 @@ class DownloaderClassifier(_PluginBase):
             return domain_len > root_domain_len
         return domain_len > 1
 
+    def __consult_mp_extra_tags(self, hash_str: Optional[str], torrent_name: Optional[str]) -> List[str]:
+        """
+        结合 MoviePilot 下载历史、整理历史与名称解析，生成 MP / 已整理 / 剧名 标签
+        """
+        enable_mp = bool(self.__get_config_item('enable_mp_tag'))
+        enable_org = bool(self.__get_config_item('enable_organized_tag'))
+        enable_title = bool(self.__get_config_item('enable_media_title_tag'))
+        if not (enable_mp or enable_org or enable_title):
+            return []
+
+        extra_tags: List[str] = []
+        media_title: Optional[str] = None
+        h = (hash_str or '').strip().lower()
+
+        if h:
+            try:
+                from app.db.downloadhistory_oper import DownloadHistoryOper
+                dl_oper = DownloadHistoryOper()
+                dl_hist = dl_oper.get_by_hash(h) if hasattr(dl_oper, 'get_by_hash') else None
+                if dl_hist:
+                    if enable_mp:
+                        extra_tags.append('MP')
+                    media_title = getattr(dl_hist, 'title', None) or media_title
+            except Exception as e:
+                logger.debug(f'查询 DownloadHistory 失败 ({h}): {e}')
+
+            try:
+                from app.db.transferhistory_oper import TransferHistoryOper
+                tr_oper = TransferHistoryOper()
+                tr_hist = tr_oper.get_by_hash(h) if hasattr(tr_oper, 'get_by_hash') else None
+                tr_items = tr_hist if isinstance(tr_hist, list) else ([tr_hist] if tr_hist else [])
+                ok_items = [x for x in tr_items if getattr(x, 'status', True)]
+                if ok_items:
+                    if enable_org:
+                        extra_tags.append('已整理')
+                    if not media_title:
+                        media_title = getattr(ok_items[0], 'title', None)
+            except Exception as e:
+                logger.debug(f'查询 TransferHistory 失败 ({h}): {e}')
+
+        if enable_title:
+            if not media_title and torrent_name:
+                try:
+                    from app.core.metainfo import MetaInfo
+                    meta = MetaInfo(title=str(torrent_name))
+                    media_title = getattr(meta, 'cn_name', None) or getattr(meta, 'en_name', None) or getattr(meta, 'name', None)
+                except Exception as e:
+                    logger.debug(f'解析种子剧名失败 ({torrent_name}): {e}')
+            if media_title:
+                clean_title = str(media_title).strip().replace(',', '，')[:50]
+                if clean_title and clean_title not in extra_tags:
+                    extra_tags.append(clean_title)
+
+        return extra_tags
+
     def __generate_site_tag(self, site: str) -> Optional[str]:
         """
         生成站点标签
@@ -1995,7 +2098,7 @@ class DownloaderClassifier(_PluginBase):
         tags = torrent.get('tags')
         torrent_tags = self.__split_tags(tags)
         # 需要移除的标签
-        remove_tags = None
+        remove_tags = []
         # 要添加的标签
         add_tags = []
 
@@ -2015,10 +2118,16 @@ class DownloaderClassifier(_PluginBase):
                 site_tag, delete_suggest = self.__consult_site_tag_by_tracker(tracker_url=tracker_url)
                 # 移除建议删除的标签
                 if delete_suggest:
-                    remove_tags = [to_delete for to_delete in delete_suggest if to_delete and to_delete in torrent_tags]
+                    remove_tags.extend([to_delete for to_delete in delete_suggest if to_delete and to_delete in torrent_tags])
                 # 如果本次需要打标签
                 if site_tag and site_tag not in torrent_tags and site_tag not in add_tags:
                     add_tags.append(site_tag)
+
+        # 处理 MP / 已整理 / 剧名 标签
+        t_name = self.__extract_torrent_value_for_qbittorrent(torrent=torrent, field=TorrentField.NAME)
+        for extra_tag in self.__consult_mp_extra_tags(hash_str=hash_str, torrent_name=t_name):
+            if extra_tag and extra_tag not in torrent_tags and extra_tag not in add_tags:
+                add_tags.append(extra_tag)
 
         # 处理非全选标签
         not_select_all_tag = self.__get_config_item("not_select_all_tag")
@@ -2337,7 +2446,7 @@ class DownloaderClassifier(_PluginBase):
         # 种子当前已经存在的标签
         torrent_tags = torrent.get('labels') or []
         # 需要移除的标签
-        remove_tags = None
+        remove_tags = []
         # 要添加的标签
         add_tags = []
 
@@ -2357,10 +2466,16 @@ class DownloaderClassifier(_PluginBase):
                 site_tag, delete_suggest = self.__consult_site_tag_by_tracker(tracker_url=tracker_url)
                 # 移除建议删除的标签
                 if delete_suggest:
-                    remove_tags = [to_delete for to_delete in delete_suggest if to_delete and to_delete in torrent_tags]
+                    remove_tags.extend([to_delete for to_delete in delete_suggest if to_delete and to_delete in torrent_tags])
                 # 如果本次需要打标签
                 if site_tag and site_tag not in torrent_tags and site_tag not in add_tags:
                     add_tags.append(site_tag)
+
+        # 处理 MP / 已整理 / 剧名 标签
+        t_name = self.__extract_torrent_value_for_transmission(torrent=torrent, field=TorrentField.NAME)
+        for extra_tag in self.__consult_mp_extra_tags(hash_str=hash_str, torrent_name=t_name):
+            if extra_tag and extra_tag not in torrent_tags and extra_tag not in add_tags:
+                add_tags.append(extra_tag)
 
         # 处理非全选标签
         not_select_all_tag = self.__get_config_item("not_select_all_tag")

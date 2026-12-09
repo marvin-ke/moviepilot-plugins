@@ -9,11 +9,11 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "plugins.v3"))
 
-from javorganizer.models import ActorInfo, JavMetadata  # noqa: E402
-from javorganizer.nfo import build_nfo_xml  # noqa: E402
-from javorganizer.parser import parse_file  # noqa: E402
-from javorganizer.router import build_target_paths, resolve_target_dir  # noqa: E402
-from javorganizer.translator import DEFAULT_GEMINI_MODEL, Translator  # noqa: E402
+from javautoorganizer.models import ActorInfo, JavMetadata  # noqa: E402
+from javautoorganizer.nfo import build_nfo_xml  # noqa: E402
+from javautoorganizer.parser import parse_file  # noqa: E402
+from javautoorganizer.router import build_target_paths, resolve_target_dir  # noqa: E402
+from javautoorganizer.translator import DEFAULT_GEMINI_MODEL, Translator  # noqa: E402
 
 
 class TestParser(unittest.TestCase):
@@ -147,7 +147,7 @@ class TestNfoAndTranslator(unittest.TestCase):
         self.assertEqual(t_autofill.model, DEFAULT_GEMINI_MODEL)
 
     def test_all_watermark_styles_render(self):
-        from javorganizer.artwork import WATERMARK_STYLES, apply_watermarks, render_style_preview_b64
+        from javautoorganizer.artwork import WATERMARK_STYLES, apply_watermarks, render_style_preview_b64
         from PIL import Image
 
         img = Image.new("RGB", (300, 450), (40, 40, 60))
@@ -160,7 +160,7 @@ class TestNfoAndTranslator(unittest.TestCase):
             self.assertGreater(len(b64), 1000)
 
     def test_all_watermark_fonts_and_custom_fallback(self):
-        from javorganizer.artwork import (
+        from javautoorganizer.artwork import (
             ASSETS_DIR,
             WATERMARK_FONTS,
             render_style_preview_bytes,
@@ -198,7 +198,7 @@ class TestNfoAndTranslator(unittest.TestCase):
             self.assertGreater(len(fb_raw), 1000)
 
     def test_ltx_parsing_routing_and_badge(self):
-        from javorganizer.artwork import WATERMARK_STYLES, apply_watermarks
+        from javautoorganizer.artwork import WATERMARK_STYLES, apply_watermarks
         from PIL import Image
 
         p1 = parse_file("/pt/小姐姐/MIDA-887-LTX.mp4")
@@ -225,7 +225,7 @@ class TestNfoAndTranslator(unittest.TestCase):
 
     def test_mteam_helpers_and_store(self):
         from datetime import datetime
-        from javorganizer.mteam import MTeamStore, detect_mteam_features, is_torrent_free
+        from javautoorganizer.mteam import MTeamStore, detect_mteam_features, is_torrent_free
 
         now = datetime(2026, 12, 1, 18, 0, 0)
         # Direct FREE
@@ -305,9 +305,9 @@ class TestNfoAndTranslator(unittest.TestCase):
 
     def test_plot_translate_off_gfriends_and_fanza_graphql(self):
         import json
-        from javorganizer.scrapers.dmm import _parse_fanza_graphql_content
-        from javorganizer.scrapers.gfriends import GfriendsResolver
-        from javorganizer.scrapers.base import HttpClient
+        from javautoorganizer.scrapers.dmm import _parse_fanza_graphql_content
+        from javautoorganizer.scrapers.gfriends import GfriendsResolver
+        from javautoorganizer.scrapers.base import HttpClient
 
         # 1. plot_translate_mode="off" preserves original plot
         t_off = Translator(provider="off", plot_translate_mode="off")
@@ -346,7 +346,7 @@ class TestNfoAndTranslator(unittest.TestCase):
         self.assertEqual(gql_meta.actors[0].name, "神木麗")
 
     def test_crack_model_badge_toggle(self):
-        from javorganizer.artwork import render_style_preview_bytes
+        from javautoorganizer.artwork import render_style_preview_bytes
 
         p_ltx = parse_file("/pt/小姐姐/MIDA-887-LTX-C.mp4")
         self.assertIsNotNone(p_ltx)
@@ -373,7 +373,7 @@ class TestNfoAndTranslator(unittest.TestCase):
     def test_engine_skips_low_res_ps_cover(self):
         from types import SimpleNamespace
         from unittest.mock import patch
-        from javorganizer.scrapers.engine import ScraperEngine
+        from javautoorganizer.scrapers.engine import ScraperEngine
 
         with tempfile.TemporaryDirectory() as td:
             eng = ScraperEngine(Path(td), use_mp_proxy=False)
@@ -407,8 +407,8 @@ class TestNfoAndTranslator(unittest.TestCase):
     def test_dmm_now_printing_rejection_and_fallback(self):
         from types import SimpleNamespace
         from unittest.mock import patch
-        from javorganizer.scrapers import dmm
-        from javorganizer.scrapers.engine import ScraperEngine
+        from javautoorganizer.scrapers import dmm
+        from javautoorganizer.scrapers.engine import ScraperEngine
 
         np_resp = SimpleNamespace(
             status_code=200,
@@ -436,8 +436,8 @@ class TestNfoAndTranslator(unittest.TestCase):
             }
             with (
                 patch.object(eng.client, "get", return_value=np_resp),
-                patch("javorganizer.scrapers.dmm.probe_dmm_cover", return_value=""),
-                patch("javorganizer.scrapers.dmm.search_amazon_jp_cover", return_value=""),
+                patch("javautoorganizer.scrapers.dmm.probe_dmm_cover", return_value=""),
+                patch("javautoorganizer.scrapers.dmm.search_amazon_jp_cover", return_value=""),
             ):
                 merged = eng._aggregate("MIDE-612", "censored", results)
             self.assertEqual(merged.cover_url, "https://c0.jdbstatic.com/covers/8n/8NAAa.jpg")
@@ -445,8 +445,8 @@ class TestNfoAndTranslator(unittest.TestCase):
     def test_javdb_filters_male_actors(self):
         from unittest.mock import patch
         from bs4 import BeautifulSoup
-        from javorganizer.scrapers import javdb
-        from javorganizer.scrapers.base import HttpClient
+        from javautoorganizer.scrapers import javdb
+        from javautoorganizer.scrapers.base import HttpClient
 
         search_html = '<div class="movie-list"><div class="item"><a class="box" href="/v/abc12"><div class="video-title"><strong>ABW-339</strong></div></a></div></div>'
         detail_html = """
@@ -487,8 +487,8 @@ class TestNfoAndTranslator(unittest.TestCase):
 
     def test_gfriends_alias_and_space_matching(self):
         import json
-        from javorganizer.scrapers.base import HttpClient
-        from javorganizer.scrapers.gfriends import GfriendsResolver
+        from javautoorganizer.scrapers.base import HttpClient
+        from javautoorganizer.scrapers.gfriends import GfriendsResolver
 
         with tempfile.TemporaryDirectory() as td:
             tree = {
@@ -507,8 +507,8 @@ class TestNfoAndTranslator(unittest.TestCase):
     def test_fetch_xcity_plot(self):
         from unittest.mock import patch
         from bs4 import BeautifulSoup
-        from javorganizer.scrapers.base import HttpClient
-        from javorganizer.scrapers.dmm import fetch_xcity_plot
+        from javautoorganizer.scrapers.base import HttpClient
+        from javautoorganizer.scrapers.dmm import fetch_xcity_plot
 
         res_html = '<div><a href="/avod/detail/?id=181435">ABW-339</a></div>'
         det_html = '<html><body><h1>ABW-339 胸糞インモラルNTR</h1><p class="lead">学校の教師として働くれむの禁断ストーリー。</p></body></html>'
@@ -524,8 +524,8 @@ class TestNfoAndTranslator(unittest.TestCase):
     def test_javdb_amateur_stripped_prefix_match(self):
         from unittest.mock import patch
         from bs4 import BeautifulSoup
-        from javorganizer.scrapers import javdb
-        from javorganizer.scrapers.base import HttpClient
+        from javautoorganizer.scrapers import javdb
+        from javautoorganizer.scrapers.base import HttpClient
 
         search_html = '<div class="movie-list"><div class="item"><a class="box" href="/v/3MDkw"><div class="video-title"><strong>JAC-095</strong></div></a></div></div>'
         detail_html = """
@@ -549,8 +549,8 @@ class TestNfoAndTranslator(unittest.TestCase):
         import json
         from unittest.mock import patch
         from bs4 import BeautifulSoup
-        from javorganizer.scrapers import avbase
-        from javorganizer.scrapers.base import HttpClient
+        from javautoorganizer.scrapers import avbase
+        from javautoorganizer.scrapers.base import HttpClient
 
         next_payload = {
             "props": {
@@ -600,8 +600,8 @@ class TestNfoAndTranslator(unittest.TestCase):
         import json
         from unittest.mock import patch
         from bs4 import BeautifulSoup
-        from javorganizer.scrapers import avbase
-        from javorganizer.scrapers.base import HttpClient
+        from javautoorganizer.scrapers import avbase
+        from javautoorganizer.scrapers.base import HttpClient
 
         search_html = '<html><body><a href="/works/date/2026-11-12">date</a><a href="/works/prestige:ABF-399">ABF-399</a></body></html>'
         next_payload = {
@@ -653,13 +653,13 @@ class TestNfoAndTranslator(unittest.TestCase):
 
     def test_manual_rescrape_form_defaults_and_api(self):
         from unittest.mock import patch
-        from javorganizer import JavOrganizer
+        from javautoorganizer import JavAutoOrganizer
 
-        plugin = JavOrganizer.__new__(JavOrganizer)
+        plugin = JavAutoOrganizer.__new__(JavAutoOrganizer)
         apis = {ep["path"]: ep for ep in plugin.get_api()}
         self.assertIn("/manual_rescrape", apis)
-        with patch.object(JavOrganizer, "_fetch_u115_dir_options", return_value=["/媒体库/小姐姐"]), \
-             patch.object(JavOrganizer, "_fetch_qb_downloader_options", return_value=[{"title": "qb（默认）", "value": "qb"}]):
+        with patch.object(JavAutoOrganizer, "_fetch_u115_dir_options", return_value=["/媒体库/小姐姐"]), \
+             patch.object(JavAutoOrganizer, "_fetch_qb_downloader_options", return_value=[{"title": "qb（默认）", "value": "qb"}]):
             form, defaults = plugin.get_form()
         self.assertEqual(defaults["manual_rescrape_dir"], "")
         self.assertEqual(defaults["manual_rescrape_number"], "")
@@ -686,16 +686,16 @@ class TestNfoAndTranslator(unittest.TestCase):
 
     def test_ui_tabs_detail_page_and_logo_icon(self):
         from unittest.mock import patch
-        from javorganizer import JavOrganizer
+        from javautoorganizer import JavAutoOrganizer
 
         icon_path = Path(__file__).resolve().parents[1] / "icons" / "javorganizer.png"
         self.assertTrue(icon_path.exists())
         self.assertGreater(icon_path.stat().st_size, 10000)
         self.assertTrue(JavOrganizer.plugin_icon.endswith("/icons/javorganizer.png"))
 
-        plugin = JavOrganizer.__new__(JavOrganizer)
-        with patch.object(JavOrganizer, "_fetch_u115_dir_options", return_value=["/媒体库/小姐姐"]), \
-             patch.object(JavOrganizer, "_fetch_qb_downloader_options", return_value=[{"title": "下载器 1（默认）", "value": "下载器 1"}]):
+        plugin = JavAutoOrganizer.__new__(JavAutoOrganizer)
+        with patch.object(JavAutoOrganizer, "_fetch_u115_dir_options", return_value=["/媒体库/小姐姐"]), \
+             patch.object(JavAutoOrganizer, "_fetch_qb_downloader_options", return_value=[{"title": "下载器 1（默认）", "value": "下载器 1"}]):
             form, defaults = plugin.get_form()
 
         form_str = str(form)
@@ -731,7 +731,7 @@ class TestNfoAndTranslator(unittest.TestCase):
         from types import SimpleNamespace
         from unittest.mock import MagicMock, patch
         import javorganizer as jmod
-        from javorganizer import JavOrganizer
+        from javautoorganizer import JavAutoOrganizer
 
         qb1 = MagicMock(name="qb_8082")
         qb1.get_torrents.return_value = ([], None)
@@ -745,7 +745,7 @@ class TestNfoAndTranslator(unittest.TestCase):
         fake_helper = MagicMock()
         fake_helper.get_services.return_value = fake_services
 
-        plugin = JavOrganizer.__new__(JavOrganizer)
+        plugin = JavAutoOrganizer.__new__(JavAutoOrganizer)
         plugin._config = {"qb_downloaders": []}
 
         with patch.object(jmod, "DownloaderHelper", return_value=fake_helper):
@@ -769,7 +769,7 @@ class TestNfoAndTranslator(unittest.TestCase):
         import types
         from types import SimpleNamespace
         from unittest.mock import MagicMock, patch
-        from javorganizer import JavOrganizer
+        from javautoorganizer import JavAutoOrganizer
         from app.schemas import FileItem
 
         fake_oper = MagicMock()
@@ -788,7 +788,7 @@ class TestNfoAndTranslator(unittest.TestCase):
         fake_ctx_mod = types.ModuleType("app.core.context")
         fake_ctx_mod.MediaInfo = DummyMediaInfo
 
-        plugin = JavOrganizer.__new__(JavOrganizer)
+        plugin = JavAutoOrganizer.__new__(JavAutoOrganizer)
         parsed = parse_file("/pt/小姐姐/START-010-LTX.mp4")
         meta = JavMetadata(number="START-010", title="Original", title_zh="彩月七绪出道作", year="2024", cover_url="https://example.com/p.jpg")
         target_item = FileItem(storage="u115", type="file", path="/媒体库/小姐姐/岛国AV/无码破解/START-010/START-010-LTX-4K.mp4")
@@ -872,7 +872,7 @@ class TestNfoAndTranslator(unittest.TestCase):
     def test_local_transfer_modes_and_hardlink_fallback(self):
         import os
         from unittest.mock import patch
-        from javorganizer import JavOrganizer
+        from javautoorganizer import JavAutoOrganizer
 
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
@@ -911,7 +911,7 @@ class TestNfoAndTranslator(unittest.TestCase):
         import threading
         from unittest.mock import MagicMock, patch
         import javorganizer as jmod
-        from javorganizer import JavOrganizer
+        from javautoorganizer import JavAutoOrganizer
 
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
@@ -921,7 +921,7 @@ class TestNfoAndTranslator(unittest.TestCase):
             src_video = watch_dir / "START-663-UC.mp4"
             src_video.write_bytes(b"dummy-mp4")
 
-            plugin = JavOrganizer.__new__(JavOrganizer)
+            plugin = JavAutoOrganizer.__new__(JavAutoOrganizer)
             plugin._data_dir = root / "pdata"
             plugin._data_dir.mkdir()
             plugin._history_db = plugin._data_dir / "history.db"
@@ -980,7 +980,7 @@ class TestNfoAndTranslator(unittest.TestCase):
     def test_local_manual_rescrape_without_115(self):
         from unittest.mock import MagicMock, patch
         import javorganizer as jmod
-        from javorganizer import JavOrganizer
+        from javautoorganizer import JavAutoOrganizer
 
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
@@ -989,7 +989,7 @@ class TestNfoAndTranslator(unittest.TestCase):
             (movie_dir / "ABF-399-C.mp4").write_bytes(b"dummy")
 
             import threading
-            plugin = JavOrganizer.__new__(JavOrganizer)
+            plugin = JavAutoOrganizer.__new__(JavAutoOrganizer)
             plugin._data_dir = root / "pdata"
             plugin._data_dir.mkdir()
             plugin._history_db = plugin._data_dir / "history.db"
@@ -1023,9 +1023,9 @@ class TestNfoAndTranslator(unittest.TestCase):
 
     def test_local_ui_defaults_and_service_registration(self):
         from unittest.mock import patch
-        from javorganizer import JavOrganizer
+        from javautoorganizer import JavAutoOrganizer
 
-        plugin = JavOrganizer.__new__(JavOrganizer)
+        plugin = JavAutoOrganizer.__new__(JavAutoOrganizer)
         plugin._enabled = True
         plugin._config = {
             "target_storage": "local",
@@ -1034,7 +1034,7 @@ class TestNfoAndTranslator(unittest.TestCase):
             "local_watch_interval": 3,
             "qb_auto_delete_enabled": False,
         }
-        with patch.object(JavOrganizer, "_fetch_qb_downloader_options", return_value=[]):
+        with patch.object(JavAutoOrganizer, "_fetch_qb_downloader_options", return_value=[]):
             form, defaults = plugin.get_form()
         form_str = str(form)
         self.assertIn("target_storage", form_str)
@@ -1051,7 +1051,7 @@ class TestNfoAndTranslator(unittest.TestCase):
 
     def test_amateur_dmm_low_res_cover_prefers_avbase_hd(self):
         from unittest.mock import patch
-        from javorganizer.scrapers.engine import ScraperEngine
+        from javautoorganizer.scrapers.engine import ScraperEngine
 
         with tempfile.TemporaryDirectory() as td:
             eng = ScraperEngine(cache_dir=Path(td), use_mp_proxy=False, enabled_sources=["r18dev", "dmm", "javbus", "javdb", "avbase"])
@@ -1094,7 +1094,7 @@ class TestNfoAndTranslator(unittest.TestCase):
     def test_artwork_rejects_tiny_poster_and_crops_square_to_2_3(self):
         from unittest.mock import patch
         from PIL import Image
-        from javorganizer.artwork import crop_poster_from_cover, generate_artwork_files
+        from javautoorganizer.artwork import crop_poster_from_cover, generate_artwork_files
 
         # Square 300x300 cover must center-crop to vertical ~2:3 (202x300)
         sq = Image.new("RGB", (300, 300), (10, 20, 30))
@@ -1105,7 +1105,7 @@ class TestNfoAndTranslator(unittest.TestCase):
         hd_cover = Image.new("RGB", (900, 506), (20, 40, 80))
         tiny_poster = Image.new("RGB", (150, 150), (80, 20, 20))
         with tempfile.TemporaryDirectory() as td:
-            with patch("javorganizer.artwork.download_image", side_effect=[hd_cover, tiny_poster]):
+            with patch("javautoorganizer.artwork.download_image", side_effect=[hd_cover, tiny_poster]):
                 saved = generate_artwork_files(
                     out_dir=Path(td),
                     stem="POW-040",
@@ -1122,7 +1122,7 @@ class TestNfoAndTranslator(unittest.TestCase):
         # Slightly-tall 631x758 (h/w=1.20, e.g. SIRO-1736) or 396x472 (JAC-068) must center-crop to ~2:3
         wide_poster = Image.new("RGB", (631, 758), (30, 50, 70))
         with tempfile.TemporaryDirectory() as td:
-            with patch("javorganizer.artwork.download_image", side_effect=[hd_cover, wide_poster]):
+            with patch("javautoorganizer.artwork.download_image", side_effect=[hd_cover, wide_poster]):
                 saved2 = generate_artwork_files(
                     out_dir=Path(td),
                     stem="SIRO-1736",
@@ -1137,7 +1137,7 @@ class TestNfoAndTranslator(unittest.TestCase):
 
     def test_dmm_placeholder_cover_does_not_block_avbase_hd(self):
         from unittest.mock import MagicMock, patch
-        from javorganizer.scrapers.engine import ScraperEngine
+        from javautoorganizer.scrapers.engine import ScraperEngine
 
         with tempfile.TemporaryDirectory() as td:
             eng = ScraperEngine(cache_dir=Path(td), use_mp_proxy=False, enabled_sources=["r18dev", "dmm", "javbus", "javdb", "avbase"])
@@ -1181,7 +1181,7 @@ class TestNfoAndTranslator(unittest.TestCase):
         import json
         from unittest.mock import MagicMock
         from bs4 import BeautifulSoup
-        from javorganizer.scrapers import avbase
+        from javautoorganizer.scrapers import avbase
 
         next_data = {
             "props": {
@@ -1239,7 +1239,7 @@ class TestNfoAndTranslator(unittest.TestCase):
         import json
         from unittest.mock import MagicMock
         from bs4 import BeautifulSoup
-        from javorganizer.scrapers import avbase
+        from javautoorganizer.scrapers import avbase
 
         next_data = {
             "props": {
@@ -1281,7 +1281,7 @@ class TestNfoAndTranslator(unittest.TestCase):
         import threading
         import time as _t
         from unittest.mock import patch
-        from javorganizer import JavOrganizer
+        from javautoorganizer import JavAutoOrganizer
 
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
@@ -1294,7 +1294,7 @@ class TestNfoAndTranslator(unittest.TestCase):
             old_ts = _t.time() - 1200.0
             os.utime(old_file, (old_ts, old_ts))
 
-            plugin = JavOrganizer.__new__(JavOrganizer)
+            plugin = JavAutoOrganizer.__new__(JavAutoOrganizer)
             plugin._data_dir = root / "pdata"
             plugin._data_dir.mkdir()
             plugin._history_db = plugin._data_dir / "history.db"
@@ -1341,7 +1341,7 @@ class TestNfoAndTranslator(unittest.TestCase):
                 self.assertEqual(len(calls), 1)
 
     def test_custom_naming_actress_folder_and_multi_actor(self):
-        from javorganizer.models import ActorInfo
+        from javautoorganizer.models import ActorInfo
 
         parsed = parse_file("/pt/小姐姐/SSIS-001-LTX-C.mp4")
         # 1 actress -> {actor}/{number}
@@ -1390,18 +1390,18 @@ class TestNfoAndTranslator(unittest.TestCase):
 
     def test_custom_naming_backwards_compat_and_ui_defaults(self):
         from unittest.mock import patch
-        from javorganizer import JavOrganizer
+        from javautoorganizer import JavAutoOrganizer
 
         parsed = parse_file("/pt/小姐姐/START-663-UC.mp4")
         f_def, p_def, _ = build_target_paths(parsed)
         self.assertEqual(f_def, "/媒体库/小姐姐/岛国AV/无码破解/START-663")
         self.assertEqual(p_def, "/媒体库/小姐姐/岛国AV/无码破解/START-663/START-663-UC.mp4")
 
-        plugin = JavOrganizer.__new__(JavOrganizer)
+        plugin = JavAutoOrganizer.__new__(JavAutoOrganizer)
         plugin._enabled = True
         plugin._config = {}
-        with patch.object(JavOrganizer, "_fetch_u115_dir_options", return_value=[]), \
-             patch.object(JavOrganizer, "_fetch_qb_downloader_options", return_value=[]):
+        with patch.object(JavAutoOrganizer, "_fetch_u115_dir_options", return_value=[]), \
+             patch.object(JavAutoOrganizer, "_fetch_qb_downloader_options", return_value=[]):
             form, defaults = plugin.get_form()
         form_str = str(form)
         self.assertIn("naming_tab", form_str)
@@ -1416,18 +1416,18 @@ class TestNfoAndTranslator(unittest.TestCase):
     def test_mteam_rate_limit_raises_and_preserves_cursor(self):
         import threading
         from unittest.mock import MagicMock, patch
-        from javorganizer import JavOrganizer
-        from javorganizer.mteam import MTeamClient, MTeamRateLimitError, MTeamStore
+        from javautoorganizer import JavAutoOrganizer
+        from javautoorganizer.mteam import MTeamClient, MTeamRateLimitError, MTeamStore
 
         resp_code4 = MagicMock(status_code=200)
         resp_code4.json.return_value = {"code": 4, "message": "請求過於頻繁"}
-        with patch("javorganizer.mteam.requests.post", return_value=resp_code4):
+        with patch("javautoorganizer.mteam.requests.post", return_value=resp_code4):
             with self.assertRaises(MTeamRateLimitError):
                 MTeamClient.search_adult(apikey="k", domain="m-team.cc", keyword="LTX", page_number=11)
 
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
-            plugin = JavOrganizer.__new__(JavOrganizer)
+            plugin = JavAutoOrganizer.__new__(JavAutoOrganizer)
             plugin._data_dir = root
             plugin._history_db = root / "history.db"
             plugin._init_history_db()
@@ -1448,7 +1448,7 @@ class TestNfoAndTranslator(unittest.TestCase):
 
             with patch.object(plugin, "_get_mteam_site_config", return_value=("k", "m-team.cc", False)), \
                  patch.object(plugin, "_get_qb_services", return_value=[("qb", fake_qb)]), \
-                 patch("javorganizer.mteam.MTeamClient.search_adult", side_effect=fake_search), \
+                 patch("javautoorganizer.mteam.MTeamClient.search_adult", side_effect=fake_search), \
                  patch("shutil.disk_usage", return_value=MagicMock(free=500 * 1024**3)):
                 # When page 1 returns empty, break occurs cleanly; test page 1 has dup item, page 11 hits rate limit
                 pass
@@ -1461,7 +1461,7 @@ class TestNfoAndTranslator(unittest.TestCase):
             plugin._mteam_store.record_pushed(torrent_id="1", number="ABC-001", status="done")
             with patch.object(plugin, "_get_mteam_site_config", return_value=("k", "m-team.cc", False)), \
                  patch.object(plugin, "_get_qb_services", return_value=[("qb", fake_qb)]), \
-                 patch("javorganizer.mteam.MTeamClient.search_adult", side_effect=fake_search_dup_then_rl), \
+                 patch("javautoorganizer.mteam.MTeamClient.search_adult", side_effect=fake_search_dup_then_rl), \
                  patch("shutil.disk_usage", return_value=MagicMock(free=500 * 1024**3)):
                 res = plugin.run_mteam_batch(dry_run=False)
             self.assertTrue(res["rate_limited"])
@@ -1471,12 +1471,12 @@ class TestNfoAndTranslator(unittest.TestCase):
     def test_mteam_persistent_page_cursor_resumes_and_wraps(self):
         import threading
         from unittest.mock import MagicMock, patch
-        from javorganizer import JavOrganizer
-        from javorganizer.mteam import MTeamStore
+        from javautoorganizer import JavAutoOrganizer
+        from javautoorganizer.mteam import MTeamStore
 
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
-            plugin = JavOrganizer.__new__(JavOrganizer)
+            plugin = JavAutoOrganizer.__new__(JavAutoOrganizer)
             plugin._data_dir = root
             plugin._history_db = root / "history.db"
             plugin._init_history_db()
@@ -1498,7 +1498,7 @@ class TestNfoAndTranslator(unittest.TestCase):
 
             with patch.object(plugin, "_get_mteam_site_config", return_value=("k", "m-team.cc", False)), \
                  patch.object(plugin, "_get_qb_services", return_value=[("qb", fake_qb)]), \
-                 patch("javorganizer.mteam.MTeamClient.search_adult", side_effect=fake_search), \
+                 patch("javautoorganizer.mteam.MTeamClient.search_adult", side_effect=fake_search), \
                  patch("shutil.disk_usage", return_value=MagicMock(free=500 * 1024**3)):
                 res1 = plugin.run_mteam_batch(dry_run=False)
                 # Should scan [1, 11, 12, 13, 14] (5 pages max per run), skipping 2..10, and advance cursor to 15
@@ -1513,13 +1513,13 @@ class TestNfoAndTranslator(unittest.TestCase):
 
     def test_naming_live_preview_expressions(self):
         from unittest.mock import patch
-        from javorganizer import JavOrganizer
+        from javautoorganizer import JavAutoOrganizer
 
-        plugin = JavOrganizer.__new__(JavOrganizer)
+        plugin = JavAutoOrganizer.__new__(JavAutoOrganizer)
         plugin._enabled = True
         plugin._config = {}
-        with patch.object(JavOrganizer, "_fetch_u115_dir_options", return_value=[]), \
-             patch.object(JavOrganizer, "_fetch_qb_downloader_options", return_value=[]):
+        with patch.object(JavAutoOrganizer, "_fetch_u115_dir_options", return_value=[]), \
+             patch.object(JavAutoOrganizer, "_fetch_qb_downloader_options", return_value=[]):
             form, _ = plugin.get_form()
 
         alerts = []
@@ -1547,7 +1547,7 @@ class TestNfoAndTranslator(unittest.TestCase):
             self.assertIn("m.unknown_actor", expr)
 
     def test_junk_ad_file_detection(self):
-        from javorganizer.cloud115 import is_junk_ad_file
+        from javautoorganizer.cloud115 import is_junk_ad_file
 
         self.assertTrue(is_junk_ad_file("(_1024社区最新地址.mht", 503710))
         self.assertTrue(is_junk_ad_file("(_1024社区免翻墙网址.chm", 11971))
@@ -1586,7 +1586,7 @@ class TestNfoAndTranslator(unittest.TestCase):
 
     def test_ai_refusal_fallback(self):
         from unittest.mock import MagicMock, patch
-        from javorganizer.translator import is_ai_refusal
+        from javautoorganizer.translator import is_ai_refusal
 
         refusal = "抱歉，我无法完成此翻译。根据安全准则，我不能生成或处理极端露骨的色情内容。"
         self.assertTrue(is_ai_refusal(refusal))
@@ -1617,13 +1617,13 @@ class TestNfoAndTranslator(unittest.TestCase):
     def test_cloud115_matches_qb_mteam_enrichment_and_reroutes_on_sub(self):
         from unittest.mock import MagicMock, patch
         from app.schemas import FileItem
-        from javorganizer import JavOrganizer
-        from javorganizer.mteam import MTeamStore
-        from javorganizer.models import SubtitleResult
+        from javautoorganizer import JavAutoOrganizer
+        from javautoorganizer.mteam import MTeamStore
+        from javautoorganizer.models import SubtitleResult
 
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
-            plugin = JavOrganizer.__new__(JavOrganizer)
+            plugin = JavAutoOrganizer.__new__(JavAutoOrganizer)
             plugin._data_dir = root
             plugin._history_db = root / "history.db"
             plugin._init_history_db()
@@ -1660,7 +1660,7 @@ class TestNfoAndTranslator(unittest.TestCase):
 
             ltx_dir = FileItem(storage="u115", type="dir", path=qb_folder + "/", name="CAWD-992", fileid="d0")
             ltx_vid = FileItem(storage="u115", type="file", path=qb_file, name="CAWD-992-LTX.mp4", fileid="f0")
-            with patch("javorganizer.StorageChain", return_value=MagicMock()):
+            with patch("javautoorganizer.StorageChain", return_value=MagicMock()):
                 final_a = plugin._post_process_item(
                     entry_type="115转存",
                     parsed=parse_file("/云下载/www.98T.la@CAWD-992.mp4"),
@@ -1690,9 +1690,9 @@ class TestNfoAndTranslator(unittest.TestCase):
             fake_oper = MagicMock()
             fake_oper.move.return_value = True
 
-            with patch("javorganizer.StorageChain", return_value=fake_sc), \
-                 patch("javorganizer.cloud115.Cloud115Watcher.get_u115_oper", return_value=fake_oper), \
-                 patch("javorganizer.cloud115.Cloud115Watcher.ensure_u115_folder", return_value=new_dir):
+            with patch("javautoorganizer.StorageChain", return_value=fake_sc), \
+                 patch("javautoorganizer.cloud115.Cloud115Watcher.get_u115_oper", return_value=fake_oper), \
+                 patch("javautoorganizer.cloud115.Cloud115Watcher.ensure_u115_folder", return_value=new_dir):
                 final_b = plugin._post_process_item(
                     entry_type="115转存",
                     parsed=parsed_plain,
@@ -1707,7 +1707,7 @@ class TestNfoAndTranslator(unittest.TestCase):
 
     def test_cleanable_watch_subfolder_rules(self):
         from app.schemas import FileItem
-        from javorganizer.cloud115 import is_cleanable_watch_subfolder
+        from javautoorganizer.cloud115 import is_cleanable_watch_subfolder
 
         self.assertTrue(is_cleanable_watch_subfolder("VAGU-296", []))
         self.assertTrue(is_cleanable_watch_subfolder("HSODA-053", [FileItem(storage="u115", type="dir", path="/云下载/HSODA-053/@eaDir/", name="@eaDir")]))
@@ -1725,12 +1725,12 @@ class TestNfoAndTranslator(unittest.TestCase):
         import threading
         from unittest.mock import MagicMock, patch
         from app.schemas import FileItem
-        from javorganizer import JavOrganizer
-        from javorganizer.cloud115 import Cloud115Watcher
+        from javautoorganizer import JavAutoOrganizer
+        from javautoorganizer.cloud115 import Cloud115Watcher
 
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
-            plugin = JavOrganizer.__new__(JavOrganizer)
+            plugin = JavAutoOrganizer.__new__(JavAutoOrganizer)
             plugin._data_dir = root
             plugin._history_db = root / "history.db"
             plugin._init_history_db()
@@ -1767,8 +1767,8 @@ class TestNfoAndTranslator(unittest.TestCase):
             fake_oper = MagicMock()
             fake_oper.delete.return_value = True
 
-            with patch("javorganizer.StorageChain", return_value=fake_sc), \
-                 patch("javorganizer.cloud115.Cloud115Watcher.get_u115_oper", return_value=fake_oper), \
+            with patch("javautoorganizer.StorageChain", return_value=fake_sc), \
+                 patch("javautoorganizer.cloud115.Cloud115Watcher.get_u115_oper", return_value=fake_oper), \
                  patch("time.sleep"):
                 res = plugin.run_cloud115_watch(force=True)
 
@@ -1780,8 +1780,8 @@ class TestNfoAndTranslator(unittest.TestCase):
             self.assertNotIn("/云下载/个人备份/", deleted_paths)
 
     def test_apply_forced_feature_tag_all_modes(self):
-        from javorganizer.parser import apply_forced_feature_tag, parse_file
-        from javorganizer.router import build_target_paths
+        from javautoorganizer.parser import apply_forced_feature_tag, parse_file
+        from javautoorganizer.router import build_target_paths
 
         p0 = parse_file("/云下载/WAAA-408.restored.4K.mp4")
         self.assertIsNotNone(p0)
@@ -1832,7 +1832,7 @@ class TestNfoAndTranslator(unittest.TestCase):
 
     def test_is_cleanable_manual_source_dir(self):
         from app.schemas import FileItem
-        from javorganizer.cloud115 import is_cleanable_manual_source_dir
+        from javautoorganizer.cloud115 import is_cleanable_manual_source_dir
 
         self.assertTrue(is_cleanable_manual_source_dir("WAAA-408", []))
         self.assertTrue(
@@ -1867,9 +1867,9 @@ class TestNfoAndTranslator(unittest.TestCase):
     def test_manual_organize_local_to_local_moves_and_cleans(self):
         import threading
         from unittest.mock import MagicMock, patch
-        from javorganizer import JavOrganizer
-        from javorganizer.cloud115 import Cloud115Watcher
-        from javorganizer.mteam import MTeamStore
+        from javautoorganizer import JavAutoOrganizer
+        from javautoorganizer.cloud115 import Cloud115Watcher
+        from javautoorganizer.mteam import MTeamStore
 
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
@@ -1883,7 +1883,7 @@ class TestNfoAndTranslator(unittest.TestCase):
             target_root = root / "有码"
             cracked_root = root / "无码破解"
 
-            plugin = JavOrganizer.__new__(JavOrganizer)
+            plugin = JavAutoOrganizer.__new__(JavAutoOrganizer)
             plugin._data_dir = root / "data"
             plugin._data_dir.mkdir()
             plugin._history_db = plugin._data_dir / "history.db"
@@ -1911,8 +1911,8 @@ class TestNfoAndTranslator(unittest.TestCase):
 
             meta = JavMetadata(number="WAAA-408", title="Orig", title_zh="中文测试", source="dmm", sources_used=["dmm"])
             with patch.object(plugin, "_scrape_and_translate", return_value=meta), \
-                 patch("javorganizer.write_nfo", side_effect=lambda d, stem, meta, parsed: (d / f"{stem}.nfo").write_text("<movie/>", encoding="utf-8") and False or (d / f"{stem}.nfo")), \
-                 patch("javorganizer.generate_artwork_files", return_value={}):
+                 patch("javautoorganizer.write_nfo", side_effect=lambda d, stem, meta, parsed: (d / f"{stem}.nfo").write_text("<movie/>", encoding="utf-8") and False or (d / f"{stem}.nfo")), \
+                 patch("javautoorganizer.generate_artwork_files", return_value={}):
                 res = plugin.run_manual_rescrape_dirs(str(src_dir), forced_tag="ltx", sync_emby=False)
 
             self.assertTrue(res["success"])
@@ -1929,7 +1929,7 @@ class TestNfoAndTranslator(unittest.TestCase):
             (dup_dir / "WAAA-408-LTX-C.mp4").write_bytes(b"new-dup")
             (dup_dir / "WAAA-408.chs.srt").write_text("sub", encoding="utf-8")
             with patch.object(plugin, "_scrape_and_translate", return_value=meta), \
-                 patch("javorganizer.logger") as mock_logger:
+                 patch("javautoorganizer.logger") as mock_logger:
                 res_dup = plugin.run_manual_rescrape_dirs(str(dup_dir), forced_tag="ltx", sync_emby=False, on_exists="skip")
             self.assertFalse(res_dup["success"])
             self.assertEqual(res_dup["skipped"], 1)
@@ -1948,7 +1948,7 @@ class TestNfoAndTranslator(unittest.TestCase):
             # on_exists="refresh" refreshes target metadata without overwriting video or deleting source
             meta_refreshed = JavMetadata(number="WAAA-408", title="Orig", title_zh="刷新后的标题", source="dmm", sources_used=["dmm"])
             with patch.object(plugin, "_scrape_and_translate", return_value=meta_refreshed), \
-                 patch("javorganizer.generate_artwork_files", return_value={}):
+                 patch("javautoorganizer.generate_artwork_files", return_value={}):
                 res_ref = plugin.run_manual_rescrape_dirs(str(dup_dir), forced_tag="ltx", sync_emby=False, on_exists="refresh")
             self.assertTrue(res_ref["success"])
             self.assertTrue(res_ref["items"][0]["refreshed"])
@@ -1958,7 +1958,7 @@ class TestNfoAndTranslator(unittest.TestCase):
 
             # on_exists="overwrite" replaces target video and cleans old source dir
             with patch.object(plugin, "_scrape_and_translate", return_value=meta_refreshed), \
-                 patch("javorganizer.generate_artwork_files", return_value={}):
+                 patch("javautoorganizer.generate_artwork_files", return_value={}):
                 res_ov = plugin.run_manual_rescrape_dirs(str(dup_dir), forced_tag="ltx", sync_emby=False, on_exists="overwrite")
             self.assertTrue(res_ov["success"])
             self.assertEqual((dest_dir / "WAAA-408-LTX-C.mp4").read_bytes(), b"new-dup")
@@ -1968,13 +1968,13 @@ class TestNfoAndTranslator(unittest.TestCase):
         import threading
         from unittest.mock import MagicMock, patch
         from app.schemas import FileItem
-        from javorganizer import JavOrganizer
-        from javorganizer.cloud115 import Cloud115Watcher
-        from javorganizer.mteam import MTeamStore
+        from javautoorganizer import JavAutoOrganizer
+        from javautoorganizer.cloud115 import Cloud115Watcher
+        from javautoorganizer.mteam import MTeamStore
 
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
-            plugin = JavOrganizer.__new__(JavOrganizer)
+            plugin = JavAutoOrganizer.__new__(JavAutoOrganizer)
             plugin._data_dir = root / "data"
             plugin._data_dir.mkdir()
             plugin._history_db = plugin._data_dir / "history.db"
@@ -2044,11 +2044,11 @@ class TestNfoAndTranslator(unittest.TestCase):
             fake_oper.delete.return_value = True
 
             meta1 = JavMetadata(number="DSOD-138", title="Orig", title_zh="中文DSOD", source="dmm", sources_used=["dmm"])
-            with patch("javorganizer.StorageChain", return_value=fake_sc), \
-                 patch("javorganizer.cloud115.Cloud115Watcher.get_u115_oper", return_value=fake_oper), \
-                 patch("javorganizer.cloud115.Cloud115Watcher.ensure_u115_folder", return_value=dest_dir), \
+            with patch("javautoorganizer.StorageChain", return_value=fake_sc), \
+                 patch("javautoorganizer.cloud115.Cloud115Watcher.get_u115_oper", return_value=fake_oper), \
+                 patch("javautoorganizer.cloud115.Cloud115Watcher.ensure_u115_folder", return_value=dest_dir), \
                  patch.object(plugin, "_scrape_and_translate", return_value=meta1), \
-                 patch("javorganizer.generate_artwork_files", return_value={}), \
+                 patch("javautoorganizer.generate_artwork_files", return_value={}), \
                  patch("time.sleep"):
                 res1 = plugin.run_manual_rescrape_dirs("/云下载/DSOD-138", forced_tag="ltx", sync_emby=False)
 
@@ -2077,10 +2077,10 @@ class TestNfoAndTranslator(unittest.TestCase):
             fake_oper2.delete.return_value = True
 
             meta2 = JavMetadata(number="START-663", title="Orig", title_zh="中文START", source="dmm", sources_used=["dmm"])
-            with patch("javorganizer.StorageChain", return_value=fake_sc2), \
-                 patch("javorganizer.cloud115.Cloud115Watcher.get_u115_oper", return_value=fake_oper2), \
+            with patch("javautoorganizer.StorageChain", return_value=fake_sc2), \
+                 patch("javautoorganizer.cloud115.Cloud115Watcher.get_u115_oper", return_value=fake_oper2), \
                  patch.object(plugin, "_scrape_and_translate", return_value=meta2), \
-                 patch("javorganizer.generate_artwork_files", return_value={}), \
+                 patch("javautoorganizer.generate_artwork_files", return_value={}), \
                  patch("time.sleep"):
                 res2 = plugin.run_manual_rescrape_dirs("/媒体库/小姐姐/岛国AV/无码破解/START-663", forced_tag="ltx", sync_emby=False)
 
@@ -2092,9 +2092,9 @@ class TestNfoAndTranslator(unittest.TestCase):
     def test_manual_organize_rename_diff_size_and_always_rename_local(self):
         import threading
         from unittest.mock import MagicMock, patch
-        from javorganizer import JavOrganizer
-        from javorganizer.cloud115 import Cloud115Watcher
-        from javorganizer.mteam import MTeamStore
+        from javautoorganizer import JavAutoOrganizer
+        from javautoorganizer.cloud115 import Cloud115Watcher
+        from javautoorganizer.mteam import MTeamStore
 
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
@@ -2104,7 +2104,7 @@ class TestNfoAndTranslator(unittest.TestCase):
             # Existing 10-byte file
             (dest_dir / "WAAA-408-LTX-C.mp4").write_bytes(b"0123456789")
 
-            plugin = JavOrganizer.__new__(JavOrganizer)
+            plugin = JavAutoOrganizer.__new__(JavAutoOrganizer)
             plugin._data_dir = root / "data"
             plugin._data_dir.mkdir()
             plugin._history_db = plugin._data_dir / "history.db"
@@ -2137,7 +2137,7 @@ class TestNfoAndTranslator(unittest.TestCase):
             src_same.mkdir(parents=True)
             (src_same / "WAAA-408-LTX-C.mp4").write_bytes(b"abcdefghij")
             with patch.object(plugin, "_scrape_and_translate", return_value=meta), \
-                 patch("javorganizer.generate_artwork_files", return_value={}):
+                 patch("javautoorganizer.generate_artwork_files", return_value={}):
                 res_same = plugin.run_manual_rescrape_dirs(
                     str(src_same), forced_tag="ltx", sync_emby=False, on_exists="rename_diff_size"
                 )
@@ -2152,8 +2152,8 @@ class TestNfoAndTranslator(unittest.TestCase):
             (src_diff1 / "WAAA-408-LTX-C.mp4").write_bytes(b"123456789012345")
             (src_diff1 / "WAAA-408.chs.srt").write_text("sub1", encoding="utf-8")
             with patch.object(plugin, "_scrape_and_translate", return_value=meta), \
-                 patch("javorganizer.write_nfo", side_effect=lambda d, stem, meta, parsed: (d / f"{stem}.nfo").write_text("<movie/>", encoding="utf-8") and False or (d / f"{stem}.nfo")), \
-                 patch("javorganizer.generate_artwork_files", return_value={}):
+                 patch("javautoorganizer.write_nfo", side_effect=lambda d, stem, meta, parsed: (d / f"{stem}.nfo").write_text("<movie/>", encoding="utf-8") and False or (d / f"{stem}.nfo")), \
+                 patch("javautoorganizer.generate_artwork_files", return_value={}):
                 res_diff1 = plugin.run_manual_rescrape_dirs(
                     str(src_diff1), forced_tag="ltx", sync_emby=False, on_exists="rename_diff_size"
                 )
@@ -2168,7 +2168,7 @@ class TestNfoAndTranslator(unittest.TestCase):
             src_same_as_1.mkdir(parents=True)
             (src_same_as_1 / "WAAA-408-LTX-C.mp4").write_bytes(b"xxxxxxxxxxxxxxx")
             with patch.object(plugin, "_scrape_and_translate", return_value=meta), \
-                 patch("javorganizer.generate_artwork_files", return_value={}):
+                 patch("javautoorganizer.generate_artwork_files", return_value={}):
                 res_dup1 = plugin.run_manual_rescrape_dirs(
                     str(src_same_as_1), forced_tag="ltx", sync_emby=False, on_exists="rename_diff_size"
                 )
@@ -2177,8 +2177,8 @@ class TestNfoAndTranslator(unittest.TestCase):
 
             # 4) Same 15-byte copy with on_exists="rename" -> always kept as (2)
             with patch.object(plugin, "_scrape_and_translate", return_value=meta), \
-                 patch("javorganizer.write_nfo", side_effect=lambda d, stem, meta, parsed: (d / f"{stem}.nfo").write_text("<movie/>", encoding="utf-8") and False or (d / f"{stem}.nfo")), \
-                 patch("javorganizer.generate_artwork_files", return_value={}):
+                 patch("javautoorganizer.write_nfo", side_effect=lambda d, stem, meta, parsed: (d / f"{stem}.nfo").write_text("<movie/>", encoding="utf-8") and False or (d / f"{stem}.nfo")), \
+                 patch("javautoorganizer.generate_artwork_files", return_value={}):
                 res_always = plugin.run_manual_rescrape_dirs(
                     str(src_same_as_1), forced_tag="ltx", sync_emby=False, on_exists="rename"
                 )
@@ -2190,13 +2190,13 @@ class TestNfoAndTranslator(unittest.TestCase):
         import threading
         from unittest.mock import MagicMock, patch
         from app.schemas import FileItem
-        from javorganizer import JavOrganizer
-        from javorganizer.cloud115 import Cloud115Watcher
-        from javorganizer.mteam import MTeamStore
+        from javautoorganizer import JavAutoOrganizer
+        from javautoorganizer.cloud115 import Cloud115Watcher
+        from javautoorganizer.mteam import MTeamStore
 
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
-            plugin = JavOrganizer.__new__(JavOrganizer)
+            plugin = JavAutoOrganizer.__new__(JavAutoOrganizer)
             plugin._data_dir = root / "data"
             plugin._data_dir.mkdir()
             plugin._history_db = plugin._data_dir / "history.db"
@@ -2256,10 +2256,10 @@ class TestNfoAndTranslator(unittest.TestCase):
             fake_oper.delete.return_value = True
 
             meta = JavMetadata(number="DSOD-138", title="Orig", title_zh="中文DSOD", source="dmm", sources_used=["dmm"])
-            with patch("javorganizer.StorageChain", return_value=fake_sc), \
-                 patch("javorganizer.cloud115.Cloud115Watcher.get_u115_oper", return_value=fake_oper), \
+            with patch("javautoorganizer.StorageChain", return_value=fake_sc), \
+                 patch("javautoorganizer.cloud115.Cloud115Watcher.get_u115_oper", return_value=fake_oper), \
                  patch.object(plugin, "_scrape_and_translate", return_value=meta), \
-                 patch("javorganizer.generate_artwork_files", return_value={}), \
+                 patch("javautoorganizer.generate_artwork_files", return_value={}), \
                  patch("time.sleep"):
                 res = plugin.run_manual_rescrape_dirs(
                     "/云下载/DSOD-138", forced_tag="ltx", sync_emby=False, on_exists="rename_diff_size"
@@ -2274,9 +2274,9 @@ class TestNfoAndTranslator(unittest.TestCase):
     def test_prescrape_skip_and_auto_dest_on_exists(self):
         import threading
         from unittest.mock import MagicMock, patch
-        from javorganizer import JavOrganizer
-        from javorganizer.cloud115 import Cloud115Watcher
-        from javorganizer.mteam import MTeamStore
+        from javautoorganizer import JavAutoOrganizer
+        from javautoorganizer.cloud115 import Cloud115Watcher
+        from javautoorganizer.mteam import MTeamStore
 
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
@@ -2287,7 +2287,7 @@ class TestNfoAndTranslator(unittest.TestCase):
             dest_dir.mkdir(parents=True)
             (dest_dir / "WAAA-408-LTX-C.mp4").write_bytes(b"0123456789")
 
-            plugin = JavOrganizer.__new__(JavOrganizer)
+            plugin = JavAutoOrganizer.__new__(JavAutoOrganizer)
             plugin._data_dir = root / "data"
             plugin._data_dir.mkdir()
             plugin._history_db = plugin._data_dir / "history.db"
@@ -2341,9 +2341,9 @@ class TestNfoAndTranslator(unittest.TestCase):
 
     def test_get_page_timeline_path_cell(self):
         from unittest.mock import patch
-        from javorganizer import JavOrganizer
+        from javautoorganizer import JavAutoOrganizer
 
-        plugin = JavOrganizer.__new__(JavOrganizer)
+        plugin = JavAutoOrganizer.__new__(JavAutoOrganizer)
         plugin._config = {"target_storage": "local", "target_local_root": "/vol4/1000/4E16T/456"}
         rows = [
             {
@@ -2373,7 +2373,7 @@ class TestNfoAndTranslator(unittest.TestCase):
     def test_local_watch_item_delay(self):
         import threading
         from unittest.mock import MagicMock, patch
-        from javorganizer import JavOrganizer
+        from javautoorganizer import JavAutoOrganizer
 
         with tempfile.TemporaryDirectory() as tmp:
             watch_dir = Path(tmp) / "watch"
@@ -2382,7 +2382,7 @@ class TestNfoAndTranslator(unittest.TestCase):
             (watch_dir / "IPX-102.mp4").write_bytes(b"b")
             (watch_dir / "IPX-103.mp4").write_bytes(b"c")
 
-            plugin = JavOrganizer.__new__(JavOrganizer)
+            plugin = JavAutoOrganizer.__new__(JavAutoOrganizer)
             plugin._enabled = True
             plugin._scraper = MagicMock()
             plugin._translator = MagicMock()
@@ -2406,7 +2406,7 @@ class TestNfoAndTranslator(unittest.TestCase):
                          {"success": True, "number": "IPX-103"},
                      ],
                  ), \
-                 patch("javorganizer.time.sleep") as mock_sleep:
+                 patch("javautoorganizer.time.sleep") as mock_sleep:
                 res = plugin.run_local_watch()
 
             self.assertTrue(res["success"])
@@ -2416,11 +2416,11 @@ class TestNfoAndTranslator(unittest.TestCase):
 
     def test_manual_rescrape_item_delay_form_default(self):
         from unittest.mock import patch
-        from javorganizer import JavOrganizer
+        from javautoorganizer import JavAutoOrganizer
 
-        plugin = JavOrganizer.__new__(JavOrganizer)
-        with patch.object(JavOrganizer, "_fetch_u115_dir_options", return_value=["/媒体库"]), \
-             patch.object(JavOrganizer, "_fetch_qb_downloader_options", return_value=[]):
+        plugin = JavAutoOrganizer.__new__(JavAutoOrganizer)
+        with patch.object(JavAutoOrganizer, "_fetch_u115_dir_options", return_value=["/媒体库"]), \
+             patch.object(JavAutoOrganizer, "_fetch_qb_downloader_options", return_value=[]):
             form, defaults = plugin.get_form()
         self.assertEqual(defaults["manual_rescrape_item_delay"], 0)
         self.assertEqual(defaults["local_item_delay"], 0)
@@ -2448,7 +2448,7 @@ class TestNfoAndTranslator(unittest.TestCase):
     def test_manual_rescrape_in_place_keeps_video_and_folder(self):
         import threading
         from unittest.mock import MagicMock, patch
-        from javorganizer import JavOrganizer
+        from javautoorganizer import JavAutoOrganizer
 
         with tempfile.TemporaryDirectory() as tmp:
             custom_dir = Path(tmp) / "我的收藏" / "随便放的文件夹"
@@ -2456,7 +2456,7 @@ class TestNfoAndTranslator(unittest.TestCase):
             vid = custom_dir / "IPX-621-C.mp4"
             vid.write_bytes(b"video")
 
-            plugin = JavOrganizer.__new__(JavOrganizer)
+            plugin = JavAutoOrganizer.__new__(JavAutoOrganizer)
             plugin._enabled = True
             plugin._scraper = MagicMock()
             plugin._translator = MagicMock()

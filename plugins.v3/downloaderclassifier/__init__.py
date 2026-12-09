@@ -36,7 +36,7 @@ class DownloaderClassifier(_PluginBase):
     # 插件图标
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/DownloaderClassifier.png"
     # 插件版本
-    plugin_version = "1.1.5"
+    plugin_version = "1.1.6"
     # 插件作者
     plugin_author = "marvin"
     # 作者主页
@@ -89,6 +89,7 @@ class DownloaderClassifier(_PluginBase):
     # 插件缺省配置
     __config_default: Dict[str, Any] = {
         'site_name_priority': True,
+        'enable_btpt_tag': True,
         'enable_mp_tag': True,
         'enable_organized_tag': True,
         'enable_media_title_tag': True,
@@ -408,6 +409,20 @@ class DownloaderClassifier(_PluginBase):
                             'model': 'clean_mp_task_tag',
                             'label': '清理残留 mp-task 标签',
                             'hint': '种子已有「已整理」标签时，自动移除残留的 mp-task-* 临时任务标签'
+                        }
+                    }]
+                }, {
+                    'component': 'VCol',
+                    'props': {
+                        'cols': 12,
+                        'xxl': 4, 'xl': 4, 'lg': 4, 'md': 4, 'sm': 6, 'xs': 12
+                    },
+                    'content': [{
+                        'component': 'VSwitch',
+                        'props': {
+                            'model': 'enable_btpt_tag',
+                            'label': '自动打 BT/PT 标签',
+                            'hint': '自动识别公网/私有种子并添加「BT」或「PT」标签'
                         }
                     }]
                 }]
@@ -1915,14 +1930,15 @@ class DownloaderClassifier(_PluginBase):
         add_tags = []
 
         # 处理BT/PT标签
+        is_private: Optional[bool] = None
         if "BT" not in torrent_tags and "PT" not in torrent_tags:
             is_private = self.__check_private_torrent_for_qbittorrent(qbittorrent=qbittorrent, hash_str=hash_str)
-            btpt_tag = "PT" if is_private else "BT"
-            add_tags.append(btpt_tag)
+            if bool(self.__get_config_item('enable_btpt_tag')):
+                add_tags.append("PT" if is_private else "BT")
 
         # 处理站点标签
         # BT种子与站点无关，故排除BT标签
-        if "BT" not in torrent_tags and "BT" not in add_tags:
+        if "BT" not in torrent_tags and "BT" not in add_tags and is_private is not False:
             # 种子的tracker地址
             tracker_url = self.__parse_tracker_for_qbittorrent(torrent=torrent)
             if tracker_url:
@@ -2269,14 +2285,15 @@ class DownloaderClassifier(_PluginBase):
         add_tags = []
 
         # 处理BT/PT标签
+        is_private: Optional[bool] = None
         if "BT" not in torrent_tags and "PT" not in torrent_tags:
             is_private = self.__check_private_torrent_for_transmission(torrent=torrent)
-            btpt_tag = "PT" if is_private else "BT"
-            add_tags.append(btpt_tag)
+            if bool(self.__get_config_item('enable_btpt_tag')):
+                add_tags.append("PT" if is_private else "BT")
 
         # 处理站点标签
         # BT种子与站点无关，故排除BT标签
-        if "BT" not in torrent_tags and "BT" not in add_tags:
+        if "BT" not in torrent_tags and "BT" not in add_tags and is_private is not False:
             # 种子的tracker地址
             tracker_url = self.__parse_tracker_for_transmission(torrent=torrent)
             if tracker_url:

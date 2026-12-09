@@ -17,4 +17,4 @@ https://github.com/marvin-ke/moviepilot-plugins/
 | 序号 | 名称 | 版本 |
 |---|---|---|
 | 1 | [番号刮削与整理 (JavAutoOrganizer)](plugins.v3/javautoorganizer) | 1.1.5 |
-| 2 | [下载器分类与标签 (DownloaderClassifier)](plugins.v3/downloaderclassifier) | 1.1.5 |
+| 2 | [下载器分类与标签 (DownloaderClassifier)](plugins.v3/downloaderclassifier) | 1.1.6 |

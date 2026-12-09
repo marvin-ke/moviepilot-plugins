@@ -34,9 +34,9 @@ class DownloaderClassifier(_PluginBase):
     # 插件描述
     plugin_desc = "自动标签、自动做种、自动删种。"
     # 插件图标
-    plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/DownloaderHelper.png"
+    plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/DownloaderClassifier.png"
     # 插件版本
-    plugin_version = "1.1.0"
+    plugin_version = "1.1.1"
     # 插件作者
     plugin_author = "marvin"
     # 作者主页

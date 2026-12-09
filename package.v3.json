@@ -17,14 +17,15 @@
     "name": "下载器分类与标签",
     "description": "自动标签、自动做种、自动删种。",
     "labels": "下载管理,仪表板",
-    "version": "1.1.0",
+    "version": "1.1.1",
     "release": true,
-    "icon": "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/DownloaderHelper.png",
+    "icon": "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/DownloaderClassifier.png",
     "author": "marvin",
     "level": 1,
     "v3": true,
     "system_version": ">=3.0.0",
     "history": {
+      "v1.1.1": "1) 更换插件图标为新版 qB 蓝白圆标（DownloaderClassifier.png）。",
       "v1.1.0": "1) 启用独立插件 ID（DownloaderClassifier）与新名称「下载器分类与标签」，版本号统一从 v1.1.0 起步。",
       "v1.0.1": "1) 插件名称由「下载器助手」更名为「下载器分类与标签」，同步更新插件市场与配置文档说明。",
       "v1.0.0": "1) 初始发布 v1.0.0（基于 MoviePilot V3 适配）；2) 支持 qBittorrent / Transmission 自动站点标签、BT/PT 与未全选标签、自动做种、定时删种与源文件删除事件联动删种，支持活动种子与实时速率仪表板组件。"

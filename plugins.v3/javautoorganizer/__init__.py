@@ -72,7 +72,7 @@ class JavAutoOrganizer(_PluginBase):
     plugin_name = "番号刮削与整理"
     plugin_desc = "自动识别、多源刮削、本地/115 整理入库。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavAutoOrganizerV2.png"
-    plugin_version = "1.1.4"
+    plugin_version = "1.1.5"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "javautoorganizer_"
@@ -2186,7 +2186,7 @@ class JavAutoOrganizer(_PluginBase):
                         if p_t:
                             qb_numbers.add(p_t.number.upper())
                         t_tags = str(getattr(t, "tags", "") or "")
-                        if "JavOrganizer" in t_tags:
+                        if "LTX破解" in t_tags or "JavOrganizer" in t_tags:
                             active_qb += 1
                             active_per_qb[qb_name] = active_per_qb.get(qb_name, 0) + 1
                 except Exception as qe:
@@ -2331,8 +2331,7 @@ class JavAutoOrganizer(_PluginBase):
                         qb_services,
                         key=lambda pair: (active_per_qb.get(pair[0], 0), total_per_qb.get(pair[0], 0)),
                     )
-                    mp_tag = str(getattr(settings, "TORRENT_TAG", "") or "MOVIEPILOT").strip()
-                    tags = list(dict.fromkeys([t for t in (mp_tag, "JavOrganizer", "LTX" if feat["is_ltx"] else "") if t]))
+                    tags = ["LTX破解"]
                     ok, _ = target_qb.add_torrent(
                         content=torrent_bytes,
                         is_paused=False,

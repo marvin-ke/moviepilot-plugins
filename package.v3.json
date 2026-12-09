@@ -21,7 +21,7 @@
     "name": "下载器分类与标签",
     "description": "自动标签、自动做种、自动删种。",
     "labels": "下载管理,仪表板",
-    "version": "1.1.4",
+    "version": "1.1.5",
     "release": true,
     "icon": "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/DownloaderClassifier.png",
     "author": "marvin",
@@ -29,6 +29,7 @@
     "v3": true,
     "system_version": ">=3.0.0",
     "history": {
+      "v1.1.5": "1) 精简配置界面，移除「Tracker 映射配置」「仪表板活动种子组件」「仪表板实时速率组件」折叠面板。",
       "v1.1.4": "1) 新增「清理残留 mp-task 标签」开关（默认开启），种子带有「已整理」标签时自动移除残留的 mp-task-* 临时任务标签。",
       "v1.1.3": "1) 新增「自动打 MP 标签」「自动打 已整理 标签」「自动打剧名标签」开关，结合 MoviePilot 下载历史/整理历史与种子名智能解析，自动为种子补充 MP、已整理与剧名标签。",
       "v1.1.2": "1) 将「Tracker 映射」「仪表板活动种子组件」「仪表板实时速率组件」由弹窗开关改为页面内折叠面板，避免关闭弹窗导致开关复位的误解。",

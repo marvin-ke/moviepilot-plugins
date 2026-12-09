@@ -1,14 +1,15 @@
 {
   "JavAutoOrganizer": {
     "name": "番号刮削与整理",
-    "description": "",
-    "version": "1.1.3",
+    "description": "自动识别、多源刮削、本地/115 整理入库。",
+    "version": "1.1.4",
     "icon": "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavAutoOrganizerV2.png",
     "author": "marvin",
     "level": 1,
     "v3": true,
     "system_version": ">=3.0.0",
     "history": {
+      "v1.1.4": "1) 补充精简版插件卡片描述文案。",
       "v1.1.3": "1) 更换全新无白边磨砂玻璃电影打板与放大镜图标（JavAutoOrganizerV2.png）。",
       "v1.1.2": "1) 精简插件市场卡片描述，并更换全新生成的紫粉渐变胶片目录图标（JavAutoOrganizer.png）。",
       "v1.1.1": "1) 调整默认入库存储为本地存储（local）、整理方式为移动（move），默认目标目录为 /vol4/1000/4E16T/艾薇，默认待整理目录为 /vol3/1000/3E14T/downloads/LTX；2) 默认命名模板调整为 {actor}/{number} 与 {stem} - {actor}，同大小跳过不同大小保留；3) 默认关闭 115 转存监控、保留特征后缀与自动刷新 Emby。",

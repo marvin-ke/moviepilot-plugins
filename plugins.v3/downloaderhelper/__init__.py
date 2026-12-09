@@ -30,13 +30,13 @@ from transmission_rpc.torrent import Torrent, Status as TorrentStatus
 
 class DownloaderHelper(_PluginBase):
     # 插件名称
-    plugin_name = "下载器助手"
+    plugin_name = "下载器分类与标签"
     # 插件描述
     plugin_desc = "自动标签、自动做种、自动删种。"
     # 插件图标
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/DownloaderHelper.png"
     # 插件版本
-    plugin_version = "1.0.0"
+    plugin_version = "1.0.1"
     # 插件作者
     plugin_author = "marvin"
     # 作者主页

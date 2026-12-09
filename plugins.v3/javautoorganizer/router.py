@@ -6,17 +6,17 @@ from typing import Dict, List, Optional, Tuple
 
 from .models import JavMetadata, ParsedFile, RoutingRule
 
-DEFAULT_TARGET_ROOT = "/媒体库/小姐姐/岛国AV/有码"
+DEFAULT_TARGET_ROOT = "/vol4/1000/4E16T/艾薇"
 DEFAULT_ROUTING_RULES = (
-    "domestic => /媒体库/小姐姐/国产传媒/{brand}\n"
-    "leak => /媒体库/小姐姐/岛国AV/无码流出\n"
-    "cracked => /媒体库/小姐姐/岛国AV/无码破解\n"
-    "uncensored => /媒体库/小姐姐/岛国AV/无码\n"
-    "chinese => /媒体库/小姐姐/岛国AV/有码中字"
+    "domestic => /vol4/1000/4E16T/艾薇/国产传媒/{brand}\n"
+    "leak => /vol4/1000/4E16T/艾薇/无码流出\n"
+    "cracked => /vol4/1000/4E16T/艾薇/无码破解\n"
+    "uncensored => /vol4/1000/4E16T/艾薇/无码\n"
+    "chinese => /vol4/1000/4E16T/艾薇/有码中字"
 )
 
-DEFAULT_FOLDER_TEMPLATE = "{number}"
-DEFAULT_FILE_TEMPLATE = "{stem}"
+DEFAULT_FOLDER_TEMPLATE = "{actor}/{number}"
+DEFAULT_FILE_TEMPLATE = "{stem} - {actor}"
 DEFAULT_UNKNOWN_ACTOR = "佚名"
 DEFAULT_MULTI_ACTOR_LABEL = "多人合演"
 DEFAULT_MULTI_ACTOR_THRESHOLD = 3

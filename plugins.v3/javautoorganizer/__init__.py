@@ -72,7 +72,7 @@ class JavAutoOrganizer(_PluginBase):
     plugin_name = "番号刮削与整理"
     plugin_desc = "qB / 本地目录 / 115 转存全入口自动化（支持本地存储与 115 网盘双目标）：番号识别、多源刮削、Gemini 中文翻译、封面裁切水印、4级字幕同步、特征分流、OneSTRM 与 Emby 联动。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/javorganizer.png"
-    plugin_version = "1.1.0"
+    plugin_version = "1.1.1"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "javautoorganizer_"
@@ -175,7 +175,7 @@ class JavAutoOrganizer(_PluginBase):
                 manual_dirs = str(cfg.get("manual_rescrape_dir", "") or "").strip()
                 manual_num = str(cfg.get("manual_rescrape_number", "") or "").strip()
                 manual_tag = str(cfg.get("manual_rescrape_forced_tag", "") or "").strip()
-                manual_on_exists = str(cfg.get("manual_rescrape_on_exists", "skip") or "skip").strip().lower()
+                manual_on_exists = str(cfg.get("manual_rescrape_on_exists", "rename_diff_size") or "rename_diff_size").strip().lower()
                 refresh_art = bool(cfg.get("manual_rescrape_refresh_artwork", True))
                 sync_emby = bool(cfg.get("manual_rescrape_sync_emby", True))
                 in_place = bool(cfg.get("manual_rescrape_in_place", False))
@@ -402,7 +402,7 @@ class JavAutoOrganizer(_PluginBase):
                     "kwargs": {},
                 }
             )
-        if bool(self._config.get("cloud115_enabled", True)):
+        if bool(self._config.get("cloud115_enabled", False)):
             interval_mins = max(1, int(self._config.get("cloud115_interval", 3) or 3))
             services.append(
                 {
@@ -561,11 +561,11 @@ class JavAutoOrganizer(_PluginBase):
         return "/" + raw.strip().strip("/")
 
     def _target_storage(self) -> str:
-        raw = str((getattr(self, "_config", None) or {}).get("target_storage", "u115") or "u115").strip().lower()
+        raw = str((getattr(self, "_config", None) or {}).get("target_storage", "local") or "local").strip().lower()
         return "local" if raw == "local" else "u115"
 
     def _local_transfer_mode(self) -> str:
-        raw = str((getattr(self, "_config", None) or {}).get("local_transfer_mode", "link") or "link").strip().lower()
+        raw = str((getattr(self, "_config", None) or {}).get("local_transfer_mode", "move") or "move").strip().lower()
         return raw if raw in ("link", "move", "copy", "softlink") else "link"
 
     @staticmethod
@@ -764,7 +764,7 @@ class JavAutoOrganizer(_PluginBase):
 
         meta = self._scraper.get_cached(parsed.number) if self._scraper else None
         dest_base = getattr(ed, "path", None)
-        preserve_suffix = bool(self._config.get("preserve_suffix", True))
+        preserve_suffix = bool(self._config.get("preserve_suffix", False))
 
         naming_kw = self._naming_kwargs()
         folder_abs, file_abs, rename_str = build_target_paths(
@@ -903,7 +903,7 @@ class JavAutoOrganizer(_PluginBase):
                     res_out = {"success": False, "reason": "no_online_meta", "number": parsed.number}
                     return res_out
 
-                preserve_suffix = bool(self._config.get("preserve_suffix", True))
+                preserve_suffix = bool(self._config.get("preserve_suffix", False))
                 folder_abs, file_abs, _ = build_target_paths(
                     parsed=parsed,
                     default_root=self._default_target_root(),
@@ -1210,7 +1210,7 @@ class JavAutoOrganizer(_PluginBase):
                 parsed=parsed,
                 default_root=self._default_target_root(),
                 raw_rules=self._routing_rules_text(),
-                preserve_suffix=bool(self._config.get("preserve_suffix", True)),
+                preserve_suffix=bool(self._config.get("preserve_suffix", False)),
                 meta=meta,
                 **self._naming_kwargs(),
             )
@@ -1389,7 +1389,7 @@ class JavAutoOrganizer(_PluginBase):
             )
 
         # 8. Delayed Emby Refresh + Actor Portrait Sync
-        do_emby = bool(self._config.get("emby_refresh_enabled", True)) if sync_emby is None else bool(sync_emby)
+        do_emby = bool(self._config.get("emby_refresh_enabled", False)) if sync_emby is None else bool(sync_emby)
         if do_emby:
             delay_sec = max(0, int(self._config.get("emby_refresh_delay", 10) or 10))
             threading.Timer(delay_sec, self._refresh_emby, args=(target_item, meta.actors, meta)).start()
@@ -1759,7 +1759,7 @@ class JavAutoOrganizer(_PluginBase):
                 _U115_LOCK.release()
             summary["scanned"] = len(candidates)
             mode = str(self._config.get("cloud115_mode", "move") or "move").lower()
-            preserve_suffix = bool(self._config.get("preserve_suffix", True))
+            preserve_suffix = bool(self._config.get("preserve_suffix", False))
             clean_empty = bool(self._config.get("cloud115_clean_empty", True))
             clean_junk = bool(self._config.get("cloud115_clean_junk", True))
             deleted_parent_ids: set[str] = set()
@@ -2499,7 +2499,7 @@ class JavAutoOrganizer(_PluginBase):
             parsed=parsed,
             default_root=self._default_target_root(),
             raw_rules=self._routing_rules_text(),
-            preserve_suffix=bool(self._config.get("preserve_suffix", True)),
+            preserve_suffix=bool(self._config.get("preserve_suffix", False)),
             meta=meta,
             **self._naming_kwargs(),
         )
@@ -3032,7 +3032,7 @@ class JavAutoOrganizer(_PluginBase):
 
         # Refresh Emby & sync actress portraits
         actors_sync: Dict[str, Any] = {}
-        if bool(self._config.get("emby_refresh_enabled", True)):
+        if bool(self._config.get("emby_refresh_enabled", False)):
             self._refresh_emby(
                 FileItem(storage="u115", path=f"{folder_clean}/{use_stem}.mp4", name=f"{use_stem}.mp4", type="file"),
                 actors=meta.actors,
@@ -3411,7 +3411,7 @@ class JavAutoOrganizer(_PluginBase):
 
     def _dest_on_exists_mode(self) -> str:
         """Return validated auto-organize conflict mode ('skip'|'rename_diff_size'|'rename'|'overwrite')."""
-        raw = str(self._config.get("dest_on_exists", "skip") or "skip").strip().lower()
+        raw = str(self._config.get("dest_on_exists", "rename_diff_size") or "rename_diff_size").strip().lower()
         return raw if raw in ("skip", "rename_diff_size", "rename", "overwrite") else "skip"
 
     def _template_needs_metadata(self) -> bool:
@@ -3445,7 +3445,7 @@ class JavAutoOrganizer(_PluginBase):
             parsed=parsed,
             default_root=default_root,
             raw_rules=self._routing_rules_text(),
-            preserve_suffix=bool(self._config.get("preserve_suffix", True)),
+            preserve_suffix=bool(self._config.get("preserve_suffix", False)),
             meta=None,
             **self._naming_kwargs(),
         )
@@ -3524,7 +3524,7 @@ class JavAutoOrganizer(_PluginBase):
             sync_emby=bool(cfg.get("manual_rescrape_sync_emby", True)),
             force_scrape=True,
             forced_tag=str(cfg.get("manual_rescrape_forced_tag", "") or "").strip(),
-            on_exists=str(cfg.get("manual_rescrape_on_exists", "skip") or "skip").strip().lower(),
+            on_exists=str(cfg.get("manual_rescrape_on_exists", "rename_diff_size") or "rename_diff_size").strip().lower(),
             in_place=bool(cfg.get("manual_rescrape_in_place", False)),
         )
 
@@ -3566,7 +3566,7 @@ class JavAutoOrganizer(_PluginBase):
             for k in ("routing_rules", "target_115_root", "target_local_root")
         )
         default_local_mode = self._target_storage() == "local"
-        preserve_suffix = bool(self._config.get("preserve_suffix", True))
+        preserve_suffix = bool(self._config.get("preserve_suffix", False))
         clean_empty = bool(self._config.get("cloud115_clean_empty", True))
         clean_junk = bool(self._config.get("cloud115_clean_junk", True))
         mirror_local = bool(self._config.get("mirror_local_media", True))
@@ -4574,7 +4574,7 @@ class JavAutoOrganizer(_PluginBase):
                 except Exception:
                     pass
 
-                if sync_emby and bool(self._config.get("emby_refresh_enabled", True)):
+                if sync_emby and bool(self._config.get("emby_refresh_enabled", False)):
                     self._sync_emby_item_metadata(
                         FileItem(storage="local" if is_local_item else "u115", path=dest_path, name=dest_p.name, type="file"),
                         meta,
@@ -5645,18 +5645,18 @@ class JavAutoOrganizer(_PluginBase):
             "_exp_mteam": [0, 1],
             "_exp_tools": [0, 1],
             "enabled": False,
-            "preserve_suffix": True,
+            "preserve_suffix": False,
             "mirror_local_media": True,
             "use_mp_proxy": True,
             "proxy": "",
             "qb_downloaders": [],
-            "target_storage": "u115",
-            "local_transfer_mode": "link",
+            "target_storage": "local",
+            "local_transfer_mode": "move",
             "local_watch_enabled": False,
             "local_watch_interval": 5,
             "local_item_delay": 0,
             "local_watch_run_once": False,
-            "watch_local_dirs": "/pt/小姐姐/",
+            "watch_local_dirs": "/vol3/1000/3E14T/downloads/LTX",
             "target_115_root": DEFAULT_TARGET_ROOT,
             "routing_rules": DEFAULT_ROUTING_RULES,
             "folder_template": DEFAULT_FOLDER_TEMPLATE,
@@ -5682,7 +5682,7 @@ class JavAutoOrganizer(_PluginBase):
             "sub_translate_foreign": False,
             "sub_auto_badge": True,
             "local_sub_dir": "",
-            "cloud115_enabled": True,
+            "cloud115_enabled": False,
             "cloud115_mode": "move",
             "cloud115_interval": 3,
             "cloud115_clean_empty": True,
@@ -5692,17 +5692,17 @@ class JavAutoOrganizer(_PluginBase):
             "cloud115_cookie": "",
             "javdb_cookie": "",
             "webhook_url": "http://172.17.0.1:18003/update_db/moviepilot",
-            "emby_refresh_enabled": True,
+            "emby_refresh_enabled": False,
             "emby_refresh_delay": 10,
-            "manual_rescrape_dir": "",
+            "manual_rescrape_dir": "/vol3/1000/3E14T/downloads/LTX",
             "manual_rescrape_number": "",
             "manual_rescrape_forced_tag": "",
-            "manual_rescrape_on_exists": "skip",
+            "manual_rescrape_on_exists": "rename_diff_size",
             "manual_rescrape_in_place": False,
             "manual_rescrape_item_delay": 0,
             "manual_rescrape_watch_enabled": False,
             "manual_rescrape_watch_interval": 10,
-            "dest_on_exists": "skip",
+            "dest_on_exists": "rename_diff_size",
             "manual_rescrape_refresh_artwork": True,
             "manual_rescrape_sync_emby": True,
             "manual_rescrape_run_once": False,

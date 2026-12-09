@@ -2,13 +2,14 @@
   "JavAutoOrganizer": {
     "name": "番号刮削与整理",
     "description": "qB 与 115 转存双入口自动化：番号识别、多源刮削、Gemini 中文翻译、封面裁切水印、4级字幕同步、115 分流上传、OneSTRM 与 Emby 联动。",
-    "version": "1.1.0",
+    "version": "1.1.1",
     "icon": "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/javorganizer.png",
     "author": "marvin",
     "level": 1,
     "v3": true,
     "system_version": ">=3.0.0",
     "history": {
+      "v1.1.1": "1) 调整默认入库存储为本地存储（local）、整理方式为移动（move），默认目标目录为 /vol4/1000/4E16T/艾薇，默认待整理目录为 /vol3/1000/3E14T/downloads/LTX；2) 默认命名模板调整为 {actor}/{number} 与 {stem} - {actor}，同大小跳过不同大小保留；3) 默认关闭 115 转存监控、保留特征后缀与自动刷新 Emby。",
       "v1.1.0": "1) 启用独立插件 ID（JavAutoOrganizer）与新名称「番号刮削与整理」，支持 qB 下载、本地目录与 115 转存全入口自动化（番号识别、多源聚合刮削、Gemini/AI 中文翻译、封面裁切角标、4级字幕同步、特征分流与自定义命名、OneSTRM 与 Emby 联动）；2) 支持原生树形目录选择器 VPathField、手动指定目录整理入库（含原地重刮与定时扫描）、按文件大小保留重命名及最近整理记录时间线展示。"
     }
   },

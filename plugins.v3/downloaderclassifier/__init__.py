@@ -36,7 +36,7 @@ class DownloaderClassifier(_PluginBase):
     # 插件图标
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/DownloaderClassifier.png"
     # 插件版本
-    plugin_version = "1.1.6"
+    plugin_version = "1.1.7"
     # 插件作者
     plugin_author = "marvin"
     # 作者主页
@@ -90,6 +90,8 @@ class DownloaderClassifier(_PluginBase):
     __config_default: Dict[str, Any] = {
         'site_name_priority': True,
         'enable_btpt_tag': True,
+        'delete_empty_torrent': True,
+        'seeding_delete_minutes': 0,
         'enable_mp_tag': True,
         'enable_organized_tag': True,
         'enable_media_title_tag': True,
@@ -500,6 +502,36 @@ class DownloaderClassifier(_PluginBase):
                             'label': '事件删种策略',
                             'items': event_delete_torrent_strategy_options,
                             'hint': f'事件触发删种时以何种策略删种，缺省时为【延迟删种】。{event_delete_torrent_strategy_hint}'
+                        }
+                    }]
+                }, {
+                    'component': 'VCol',
+                    'props': {
+                        'cols': 12,
+                        'xxl': 4, 'xl': 4, 'lg': 4, 'md': 4, 'sm': 6, 'xs': 12
+                    },
+                    'content': [{
+                        'component': 'VTextField',
+                        'props': {
+                            'model': 'seeding_delete_minutes',
+                            'label': '做种超时删种(分钟)',
+                            'placeholder': '0（不启用，如 14400 表示 10 天）',
+                            'type': 'number',
+                            'hint': '达到总做种时间(分钟)后自动删除种子及所属文件；填 0 或留空则不按做种时间删种'
+                        }
+                    }]
+                }, {
+                    'component': 'VCol',
+                    'props': {
+                        'cols': 12,
+                        'xxl': 4, 'xl': 4, 'lg': 4, 'md': 4, 'sm': 6, 'xs': 12
+                    },
+                    'content': [{
+                        'component': 'VSwitch',
+                        'props': {
+                            'model': 'delete_empty_torrent',
+                            'label': '检测删除空种子',
+                            'hint': '自动检测并删除体积为 0、丢失文件或本地数据目录已无有效文件的空种子'
                         }
                     }]
                 }]
@@ -1453,6 +1485,32 @@ class DownloaderClassifier(_PluginBase):
         if torrent.get('state') == 'missingFiles':
             return True, "丢失文件", False
 
+        # 检测删除空种子（体积为0 或 本地挂载路径存在但数据文件已清空）
+        if bool(self.__get_config_item('delete_empty_torrent')):
+            total_size = torrent.get('total_size')
+            if total_size is not None and int(total_size) <= 0 and torrent.get('state') != 'metaDL':
+                return True, "空种子(体积为0)", True
+            save_path = str(torrent.get('save_path') or '').strip()
+            content_path = str(torrent.get('content_path') or '').strip()
+            if not content_path and save_path and torrent.get('name'):
+                content_path = os.path.join(save_path, str(torrent.get('name')))
+            if save_path and content_path and os.path.exists(save_path) and not self.__check_path_exists_file(path=content_path):
+                return True, "空种子(数据文件已空/不存在)", True
+
+        # 做种时长达到阈值后自动删种及所属文件
+        try:
+            seeding_limit_min = int(self.__get_config_item('seeding_delete_minutes') or 0)
+        except (TypeError, ValueError):
+            seeding_limit_min = 0
+        if seeding_limit_min > 0 and float(torrent.get('progress') or 0) >= 1.0:
+            seeding_sec = float(torrent.get('seeding_time') or 0)
+            if seeding_sec <= 0:
+                completion_on = float(torrent.get('completion_on') or 0)
+                if completion_on > 0:
+                    seeding_sec = max(0.0, datetime.now().timestamp() - completion_on)
+            if seeding_sec >= seeding_limit_min * 60:
+                return True, f"做种时长达到 {seeding_limit_min} 分钟", True
+
         # 源文件删除事件数据
         download_file_deleted_event_data = context.get_download_file_deleted_event_data()
         # 下载任务删除事件数据
@@ -1501,6 +1559,35 @@ class DownloaderClassifier(_PluginBase):
         # 根据种子状态判断是否应该删种：状态为丢失文件时需要删除
         if torrent.error == 3 and torrent.error_string and 'No data found' in torrent.error_string:
             return True, "丢失文件", False
+
+        # 检测删除空种子（体积为0 或 本地挂载路径存在但数据文件已清空）
+        if bool(self.__get_config_item('delete_empty_torrent')):
+            total_size = getattr(torrent, 'total_size', None)
+            if total_size is not None and int(total_size) <= 0:
+                return True, "空种子(体积为0)", True
+            download_dir = str(getattr(torrent, 'download_dir', '') or '').strip()
+            t_name = str(getattr(torrent, 'name', '') or '').strip()
+            if download_dir and t_name and os.path.exists(download_dir):
+                content_path = os.path.join(download_dir, t_name)
+                if not self.__check_path_exists_file(path=content_path):
+                    return True, "空种子(数据文件已空/不存在)", True
+
+        # 做种时长达到阈值后自动删种及所属文件
+        try:
+            seeding_limit_min = int(self.__get_config_item('seeding_delete_minutes') or 0)
+        except (TypeError, ValueError):
+            seeding_limit_min = 0
+        if seeding_limit_min > 0 and float(getattr(torrent, 'progress', 0) or 0) >= 100.0:
+            seeding_sec = float(getattr(torrent, 'seconds_seeding', 0) or 0)
+            if seeding_sec <= 0:
+                done_date = getattr(torrent, 'done_date', None)
+                if done_date:
+                    try:
+                        seeding_sec = max(0.0, datetime.now().timestamp() - done_date.timestamp())
+                    except Exception:
+                        pass
+            if seeding_sec >= seeding_limit_min * 60:
+                return True, f"做种时长达到 {seeding_limit_min} 分钟", True
 
         # 源文件删除事件数据
         download_file_deleted_event_data = context.get_download_file_deleted_event_data()

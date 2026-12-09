@@ -1,4 +1,17 @@
-# JavOrganizer (V1.3.7)
+# moviepilot-plugins
+
+MoviePilot v3 第三方插件仓库，包含 `JavOrganizer` 与 `下载器助手 (DownloaderHelper)`。
+
+## 插件列表
+
+| 序号 | 名称 | 版本 |
+|---|---|---|
+| 1 | [JavOrganizer](plugins.v3/javorganizer) | 1.0.0 |
+| 2 | [下载器助手 (DownloaderHelper)](plugins.v3/downloaderhelper) | 1.0.0 |
+
+---
+
+## JavOrganizer
 
 专为 **MoviePilot v3** 打造的成人电影（JAV / 素人 / 无码 / FC2 / 国产传媒）全自动识别、多源聚合刮削、AI 中文翻译、封面裁切角标、字幕同步、**本地 / 115 双存储分流整理**与 Emby / OneSTRM 联动插件。
 
@@ -12,7 +25,7 @@
 在 **MoviePilot v3 → 插件 → 右上角设定 / 插件仓库（`PLUGIN_MARKET`）** 中添加本仓库地址：
 
 ```text
-https://github.com/marvin-ke/JavOrganizer/
+https://github.com/marvin-ke/moviepilot-plugins/
 ```
 
 *(若原本已填有官方或其他第三方仓库地址，用英文逗号 `,` 分隔追加在末尾即可。)*

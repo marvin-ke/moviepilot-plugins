@@ -28,7 +28,7 @@ from ruamel.yaml.comments import CommentedMap
 from transmission_rpc.torrent import Torrent, Status as TorrentStatus
 
 
-class DownloaderHelper(_PluginBase):
+class DownloaderClassifier(_PluginBase):
     # 插件名称
     plugin_name = "下载器分类与标签"
     # 插件描述
@@ -42,7 +42,7 @@ class DownloaderHelper(_PluginBase):
     # 作者主页
     author_url = "https://github.com/marvin-ke"
     # 插件配置项ID前缀
-    plugin_config_prefix = "com.hotlcc.downloaderhelper."
+    plugin_config_prefix = "com.marvin.downloaderclassifier."
     # 加载顺序
     plugin_order = 66
     # 可使用的用户级别
@@ -50,7 +50,7 @@ class DownloaderHelper(_PluginBase):
 
     # 常量
     # 插件说明链接
-    __help_url = 'https://github.com/marvin-ke/moviepilot-plugins/tree/main/plugins.v3/downloaderhelper'
+    __help_url = 'https://github.com/marvin-ke/moviepilot-plugins/tree/main/plugins.v3/downloaderclassifier'
     # 多级根域名，用于在打标时做特殊处理
     __multi_level_root_domain: List[str] = ['edu.cn', 'com.cn', 'net.cn', 'org.cn']
     # vuetifyjs mdi 图标 svg path 值

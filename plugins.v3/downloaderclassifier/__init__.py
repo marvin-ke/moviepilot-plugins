@@ -36,7 +36,7 @@ class DownloaderClassifier(_PluginBase):
     # 插件图标
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/DownloaderClassifier.png"
     # 插件版本
-    plugin_version = "1.1.3"
+    plugin_version = "1.1.4"
     # 插件作者
     plugin_author = "marvin"
     # 作者主页
@@ -92,6 +92,7 @@ class DownloaderClassifier(_PluginBase):
         'enable_mp_tag': True,
         'enable_organized_tag': True,
         'enable_media_title_tag': True,
+        'clean_mp_task_tag': True,
         'not_select_all_tag': '非全',
         'tag_prefix': '站点/',
         'dashboard_widget_size': 12,
@@ -393,6 +394,20 @@ class DownloaderClassifier(_PluginBase):
                             'model': 'enable_media_title_tag',
                             'label': '自动打剧名标签',
                             'hint': '自动提取影片/剧集名称作为种子标签（优先取 MP 历史记录，否则智能解析种子名）'
+                        }
+                    }]
+                }, {
+                    'component': 'VCol',
+                    'props': {
+                        'cols': 12,
+                        'xxl': 4, 'xl': 4, 'lg': 4, 'md': 4, 'sm': 6, 'xs': 12
+                    },
+                    'content': [{
+                        'component': 'VSwitch',
+                        'props': {
+                            'model': 'clean_mp_task_tag',
+                            'label': '清理残留 mp-task 标签',
+                            'hint': '种子已有「已整理」标签时，自动移除残留的 mp-task-* 临时任务标签'
                         }
                     }]
                 }]
@@ -2129,6 +2144,12 @@ class DownloaderClassifier(_PluginBase):
             if extra_tag and extra_tag not in torrent_tags and extra_tag not in add_tags:
                 add_tags.append(extra_tag)
 
+        # 清理已整理种子的残留 mp-task-* 临时标签
+        if bool(self.__get_config_item('clean_mp_task_tag')) and ('已整理' in torrent_tags or '已整理' in add_tags):
+            for t_tag in torrent_tags:
+                if t_tag and t_tag.startswith('mp-task-') and t_tag not in remove_tags:
+                    remove_tags.append(t_tag)
+
         # 处理非全选标签
         not_select_all_tag = self.__get_config_item("not_select_all_tag")
         if not_select_all_tag:
@@ -2476,6 +2497,12 @@ class DownloaderClassifier(_PluginBase):
         for extra_tag in self.__consult_mp_extra_tags(hash_str=hash_str, torrent_name=t_name):
             if extra_tag and extra_tag not in torrent_tags and extra_tag not in add_tags:
                 add_tags.append(extra_tag)
+
+        # 清理已整理种子的残留 mp-task-* 临时标签
+        if bool(self.__get_config_item('clean_mp_task_tag')) and ('已整理' in torrent_tags or '已整理' in add_tags):
+            for t_tag in torrent_tags:
+                if t_tag and t_tag.startswith('mp-task-') and t_tag not in remove_tags:
+                    remove_tags.append(t_tag)
 
         # 处理非全选标签
         not_select_all_tag = self.__get_config_item("not_select_all_tag")

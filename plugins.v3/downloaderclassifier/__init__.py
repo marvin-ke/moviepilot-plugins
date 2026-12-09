@@ -36,7 +36,7 @@ class DownloaderClassifier(_PluginBase):
     # 插件图标
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/DownloaderClassifier.png"
     # 插件版本
-    plugin_version = "1.1.7"
+    plugin_version = "1.1.8"
     # 插件作者
     plugin_author = "marvin"
     # 作者主页
@@ -91,6 +91,7 @@ class DownloaderClassifier(_PluginBase):
         'site_name_priority': True,
         'enable_btpt_tag': True,
         'delete_empty_torrent': True,
+        'empty_torrent_delay_minutes': 0,
         'seeding_delete_minutes': 0,
         'enable_mp_tag': True,
         'enable_organized_tag': True,
@@ -129,6 +130,8 @@ class DownloaderClassifier(_PluginBase):
     __tracker_mappings: Dict[str, str] = {}
     # 排除种子标签
     __exclude_tags: Set[str] = set()
+    # 空种子首次检测时间记录
+    __empty_torrent_first_seen: Dict[str, float] = {}
 
     def init_plugin(self, config: dict = None):
         """
@@ -532,6 +535,22 @@ class DownloaderClassifier(_PluginBase):
                             'model': 'delete_empty_torrent',
                             'label': '检测删除空种子',
                             'hint': '自动检测并删除体积为 0、丢失文件或本地数据目录已无有效文件的空种子'
+                        }
+                    }]
+                }, {
+                    'component': 'VCol',
+                    'props': {
+                        'cols': 12,
+                        'xxl': 4, 'xl': 4, 'lg': 4, 'md': 4, 'sm': 6, 'xs': 12
+                    },
+                    'content': [{
+                        'component': 'VTextField',
+                        'props': {
+                            'model': 'empty_torrent_delay_minutes',
+                            'label': '空种子延迟删种(分钟)',
+                            'placeholder': '0（检测到立即删除，如 5 分钟）',
+                            'type': 'number',
+                            'hint': '检测到空种子后延迟多少分钟再删除；填 0 或留空则立即删除'
                         }
                     }]
                 }]
@@ -1468,6 +1487,30 @@ class DownloaderClassifier(_PluginBase):
         else:
             return False
 
+    def __apply_empty_torrent_delay(self, hash_str: Optional[str], torrent_name: Optional[str], reason: str, delete_file: bool) -> Tuple[bool, Optional[str], Optional[bool]]:
+        """
+        对空种子/丢失文件检测应用延迟删种时间
+        """
+        try:
+            delay_min = int(self.__get_config_item('empty_torrent_delay_minutes') or 0)
+        except (TypeError, ValueError):
+            delay_min = 0
+        if delay_min <= 0:
+            return True, reason, delete_file
+        key = (hash_str or '').strip().lower()
+        if not key:
+            return True, reason, delete_file
+        now = datetime.now().timestamp()
+        first_seen = self.__empty_torrent_first_seen.get(key)
+        if first_seen is None:
+            self.__empty_torrent_first_seen[key] = now
+            logger.info(f"检测到空种子 [{torrent_name or key}] ({reason})，将在 {delay_min} 分钟后若仍为空则自动删除")
+            return False, None, None
+        if now - first_seen < delay_min * 60:
+            return False, None, None
+        self.__empty_torrent_first_seen.pop(key, None)
+        return True, f"{reason}(延迟{delay_min}分钟)", delete_file
+
     def __check_need_delete_for_qbittorrent(self, torrent: TorrentDictionary, context: TaskContext) -> Tuple[bool, Optional[str], Optional[bool]]:
         """
         检查qb种子是否满足删除条件
@@ -1483,19 +1526,24 @@ class DownloaderClassifier(_PluginBase):
 
         # 根据种子状态判断是否应该删种：状态为丢失文件时需要删除
         if torrent.get('state') == 'missingFiles':
-            return True, "丢失文件", False
+            return self.__apply_empty_torrent_delay(torrent.get('hash'), torrent.get('name'), "丢失文件", False)
 
         # 检测删除空种子（体积为0 或 本地挂载路径存在但数据文件已清空）
+        is_empty_detected = False
         if bool(self.__get_config_item('delete_empty_torrent')):
             total_size = torrent.get('total_size')
             if total_size is not None and int(total_size) <= 0 and torrent.get('state') != 'metaDL':
-                return True, "空种子(体积为0)", True
+                is_empty_detected = True
+                return self.__apply_empty_torrent_delay(torrent.get('hash'), torrent.get('name'), "空种子(体积为0)", True)
             save_path = str(torrent.get('save_path') or '').strip()
             content_path = str(torrent.get('content_path') or '').strip()
             if not content_path and save_path and torrent.get('name'):
                 content_path = os.path.join(save_path, str(torrent.get('name')))
             if save_path and content_path and os.path.exists(save_path) and not self.__check_path_exists_file(path=content_path):
-                return True, "空种子(数据文件已空/不存在)", True
+                is_empty_detected = True
+                return self.__apply_empty_torrent_delay(torrent.get('hash'), torrent.get('name'), "空种子(数据文件已空/不存在)", True)
+        if not is_empty_detected and torrent.get('hash'):
+            self.__empty_torrent_first_seen.pop(str(torrent.get('hash')).strip().lower(), None)
 
         # 做种时长达到阈值后自动删种及所属文件
         try:
@@ -1558,19 +1606,24 @@ class DownloaderClassifier(_PluginBase):
 
         # 根据种子状态判断是否应该删种：状态为丢失文件时需要删除
         if torrent.error == 3 and torrent.error_string and 'No data found' in torrent.error_string:
-            return True, "丢失文件", False
+            return self.__apply_empty_torrent_delay(torrent.hashString, torrent.name, "丢失文件", False)
 
         # 检测删除空种子（体积为0 或 本地挂载路径存在但数据文件已清空）
+        is_empty_detected = False
         if bool(self.__get_config_item('delete_empty_torrent')):
             total_size = getattr(torrent, 'total_size', None)
             if total_size is not None and int(total_size) <= 0:
-                return True, "空种子(体积为0)", True
+                is_empty_detected = True
+                return self.__apply_empty_torrent_delay(torrent.hashString, torrent.name, "空种子(体积为0)", True)
             download_dir = str(getattr(torrent, 'download_dir', '') or '').strip()
             t_name = str(getattr(torrent, 'name', '') or '').strip()
             if download_dir and t_name and os.path.exists(download_dir):
                 content_path = os.path.join(download_dir, t_name)
                 if not self.__check_path_exists_file(path=content_path):
-                    return True, "空种子(数据文件已空/不存在)", True
+                    is_empty_detected = True
+                    return self.__apply_empty_torrent_delay(torrent.hashString, torrent.name, "空种子(数据文件已空/不存在)", True)
+        if not is_empty_detected and getattr(torrent, 'hashString', None):
+            self.__empty_torrent_first_seen.pop(str(torrent.hashString).strip().lower(), None)
 
         # 做种时长达到阈值后自动删种及所属文件
         try:

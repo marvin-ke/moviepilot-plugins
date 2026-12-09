@@ -36,7 +36,7 @@ class DownloaderClassifier(_PluginBase):
     # 插件图标
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/DownloaderClassifier.png"
     # 插件版本
-    plugin_version = "1.1.1"
+    plugin_version = "1.1.2"
     # 插件作者
     plugin_author = "marvin"
     # 作者主页
@@ -430,265 +430,200 @@ class DownloaderClassifier(_PluginBase):
                 'content': [{
                     'component': 'VCol',
                     'props': {
-                        'cols': 12,
-                        'xxl': 4, 'xl': 4, 'lg': 4, 'md': 4, 'sm': 6, 'xs': 12
+                        'cols': 12
                     },
                     'content': [{
-                        'component': 'VSwitch',
+                        'component': 'VExpansionPanels',
                         'props': {
-                            'model': '_config_tracker_mappings_dialog_closed',
-                            'label': '配置Tracker映射',
-                            'hint': '点击展开Tracker映射配置窗口。'
-                        }
-                    }]
-                }, {
-                    'component': 'VCol',
-                    'props': {
-                        'cols': 12,
-                        'xxl': 4, 'xl': 4, 'lg': 4, 'md': 4, 'sm': 6, 'xs': 12
-                    },
-                    'content': [{
-                        'component': 'VSwitch',
-                        'props': {
-                            'model': '_config_dashboard_active_torrent_dialog_closed',
-                            'label': '配置仪表板活动种子组件',
-                            'hint': '点击展开仪表板活动种子组件配置窗口。'
-                        }
-                    }]
-                }, {
-                    'component': 'VCol',
-                    'props': {
-                        'cols': 12,
-                        'xxl': 4, 'xl': 4, 'lg': 4, 'md': 4, 'sm': 6, 'xs': 12
-                    },
-                    'content': [{
-                        'component': 'VSwitch',
-                        'props': {
-                            'model': '_config_dashboard_speed_dialog_closed',
-                            'label': '配置仪表板实时速率组件',
-                            'hint': '点击展开仪表板实时速率组件配置窗口。'
-                        }
-                    }]
-                }]
-            }, {
-                'component': 'VDialog',
-                'props': {
-                    'model': '_config_tracker_mappings_dialog_closed',
-                    'max-width': '40rem'
-                },
-                'content': [{
-                    'component': 'VCard',
-                    'props': {
-                        'title': '配置Tracker映射',
-                        'style': {
-                            'padding': '0 20px 20px 20px'
-                        }
-                    },
-                    'content': [{
-                        'component': 'VDialogCloseBtn',
-                        'props': {
-                            'model': '_config_tracker_mappings_dialog_closed'
-                        }
-                    }, {
-                        'component': 'VRow',
+                            'multiple': True,
+                            'variant': 'accordion'
+                        },
                         'content': [{
-                            'component': 'VCol',
+                            'component': 'VExpansionPanel',
                             'props': {
-                                'cols': 12
+                                'title': 'Tracker 映射配置'
                             },
                             'content': [{
-                                'component': 'VTextarea',
-                                'props': {
-                                    'model': 'tracker_mappings',
-                                    'label': 'Tracker映射',
-                                    'placeholder': '格式：\n'
-                                                   '<tracker-domain>:<site-domain>\n\n'
-                                                   '例如：\n'
-                                                   'chdbits.xyz:ptchdbits.co',
-                                    'hint': 'Tracker映射。用于在站点标签时，指定tracker和站点域名不同的种子的域名对应关系；前面为tracker域名（完整域名或者主域名皆可），中间是英文冒号，后面是站点域名。'
-                                }
-                            }]
-                        }]
-                    }]
-                }]
-            }, {
-                'component': 'VDialog',
-                'props': {
-                    'model': '_config_dashboard_active_torrent_dialog_closed',
-                    'max-width': '40rem'
-                },
-                'content': [{
-                    'component': 'VCard',
-                    'props': {
-                        'title': '配置仪表板活动种子组件',
-                        'style': {
-                            'padding': '0 20px 20px 20px'
-                        }
-                    },
-                    'content': [{
-                        'component': 'VDialogCloseBtn',
-                        'props': {
-                            'model': '_config_dashboard_active_torrent_dialog_closed'
-                        }
-                    }, {
-                        'component': 'VRow',
-                        'content': [{
-                            'component': 'VCol',
-                            'props': {
-                                'cols': 12,
-                                'xxl': 6, 'xl': 6, 'lg': 6, 'md': 6, 'sm': 6, 'xs': 12
-                            },
-                            'content': [{
-                                'component': 'VSwitch',
-                                'props': {
-                                    'model': 'enable_dashboard_widget',
-                                    'label': '启用组件',
-                                    'hint': '是否启用仪表板活动种子组件。'
-                                }
+                                'component': 'VExpansionPanelText',
+                                'content': [{
+                                    'component': 'VRow',
+                                    'content': [{
+                                        'component': 'VCol',
+                                        'props': {
+                                            'cols': 12
+                                        },
+                                        'content': [{
+                                            'component': 'VTextarea',
+                                            'props': {
+                                                'model': 'tracker_mappings',
+                                                'label': 'Tracker映射',
+                                                'placeholder': '格式：\n'
+                                                               '<tracker-domain>:<site-domain>\n\n'
+                                                               '例如：\n'
+                                                               'chdbits.xyz:ptchdbits.co',
+                                                'hint': 'Tracker映射。用于在站点标签时，指定tracker和站点域名不同的种子的域名对应关系；前面为tracker域名（完整域名或者主域名皆可），中间是英文冒号，后面是站点域名。'
+                                            }
+                                        }]
+                                    }]
+                                }]
                             }]
                         }, {
-                            'component': 'VCol',
+                            'component': 'VExpansionPanel',
                             'props': {
-                                'cols': 12,
-                                'xxl': 6, 'xl': 6, 'lg': 6, 'md': 6, 'sm': 6, 'xs': 12
+                                'title': '仪表板活动种子组件'
                             },
                             'content': [{
-                                'component': 'VSelect',
-                                'props': {
-                                    'model': 'dashboard_widget_size',
-                                    'label': '组件尺寸',
-                                    'items': [
-                                        {'title': '100%', 'value': 12},
-                                        {'title': '2/3', 'value': 8},
-                                        {'title': '50%', 'value': 6},
-                                        {'title': '1/3', 'value': 4}
-                                    ],
-                                    'hint': '选择仪表板组件尺寸。'
-                                }
+                                'component': 'VExpansionPanelText',
+                                'content': [{
+                                    'component': 'VRow',
+                                    'content': [{
+                                        'component': 'VCol',
+                                        'props': {
+                                            'cols': 12,
+                                            'xxl': 6, 'xl': 6, 'lg': 6, 'md': 6, 'sm': 6, 'xs': 12
+                                        },
+                                        'content': [{
+                                            'component': 'VSwitch',
+                                            'props': {
+                                                'model': 'enable_dashboard_widget',
+                                                'label': '启用组件',
+                                                'hint': '是否启用仪表板活动种子组件。'
+                                            }
+                                        }]
+                                    }, {
+                                        'component': 'VCol',
+                                        'props': {
+                                            'cols': 12,
+                                            'xxl': 6, 'xl': 6, 'lg': 6, 'md': 6, 'sm': 6, 'xs': 12
+                                        },
+                                        'content': [{
+                                            'component': 'VSelect',
+                                            'props': {
+                                                'model': 'dashboard_widget_size',
+                                                'label': '组件尺寸',
+                                                'items': [
+                                                    {'title': '100%', 'value': 12},
+                                                    {'title': '2/3', 'value': 8},
+                                                    {'title': '50%', 'value': 6},
+                                                    {'title': '1/3', 'value': 4}
+                                                ],
+                                                'hint': '选择仪表板组件尺寸。'
+                                            }
+                                        }]
+                                    }, {
+                                        'component': 'VCol',
+                                        'props': {
+                                            'cols': 12,
+                                            'xxl': 6, 'xl': 6, 'lg': 6, 'md': 6, 'sm': 6, 'xs': 12
+                                        },
+                                        'content': [{
+                                            'component': 'VTextField',
+                                            'props': {
+                                                'model': 'dashboard_widget_refresh',
+                                                'label': '刷新间隔(秒)',
+                                                'placeholder': '5',
+                                                'type': 'number',
+                                                'hint': '组件刷新时间间隔，单位为秒，缺省时不刷新。请合理配置，间隔太短可能会导致下载器假死。'
+                                            }
+                                        }]
+                                    }, {
+                                        'component': 'VCol',
+                                        'props': {
+                                            'cols': 12,
+                                            'xxl': 6, 'xl': 6, 'lg': 6, 'md': 6, 'sm': 6, 'xs': 12
+                                        },
+                                        'content': [{
+                                            'component': 'VSelect',
+                                            'props': {
+                                                'model': 'dashboard_widget_target_downloaders',
+                                                'label': '目标下载器',
+                                                'multiple': True,
+                                                'chips': True,
+                                                'items': downloader_select_options,
+                                                'hint': '选择要展示的目标下载器。'
+                                            }
+                                        }]
+                                    }, {
+                                        'component': 'VCol',
+                                        'props': {
+                                            'cols': 12,
+                                            'xxl': 12, 'xl': 12, 'lg': 12, 'md': 12, 'sm': 12, 'xs': 12
+                                        },
+                                        'content': [{
+                                            'component': 'VSelect',
+                                            'props': {
+                                                'model': 'dashboard_widget_display_fields',
+                                                'label': '展示的字段',
+                                                'multiple': True,
+                                                'chips': True,
+                                                'items': downloader_field_options,
+                                                'hint': '选择要展示的字段，展示顺序以选择的顺序为准。'
+                                            }
+                                        }]
+                                    }]
+                                }]
                             }]
                         }, {
-                            'component': 'VCol',
+                            'component': 'VExpansionPanel',
                             'props': {
-                                'cols': 12,
-                                'xxl': 6, 'xl': 6, 'lg': 6, 'md': 6, 'sm': 6, 'xs': 12
+                                'title': '仪表板实时速率组件'
                             },
                             'content': [{
-                                'component': 'VTextField',
-                                'props': {
-                                    'model': 'dashboard_widget_refresh',
-                                    'label': '刷新间隔(秒)',
-                                    'placeholder': '5',
-                                    'type': 'number',
-                                    'hint': '组件刷新时间间隔，单位为秒，缺省时不刷新。请合理配置，间隔太短可能会导致下载器假死。'
-                                }
-                            }]
-                        }, {
-                            'component': 'VCol',
-                            'props': {
-                                'cols': 12,
-                                'xxl': 6, 'xl': 6, 'lg': 6, 'md': 6, 'sm': 6, 'xs': 12
-                            },
-                            'content': [{
-                                'component': 'VSelect',
-                                'props': {
-                                    'model': 'dashboard_widget_target_downloaders',
-                                    'label': '目标下载器',
-                                    'multiple': True,
-                                    'chips': True,
-                                    'items': downloader_select_options,
-                                    'hint': '选择要展示的目标下载器。'
-                                }
-                            }]
-                        }, {
-                            'component': 'VCol',
-                            'props': {
-                                'cols': 12,
-                                'xxl': 12, 'xl': 12, 'lg': 12, 'md': 12, 'sm': 12, 'xs': 12
-                            },
-                            'content': [{
-                                'component': 'VSelect',
-                                'props': {
-                                    'model': 'dashboard_widget_display_fields',
-                                    'label': '展示的字段',
-                                    'multiple': True,
-                                    'chips': True,
-                                    'items': downloader_field_options,
-                                    'hint': '选择要展示的字段，展示顺序以选择的顺序为准。'
-                                }
-                            }]
-                        }]
-                    }]
-                }]
-            }, {
-                'component': 'VDialog',
-                'props': {
-                    'model': '_config_dashboard_speed_dialog_closed',
-                    'max-width': '40rem'
-                },
-                'content': [{
-                    'component': 'VCard',
-                    'props': {
-                        'title': '配置仪表板实时速率组件',
-                        'style': {
-                            'padding': '0 20px 20px 20px'
-                        }
-                    },
-                    'content': [{
-                        'component': 'VDialogCloseBtn',
-                        'props': {
-                            'model': '_config_dashboard_speed_dialog_closed'
-                        }
-                    }, {
-                        'component': 'VRow',
-                        'content': [{
-                            'component': 'VCol',
-                            'props': {
-                                'cols': 12,
-                                'xxl': 6, 'xl': 6, 'lg': 6, 'md': 6, 'sm': 6, 'xs': 12
-                            },
-                            'content': [{
-                                'component': 'VSwitch',
-                                'props': {
-                                    'model': 'enable_dashboard_speed_widget',
-                                    'label': '启用组件',
-                                    'hint': '是否启用仪表板实时速率组件。'
-                                }
-                            }]
-                        }]
-                    }, {
-                        'component': 'VRow',
-                        'content': [{
-                            'component': 'VCol',
-                            'props': {
-                                'cols': 12,
-                                'xxl': 6, 'xl': 6, 'lg': 6, 'md': 6, 'sm': 6, 'xs': 12
-                            },
-                            'content': [{
-                                'component': 'VTextField',
-                                'props': {
-                                    'model': 'dashboard_speed_widget_refresh',
-                                    'label': '刷新间隔(秒)',
-                                    'placeholder': '5',
-                                    'type': 'number',
-                                    'hint': '组件刷新时间间隔，单位为秒，缺省时不刷新。请合理配置，间隔太短可能会导致下载器假死。'
-                                }
-                            }]
-                        }, {
-                            'component': 'VCol',
-                            'props': {
-                                'cols': 12,
-                                'xxl': 6, 'xl': 6, 'lg': 6, 'md': 6, 'sm': 6, 'xs': 12
-                            },
-                            'content': [{
-                                'component': 'VSelect',
-                                'props': {
-                                    'model': 'dashboard_speed_widget_target_downloaders',
-                                    'label': '目标下载器',
-                                    'multiple': True,
-                                    'chips': True,
-                                    'items': downloader_select_options,
-                                    'hint': '选择要展示的目标下载器。'
-                                }
+                                'component': 'VExpansionPanelText',
+                                'content': [{
+                                    'component': 'VRow',
+                                    'content': [{
+                                        'component': 'VCol',
+                                        'props': {
+                                            'cols': 12,
+                                            'xxl': 6, 'xl': 6, 'lg': 6, 'md': 6, 'sm': 6, 'xs': 12
+                                        },
+                                        'content': [{
+                                            'component': 'VSwitch',
+                                            'props': {
+                                                'model': 'enable_dashboard_speed_widget',
+                                                'label': '启用组件',
+                                                'hint': '是否启用仪表板实时速率组件。'
+                                            }
+                                        }]
+                                    }]
+                                }, {
+                                    'component': 'VRow',
+                                    'content': [{
+                                        'component': 'VCol',
+                                        'props': {
+                                            'cols': 12,
+                                            'xxl': 6, 'xl': 6, 'lg': 6, 'md': 6, 'sm': 6, 'xs': 12
+                                        },
+                                        'content': [{
+                                            'component': 'VTextField',
+                                            'props': {
+                                                'model': 'dashboard_speed_widget_refresh',
+                                                'label': '刷新间隔(秒)',
+                                                'placeholder': '5',
+                                                'type': 'number',
+                                                'hint': '组件刷新时间间隔，单位为秒，缺省时不刷新。请合理配置，间隔太短可能会导致下载器假死。'
+                                            }
+                                        }]
+                                    }, {
+                                        'component': 'VCol',
+                                        'props': {
+                                            'cols': 12,
+                                            'xxl': 6, 'xl': 6, 'lg': 6, 'md': 6, 'sm': 6, 'xs': 12
+                                        },
+                                        'content': [{
+                                            'component': 'VSelect',
+                                            'props': {
+                                                'model': 'dashboard_speed_widget_target_downloaders',
+                                                'label': '目标下载器',
+                                                'multiple': True,
+                                                'chips': True,
+                                                'items': downloader_select_options,
+                                                'hint': '选择要展示的目标下载器。'
+                                            }
+                                        }]
+                                    }]
+                                }]
                             }]
                         }]
                     }]

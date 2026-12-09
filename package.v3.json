@@ -18,7 +18,7 @@
     "name": "下载器分类与标签",
     "description": "自动标签、自动做种、自动删种。",
     "labels": "下载管理,仪表板",
-    "version": "1.1.1",
+    "version": "1.1.2",
     "release": true,
     "icon": "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/DownloaderClassifier.png",
     "author": "marvin",
@@ -26,6 +26,7 @@
     "v3": true,
     "system_version": ">=3.0.0",
     "history": {
+      "v1.1.2": "1) 将「Tracker 映射」「仪表板活动种子组件」「仪表板实时速率组件」由弹窗开关改为页面内折叠面板，避免关闭弹窗导致开关复位的误解。",
       "v1.1.1": "1) 更换插件图标为新版 qB 蓝白圆标（DownloaderClassifier.png）。",
       "v1.1.0": "1) 启用独立插件 ID（DownloaderClassifier）与新名称「下载器分类与标签」，版本号统一从 v1.1.0 起步。",
       "v1.0.1": "1) 插件名称由「下载器助手」更名为「下载器分类与标签」，同步更新插件市场与配置文档说明。",

@@ -693,20 +693,22 @@ class BatchOfflineManager:
                         f"已完成第 {batch_no} 批，累计新建离线 {state['submitted']} 条，已存在 {state['already_in_115']} 条，115 剩余配额约 {max(0, surplus - len(batch))}。",
                     )
 
-                if _wait_stop(stop_ev, 25):
-                    return
                 try:
                     threading.Thread(target=self.trigger_scan_fn, daemon=True).start()
                 except Exception:
                     pass
 
-                self._wait_for_drain(
-                    stop_ev, hdr, cid, target_floor=min(pre_cnt + 2, 15),
-                    batch_no=batch_no, wait_timeout=wait_timeout, state=state,
-                )
                 if state["next_index"] < total and not stop_ev.is_set():
-                    if _wait_stop(stop_ev, cooldown):
+                    if _wait_stop(stop_ev, 25):
                         return
+                    drain_floor = (pre_cnt + 5) if pre_cnt > 15 else 15
+                    self._wait_for_drain(
+                        stop_ev, hdr, cid, target_floor=drain_floor,
+                        batch_no=batch_no, wait_timeout=wait_timeout, state=state,
+                    )
+                    if not stop_ev.is_set():
+                        if _wait_stop(stop_ev, cooldown):
+                            return
 
             if stop_ev.is_set():
                 if state.get("status") == "running":

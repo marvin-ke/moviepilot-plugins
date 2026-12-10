@@ -94,7 +94,7 @@ class JavAutoOrganizer(_PluginBase):
     plugin_name = "番号刮削与整理"
     plugin_desc = "自动识别、多源刮削、本地/115 整理入库。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavAutoOrganizerV2.png"
-    plugin_version = "1.3.6"
+    plugin_version = "1.3.7"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "javautoorganizer_"
@@ -765,10 +765,21 @@ class JavAutoOrganizer(_PluginBase):
         def _extract_ck(obj: Any) -> str:
             if not isinstance(obj, dict):
                 return ""
-            for k in ("cookies", "cookie", "ck", "115_cookie", "u115_cookie"):
+            for k in ("cookies", "cookie", "ck", "115_cookie", "u115_cookie", "cookie_str", "user_cookie"):
                 v = str(obj.get(k) or "").strip()
-                if v and ("UID=" in v or "CID=" in v or "SEID=" in v):
+                low = v.lower()
+                if v and ("uid=" in low or "cid=" in low or "seid=" in low):
                     return v
+            for v in obj.values():
+                if isinstance(v, dict):
+                    nested = _extract_ck(v)
+                    if nested:
+                        return nested
+                elif isinstance(v, str):
+                    s = v.strip()
+                    low = s.lower()
+                    if "uid=" in low and "cid=" in low and "seid=" in low:
+                        return s
             return ""
 
         # 1. Try StorageHelper().get_storages()
@@ -833,10 +844,21 @@ class JavAutoOrganizer(_PluginBase):
         def _extract_ck(obj: Any) -> str:
             if not isinstance(obj, dict):
                 return ""
-            for k in ("cookies", "cookie", "ck", "115_cookie", "u115_cookie"):
+            for k in ("cookies", "cookie", "ck", "115_cookie", "u115_cookie", "cookie_str", "user_cookie"):
                 v = str(obj.get(k) or "").strip()
-                if v and ("UID=" in v or "CID=" in v or "SEID=" in v):
+                low = v.lower()
+                if v and ("uid=" in low or "cid=" in low or "seid=" in low):
                     return v
+            for v in obj.values():
+                if isinstance(v, dict):
+                    nested = _extract_ck(v)
+                    if nested:
+                        return nested
+                elif isinstance(v, str):
+                    s = v.strip()
+                    low = s.lower()
+                    if "uid=" in low and "cid=" in low and "seid=" in low:
+                        return s
             return ""
 
         # 1. Try StorageHelper().get_storages()

@@ -50,12 +50,34 @@ class TgOfflineBot:
     def _base_url(self) -> str:
         return f"https://api.telegram.org/bot{self.token}"
 
+    def _register_bot_commands(self) -> None:
+        """Register Telegram slash command menu via setMyCommands."""
+        cmd_name = self.command.lstrip("/") or "lx"
+        commands = [
+            {"command": cmd_name, "description": "提交磁力/ed2k离线（后跟链接或回复消息）"},
+            {"command": "status", "description": "查看 115 批量离线进度"},
+            {"command": "pause", "description": "暂停当前批量离线任务"},
+            {"command": "resume", "description": "继续当前批量离线任务"},
+            {"command": "menu", "description": "打开常用快捷菜单按钮"},
+            {"command": "help", "description": "查看离线机器人使用帮助"},
+        ]
+        try:
+            self._session.post(
+                f"{self._base_url}/setMyCommands",
+                json={"commands": commands},
+                proxies=self.proxies,
+                timeout=15,
+            )
+        except Exception as e:
+            logger.debug(f"[JavOrganizer] 注册 TG 菜单命令失败: {e}")
+
     def start(self) -> None:
         if not self.token:
             return
         if self._thread and self._thread.is_alive():
             return
         self._stop_event.clear()
+        self._register_bot_commands()
         self._thread = threading.Thread(target=self._poll_loop, name="JavAutoOrganizerTgBot", daemon=True)
         self._thread.start()
         logger.info(f"[JavOrganizer] 独立 TG 离线机器人已启动 (command={self.command})")
@@ -70,13 +92,23 @@ class TgOfflineBot:
             self._thread.join(timeout=3.0)
         self._thread = None
 
-    def _send_message(self, chat_id: Any, text: str) -> None:
+    def _send_message(self, chat_id: Any, text: str, with_menu: bool = False) -> None:
         if not self.token or not chat_id or not text:
             return
+        payload: Dict[str, Any] = {"chat_id": chat_id, "text": text[:4000]}
+        if with_menu:
+            payload["reply_markup"] = {
+                "keyboard": [
+                    [{"text": "📊 离线进度"}, {"text": "⏸ 暂停离线"}],
+                    [{"text": "▶️ 继续离线"}, {"text": "❓ 使用帮助"}],
+                ],
+                "resize_keyboard": True,
+                "is_persistent": True,
+            }
         try:
             self._session.post(
                 f"{self._base_url}/sendMessage",
-                json={"chat_id": chat_id, "text": text[:4000]},
+                json=payload,
                 proxies=self.proxies,
                 timeout=15,
             )
@@ -138,14 +170,43 @@ class TgOfflineBot:
         doc_name = str(doc.get("file_name") or "").lower()
         is_supported_doc = bool(doc.get("file_id")) and (doc_name.endswith(".txt") or doc_name.endswith(".zip"))
 
+        quick_map = {
+            "/start": "menu",
+            "/menu": "menu",
+            "菜单": "menu",
+            "/status": "status",
+            "📊 离线进度": "status",
+            "/pause": "pause",
+            "⏸ 暂停离线": "pause",
+            "/resume": "resume",
+            "▶️ 继续离线": "resume",
+            "/help": "help",
+            "❓ 使用帮助": "help",
+        }
+        first_token = text.split(None, 1)[0].split("@", 1)[0].lower() if text else ""
+        mapped_quick = quick_map.get(text) or quick_map.get(first_token)
+
         arg = self._match_command(text)
-        # 如果直接发送 .txt/.zip 且未写命令，默认也按离线文件处理
-        if arg is None and not (is_supported_doc and not text):
-            # 如果回复了另一条带链接的消息且当前消息只发了命令
-            return
+        if mapped_quick is not None:
+            arg = mapped_quick
+        elif arg is None:
+            # 支持直接私聊发送磁力/ed2k链接或 .txt/.zip 文件，无需手动敲 /lx
+            if is_supported_doc or ("ed2k://" in text.lower() or "magnet:?" in text.lower()):
+                arg = text
+            else:
+                return
 
         arg_str = (arg or "").strip()
         low_arg = arg_str.lower()
+
+        if low_arg in ("menu", "菜单", "start"):
+            self._send_message(
+                chat_id,
+                f"🤖 115 离线机器人已就绪！\n"
+                f"直接发送磁力/ed2k链接、.txt/.zip 文件，或点击下方常用按钮：",
+                with_menu=True,
+            )
+            return
 
         mgr = self._get_batch_manager() if self._get_batch_manager else None
         if not mgr:
@@ -156,11 +217,13 @@ class TgOfflineBot:
             self._send_message(
                 chat_id,
                 f"📌 115 离线机器人命令：\n"
-                f"• {self.command} <ed2k或磁力链接>（支持多行）\n"
-                f"• 发送 .txt / .zip 文件（说明填 {self.command}，可选附带解压密码）\n"
-                f"• {self.command} 进度 / status\n"
-                f"• {self.command} 暂停 / pause\n"
-                f"• {self.command} 继续 / resume",
+                f"• {self.command} <ed2k或磁力链接>（或直接发送链接，支持多行）\n"
+                f"• 发送 .txt / .zip 文件（说明填 {self.command}，带密码写 {self.command} 密码）\n"
+                f"• /status 或 {self.command} 进度：查看进度\n"
+                f"• /pause 或 {self.command} 暂停：暂停任务\n"
+                f"• /resume 或 {self.command} 继续：继续任务\n"
+                f"• /menu：显示底部快捷菜单按钮",
+                with_menu=True,
             )
             return
 

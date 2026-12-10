@@ -2,13 +2,14 @@
   "JavAutoOrganizer": {
     "name": "番号刮削与整理",
     "description": "自动识别、多源刮削、本地/115 整理入库。",
-    "version": "1.2.7",
+    "version": "1.2.8",
     "icon": "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavAutoOrganizerV2.png",
     "author": "marvin",
     "level": 1,
     "v3": true,
     "system_version": ">=3.0.0",
     "history": {
+      "v1.2.8": "1) 为 TG 离线机器人自动注册左下角斜杠菜单（/lx、/status、/pause、/resume、/menu、/help）与底部常用快捷按钮，支持直接发送磁力/ed2k链接触发离线。",
       "v1.2.7": "1) 新增独立「TG 机器人离线（独立 Bot Token）」面板（tg_bot.py）：支持填写 Bot Token、Chat ID 白名单与自定义命令（默认 /lx），在 TG 窗口直接发送磁力/ed2k 链接或 .txt/.zip 附件自动去重提交 115 离线，并支持 /lx 进度、暂停、继续远程控制。",
       "v1.2.6": "1) 修复「入库存储位置」在部分 MoviePilot v3 环境下未能列出「115网盘Plus」等第三方存储插件的问题（兼容 dict/list 存储结构与 SystemConfigKey.Storages，并保底提供 115网盘Plus 选项）。",
       "v1.2.5": "1) 入库前支持按「同番号 + 同体积」跨目录查重；2) 手动工具新增「库内同番号同体积去重 & 清理无视频空目录」面板（支持试运行预览），自动删除同番号同体积重复视频并清理不含视频文件的空目录。",

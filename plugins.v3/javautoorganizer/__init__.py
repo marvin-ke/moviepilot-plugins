@@ -94,7 +94,7 @@ class JavAutoOrganizer(_PluginBase):
     plugin_name = "番号刮削与整理"
     plugin_desc = "自动识别、多源刮削、本地/115 整理入库。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavAutoOrganizerV2.png"
-    plugin_version = "1.3.8"
+    plugin_version = "1.3.9"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "javautoorganizer_"
@@ -5158,6 +5158,14 @@ class JavAutoOrganizer(_PluginBase):
     # 115 Cookie Alert & Batch Offline Engine Helpers
     # ------------------------------------------------------------------
     def _send_plugin_notify(self, title: str, text: str) -> None:
+        tg_bot = getattr(self, "_tg_bot", None)
+        if tg_bot and getattr(tg_bot, "token", "") and getattr(tg_bot, "allowed_chat_ids", None):
+            try:
+                msg = f"{title}\n{text}".strip()
+                if tg_bot.send_broadcast(msg) > 0:
+                    return
+            except Exception as e:
+                logger.debug(f"[JavOrganizer] 插件内 TG 通知发送失败，回退系统通知: {e}")
         try:
             mtype = NotificationType.Plugin if NotificationType is not None else None
             kwargs: Dict[str, Any] = {"title": title, "text": text}
@@ -5910,7 +5918,7 @@ class JavAutoOrganizer(_PluginBase):
             _row(
                 _switch("batch_offline_ed2k_only", "仅提交秒离线率最高的 ed2k", md=4),
                 _switch("batch_offline_dedup", "包内 + 已有库双重去重", md=4),
-                _switch("batch_offline_notify", "CK 失效 / 进度微信通知", md=4),
+                _switch("batch_offline_notify", "CK 失效 / 进度 TG 通知", md=4),
             ),
             _row(
                 _field("VTextField", "batch_offline_batch_size", "每批链接数（1~100）", md=4, type="number"),

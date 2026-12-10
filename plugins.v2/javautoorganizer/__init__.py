@@ -94,7 +94,7 @@ class JavAutoOrganizer(_PluginBase):
     plugin_name = "番号刮削与整理"
     plugin_desc = "自动识别、多源刮削、本地/115 整理入库。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavAutoOrganizerV2.png"
-    plugin_version = "1.3.15"
+    plugin_version = "1.3.16"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "javautoorganizer_"
@@ -3989,7 +3989,125 @@ class JavAutoOrganizer(_PluginBase):
         for d_str in raw_dirs:
             root = Path(d_str)
             if not root.exists() or not root.is_dir():
-                logger.warning(f"[JavOrganizer] 去重目录不存在，跳过: {d_str}")
+                # Fallback: try resolving as 115 cloud directory via StorageChain
+                handled_115 = False
+                storage_name = self._cloud_storage_name()
+                if storage_name and storage_name != "local":
+                    try:
+                        sc = StorageChain()
+                        clean_115 = "/" + d_str.strip().strip("/")
+                        root_115 = sc.get_item(FileItem(storage=storage_name, path=clean_115 + "/")) or sc.get_item(
+                            FileItem(storage=storage_name, path=clean_115)
+                        )
+                        if root_115 and getattr(root_115, "type", "") == "dir":
+                            handled_115 = True
+                            logger.info(f"[JavOrganizer] 开始扫描 115 去重目录 (dry_run={dry_run}): {clean_115}")
+                            with _U115_LOCK:
+                                u115_oper = Cloud115Watcher.get_u115_oper(sc, storage_name)
+                                if not u115_oper:
+                                    logger.warning(f"[JavOrganizer] 115 存储操作器未就绪，跳过: {clean_115}")
+                                    continue
+
+                                # Walk 115 directory tree collecting files & dirs in bottom-up order
+                                dir_children: Dict[str, List[Any]] = {}
+                                dir_items: Dict[str, Any] = {}
+                                dir_order: List[str] = []
+                                video_by_dir: Dict[str, List[Any]] = {}
+                                groups_115: Dict[Tuple[str, int], List[Tuple[Any, str]]] = {}
+
+                                def _walk_115(cur_item: Any, cur_p: str) -> None:
+                                    entries = sc.list_files(cur_item, recursion=False) or []
+                                    dir_items[cur_p] = cur_item
+                                    dir_children[cur_p] = entries
+                                    for ent in entries:
+                                        ep = "/" + str(getattr(ent, "path", "") or "").strip("/")
+                                        if getattr(ent, "type", "") == "dir":
+                                            _walk_115(ent, ep)
+                                        elif getattr(ent, "type", "") == "file" and is_video_file(getattr(ent, "name", "") or ""):
+                                            sz = int(getattr(ent, "size", 0) or 0)
+                                            total_videos += 1
+                                            video_by_dir.setdefault(cur_p, []).append(ent)
+                                            if sz > 0:
+                                                p = parse_file(getattr(ent, "name", "") or "")
+                                                if p:
+                                                    groups_115.setdefault((p.number.upper(), sz), []).append((ent, cur_p))
+                                    dir_order.append(cur_p)
+
+                                _walk_115(root_115, clean_115)
+                                deleted_115_paths: set[str] = set()
+
+                                for (num, sz), pairs in groups_115.items():
+                                    if len(pairs) <= 1:
+                                        continue
+                                    pairs_sorted = sorted(pairs, key=lambda x: (len(str(getattr(x[0], "path", "") or "")), str(getattr(x[0], "name", "") or "")))
+                                    keep_item, _ = pairs_sorted[0]
+                                    for dup_item, parent_p in pairs_sorted[1:]:
+                                        dup_path = str(getattr(dup_item, "path", "") or "")
+                                        if not dry_run:
+                                            try:
+                                                if not u115_oper.delete(dup_item):
+                                                    logger.warning(f"[JavOrganizer] 删除 115 重复视频失败: {dup_path}")
+                                                    continue
+                                                deleted_115_paths.add("/" + dup_path.strip("/"))
+                                                dup_stem = PurePosixPath(dup_path).stem
+                                                siblings = dir_children.get(parent_p) or []
+                                                other_same_stem = any(
+                                                    getattr(v, "type", "") == "file"
+                                                    and is_video_file(getattr(v, "name", "") or "")
+                                                    and ("/" + str(getattr(v, "path", "") or "").strip("/")) not in deleted_115_paths
+                                                    and PurePosixPath(getattr(v, "name", "") or "").stem == dup_stem
+                                                    for v in siblings
+                                                )
+                                                if not other_same_stem:
+                                                    for sf in siblings:
+                                                        sf_name = str(getattr(sf, "name", "") or "")
+                                                        if (
+                                                            getattr(sf, "type", "") == "file"
+                                                            and not is_video_file(sf_name)
+                                                            and PurePosixPath(sf_name).stem.startswith(dup_stem)
+                                                        ):
+                                                            try:
+                                                                u115_oper.delete(sf)
+                                                            except Exception:
+                                                                pass
+                                            except Exception as e:
+                                                logger.warning(f"[JavOrganizer] 删除 115 重复视频异常 ({dup_path}): {e}")
+                                                continue
+                                        else:
+                                            deleted_115_paths.add("/" + dup_path.strip("/"))
+                                        dup_deleted += 1
+                                        dup_items.append({"number": num, "size": sz, "deleted": dup_path, "kept": str(getattr(keep_item, "path", "") or "")})
+                                        logger.info(f"[JavOrganizer] {'[试运行] ' if dry_run else ''}删除 115 同番号同体积重复视频 ({num}, {sz}B): {dup_path} (保留: {getattr(keep_item, 'path', '')})")
+
+                                if clean_empty:
+                                    # Bottom-up check whether each subfolder subtree still contains any remaining video
+                                    subtree_has_video: Dict[str, bool] = {}
+                                    for dp in dir_order:
+                                        has_own_vid = any(
+                                            ("/" + str(getattr(v, "path", "") or "").strip("/")) not in deleted_115_paths
+                                            for v in (video_by_dir.get(dp) or [])
+                                        )
+                                        has_child_vid = any(
+                                            subtree_has_video.get("/" + str(getattr(ch, "path", "") or "").strip("/"), False)
+                                            for ch in (dir_children.get(dp) or [])
+                                            if getattr(ch, "type", "") == "dir"
+                                        )
+                                        has_v = has_own_vid or has_child_vid
+                                        subtree_has_video[dp] = has_v
+                                        if not has_v and dp != clean_115:
+                                            if not dry_run:
+                                                try:
+                                                    u115_oper.delete(dir_items[dp])
+                                                except Exception as e:
+                                                    logger.warning(f"[JavOrganizer] 清理 115 空目录失败 ({dp}): {e}")
+                                                    continue
+                                            empty_deleted += 1
+                                            empty_dirs.append(dp)
+                                            logger.info(f"[JavOrganizer] {'[试运行] ' if dry_run else ''}清理 115 无视频空目录: {dp}")
+                    except Exception as e:
+                        logger.warning(f"[JavOrganizer] 扫描 115 去重目录异常 ({d_str}): {e}")
+                if not handled_115:
+                    logger.warning(f"[JavOrganizer] 去重目录不存在（本地与 115 均未找到），跳过: {d_str}")
                 continue
 
             groups: Dict[Tuple[str, int], List[Path]] = {}
@@ -5980,16 +6098,16 @@ class JavAutoOrganizer(_PluginBase):
         ]
 
         dedup_tab_panel = [
-            *_section_header("库内去重与空目录清理", "递归扫描本地媒体库，删除同番号且完全同体积的重复视频，并清理不含任何视频文件的空目录。"),
+            *_section_header("库内去重与空目录清理", "递归扫描本地或 115 媒体库，删除同番号且完全同体积的重复视频，并清理不含任何视频文件的空目录。"),
             _row(
                 _field(
-                    "VPathField",
+                    "VCombobox",
                     "dedup_scan_dir",
-                    "扫描去重目录（本地）",
+                    "扫描去重目录（本地 / 115）",
                     md=12,
-                    storage="local",
-                    placeholder="/vol4/1000/4E16T/艾薇",
-                    hint="递归扫描该目录下同番号且完全同体积的重复视频并保留 1 份，同时清理不含任何视频文件的空目录",
+                    items=dir_options,
+                    placeholder="/vol4/1000/4E16T/艾薇 或 /【115媒体库】/艾薇",
+                    hint="支持本地路径与 115 网盘路径（可下拉选择或手动填写，多个用逗号分隔）；递归删除同番号同体积重复视频并清理无视频空目录",
                     persistentHint=True,
                 ),
             ),

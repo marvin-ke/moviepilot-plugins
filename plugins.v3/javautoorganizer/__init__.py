@@ -94,7 +94,7 @@ class JavAutoOrganizer(_PluginBase):
     plugin_name = "番号刮削与整理"
     plugin_desc = "自动识别、多源刮削、本地/115 整理入库。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavAutoOrganizerV2.png"
-    plugin_version = "1.2.8"
+    plugin_version = "1.2.9"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "javautoorganizer_"
@@ -187,12 +187,14 @@ class JavAutoOrganizer(_PluginBase):
         self._watcher = Cloud115Watcher(self._data_dir / "cloud115.db")
         self._batch_offline = self._build_batch_offline_manager()
         tg_token = str(cfg.get("tg_bot_token", "") or "").strip()
+        tg_proxies = _resolve_proxy(proxy or None, use_mp_proxy)
+        tg_watch_dir_fn = lambda: (self._cloud_watch_dirs()[0] if self._cloud_watch_dirs() else "/云下载")
         if self._enabled and bool(cfg.get("tg_bot_enabled", False)) and tg_token:
             self._tg_bot = TgOfflineBot(
                 token=tg_token,
                 command=str(cfg.get("tg_bot_command", "/lx") or "/lx"),
                 allowed_chat_ids=str(cfg.get("tg_bot_chat_ids", "") or ""),
-                proxies=_resolve_proxy(proxy or None, use_mp_proxy),
+                proxies=tg_proxies,
                 get_batch_manager=lambda: self._batch_offline,
                 get_batch_options=lambda: {
                     "ed2k_only": bool((self._config or {}).get("batch_offline_ed2k_only", True)),
@@ -202,8 +204,22 @@ class JavAutoOrganizer(_PluginBase):
                     "cooldown_sec": int((self._config or {}).get("batch_offline_cooldown", 60) or 60),
                     "zip_pwd": str((self._config or {}).get("batch_offline_zip_pwd", "") or ""),
                 },
+                get_watch_dir=tg_watch_dir_fn,
             )
             self._tg_bot.start()
+
+        if bool(cfg.get("tg_bot_test_run_once", False)):
+            cfg["tg_bot_test_run_once"] = False
+            self._config = cfg
+            self.update_config(cfg)
+            test_bot = self._tg_bot or TgOfflineBot(
+                token=tg_token,
+                command=str(cfg.get("tg_bot_command", "/lx") or "/lx"),
+                allowed_chat_ids=str(cfg.get("tg_bot_chat_ids", "") or ""),
+                proxies=tg_proxies,
+                get_watch_dir=tg_watch_dir_fn,
+            )
+            threading.Thread(target=test_bot.send_test_message, daemon=True).start()
 
         if self._enabled:
             logger.info(
@@ -5064,6 +5080,9 @@ class JavAutoOrganizer(_PluginBase):
             ("external_tab", "外部联动", "mdi-connection"),
             ("mteam_tab", "馒头与清理", "mdi-download-box-outline"),
             ("tools_tab", "手动工具", "mdi-wrench-outline"),
+            ("offline_tab", "115 批量离线", "mdi-cloud-upload-outline"),
+            ("dedup_tab", "去重与清理", "mdi-broom"),
+            ("tgbot_tab", "TG 机器人", "mdi-robot-outline"),
         ]
 
         preview_cards = [
@@ -5519,144 +5538,132 @@ class JavAutoOrganizer(_PluginBase):
                             ),
                         ],
                     ),
-                    (
-                        "115 批量离线入库（ed2k / 磁力 · 流控断点）",
-                        "mdi-cloud-upload-outline",
-                        [
-                            _row(
-                                _field(
-                                    "VTextarea",
-                                    "batch_offline_links",
-                                    "粘贴离线链接（每行一条，可选）",
-                                    md=12,
-                                    rows=4,
-                                    placeholder="ed2k://|file|...\nmagnet:?xt=urn:btih:...",
-                                    hint="保存启动后将自动清空此输入框；大数据包建议用下方文件/压缩包路径",
-                                    persistentHint=True,
-                                ),
-                            ),
-                            _row(
-                                _field(
-                                    "VPathField",
-                                    "batch_offline_file",
-                                    "或选择 .txt / .zip 链接文件（可选）",
-                                    md=8,
-                                    storage="local",
-                                    placeholder="/config/plugins/JavOrganizer/links.zip",
-                                ),
-                                _field(
-                                    "VTextField",
-                                    "batch_offline_zip_pwd",
-                                    "ZIP 解压密码（可选）",
-                                    md=4,
-                                    type="password",
-                                    autocomplete="new-password",
-                                    placeholder="无密码可留空",
-                                ),
-                            ),
-                            _row(
-                                _switch("batch_offline_ed2k_only", "仅提交秒离线率最高的 ed2k", md=4),
-                                _switch("batch_offline_dedup", "包内 + 已有库双重去重", md=4),
-                                _switch("batch_offline_notify", "CK 失效 / 进度微信通知", md=4),
-                            ),
-                            _row(
-                                _field(
-                                    "VTextField",
-                                    "batch_offline_batch_size",
-                                    "每批链接数（1~100）",
-                                    md=4,
-                                    type="number",
-                                ),
-                                _field(
-                                    "VTextField",
-                                    "batch_offline_cooldown",
-                                    "批次间隔冷却（秒）",
-                                    md=4,
-                                    type="number",
-                                ),
-                                _field(
-                                    "VSelect",
-                                    "batch_offline_action",
-                                    "保存后批量离线操作",
-                                    md=4,
-                                    items=[
-                                        {"title": "不操作（保持当前状态）", "value": "none"},
-                                        {"title": "保存后启动 / 继续断点", "value": "start"},
-                                        {"title": "仅导入去重队列暂不启动", "value": "import"},
-                                        {"title": "暂停当前批量任务", "value": "pause"},
-                                        {"title": "重置并清空当前队列", "value": "reset"},
-                                    ],
-                                    hint="操作触发后会自动重置为「不操作」",
-                                    persistentHint=True,
-                                ),
-                            ),
-                        ],
-                    ),
-                    (
-                        "库内同番号同体积去重 & 清理无视频空目录",
-                        "mdi-broom",
-                        [
-                            _row(
-                                _field(
-                                    "VPathField",
-                                    "dedup_scan_dir",
-                                    "扫描去重目录（本地）",
-                                    md=12,
-                                    storage="local",
-                                    placeholder="/vol4/1000/4E16T/艾薇",
-                                    hint="递归扫描该目录下同番号且完全同体积的重复视频并保留 1 份，同时清理不含任何视频文件的空目录",
-                                    persistentHint=True,
-                                ),
-                            ),
-                            _row(
-                                _switch("dedup_clean_empty_dirs", "清理不包含视频文件的空目录", md=4),
-                                _switch("dedup_dry_run", "仅试运行预览（不实际删除）", md=4),
-                                _switch("dedup_run_once", "保存后立即执行去重与空目录清理", md=4),
-                            ),
-                        ],
-                    ),
-                    (
-                        "TG 机器人离线（独立 Bot Token）",
-                        "mdi-robot-outline",
-                        [
-                            _row(
-                                _switch("tg_bot_enabled", "启用独立 TG 机器人离线", md=4),
-                                _field(
-                                    "VTextField",
-                                    "tg_bot_command",
-                                    "触发命令",
-                                    md=4,
-                                    placeholder="/lx",
-                                    hint="在 TG 窗口发送「/lx 链接」或「/lx 进度 / 暂停 / 继续」",
-                                    persistentHint=True,
-                                ),
-                                _field(
-                                    "VTextField",
-                                    "tg_bot_chat_ids",
-                                    "允许的 Chat ID（可选）",
-                                    md=4,
-                                    placeholder="多个用英文逗号分隔，留空不限制",
-                                    hint="建议填写你自己的 TG Chat ID 防止他人误触发",
-                                    persistentHint=True,
-                                ),
-                            ),
-                            _row(
-                                _field(
-                                    "VTextField",
-                                    "tg_bot_token",
-                                    "Telegram Bot Token",
-                                    md=12,
-                                    type="password",
-                                    autocomplete="new-password",
-                                    placeholder="123456789:AAxxxxxxxxxxxxxxxxxxxxxxxxx",
-                                    hint="从 @BotFather 获取 Bot Token；支持发送磁力/ed2k 链接或 .txt/.zip 附件自动去重提交 115 离线（自动复用插件代理）",
-                                    persistentHint=True,
-                                ),
-                            ),
-                        ],
-                    ),
                 ],
             ),
+        ]
+
+        offline_tab_panel = [
+            *_section_header("115 批量离线入库", "支持粘贴 ed2k / 磁力链接或选择 .txt / .zip 压缩包，自动双重去重、分批提交与流控断点续跑。"),
+            _row(
+                _field(
+                    "VTextarea",
+                    "batch_offline_links",
+                    "粘贴离线链接（每行一条，可选）",
+                    md=12,
+                    rows=4,
+                    placeholder="ed2k://|file|...\nmagnet:?xt=urn:btih:...",
+                    hint="保存启动后将自动清空此输入框；大数据包建议用下方文件/压缩包路径",
+                    persistentHint=True,
+                ),
+            ),
+            _row(
+                _field(
+                    "VPathField",
+                    "batch_offline_file",
+                    "或选择 .txt / .zip 链接文件（可选）",
+                    md=8,
+                    storage="local",
+                    placeholder="/config/plugins/JavOrganizer/links.zip",
+                ),
+                _field(
+                    "VTextField",
+                    "batch_offline_zip_pwd",
+                    "ZIP 解压密码（可选）",
+                    md=4,
+                    type="password",
+                    autocomplete="new-password",
+                    placeholder="无密码可留空",
+                ),
+            ),
+            _row(
+                _switch("batch_offline_ed2k_only", "仅提交秒离线率最高的 ed2k", md=4),
+                _switch("batch_offline_dedup", "包内 + 已有库双重去重", md=4),
+                _switch("batch_offline_notify", "CK 失效 / 进度微信通知", md=4),
+            ),
+            _row(
+                _field("VTextField", "batch_offline_batch_size", "每批链接数（1~100）", md=4, type="number"),
+                _field("VTextField", "batch_offline_cooldown", "批次间隔冷却（秒）", md=4, type="number"),
+                _field(
+                    "VSelect",
+                    "batch_offline_action",
+                    "保存后批量离线操作",
+                    md=4,
+                    items=[
+                        {"title": "不操作（保持当前状态）", "value": "none"},
+                        {"title": "保存后启动 / 继续断点", "value": "start"},
+                        {"title": "仅导入去重队列暂不启动", "value": "import"},
+                        {"title": "暂停当前批量任务", "value": "pause"},
+                        {"title": "重置并清空当前队列", "value": "reset"},
+                    ],
+                    hint="操作触发后会自动重置为「不操作」",
+                    persistentHint=True,
+                ),
+            ),
+        ]
+
+        dedup_tab_panel = [
+            *_section_header("库内去重与空目录清理", "递归扫描本地媒体库，删除同番号且完全同体积的重复视频，并清理不含任何视频文件的空目录。"),
+            _row(
+                _field(
+                    "VPathField",
+                    "dedup_scan_dir",
+                    "扫描去重目录（本地）",
+                    md=12,
+                    storage="local",
+                    placeholder="/vol4/1000/4E16T/艾薇",
+                    hint="递归扫描该目录下同番号且完全同体积的重复视频并保留 1 份，同时清理不含任何视频文件的空目录",
+                    persistentHint=True,
+                ),
+            ),
+            _row(
+                _switch("dedup_clean_empty_dirs", "清理不包含视频文件的空目录", md=4),
+                _switch("dedup_dry_run", "仅试运行预览（不实际删除）", md=4),
+                _switch("dedup_run_once", "保存后立即执行去重与空目录清理", md=4),
+            ),
+        ]
+
+        tgbot_tab_panel = [
+            *_section_header("TG 机器人离线（独立 Bot Token）", "在 Telegram 机器人窗口直接发送磁力/ed2k链接或 .txt/.zip 附件即可自动去重并提交 115 离线，完成后自动回传结果。"),
+            _row(
+                _switch("tg_bot_enabled", "启用独立 TG 机器人离线", md=4),
+                _switch("tg_bot_test_run_once", "保存后发送 TG 测试消息", md=4),
+                _field(
+                    "VTextField",
+                    "tg_bot_command",
+                    "触发命令",
+                    md=4,
+                    placeholder="/lx",
+                    hint="私聊直接发链接也会自动离线",
+                    persistentHint=True,
+                ),
+            ),
+            _row(
+                _field(
+                    "VTextField",
+                    "tg_bot_chat_ids",
+                    "允许的 Chat ID（可选）",
+                    md=6,
+                    placeholder="多个用英文逗号分隔，留空不限制",
+                    hint="建议填写你自己的 TG Chat ID 防止他人误触发（测试消息也会发往此处）",
+                    persistentHint=True,
+                ),
+                _field(
+                    "VTextField",
+                    "tg_bot_token",
+                    "Telegram Bot Token",
+                    md=6,
+                    type="password",
+                    autocomplete="new-password",
+                    placeholder="123456789:AAxxxxxxxxxxxxxxxxxxxxxxxxx",
+                    hint="从 @BotFather 获取；自动复用插件代理",
+                    persistentHint=True,
+                ),
+            ),
+            {
+                "component": "VAlert",
+                "props": {"type": "info", "variant": "tonal", "class": "mt-2 text-body-2", "title": "TG 机器人斜杠菜单与常用命令说明"},
+                "text": "• /lx <链接>（或直接发送 ed2k/magnet 链接 / .txt / .zip 文件）：自动去重加入 115 离线队列并回复任务状态与完成通知\n• /status：查看当前 115 批量离线进度  |  • /pause：暂停任务  |  • /resume：继续任务\n• /menu：弹出底部常用快捷按钮（离线进度 / 暂停 / 继续 / 帮助）  |  • /help：查看使用帮助",
+            },
         ]
 
         def _naming_preview_expr(
@@ -5953,6 +5960,9 @@ class JavAutoOrganizer(_PluginBase):
             "external_tab": external_tab_panel,
             "mteam_tab": mteam_tab_panel,
             "tools_tab": tools_tab_panel,
+            "offline_tab": offline_tab_panel,
+            "dedup_tab": dedup_tab_panel,
+            "tgbot_tab": tgbot_tab_panel,
         }
 
         return [
@@ -6101,6 +6111,7 @@ class JavAutoOrganizer(_PluginBase):
             "dedup_dry_run": False,
             "dedup_run_once": False,
             "tg_bot_enabled": False,
+            "tg_bot_test_run_once": False,
             "tg_bot_token": "",
             "tg_bot_chat_ids": "",
             "tg_bot_command": "/lx",

@@ -2,12 +2,12 @@
 from __future__ import annotations
 
 import logging
-import re
 import tempfile
 import threading
 import time
+import uuid
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional, Set
+from typing import Any, Callable, Dict, Optional, Set, Tuple
 
 import requests
 
@@ -28,6 +28,7 @@ class TgOfflineBot:
         proxies: Optional[Dict[str, str]] = None,
         get_batch_manager: Optional[Callable[[], Any]] = None,
         get_batch_options: Optional[Callable[[], Dict[str, Any]]] = None,
+        get_watch_dir: Optional[Callable[[], str]] = None,
     ):
         self.token = str(token or "").strip()
         cmd = str(command or "/lx").strip()
@@ -40,6 +41,7 @@ class TgOfflineBot:
         self.proxies = proxies
         self._get_batch_manager = get_batch_manager
         self._get_batch_options = get_batch_options
+        self._get_watch_dir = get_watch_dir
 
         self._stop_event = threading.Event()
         self._thread: Optional[threading.Thread] = None
@@ -91,6 +93,70 @@ class TgOfflineBot:
         if self._thread and self._thread.is_alive():
             self._thread.join(timeout=3.0)
         self._thread = None
+
+    def send_test_message(self) -> Tuple[bool, str]:
+        """Verify Bot Token via getMe and send a test message to configured Chat IDs."""
+        if not self.token:
+            return False, "未填写 Telegram Bot Token"
+        try:
+            r = self._session.get(f"{self._base_url}/getMe", proxies=self.proxies, timeout=15)
+            data = r.json() if r.ok else {}
+            if not data.get("ok"):
+                return False, f"Bot Token 校验失败: {data.get('description', r.status_code)}"
+            username = (data.get("result") or {}).get("username") or "unknown"
+            watch_dir = self._get_watch_dir() if self._get_watch_dir else "/云下载"
+            if self.allowed_chat_ids:
+                for cid in self.allowed_chat_ids:
+                    self._send_message(
+                        cid,
+                        f"✅ TG 离线机器人连接测试成功！\n"
+                        f"🤖 机器人: @{username}\n"
+                        f"📁 默认离线路径: {watch_dir}\n"
+                        f"💡 直接发送磁力/ed2k链接或点击 /menu 即可使用",
+                        with_menu=True,
+                    )
+                logger.info(f"[JavOrganizer] TG 机器人测试成功 (@{username})，已发送测试消息至 {list(self.allowed_chat_ids)}")
+                return True, f"已向 {len(self.allowed_chat_ids)} 个 Chat ID 发送测试消息 (@{username})"
+            logger.info(f"[JavOrganizer] TG 机器人 Token 校验成功 (@{username})，未填写 Chat ID 无法主动发测试消息")
+            return True, f"Token 有效 (@{username})；请填写 Chat ID 或直接在 TG 给机器人发 /menu 测试"
+        except Exception as e:
+            logger.warning(f"[JavOrganizer] TG 机器人测试异常: {e}")
+            return False, f"连接异常: {e}"
+
+    def _watch_and_notify_completion(
+        self,
+        chat_id: Any,
+        mgr: Any,
+        watch_dir: str,
+        baseline_submitted: int,
+        baseline_failed: int,
+    ) -> None:
+        """Wait for active BatchOfflineManager run to finish and send completion summary to TG."""
+        deadline = time.time() + 1800
+        # Give worker thread a moment to enter running=True
+        time.sleep(1.5)
+        while not self._stop_event.is_set() and time.time() < deadline:
+            st = mgr.get_status()
+            if not st.get("running"):
+                sub_delta = max(0, int(st.get("submitted", 0) or 0) - baseline_submitted)
+                fail_delta = max(0, int(st.get("failed", 0) or 0) - baseline_failed)
+                if st.get("paused") and st.get("pause_reason"):
+                    self._send_message(
+                        chat_id,
+                        f"⏸ 转存/离线任务已暂停\n"
+                        f"📝 本次离线: 成功 {sub_delta}，失败 {fail_delta}\n"
+                        f"📁 离线路径: {watch_dir}\n"
+                        f"⚠️ 原因: {st.get('pause_reason')}",
+                    )
+                else:
+                    self._send_message(
+                        chat_id,
+                        f"✅ 转存/离线任务完成\n"
+                        f"📝 成功离线 {sub_delta} 个，失败 {fail_delta} 个\n"
+                        f"📁 离线路径: {watch_dir}",
+                    )
+                return
+            time.sleep(2.5)
 
     def _send_message(self, chat_id: Any, text: str, with_menu: bool = False) -> None:
         if not self.token or not chat_id or not text:
@@ -298,15 +364,35 @@ class TgOfflineBot:
             self._send_message(chat_id, f"❌ 导入失败: {imp.get('message', '未知错误')}")
             return
 
+        before_st = mgr.get_status()
+        base_sub = int(before_st.get("submitted", 0) or 0)
+        base_fail = int(before_st.get("failed", 0) or 0)
+        watch_dir = self._get_watch_dir() if self._get_watch_dir else "/云下载"
+        task_id = uuid.uuid4().hex[:6]
+
         start_res = mgr.start_or_resume(
             batch_size=int(opts.get("batch_size", 85) or 85),
             cooldown_sec=int(opts.get("cooldown_sec", 60) or 60),
             notify=bool(opts.get("notify", True)),
         )
+        added_cnt = int(imp.get("added", 0) or 0)
+        raw_cnt = int(imp.get("raw_count", added_cnt) or added_cnt)
+        queue_pos = max(1, int(before_st.get("total", 0) or 0) - int(before_st.get("next_index", 0) or 0) + 1)
         self._send_message(
             chat_id,
-            f"✅ {imp.get('message')}\n🚀 {start_res.get('message', '已提交 115 批量离线队列')}",
+            f"⏳ 转存/离线任务已加入队列\n"
+            f"🆔 任务ID: {task_id}\n"
+            f"📥 离线链接: {raw_cnt} 个（去重后 {added_cnt} 个）\n"
+            f"📁 离线路径: {watch_dir}\n"
+            f"⏳ 队列位置: {queue_pos}\n"
+            f"处理完成后会自动通知你",
         )
+        if start_res.get("started") or mgr.get_status().get("running"):
+            threading.Thread(
+                target=self._watch_and_notify_completion,
+                args=(chat_id, mgr, watch_dir, base_sub, base_fail),
+                daemon=True,
+            ).start()
 
     def _poll_loop(self) -> None:
         while not self._stop_event.is_set():

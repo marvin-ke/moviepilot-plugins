@@ -93,7 +93,7 @@ class JavAutoOrganizer(_PluginBase):
     plugin_name = "番号刮削与整理"
     plugin_desc = "自动识别、多源刮削、本地/115 整理入库。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavAutoOrganizerV2.png"
-    plugin_version = "1.2.4"
+    plugin_version = "1.2.5"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "javautoorganizer_"
@@ -228,6 +228,19 @@ class JavAutoOrganizer(_PluginBase):
                         },
                         daemon=True,
                     ).start()
+            if bool(cfg.get("dedup_run_once", False)):
+                dedup_dirs = str(cfg.get("dedup_scan_dir", "") or "").strip() or self._default_target_root()
+                dedup_empty = bool(cfg.get("dedup_clean_empty_dirs", True))
+                dedup_dry = bool(cfg.get("dedup_dry_run", False))
+                cfg["dedup_run_once"] = False
+                self._config = cfg
+                self.update_config(cfg)
+                threading.Thread(
+                    target=self.run_local_dedup_and_clean_empty,
+                    args=(dedup_dirs,),
+                    kwargs={"clean_empty": dedup_empty, "dry_run": dedup_dry},
+                    daemon=True,
+                ).start()
             if bool(cfg.get("batch_retranslate_run_once", False)):
                 bt_since = str(cfg.get("batch_retranslate_since", "2026-12-01 19:30:00") or "2026-12-01 19:30:00").strip()
                 bt_rescrape = bool(cfg.get("batch_retranslate_rescrape_missing", True))
@@ -1012,25 +1025,30 @@ class JavAutoOrganizer(_PluginBase):
                 if target_storage == "local":
                     dest_path_obj = Path(file_abs)
                     on_exists_mode = self._dest_on_exists_mode()
+                    src_size = self._local_file_size(local_file)
+                    dup_in_lib = None
+                    if not (dest_path_obj.exists() or dest_path_obj.is_symlink()):
+                        dup_in_lib = self._find_local_library_same_num_same_size(parsed.number, src_size, exclude_path=local_file)
                     same_inode = False
-                    if dest_path_obj.exists() or dest_path_obj.is_symlink():
+                    if dest_path_obj.exists() or dest_path_obj.is_symlink() or dup_in_lib is not None:
+                        conflict_target = dest_path_obj if (dest_path_obj.exists() or dest_path_obj.is_symlink()) else dup_in_lib
                         try:
-                            same_inode = local_file.resolve() == dest_path_obj.resolve()
+                            same_inode = bool(conflict_target and local_file.resolve() == conflict_target.resolve())
                         except OSError:
                             same_inode = False
                         if not same_inode:
-                            if on_exists_mode == "skip":
-                                logger.info(f"[JavOrganizer] 目标文件已存在，跳过本地整理 ({parsed.number}): {file_abs}")
-                                res_out = {"success": True, "skipped": True, "reason": "dest_exists", "number": parsed.number, "dest": file_abs, "storage": "local"}
+                            if on_exists_mode == "skip" or (dup_in_lib is not None and on_exists_mode == "rename_diff_size"):
+                                logger.info(f"[JavOrganizer] 库内已存在同番号同体积视频，跳过本地整理 ({parsed.number}): {conflict_target}")
+                                res_out = {"success": True, "skipped": True, "reason": "dest_exists_same_size" if dup_in_lib else "dest_exists", "number": parsed.number, "dest": str(conflict_target), "storage": "local"}
                                 return res_out
                             if on_exists_mode == "move_dup":
                                 moved_dup = self._move_local_dup_to_dir(local_file, parsed_number=parsed.number)
-                                res_out = {"success": True, "skipped": True, "reason": "moved_to_dup_dir", "number": parsed.number, "dest": moved_dup or file_abs, "storage": "local"}
+                                res_out = {"success": True, "skipped": True, "reason": "moved_to_dup_dir", "number": parsed.number, "dest": moved_dup or str(conflict_target), "storage": "local"}
                                 return res_out
-                            if on_exists_mode == "overwrite":
+                            if on_exists_mode == "overwrite" and (dest_path_obj.exists() or dest_path_obj.is_symlink()):
                                 logger.info(f"[JavOrganizer] 本地整理覆盖删除原目标文件 ({parsed.number}): {file_abs}")
                                 dest_path_obj.unlink()
-                            elif on_exists_mode in ("rename_diff_size", "rename"):
+                            elif on_exists_mode in ("rename_diff_size", "rename") and (dest_path_obj.exists() or dest_path_obj.is_symlink()):
                                 def _lookup_auto_local(nm: str) -> Tuple[bool, Optional[int]]:
                                     cand = dest_path_obj.parent / nm
                                     if not (cand.exists() or cand.is_symlink()):
@@ -3508,6 +3526,157 @@ class JavAutoOrganizer(_PluginBase):
                 return None, "dest_exists_same_size", cand_name
         return None, "dest_exists", dest_name
 
+    def _local_library_roots(self) -> List[Path]:
+        roots: List[Path] = []
+        seen = set()
+        candidates = [self._default_target_root()]
+        for ln in (self._routing_rules_text() or "").splitlines():
+            if "=>" in ln:
+                rhs = ln.split("=>", 1)[1].strip()
+                base = rhs.split("{", 1)[0].rstrip("/")
+                if base:
+                    candidates.append(base)
+        for c in candidates:
+            p = Path(c)
+            key = str(p)
+            if key not in seen and p.exists() and p.is_dir():
+                seen.add(key)
+                roots.append(p)
+        return roots
+
+    def _find_local_library_same_num_same_size(
+        self, parsed_number: str, src_size: Optional[int], exclude_path: Optional[Path] = None
+    ) -> Optional[Path]:
+        """Search local library roots for a video file with the same parsed number and exact same byte size."""
+        if not parsed_number or src_size is None:
+            return None
+        target_num = parsed_number.strip().upper()
+        ex_resolved = None
+        if exclude_path is not None:
+            try:
+                ex_resolved = exclude_path.resolve()
+            except OSError:
+                ex_resolved = exclude_path
+        for root in self._local_library_roots():
+            try:
+                for fp in root.rglob("*"):
+                    if not fp.is_file() or not is_video_file(fp):
+                        continue
+                    try:
+                        if ex_resolved is not None and fp.resolve() == ex_resolved:
+                            continue
+                        if fp.stat().st_size != int(src_size):
+                            continue
+                    except OSError:
+                        continue
+                    p = parse_file(fp)
+                    if p and p.number.upper() == target_num:
+                        return fp
+            except Exception:
+                continue
+        return None
+
+    def run_local_dedup_and_clean_empty(
+        self,
+        scan_dirs_text: str,
+        clean_empty: bool = True,
+        dry_run: bool = False,
+    ) -> Dict[str, Any]:
+        """Deduplicate local videos sharing same parsed number & exact byte size, then remove folders without videos."""
+        raw_dirs = [d.strip() for d in str(scan_dirs_text or "").replace("\n", ",").split(",") if d.strip()]
+        if not raw_dirs:
+            raw_dirs = [self._default_target_root()]
+
+        total_videos = 0
+        dup_deleted = 0
+        empty_deleted = 0
+        dup_items: List[dict] = []
+        empty_dirs: List[str] = []
+
+        for d_str in raw_dirs:
+            root = Path(d_str)
+            if not root.exists() or not root.is_dir():
+                logger.warning(f"[JavOrganizer] 去重目录不存在，跳过: {d_str}")
+                continue
+
+            groups: Dict[Tuple[str, int], List[Path]] = {}
+            for fp in root.rglob("*"):
+                if not fp.is_file() or not is_video_file(fp):
+                    continue
+                sz = self._local_file_size(fp)
+                if sz is None:
+                    continue
+                total_videos += 1
+                p = parse_file(fp)
+                if not p:
+                    continue
+                groups.setdefault((p.number.upper(), sz), []).append(fp)
+
+            def _keep_score(fp: Path) -> Tuple[int, int, float]:
+                has_nfo = 1 if any(fp.parent.glob("*.nfo")) else 0
+                has_poster = 1 if any(fp.parent.glob("*poster*.jpg")) else 0
+                try:
+                    mtime = fp.stat().st_mtime
+                except OSError:
+                    mtime = 0.0
+                return (-(has_nfo + has_poster), len(str(fp)), mtime)
+
+            for (num, sz), files in groups.items():
+                if len(files) <= 1:
+                    continue
+                files_sorted = sorted(files, key=_keep_score)
+                keep_fp = files_sorted[0]
+                for dup_fp in files_sorted[1:]:
+                    if not dry_run:
+                        try:
+                            stem = dup_fp.stem
+                            dup_fp.unlink()
+                            if not self._has_other_local_video_with_stem(dup_fp.parent, stem):
+                                for sf in list(dup_fp.parent.iterdir()):
+                                    if sf.is_file() and not is_video_file(sf) and sf.stem.startswith(stem):
+                                        try:
+                                            sf.unlink()
+                                        except OSError:
+                                            pass
+                        except Exception as e:
+                            logger.warning(f"[JavOrganizer] 删除重复视频失败 ({dup_fp}): {e}")
+                            continue
+                    dup_deleted += 1
+                    dup_items.append({"number": num, "size": sz, "deleted": str(dup_fp), "kept": str(keep_fp)})
+                    logger.info(f"[JavOrganizer] {'[试运行] ' if dry_run else ''}删除同番号同体积重复视频 ({num}, {sz}B): {dup_fp} (保留: {keep_fp})")
+
+            if clean_empty:
+                for dirpath, _, _ in os.walk(root, topdown=False):
+                    dp = Path(dirpath)
+                    try:
+                        if dp.resolve() == root.resolve():
+                            continue
+                    except OSError:
+                        continue
+                    try:
+                        has_video = any(x.is_file() and is_video_file(x) for x in dp.rglob("*"))
+                    except OSError:
+                        has_video = True
+                    if not has_video:
+                        if not dry_run:
+                            shutil.rmtree(dp, ignore_errors=True)
+                        empty_deleted += 1
+                        empty_dirs.append(str(dp))
+                        logger.info(f"[JavOrganizer] {'[试运行] ' if dry_run else ''}清理无视频空目录: {dp}")
+
+        logger.info(
+            f"[JavOrganizer] 库内去重与空目录清理完成 (dry_run={dry_run}): 扫描视频={total_videos}, 清理重复={dup_deleted}, 清理空目录={empty_deleted}"
+        )
+        return {
+            "success": True,
+            "dry_run": dry_run,
+            "total_videos": total_videos,
+            "dup_deleted": dup_deleted,
+            "empty_deleted": empty_deleted,
+            "dup_items": dup_items[:100],
+            "empty_dirs": empty_dirs[:100],
+        }
+
     def _move_local_dup_to_dir(self, src_local: Path, parsed_number: str = "", sibling_subs: Optional[List[Any]] = None) -> Optional[str]:
         """Move a duplicate local source video (and sibling subtitles) to the configured duplicate directory."""
         dup_dir_raw = str((getattr(self, "_config", None) or {}).get("dup_move_dir", "") or "").strip()
@@ -4213,11 +4382,17 @@ class JavAutoOrganizer(_PluginBase):
                 refreshed_only = False
                 is_same_file_rename_noop = same_local_dir and src_local_path.name == dst_local_path.name
                 dest_occupied = (not is_same_file_rename_noop) and (dst_local_path.exists() or dst_local_path.is_symlink())
-                if dest_occupied:
-                    if on_exists_mode == "skip":
-                        msg = f"目标文件已存在，跳过防止覆盖: {dest_file_abs}"
+                dup_in_lib = None
+                if not dest_occupied:
+                    dup_in_lib = self._find_local_library_same_num_same_size(
+                        parsed.number, self._local_file_size(src_local_path), exclude_path=src_local_path
+                    )
+                if dest_occupied or dup_in_lib is not None:
+                    conflict_show = dest_file_abs if dest_occupied else str(dup_in_lib)
+                    if on_exists_mode == "skip" or (dup_in_lib is not None and on_exists_mode == "rename_diff_size"):
+                        msg = f"库内已存在同番号同体积视频，跳过防止重复: {conflict_show}"
                         self._record_manual_outcome(
-                            results, "跳过", parsed.number, meta.display_title, str(src_local_path), dest_file_abs, src_folder, "dest_exists", msg
+                            results, "跳过", parsed.number, meta.display_title, str(src_local_path), conflict_show, src_folder, "dest_exists_same_size" if dup_in_lib else "dest_exists", msg
                         )
                         continue
                     if on_exists_mode == "move_dup":
@@ -4225,13 +4400,13 @@ class JavAutoOrganizer(_PluginBase):
                         msg = (
                             f"目标已存在，已将重复源文件移至: {moved_dup}"
                             if moved_dup
-                            else f"目标已存在且未配置「重复文件移至目录」，跳过: {dest_file_abs}"
+                            else f"目标已存在且未配置「重复文件移至目录」，跳过: {conflict_show}"
                         )
                         self._record_manual_outcome(
-                            results, "跳过", parsed.number, meta.display_title, str(src_local_path), moved_dup or dest_file_abs, src_folder, "moved_to_dup_dir" if moved_dup else "dest_exists", msg
+                            results, "跳过", parsed.number, meta.display_title, str(src_local_path), moved_dup or conflict_show, src_folder, "moved_to_dup_dir" if moved_dup else "dest_exists", msg
                         )
                         continue
-                    if on_exists_mode == "refresh":
+                    if dest_occupied and on_exists_mode == "refresh":
                         refreshed_only = True
                         logger.info(f"[JavOrganizer] 手动整理目标已存在，仅刷新本地元数据与角标 ({parsed.number}): {dest_file_abs}")
                     elif on_exists_mode == "overwrite":
@@ -5371,6 +5546,29 @@ class JavAutoOrganizer(_PluginBase):
                             ),
                         ],
                     ),
+                    (
+                        "库内同番号同体积去重 & 清理无视频空目录",
+                        "mdi-broom",
+                        [
+                            _row(
+                                _field(
+                                    "VPathField",
+                                    "dedup_scan_dir",
+                                    "扫描去重目录（本地）",
+                                    md=12,
+                                    storage="local",
+                                    placeholder="/vol4/1000/4E16T/艾薇",
+                                    hint="递归扫描该目录下同番号且完全同体积的重复视频并保留 1 份，同时清理不含任何视频文件的空目录",
+                                    persistentHint=True,
+                                ),
+                            ),
+                            _row(
+                                _switch("dedup_clean_empty_dirs", "清理不包含视频文件的空目录", md=4),
+                                _switch("dedup_dry_run", "仅试运行预览（不实际删除）", md=4),
+                                _switch("dedup_run_once", "保存后立即执行去重与空目录清理", md=4),
+                            ),
+                        ],
+                    ),
                 ],
             ),
         ]
@@ -5812,6 +6010,10 @@ class JavAutoOrganizer(_PluginBase):
             "manual_rescrape_sub_only": False,
             "dest_on_exists": "rename_diff_size",
             "dup_move_dir": "",
+            "dedup_scan_dir": "/vol4/1000/4E16T/艾薇",
+            "dedup_clean_empty_dirs": True,
+            "dedup_dry_run": False,
+            "dedup_run_once": False,
             "manual_rescrape_refresh_artwork": True,
             "manual_rescrape_sync_emby": True,
             "manual_rescrape_run_once": False,

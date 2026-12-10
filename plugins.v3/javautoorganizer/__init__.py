@@ -94,7 +94,7 @@ class JavAutoOrganizer(_PluginBase):
     plugin_name = "番号刮削与整理"
     plugin_desc = "自动识别、多源刮削、本地/115 整理入库。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavAutoOrganizerV2.png"
-    plugin_version = "1.3.1"
+    plugin_version = "1.3.2"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "javautoorganizer_"
@@ -115,6 +115,7 @@ class JavAutoOrganizer(_PluginBase):
         self._mteam_store: Optional[MTeamStore] = None
         self._batch_offline: Optional[BatchOfflineManager] = None
         self._tg_bot: Optional[TgOfflineBot] = None
+        self._tg_last_reported_total_ok: Optional[int] = None
         self._scan_lock = _GLOBAL_SCAN_LOCK
         self._local_scan_lock = _GLOBAL_LOCAL_SCAN_LOCK
         self._mteam_lock = threading.Lock()
@@ -559,6 +560,21 @@ class JavAutoOrganizer(_PluginBase):
                     "kwargs": {},
                 }
             )
+        progress_mins = int(self._config.get("tg_bot_progress_interval", 30) or 30)
+        if (
+            bool(self._config.get("tg_bot_enabled", False))
+            and bool(self._config.get("tg_bot_progress_enabled", True))
+            and progress_mins > 0
+        ):
+            services.append(
+                {
+                    "id": "JavOrganizerTgProgress",
+                    "name": "TG 离线与刮削进度定时播报",
+                    "trigger": IntervalTrigger(minutes=max(1, progress_mins)),
+                    "func": self.run_tg_progress_report,
+                    "kwargs": {},
+                }
+            )
         if not bool(self._config.get("local_watch_enabled", False)) and self._watch_local_dirs():
             services.append(
                 {
@@ -837,6 +853,55 @@ class JavAutoOrganizer(_PluginBase):
             return custom
         dirs = self._cloud115_watch_dirs()
         return dirs[0] if dirs else "/云下载"
+
+    def run_tg_progress_report(self) -> Dict[str, Any]:
+        """Periodically push 115 batch offline and scraping progress to TG Bot."""
+        if not self._enabled or not self._tg_bot:
+            return {"sent": 0, "reason": "disabled"}
+        if not getattr(self._tg_bot, "allowed_chat_ids", None):
+            return {"sent": 0, "reason": "no_chat_ids"}
+
+        bo = self._batch_offline.get_status() if self._batch_offline else {}
+        summary = self._get_history_summary()
+        total_items = int(bo.get("total_items", 0) or 0)
+        next_idx = int(bo.get("next_index", 0) or 0)
+        total_ok = int(summary.get("total_ok", 0) or 0)
+        today_ok = int(summary.get("today_ok", 0) or 0)
+        scrape_fail = int(summary.get("fail_count", 0) or 0)
+        watch_now = int(bo.get("watch_items_now", 0) or 0)
+
+        is_bo_active = bool(bo.get("running")) or (bo.get("status") == "paused" and total_items > 0)
+        has_new_scrape = self._tg_last_reported_total_ok is not None and total_ok > self._tg_last_reported_total_ok
+        has_pending_watch = total_items > 0 and watch_now > 0
+
+        if not (is_bo_active or has_new_scrape or has_pending_watch):
+            self._tg_last_reported_total_ok = total_ok
+            return {"sent": 0, "reason": "idle"}
+
+        status_map = {"running": "运行中", "paused": "已暂停", "done": "已全部提交", "idle": "空闲"}
+        st_cn = status_map.get(str(bo.get("status") or "idle"), str(bo.get("status") or "未知"))
+        pct = round((next_idx / total_items) * 100, 1) if total_items > 0 else 0.0
+        interval_mins = max(1, int((self._config or {}).get("tg_bot_progress_interval", 30) or 30))
+        watch_dir = self._offline_target_dir()
+
+        lines = [
+            f"📊 115 离线与刮削进度播报（每 {interval_mins} 分钟）",
+            "━━━━━━━━━━━━━━",
+            f"📥 批量离线：{st_cn}",
+            f"• 队列进度：{next_idx}/{total_items}（{pct}%，第 {bo.get('batches_done', 0)}/{bo.get('total_batches', 0)} 批）",
+            f"• 已提交：{bo.get('submitted', 0)} | 已存在：{bo.get('already_in_115', 0)} | 失败：{bo.get('failed_count', 0)}",
+            f"• 离线目录：{watch_dir}（当前待处理 {watch_now} 项）",
+            "━━━━━━━━━━━━━━",
+            "🎬 刮削整理进度：",
+            f"• 今日入库：{today_ok} 部 | 累计入库：{total_ok} 部 | 失败：{scrape_fail}",
+        ]
+        paused_reason = str(bo.get("paused_reason") or "").strip()
+        if paused_reason:
+            lines.append(f"⏸ 暂停原因：{paused_reason}")
+
+        sent = self._tg_bot.send_broadcast("\n".join(lines))
+        self._tg_last_reported_total_ok = total_ok
+        return {"sent": sent, "total_ok": total_ok, "next_index": next_idx, "total_items": total_items}
 
     def _cloud115_exclude_dirs(self) -> List[str]:
         raw = str(
@@ -5681,6 +5746,19 @@ class JavAutoOrganizer(_PluginBase):
                     persistentHint=True,
                 ),
             ),
+            _row(
+                _switch("tg_bot_progress_enabled", "定时推送离线与刮削进度", md=6),
+                _field(
+                    "VTextField",
+                    "tg_bot_progress_interval",
+                    "进度推送间隔（分钟）",
+                    md=6,
+                    type="number",
+                    placeholder="30",
+                    hint="批量离线或刮削进行中每隔多少分钟推送一次进度到 TG（默认 30 分钟，填 0 关闭）",
+                    persistentHint=True,
+                ),
+            ),
             {
                 "component": "VAlert",
                 "props": {"type": "info", "variant": "tonal", "class": "mt-2 text-body-2", "title": "TG 机器人斜杠菜单与常用命令说明"},
@@ -6137,6 +6215,8 @@ class JavAutoOrganizer(_PluginBase):
             "tg_bot_token": "",
             "tg_bot_chat_ids": "",
             "tg_bot_command": "/lx",
+            "tg_bot_progress_enabled": True,
+            "tg_bot_progress_interval": 30,
             "manual_rescrape_refresh_artwork": True,
             "manual_rescrape_sync_emby": True,
             "manual_rescrape_run_once": False,

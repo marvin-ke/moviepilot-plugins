@@ -123,6 +123,19 @@ class TgOfflineBot:
             logger.warning(f"[JavOrganizer] TG 机器人测试异常: {e}")
             return False, f"连接异常: {e}"
 
+    def send_broadcast(self, text: str) -> int:
+        """Send a notification message to all configured allowed_chat_ids."""
+        if not self.token or not self.allowed_chat_ids or not str(text or "").strip():
+            return 0
+        sent = 0
+        for cid in list(self.allowed_chat_ids):
+            try:
+                self._send_message(cid, text)
+                sent += 1
+            except Exception as e:
+                logger.debug(f"[JavOrganizer] TG 定时播报发送失败 ({cid}): {e}")
+        return sent
+
     def _watch_and_notify_completion(
         self,
         chat_id: Any,

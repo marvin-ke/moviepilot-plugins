@@ -93,7 +93,7 @@ class JavAutoOrganizer(_PluginBase):
     plugin_name = "番号刮削与整理"
     plugin_desc = "自动识别、多源刮削、本地/115 整理入库。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavAutoOrganizerV2.png"
-    plugin_version = "1.2.1"
+    plugin_version = "1.2.2"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "javautoorganizer_"
@@ -207,6 +207,8 @@ class JavAutoOrganizer(_PluginBase):
                 manual_on_exists = str(cfg.get("manual_rescrape_on_exists", "skip") or "skip").strip().lower()
                 refresh_art = bool(cfg.get("manual_rescrape_refresh_artwork", True))
                 sync_emby = bool(cfg.get("manual_rescrape_sync_emby", True))
+                in_place = bool(cfg.get("manual_rescrape_in_place", False))
+                sub_only = bool(cfg.get("manual_rescrape_sub_only", False))
                 cfg["manual_rescrape_run_once"] = False
                 self._config = cfg
                 self.update_config(cfg)
@@ -221,6 +223,8 @@ class JavAutoOrganizer(_PluginBase):
                             "force_scrape": True,
                             "forced_tag": manual_tag,
                             "on_exists": manual_on_exists,
+                            "in_place": in_place,
+                            "sub_only": sub_only,
                         },
                         daemon=True,
                     ).start()
@@ -3437,6 +3441,8 @@ class JavAutoOrganizer(_PluginBase):
         force_scrape: bool = True,
         forced_tag: str = "",
         on_exists: str = "skip",
+        in_place: bool = False,
+        sub_only: bool = False,
     ) -> Dict[str, Any]:
         """Scan specified local or 115 directories and organize/route videos into target library with metadata, artwork & cleanup."""
         if not self._scraper or not self._translator:
@@ -3574,12 +3580,125 @@ class JavAutoOrganizer(_PluginBase):
                 if forced_tag:
                     apply_forced_feature_tag(parsed, forced_tag)
 
+                old_stem = PurePosixPath(video_item.name).stem
+                use_crack_model = bool(self._config.get("watermark_crack_model", True))
+
+                # Branch 0A: 仅下载字幕（不重刮封面与 NFO，不移动改名）
+                if sub_only:
+                    sub_finder = getattr(self, "_sub_finder", None)
+                    if not sub_finder:
+                        self._record_manual_outcome(
+                            results, "失败", parsed.number, "", video_item.path, video_item.path, src_folder, "no_sub_finder", "字幕模块未初始化"
+                        )
+                        continue
+                    local_video_p = Path(video_item.path) if is_local_source else None
+                    exp_dur = probe_video_duration_sec(local_video_p) if (local_video_p and local_video_p.exists()) else None
+                    if not exp_dur:
+                        cached_meta = self._scraper.get_cached(parsed.number)
+                        if cached_meta and getattr(cached_meta, "runtime", 0):
+                            try:
+                                if int(cached_meta.runtime) > 0:
+                                    exp_dur = float(int(cached_meta.runtime) * 60)
+                            except Exception:
+                                pass
+                    with tempfile.TemporaryDirectory(prefix="javsub_") as sub_tmp:
+                        sub_res = sub_finder.find_and_prepare(
+                            parsed=parsed,
+                            out_dir=Path(sub_tmp),
+                            stem=old_stem,
+                            source_video=local_video_p,
+                            expected_duration_sec=exp_dur,
+                        )
+                        if not sub_res or not sub_res.local_path or not Path(sub_res.local_path).exists():
+                            self._record_manual_outcome(
+                                results, "跳过", parsed.number, parsed.number, video_item.path, video_item.path, src_folder, "sub_not_found", f"未找到匹配中文字幕 ({parsed.number})"
+                            )
+                            continue
+                        sub_file_p = Path(sub_res.local_path)
+                        dest_sub_abs = f"{src_folder.rstrip('/')}/{sub_file_p.name}"
+                        if is_local_source:
+                            shutil.copy2(sub_file_p, Path(src_folder) / sub_file_p.name)
+                        else:
+                            if sc is None:
+                                sc = StorageChain()
+                            with _U115_LOCK:
+                                u115_oper = Cloud115Watcher.get_u115_oper(sc, self._cloud_storage_name())
+                                target_dir = src_diritem or Cloud115Watcher.ensure_u115_folder(sc, src_folder, self._cloud_storage_name())
+                                if not u115_oper or not target_dir:
+                                    self._record_manual_outcome(
+                                        results, "失败", parsed.number, "", video_item.path, dest_sub_abs, src_folder, "upload_sub_failed", "115 未配置或无法定位目录"
+                                    )
+                                    continue
+                                u115_oper.upload(target_dir, sub_file_p, sub_file_p.name)
+                        logger.info(f"[JavOrganizer] 仅下载字幕完成 ({parsed.number}): {dest_sub_abs} (source={sub_res.source})")
+                        results.append({
+                            "dir": src_folder,
+                            "src": video_item.path,
+                            "dest": dest_sub_abs,
+                            "number": parsed.number,
+                            "badges": [b for b in [sub_res.source] if b],
+                            "success": True,
+                            "refreshed": True,
+                            "title_zh": f"字幕({sub_res.source})",
+                            "plot_zh": "",
+                            "cover_url": "",
+                            "sources_used": [sub_res.source],
+                        })
+                    continue
+
                 meta = self._scrape_and_translate(parsed, force_refresh=force_scrape)
                 if not meta or meta.source == "local":
                     msg = f"未匹配到在线元数据 ({parsed.number})"
                     self._record_manual_outcome(
                         results, "失败", parsed.number, "", video_item.path, video_item.path, src_folder, "no_online_meta", msg
                     )
+                    continue
+
+                # Branch 0B: 原地重刮（更新封面、NFO 与字幕，不移动或改名视频）
+                if in_place:
+                    if not is_local_source:
+                        if sc is None:
+                            sc = StorageChain()
+                        final_file_abs = self._post_process_item(
+                            entry_type="手动重刮",
+                            parsed=parsed,
+                            source_video=None,
+                            target_item=video_item,
+                            target_diritem=src_diritem,
+                            cloud_sibling_subs=sibling_subs,
+                            refresh_artwork=refresh_artwork,
+                            sync_emby=sync_emby,
+                            pre_scraped_meta=meta,
+                            replace_existing_115_meta=refresh_artwork,
+                        ) or video_item.path
+                    else:
+                        local_dir_item = FileItem(storage="local", type="dir", path=src_folder, name=PurePosixPath(src_folder).name)
+                        final_file_abs = self._post_process_item(
+                            entry_type="手动重刮",
+                            parsed=parsed,
+                            source_video=Path(video_item.path),
+                            target_item=video_item,
+                            target_diritem=local_dir_item,
+                            cloud_sibling_subs=[],
+                            refresh_artwork=refresh_artwork,
+                            sync_emby=sync_emby,
+                            pre_scraped_meta=meta,
+                            replace_existing_115_meta=refresh_artwork,
+                        ) or video_item.path
+                    badges = self._filter_enabled_badges(parsed.get_watermark_badges(use_crack_model_badge=use_crack_model))
+                    results.append({
+                        "dir": src_folder,
+                        "src": video_item.path,
+                        "dest": final_file_abs,
+                        "number": parsed.number,
+                        "badges": badges,
+                        "success": True,
+                        "refreshed": True,
+                        "title_zh": meta.display_title,
+                        "plot_zh": meta.display_plot[:120],
+                        "cover_url": meta.cover_url,
+                        "sources_used": meta.sources_used,
+                    })
                     continue
 
                 default_root = (
@@ -3600,8 +3719,6 @@ class JavAutoOrganizer(_PluginBase):
                     dest_file_abs = str(Path(src_folder) / PurePosixPath(dest_file_abs).name)
                 dest_name = PurePosixPath(dest_file_abs).name
                 dest_stem = PurePosixPath(dest_file_abs).stem
-                old_stem = PurePosixPath(video_item.name).stem
-                use_crack_model = bool(self._config.get("watermark_crack_model", True))
 
                 # Branch A: 115 source -> 115 target library
                 if not is_local_source:
@@ -4954,6 +5071,10 @@ class JavAutoOrganizer(_PluginBase):
                                 _switch("manual_rescrape_sync_emby", "同步刷新 Emby 与头像", md=4),
                                 _switch("manual_rescrape_run_once", "保存后立即执行手动整理入库", md=4),
                             ),
+                            _row(
+                                _switch("manual_rescrape_in_place", "原地重刮（更新封面、NFO 与字幕，不移动改名）", md=6),
+                                _switch("manual_rescrape_sub_only", "仅下载字幕（不重刮封面与 NFO，不移动改名）", md=6),
+                            ),
                         ],
                     ),
                     (
@@ -5490,6 +5611,8 @@ class JavAutoOrganizer(_PluginBase):
             "manual_rescrape_number": "",
             "manual_rescrape_forced_tag": "",
             "manual_rescrape_on_exists": "skip",
+            "manual_rescrape_in_place": False,
+            "manual_rescrape_sub_only": False,
             "manual_rescrape_refresh_artwork": True,
             "manual_rescrape_sync_emby": True,
             "manual_rescrape_run_once": False,

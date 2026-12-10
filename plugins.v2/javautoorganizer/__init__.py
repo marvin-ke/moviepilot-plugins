@@ -94,7 +94,7 @@ class JavAutoOrganizer(_PluginBase):
     plugin_name = "番号刮削与整理"
     plugin_desc = "自动识别、多源刮削、本地/115 整理入库。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavAutoOrganizerV2.png"
-    plugin_version = "1.3.16"
+    plugin_version = "1.3.17"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "javautoorganizer_"
@@ -3980,6 +3980,8 @@ class JavAutoOrganizer(_PluginBase):
         if not raw_dirs:
             raw_dirs = [self._default_target_root()]
 
+        logger.info(f"[JavOrganizer] 收到去重与空目录清理任务: dirs={raw_dirs}, clean_empty={clean_empty}, dry_run={dry_run}")
+
         total_videos = 0
         dup_deleted = 0
         empty_deleted = 0
@@ -4016,6 +4018,7 @@ class JavAutoOrganizer(_PluginBase):
                                 groups_115: Dict[Tuple[str, int], List[Tuple[Any, str]]] = {}
 
                                 def _walk_115(cur_item: Any, cur_p: str) -> None:
+                                    nonlocal total_videos
                                     entries = sc.list_files(cur_item, recursion=False) or []
                                     dir_items[cur_p] = cur_item
                                     dir_children[cur_p] = entries

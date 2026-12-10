@@ -94,7 +94,7 @@ class JavAutoOrganizer(_PluginBase):
     plugin_name = "番号刮削与整理"
     plugin_desc = "自动识别、多源刮削、本地/115 整理入库。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavAutoOrganizerV2.png"
-    plugin_version = "1.2.9"
+    plugin_version = "1.2.10"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "javautoorganizer_"
@@ -188,7 +188,7 @@ class JavAutoOrganizer(_PluginBase):
         self._batch_offline = self._build_batch_offline_manager()
         tg_token = str(cfg.get("tg_bot_token", "") or "").strip()
         tg_proxies = _resolve_proxy(proxy or None, use_mp_proxy)
-        tg_watch_dir_fn = lambda: (self._cloud_watch_dirs()[0] if self._cloud_watch_dirs() else "/云下载")
+        tg_watch_dir_fn = lambda: (self._cloud115_watch_dirs()[0] if self._cloud115_watch_dirs() else "/云下载")
         if self._enabled and bool(cfg.get("tg_bot_enabled", False)) and tg_token:
             self._tg_bot = TgOfflineBot(
                 token=tg_token,

@@ -70,6 +70,7 @@ from .router import (
 )
 from .scrapers import ScraperEngine
 from .subtitles import SUB_EXTS, SubtitleFinder, probe_video_duration_sec
+from .tg_bot import TgOfflineBot
 from .translator import DEFAULT_GEMINI_MODEL, Translator
 
 _RT = getattr(sys, "_javorganizer_runtime_locks", None)
@@ -93,7 +94,7 @@ class JavAutoOrganizer(_PluginBase):
     plugin_name = "番号刮削与整理"
     plugin_desc = "自动识别、多源刮削、本地/115 整理入库。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavAutoOrganizerV2.png"
-    plugin_version = "1.2.6"
+    plugin_version = "1.2.7"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "javautoorganizer_"
@@ -113,6 +114,7 @@ class JavAutoOrganizer(_PluginBase):
         self._watcher: Optional[Cloud115Watcher] = None
         self._mteam_store: Optional[MTeamStore] = None
         self._batch_offline: Optional[BatchOfflineManager] = None
+        self._tg_bot: Optional[TgOfflineBot] = None
         self._scan_lock = _GLOBAL_SCAN_LOCK
         self._local_scan_lock = _GLOBAL_LOCAL_SCAN_LOCK
         self._mteam_lock = threading.Lock()
@@ -184,6 +186,24 @@ class JavAutoOrganizer(_PluginBase):
         )
         self._watcher = Cloud115Watcher(self._data_dir / "cloud115.db")
         self._batch_offline = self._build_batch_offline_manager()
+        tg_token = str(cfg.get("tg_bot_token", "") or "").strip()
+        if self._enabled and bool(cfg.get("tg_bot_enabled", False)) and tg_token:
+            self._tg_bot = TgOfflineBot(
+                token=tg_token,
+                command=str(cfg.get("tg_bot_command", "/lx") or "/lx"),
+                allowed_chat_ids=str(cfg.get("tg_bot_chat_ids", "") or ""),
+                proxies=_resolve_proxy(proxy or None, use_mp_proxy),
+                get_batch_manager=lambda: self._batch_offline,
+                get_batch_options=lambda: {
+                    "ed2k_only": bool((self._config or {}).get("batch_offline_ed2k_only", True)),
+                    "dedup": bool((self._config or {}).get("batch_offline_dedup", True)),
+                    "notify": bool((self._config or {}).get("batch_offline_notify", True)),
+                    "batch_size": int((self._config or {}).get("batch_offline_batch_size", 85) or 85),
+                    "cooldown_sec": int((self._config or {}).get("batch_offline_cooldown", 60) or 60),
+                    "zip_pwd": str((self._config or {}).get("batch_offline_zip_pwd", "") or ""),
+                },
+            )
+            self._tg_bot.start()
 
         if self._enabled:
             logger.info(
@@ -5595,6 +5615,46 @@ class JavAutoOrganizer(_PluginBase):
                             ),
                         ],
                     ),
+                    (
+                        "TG 机器人离线（独立 Bot Token）",
+                        "mdi-robot-outline",
+                        [
+                            _row(
+                                _switch("tg_bot_enabled", "启用独立 TG 机器人离线", md=4),
+                                _field(
+                                    "VTextField",
+                                    "tg_bot_command",
+                                    "触发命令",
+                                    md=4,
+                                    placeholder="/lx",
+                                    hint="在 TG 窗口发送「/lx 链接」或「/lx 进度 / 暂停 / 继续」",
+                                    persistentHint=True,
+                                ),
+                                _field(
+                                    "VTextField",
+                                    "tg_bot_chat_ids",
+                                    "允许的 Chat ID（可选）",
+                                    md=4,
+                                    placeholder="多个用英文逗号分隔，留空不限制",
+                                    hint="建议填写你自己的 TG Chat ID 防止他人误触发",
+                                    persistentHint=True,
+                                ),
+                            ),
+                            _row(
+                                _field(
+                                    "VTextField",
+                                    "tg_bot_token",
+                                    "Telegram Bot Token",
+                                    md=12,
+                                    type="password",
+                                    autocomplete="new-password",
+                                    placeholder="123456789:AAxxxxxxxxxxxxxxxxxxxxxxxxx",
+                                    hint="从 @BotFather 获取 Bot Token；支持发送磁力/ed2k 链接或 .txt/.zip 附件自动去重提交 115 离线（自动复用插件代理）",
+                                    persistentHint=True,
+                                ),
+                            ),
+                        ],
+                    ),
                 ],
             ),
         ]
@@ -6040,6 +6100,10 @@ class JavAutoOrganizer(_PluginBase):
             "dedup_clean_empty_dirs": True,
             "dedup_dry_run": False,
             "dedup_run_once": False,
+            "tg_bot_enabled": False,
+            "tg_bot_token": "",
+            "tg_bot_chat_ids": "",
+            "tg_bot_command": "/lx",
             "manual_rescrape_refresh_artwork": True,
             "manual_rescrape_sync_emby": True,
             "manual_rescrape_run_once": False,
@@ -6309,6 +6373,13 @@ class JavAutoOrganizer(_PluginBase):
         return elements
 
     def stop_service(self):
+        tg_bot = getattr(self, "_tg_bot", None)
+        if tg_bot is not None:
+            try:
+                tg_bot.stop()
+            except Exception:
+                pass
+            self._tg_bot = None
         bo_mgr = getattr(self, "_batch_offline", None)
         if bo_mgr is not None:
             try:

@@ -93,7 +93,7 @@ class JavAutoOrganizer(_PluginBase):
     plugin_name = "番号刮削与整理"
     plugin_desc = "自动识别、多源刮削、本地/115 整理入库。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavAutoOrganizerV2.png"
-    plugin_version = "1.2.3"
+    plugin_version = "1.2.4"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "javautoorganizer_"
@@ -1011,6 +1011,44 @@ class JavAutoOrganizer(_PluginBase):
                 target_storage = self._target_storage()
                 if target_storage == "local":
                     dest_path_obj = Path(file_abs)
+                    on_exists_mode = self._dest_on_exists_mode()
+                    same_inode = False
+                    if dest_path_obj.exists() or dest_path_obj.is_symlink():
+                        try:
+                            same_inode = local_file.resolve() == dest_path_obj.resolve()
+                        except OSError:
+                            same_inode = False
+                        if not same_inode:
+                            if on_exists_mode == "skip":
+                                logger.info(f"[JavOrganizer] 目标文件已存在，跳过本地整理 ({parsed.number}): {file_abs}")
+                                res_out = {"success": True, "skipped": True, "reason": "dest_exists", "number": parsed.number, "dest": file_abs, "storage": "local"}
+                                return res_out
+                            if on_exists_mode == "move_dup":
+                                moved_dup = self._move_local_dup_to_dir(local_file, parsed_number=parsed.number)
+                                res_out = {"success": True, "skipped": True, "reason": "moved_to_dup_dir", "number": parsed.number, "dest": moved_dup or file_abs, "storage": "local"}
+                                return res_out
+                            if on_exists_mode == "overwrite":
+                                logger.info(f"[JavOrganizer] 本地整理覆盖删除原目标文件 ({parsed.number}): {file_abs}")
+                                dest_path_obj.unlink()
+                            elif on_exists_mode in ("rename_diff_size", "rename"):
+                                def _lookup_auto_local(nm: str) -> Tuple[bool, Optional[int]]:
+                                    cand = dest_path_obj.parent / nm
+                                    if not (cand.exists() or cand.is_symlink()):
+                                        return False, None
+                                    return True, self._local_file_size(cand)
+
+                                resolved_name, skip_reason, _ = self._resolve_dest_rename_candidate(
+                                    dest_path_obj.name,
+                                    self._local_file_size(local_file),
+                                    on_exists_mode,
+                                    _lookup_auto_local,
+                                )
+                                if not resolved_name:
+                                    logger.info(f"[JavOrganizer] 目标文件已存在且大小相同，跳过本地整理 ({parsed.number}): {file_abs}")
+                                    res_out = {"success": True, "skipped": True, "reason": skip_reason or "dest_exists_same_size", "number": parsed.number, "dest": file_abs, "storage": "local"}
+                                    return res_out
+                                dest_path_obj = dest_path_obj.parent / resolved_name
+                                file_abs = str(dest_path_obj)
                     actual_mode = self._transfer_local_file(
                         local_file, dest_path_obj, mode=self._local_transfer_mode()
                     )
@@ -3470,9 +3508,40 @@ class JavAutoOrganizer(_PluginBase):
                 return None, "dest_exists_same_size", cand_name
         return None, "dest_exists", dest_name
 
+    def _move_local_dup_to_dir(self, src_local: Path, parsed_number: str = "", sibling_subs: Optional[List[Any]] = None) -> Optional[str]:
+        """Move a duplicate local source video (and sibling subtitles) to the configured duplicate directory."""
+        dup_dir_raw = str((getattr(self, "_config", None) or {}).get("dup_move_dir", "") or "").strip()
+        if not dup_dir_raw:
+            logger.warning(f"[JavOrganizer] 未配置「重复文件移至目录」，无法移动重复文件 ({parsed_number}): {src_local}")
+            return None
+        dup_dir = Path(dup_dir_raw)
+        try:
+            dup_dir.mkdir(parents=True, exist_ok=True)
+            cand = dup_dir / src_local.name
+            if cand.exists() or cand.is_symlink():
+                for idx in range(1, 1000):
+                    cand = dup_dir / f"{src_local.stem} ({idx}){src_local.suffix}"
+                    if not (cand.exists() or cand.is_symlink()):
+                        break
+            shutil.move(str(src_local), str(cand))
+            for sub_item in (sibling_subs or []):
+                sp = Path(getattr(sub_item, "path", sub_item))
+                if sp.exists():
+                    s_cand = dup_dir / sp.name
+                    if s_cand.exists():
+                        s_cand = dup_dir / f"{cand.stem}{sp.suffix}"
+                    shutil.move(str(sp), str(s_cand))
+            if self._is_cleanable_local_dir(src_local.parent):
+                shutil.rmtree(src_local.parent, ignore_errors=True)
+            logger.info(f"[JavOrganizer] 目标库已存在，已将重复源文件移至指定目录 ({parsed_number}): {src_local} -> {cand}")
+            return str(cand)
+        except Exception as e:
+            logger.warning(f"[JavOrganizer] 移动重复源文件失败 ({src_local}): {e}")
+            return None
+
     def _dest_on_exists_mode(self) -> str:
         raw = str(self._config.get("dest_on_exists", "rename_diff_size") or "rename_diff_size").strip().lower()
-        return raw if raw in ("skip", "rename_diff_size", "rename", "overwrite") else "skip"
+        return raw if raw in ("skip", "rename_diff_size", "rename", "move_dup", "overwrite") else "skip"
 
     def run_manual_rescrape_dirs(
         self,
@@ -3495,7 +3564,7 @@ class JavAutoOrganizer(_PluginBase):
             return {"success": False, "message": "请输入至少一个待整理的目录或文件路径"}
 
         raw_oe = str(on_exists or "rename_diff_size").strip().lower()
-        on_exists_mode = raw_oe if raw_oe in ("skip", "rename_diff_size", "rename", "refresh", "overwrite") else "skip"
+        on_exists_mode = raw_oe if raw_oe in ("skip", "rename_diff_size", "rename", "move_dup", "refresh", "overwrite") else "skip"
 
         raw_min = self._config.get("cloud115_min_size_mb")
         min_mb = 50 if raw_min is None or raw_min == "" else max(0, int(raw_min))
@@ -4149,6 +4218,17 @@ class JavAutoOrganizer(_PluginBase):
                         msg = f"目标文件已存在，跳过防止覆盖: {dest_file_abs}"
                         self._record_manual_outcome(
                             results, "跳过", parsed.number, meta.display_title, str(src_local_path), dest_file_abs, src_folder, "dest_exists", msg
+                        )
+                        continue
+                    if on_exists_mode == "move_dup":
+                        moved_dup = self._move_local_dup_to_dir(src_local_path, parsed_number=parsed.number, sibling_subs=sibling_subs)
+                        msg = (
+                            f"目标已存在，已将重复源文件移至: {moved_dup}"
+                            if moved_dup
+                            else f"目标已存在且未配置「重复文件移至目录」，跳过: {dest_file_abs}"
+                        )
+                        self._record_manual_outcome(
+                            results, "跳过", parsed.number, meta.display_title, str(src_local_path), moved_dup or dest_file_abs, src_folder, "moved_to_dup_dir" if moved_dup else "dest_exists", msg
                         )
                         continue
                     if on_exists_mode == "refresh":
@@ -4811,6 +4891,33 @@ class JavAutoOrganizer(_PluginBase):
                 _field("VCombobox", "target_115_root", "默认目标入库目录", md=6, items=dir_options, hint="115 或本地入库未命中特征规则时的兜底目录，可下拉选择或手填", persistentHint=True),
                 _field("VTextField", "proxy", "自定义代理地址", md=6, placeholder="http://127.0.0.1:7890", hint="关闭「复用 MP 系统代理」时生效", persistentHint=True),
             ),
+            _row(
+                _field(
+                    "VSelect",
+                    "dest_on_exists",
+                    "自动整理目标已存在处理",
+                    md=6,
+                    items=[
+                        {"title": "跳过刮削与整理（目标存在即跳过）", "value": "skip"},
+                        {"title": "同大小跳过，不同大小保留 (1) (2)", "value": "rename_diff_size"},
+                        {"title": "总是重命名保留 (1) (2)", "value": "rename"},
+                        {"title": "跳过入库并将源文件移至指定目录", "value": "move_dup"},
+                        {"title": "覆盖替换目标视频", "value": "overwrite"},
+                    ],
+                    hint="qB/本地自动整理时若目标目录已存在同名视频的处理方式",
+                    persistentHint=True,
+                ),
+                _field(
+                    "VPathField",
+                    "dup_move_dir",
+                    "重复文件移至目录（可选）",
+                    md=6,
+                    storage="local",
+                    placeholder="/vol3/1000/3E14T/重复待处理",
+                    hint="当选择「跳过入库并将源文件移至指定目录」时，将重复的本地源文件移入此目录",
+                    persistentHint=True,
+                ),
+            ),
         ]
 
         qb_tab_panel = [
@@ -5148,6 +5255,7 @@ class JavAutoOrganizer(_PluginBase):
                                         {"title": "跳过不覆盖（推荐）", "value": "skip"},
                                         {"title": "同大小跳过，不同大小保留 (1) (2)", "value": "rename_diff_size"},
                                         {"title": "总是重命名保留 (1) (2)", "value": "rename"},
+                                        {"title": "跳过入库并将源文件移至指定目录", "value": "move_dup"},
                                         {"title": "仅刷新目标封面与 NFO", "value": "refresh"},
                                         {"title": "覆盖替换目标视频", "value": "overwrite"},
                                     ],
@@ -5703,6 +5811,7 @@ class JavAutoOrganizer(_PluginBase):
             "manual_rescrape_in_place": False,
             "manual_rescrape_sub_only": False,
             "dest_on_exists": "rename_diff_size",
+            "dup_move_dir": "",
             "manual_rescrape_refresh_artwork": True,
             "manual_rescrape_sync_emby": True,
             "manual_rescrape_run_once": False,

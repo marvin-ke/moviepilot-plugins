@@ -93,7 +93,7 @@ class JavAutoOrganizer(_PluginBase):
     plugin_name = "番号刮削与整理"
     plugin_desc = "自动识别、多源刮削、本地/115 整理入库。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavAutoOrganizerV2.png"
-    plugin_version = "1.2.5"
+    plugin_version = "1.2.6"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "javautoorganizer_"
@@ -653,24 +653,53 @@ class JavAutoOrganizer(_PluginBase):
         raw = str((getattr(self, "_config", None) or {}).get("target_storage", "local") or "local").strip()
         return "local" if raw.lower() == "local" else raw
 
+    @staticmethod
+    def _iter_mp_storages() -> List[Tuple[str, str]]:
+        """Return list of (storage_type, storage_name) from StorageHelper / SystemConfigOper."""
+        found: List[Tuple[str, str]] = []
+        try:
+            from app.helper.storage import StorageHelper
+            raw = StorageHelper().get_storages()
+            items = list(raw.values()) if isinstance(raw, dict) else (list(raw) if isinstance(raw, (list, tuple)) else [])
+            for s in items:
+                if isinstance(s, dict):
+                    stype = str(s.get("type") or s.get("name") or "").strip()
+                    sname = str(s.get("name") or stype).strip()
+                else:
+                    stype = str(getattr(s, "type", "") or getattr(s, "name", "") or "").strip()
+                    sname = str(getattr(s, "name", "") or stype).strip()
+                if stype:
+                    found.append((stype, sname))
+        except Exception as e:
+            logger.debug(f"[JavOrganizer] 读取 StorageHelper.get_storages 失败: {e}")
+
+        if not found:
+            try:
+                from app.db.systemconfig_oper import SystemConfigOper
+                from app.schemas.types import SystemConfigKey
+                raw_cfg = SystemConfigOper().get(SystemConfigKey.Storages)
+                items = list(raw_cfg.values()) if isinstance(raw_cfg, dict) else (list(raw_cfg) if isinstance(raw_cfg, list) else [])
+                for s in items:
+                    if isinstance(s, dict):
+                        stype = str(s.get("type") or s.get("name") or "").strip()
+                        sname = str(s.get("name") or stype).strip()
+                        if stype:
+                            found.append((stype, sname))
+            except Exception as e:
+                logger.debug(f"[JavOrganizer] 读取 SystemConfigKey.Storages 失败: {e}")
+        return found
+
     def _cloud_storage_name(self) -> str:
         ts = self._target_storage()
         if ts and ts != "local":
             return ts
-        try:
-            from app.helper.storage import StorageHelper
-            storages = StorageHelper().get_storages() or []
-            for s in storages:
-                stype = str(getattr(s, "type", "") or "").strip()
-                if stype == "u115":
-                    return "u115"
-            for s in storages:
-                stype = str(getattr(s, "type", "") or "").strip()
-                sname = str(getattr(s, "name", "") or "").strip()
-                if stype and ("115" in stype or "115" in sname):
-                    return stype
-        except Exception:
-            pass
+        storages = self._iter_mp_storages()
+        for stype, _ in storages:
+            if stype == "u115":
+                return "u115"
+        for stype, sname in storages:
+            if stype and ("115" in stype or "115" in sname):
+                return stype
         return "u115"
 
     def _fetch_storage_options(self) -> List[dict]:
@@ -679,17 +708,14 @@ class JavAutoOrganizer(_PluginBase):
             {"title": "115 网盘 (u115)", "value": "u115"},
         ]
         seen = {"local", "u115"}
-        try:
-            from app.helper.storage import StorageHelper
-            for s in (StorageHelper().get_storages() or []):
-                stype = str(getattr(s, "type", "") or "").strip()
-                sname = str(getattr(s, "name", "") or stype).strip()
-                if not stype or stype in seen:
-                    continue
-                opts.append({"title": f"{sname} ({stype})" if sname != stype else stype, "value": stype})
-                seen.add(stype)
-        except Exception:
-            pass
+        for stype, sname in self._iter_mp_storages():
+            if not stype or stype in seen:
+                continue
+            opts.append({"title": f"{sname} ({stype})" if sname != stype else stype, "value": stype})
+            seen.add(stype)
+        if "115网盘Plus" not in seen:
+            opts.append({"title": "115网盘Plus (第三方存储插件)", "value": "115网盘Plus"})
+            seen.add("115网盘Plus")
         cur = str((getattr(self, "_config", None) or {}).get("target_storage") or "").strip()
         if cur and cur not in seen:
             opts.append({"title": cur, "value": cur})

@@ -36,7 +36,7 @@ class DownloaderClassifier(_PluginBase):
     # 插件图标
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/DownloaderClassifier.png"
     # 插件版本
-    plugin_version = "1.1.8"
+    plugin_version = "1.1.9"
     # 插件作者
     plugin_author = "marvin"
     # 作者主页
@@ -132,6 +132,8 @@ class DownloaderClassifier(_PluginBase):
     __exclude_tags: Set[str] = set()
     # 空种子首次检测时间记录
     __empty_torrent_first_seen: Dict[str, float] = {}
+    # 执行记录锁
+    __history_lock: RLock = RLock()
 
     def init_plugin(self, config: dict = None):
         """
@@ -761,8 +763,160 @@ class DownloaderClassifier(_PluginBase):
             }]
         }]
 
+    def __record_action(self, action: str, downloader_name: str, torrent_name: Optional[str], detail: str = ""):
+        """
+        记录自动打标/做种/删种执行历史，供插件「查看数据」面板展示
+        """
+        try:
+            with self.__history_lock:
+                stats = self.get_data("stats") or {}
+                if not isinstance(stats, dict):
+                    stats = {}
+                key_map = {"打标": "tagged", "做种": "seeded", "删种": "deleted"}
+                stat_key = key_map.get(action)
+                if stat_key:
+                    stats[stat_key] = int(stats.get(stat_key, 0) or 0) + 1
+                    self.save_data("stats", stats)
+
+                history = self.get_data("action_history") or []
+                if not isinstance(history, list):
+                    history = []
+                history.insert(0, {
+                    "time": datetime.now().strftime("%m-%d %H:%M:%S"),
+                    "action": action,
+                    "downloader": str(downloader_name or "-"),
+                    "name": str(torrent_name or "-"),
+                    "detail": str(detail or "-"),
+                })
+                if len(history) > 100:
+                    history = history[:100]
+                self.save_data("action_history", history)
+        except Exception as e:
+            logger.debug(f"记录插件执行历史失败: {e}")
+
     def get_page(self) -> List[dict]:
-        pass
+        """
+        构造「查看数据」统计与执行记录页面
+        """
+        stats = self.get_data("stats") or {}
+        if not isinstance(stats, dict):
+            stats = {}
+        rows = self.get_data("action_history") or []
+        if not isinstance(rows, list):
+            rows = []
+
+        def _stat_card(label: str, value: str, icon: str, color: str) -> dict:
+            return {
+                "component": "VCol",
+                "props": {"cols": 6, "md": 3},
+                "content": [{
+                    "component": "VCard",
+                    "props": {"variant": "tonal", "color": color},
+                    "content": [{
+                        "component": "VCardText",
+                        "props": {"class": "d-flex align-center justify-space-between py-3 px-4"},
+                        "content": [{
+                            "component": "div",
+                            "content": [
+                                {"component": "div", "props": {"class": "text-caption text-medium-emphasis"}, "text": label},
+                                {"component": "div", "props": {"class": "text-h6 font-weight-bold"}, "text": value},
+                            ],
+                        }, {
+                            "component": "VIcon",
+                            "props": {"icon": icon, "size": "large"},
+                        }],
+                    }],
+                }],
+            }
+
+        def _chip(text: str, color: str) -> dict:
+            return {
+                "component": "VChip",
+                "props": {"size": "small", "variant": "tonal", "color": color, "class": "me-1 mb-1"},
+                "text": text,
+            }
+
+        action_colors = {"打标": "primary", "做种": "success", "删种": "error"}
+        trs = []
+        for r in rows[:50]:
+            act = str(r.get("action") or "-")
+            t_name = str(r.get("name") or "-")
+            short_name = t_name[:42] + ("…" if len(t_name) > 42 else "")
+            detail_raw = str(r.get("detail") or "-")
+            if act == "打标" and detail_raw != "-":
+                detail_parts = [p.strip() for p in detail_raw.split(" | ") if p.strip()]
+                detail_nodes = [
+                    _chip(p, "error" if p.startswith("-") else "secondary")
+                    for p in detail_parts
+                ]
+            else:
+                detail_nodes = [{"component": "span", "props": {"class": "text-caption"}, "text": detail_raw}]
+
+            trs.append({
+                "component": "tr",
+                "content": [
+                    {"component": "td", "props": {"class": "text-caption text-no-wrap"}, "text": str(r.get("time") or "-")},
+                    {"component": "td", "props": {"class": "text-no-wrap"}, "content": [_chip(act, action_colors.get(act, "secondary"))]},
+                    {"component": "td", "props": {"class": "text-caption text-no-wrap"}, "text": str(r.get("downloader") or "-")},
+                    {"component": "td", "props": {"class": "text-body-2"}, "text": short_name},
+                    {"component": "td", "content": detail_nodes},
+                ],
+            })
+
+        if not trs:
+            trs.append({
+                "component": "tr",
+                "content": [{
+                    "component": "td",
+                    "props": {"colspan": 5, "class": "text-center text-medium-emphasis py-6"},
+                    "text": "暂无执行记录，等待定时任务、事件触发或「立即运行一次」...",
+                }],
+            })
+
+        return [
+            {
+                "component": "VRow",
+                "content": [
+                    _stat_card("累计打标", str(int(stats.get("tagged", 0) or 0)), "mdi-tag-multiple", "primary"),
+                    _stat_card("累计做种", str(int(stats.get("seeded", 0) or 0)), "mdi-seed", "success"),
+                    _stat_card("累计删种", str(int(stats.get("deleted", 0) or 0)), "mdi-delete-sweep", "warning"),
+                    _stat_card("待删空种子", str(len(self.__empty_torrent_first_seen)), "mdi-timer-sand", "info"),
+                ],
+            },
+            {
+                "component": "VCard",
+                "props": {"variant": "outlined", "rounded": "lg", "class": "mt-4"},
+                "content": [
+                    {
+                        "component": "VCardText",
+                        "props": {"class": "pa-0"},
+                        "content": [{
+                            "component": "VTable",
+                            "props": {"density": "comfortable"},
+                            "content": [
+                                {
+                                    "component": "thead",
+                                    "content": [{
+                                        "component": "tr",
+                                        "content": [
+                                            {"component": "th", "text": "时间"},
+                                            {"component": "th", "text": "操作"},
+                                            {"component": "th", "text": "下载器"},
+                                            {"component": "th", "text": "种子名称"},
+                                            {"component": "th", "text": "标签 / 原因"},
+                                        ],
+                                    }],
+                                },
+                                {
+                                    "component": "tbody",
+                                    "content": trs,
+                                },
+                            ],
+                        }],
+                    }
+                ],
+            },
+        ]
 
     def get_dashboard_meta(self) -> Optional[List[Dict[str, str]]]:
         """
@@ -2026,6 +2180,7 @@ class DownloaderClassifier(_PluginBase):
         name = self.__extract_torrent_value_for_qbittorrent(torrent=torrent, field=TorrentField.NAME)
         total_size = self.__extract_torrent_value_for_qbittorrent(torrent=torrent, field=TorrentField.TOTAL_SIZE)
         logger.info(f"下载器[{downloader_name}] - 单个自动做种完成: hash = {hash_str}, name = {name}, size = {total_size}")
+        self.__record_action("做种", downloader_name, name, "自动恢复做种")
         return True
 
     def __tagging_batch_for_qbittorrent(self,
@@ -2126,6 +2281,8 @@ class DownloaderClassifier(_PluginBase):
         total_size = self.__extract_torrent_value_for_qbittorrent(torrent=torrent, field=TorrentField.TOTAL_SIZE)
         after = torrent.get('tags')
         logger.info(f"下载器[{downloader_name}] - 单个自动标签成功: hash = {hash_str}, name = {name}, size = {total_size}, before = {tags}, after = {after}")
+        tag_changes = [f"+{t}" for t in (add_tags or []) if t] + [f"-{t}" for t in (remove_tags or []) if t]
+        self.__record_action("打标", downloader_name, name, " | ".join(tag_changes))
         return True
 
     def __flush_torrent_tags_for_qbittorrent(self, torrent: TorrentDictionary, remove_tags: List[str], add_tags: List[str]):
@@ -2227,6 +2384,7 @@ class DownloaderClassifier(_PluginBase):
         name = self.__extract_torrent_value_for_qbittorrent(torrent=torrent, field=TorrentField.NAME)
         total_size = self.__extract_torrent_value_for_qbittorrent(torrent=torrent, field=TorrentField.TOTAL_SIZE)
         logger.info(f"下载器[{downloader_name}] - 单个自动删种完成: hash = {hash_str}, name = {name}, size = {total_size}, reason = {reason}")
+        self.__record_action("删种", downloader_name, name, f"{reason} ({'含文件' if delete_file else '仅种子'})")
         return True
 
     def __run_for_transmission(self, service_info: ServiceInfo, context: TaskContext = None) -> TaskContext:
@@ -2388,6 +2546,7 @@ class DownloaderClassifier(_PluginBase):
         name = self.__extract_torrent_value_for_transmission(torrent=torrent, field=TorrentField.NAME)
         total_size = self.__extract_torrent_value_for_transmission(torrent=torrent, field=TorrentField.TOTAL_SIZE)
         logger.info(f"下载器[{downloader_name}] - 单个自动做种完成: hash = {hash_str}, name = {name}, size = {total_size}")
+        self.__record_action("做种", downloader_name, name, "自动恢复做种")
         return True
 
     def __tagging_batch_for_transmission(self, downloader_name: str, transmission: Transmission, torrents: List[Torrent]) -> int:
@@ -2488,6 +2647,8 @@ class DownloaderClassifier(_PluginBase):
         logger.info(f"下载器[{downloader_name}] - 单个自动标签成功: hash = {hash_str}, name = {name}, size = {total_size}, before = {before}, after = {after}")
         # Flush 标签
         self.__flush_torrent_tags_for_transmission(torrent=torrent, tags=torrent_tags_copy)
+        tag_changes = [f"+{t}" for t in (add_tags or []) if t] + [f"-{t}" for t in (remove_tags or []) if t]
+        self.__record_action("打标", downloader_name, name, " | ".join(tag_changes))
         return True
 
     def __flush_torrent_tags_for_transmission(self, torrent: Torrent, tags: List[str]):
@@ -2565,6 +2726,7 @@ class DownloaderClassifier(_PluginBase):
         name = self.__extract_torrent_value_for_transmission(torrent=torrent, field=TorrentField.NAME)
         total_size = self.__extract_torrent_value_for_transmission(torrent=torrent, field=TorrentField.TOTAL_SIZE)
         logger.info(f"下载器[{downloader_name}] - 单个自动删种完成: hash = {hash_str}, name = {name}, size = {total_size}, reason = {reason}")
+        self.__record_action("删种", downloader_name, name, f"{reason} ({'含文件' if delete_file else '仅种子'})")
         return True
 
     @staticmethod

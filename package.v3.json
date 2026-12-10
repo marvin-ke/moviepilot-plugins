@@ -21,7 +21,7 @@
     "name": "下载器分类与标签",
     "description": "自动标签、自动做种、自动删种。",
     "labels": "下载管理,仪表板",
-    "version": "1.1.8",
+    "version": "1.1.9",
     "release": true,
     "icon": "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/DownloaderClassifier.png",
     "author": "marvin",
@@ -29,6 +29,7 @@
     "v3": true,
     "system_version": ">=3.0.0",
     "history": {
+      "v1.1.9": "1) 新增「查看数据」统计与执行记录面板，展示累计打标/做种/删种/待删空种子数及最近执行明细。",
       "v1.1.8": "1) 新增「空种子延迟删种(分钟)」配置，检测到空种子/丢失文件后可延迟指定分钟再删除，避免刚移动或瞬断误删。",
       "v1.1.7": "1) 新增「做种超时删种(分钟)」配置，达到总做种时长后自动删除种子及所属文件；2) 新增「检测删除空种子」开关，自动清理体积为 0 或本地数据目录已无有效文件的空种子。",
       "v1.1.6": "1) 新增「自动打 BT/PT 标签」开关，可按需开启或关闭 BT/PT 自动打标。",

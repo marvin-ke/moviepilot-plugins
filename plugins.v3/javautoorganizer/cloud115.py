@@ -157,6 +157,49 @@ def is_cleanable_manual_source_dir(dir_name: str, sub_entries: List[Any]) -> boo
     return True
 
 
+class _StorageChainOperAdapter:
+    """Adapter delegating move/copy/rename/delete/upload to MoviePilot StorageChain."""
+
+    def __init__(self, storagechain: Any):
+        self._sc = storagechain
+
+    def move(self, item: Any, dest_dir: Path, new_name: str) -> bool:
+        try:
+            return bool(self._sc.move_file(item, dest_dir, new_name))
+        except Exception as e:
+            logger.debug(f"[JavOrganizer] StorageChain move_file 失败: {e}")
+            return False
+
+    def copy(self, item: Any, dest_dir: Path, new_name: str) -> bool:
+        try:
+            if hasattr(self._sc, "copy_file"):
+                return bool(self._sc.copy_file(item, dest_dir, new_name))
+        except Exception as e:
+            logger.debug(f"[JavOrganizer] StorageChain copy_file 失败: {e}")
+        return False
+
+    def rename(self, item: Any, new_name: str) -> bool:
+        try:
+            return bool(self._sc.rename_file(item, new_name))
+        except Exception as e:
+            logger.debug(f"[JavOrganizer] StorageChain rename_file 失败: {e}")
+            return False
+
+    def delete(self, item: Any) -> bool:
+        try:
+            return bool(self._sc.delete_file(item))
+        except Exception as e:
+            logger.debug(f"[JavOrganizer] StorageChain delete_file 失败: {e}")
+            return False
+
+    def upload(self, target_dir: Any, local_path: Path, new_name: Optional[str] = None) -> Any:
+        try:
+            return self._sc.upload_file(target_dir, local_path, new_name)
+        except Exception as e:
+            logger.debug(f"[JavOrganizer] StorageChain upload_file 失败: {e}")
+            return None
+
+
 class Cloud115Watcher:
     """Monitors custom 115 directories for newly saved/transferred JAV files."""
 
@@ -313,14 +356,34 @@ class Cloud115Watcher:
 
     @staticmethod
     def get_u115_oper(storagechain: Any, storage_name: str = "u115") -> Optional[Any]:
-        """Get underlying 115 storage instance from StorageChain."""
+        """Get underlying 115 storage instance from StorageChain, with StorageChain adapter fallback."""
+        candidates: List[str] = []
+        if storage_name:
+            candidates.append(storage_name)
         try:
-            oper = storagechain.run_module("storage_oper", storage=storage_name)
-            if oper:
-                return oper
+            from app.helper.storage import StorageHelper  # type: ignore
+            for s in StorageHelper().get_storages() or []:
+                stype = str(getattr(s, "type", "") or "").strip()
+                sname = str(getattr(s, "name", "") or "").strip()
+                if "115" in stype or "115" in sname:
+                    if stype and stype not in candidates:
+                        candidates.append(stype)
+                    if sname and sname not in candidates:
+                        candidates.append(sname)
         except Exception:
             pass
-        if storage_name == "u115":
+        if "u115" not in candidates:
+            candidates.append("u115")
+
+        for sname in candidates:
+            try:
+                oper = storagechain.run_module("storage_oper", storage=sname)
+                if oper:
+                    return oper
+            except Exception:
+                pass
+
+        if "u115" in candidates:
             try:
                 from app.modules.filemanager.storages.u115 import U115Pan  # type: ignore
                 from app.helper.storage import StorageHelper  # type: ignore
@@ -332,6 +395,9 @@ class Cloud115Watcher:
                     return pan
             except Exception:
                 pass
+
+        if storagechain is not None and storage_name and storage_name != "local":
+            return _StorageChainOperAdapter(storagechain)
         return None
 
     def scan_watch_dirs(

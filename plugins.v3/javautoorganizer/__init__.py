@@ -94,7 +94,7 @@ class JavAutoOrganizer(_PluginBase):
     plugin_name = "番号刮削与整理"
     plugin_desc = "自动识别、多源刮削、本地/115 整理入库。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavAutoOrganizerV2.png"
-    plugin_version = "1.3.11"
+    plugin_version = "1.3.12"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "javautoorganizer_"
@@ -3014,9 +3014,12 @@ class JavAutoOrganizer(_PluginBase):
                     candidates.append(f)
 
             summary["scanned"] = len(candidates)
-            for fp in candidates:
+            item_delay = max(0.0, float((self._config or {}).get("local_watch_item_delay", 0) or 0))
+            for idx, fp in enumerate(candidates):
                 if not self._enabled:
                     break
+                if idx > 0 and item_delay > 0:
+                    time.sleep(item_delay)
                 sp = str(fp)
                 with self._rescue_lock:
                     if sp in self._rescue_inflight:
@@ -4139,9 +4142,12 @@ class JavAutoOrganizer(_PluginBase):
             override_clean = override_number.strip().upper()
             apply_override = bool(override_clean and len(targets) == 1)
 
+            manual_delay = max(0.0, float((self._config or {}).get("manual_rescrape_delay", 0) or 0))
             for idx, (src_folder, src_diritem, video_item, all_subs, is_local_source, is_single_video_dir) in enumerate(targets):
-                if idx > 0 and not is_local_source:
-                    time.sleep(0.5)
+                if idx > 0:
+                    wait_s = manual_delay if manual_delay > 0 else (0.5 if not is_local_source else 0.0)
+                    if wait_s > 0:
+                        time.sleep(wait_s)
 
                 src_folder_name = PurePosixPath(src_folder).name
                 parsed = parse_file(video_item.path, extra_context=src_folder_name)
@@ -5484,9 +5490,10 @@ class JavAutoOrganizer(_PluginBase):
                 ),
             ),
             _row(
-                _switch("local_watch_enabled", "启用本地目录定时扫描整理", md=4),
-                _field("VTextField", "local_watch_interval", "本地扫描间隔(分钟)", md=4, type="number"),
-                _switch("local_watch_run_once", "保存后立即扫描一次本地目录", md=4),
+                _switch("local_watch_enabled", "启用本地目录定时扫描整理", md=3),
+                _field("VTextField", "local_watch_interval", "本地扫描间隔(分钟)", md=3, type="number"),
+                _field("VTextField", "local_watch_item_delay", "单部刮削间隔(秒)", md=3, type="number", placeholder="0", hint="每整理完一部后的等待秒数，0 为不等待", persistentHint=True),
+                _switch("local_watch_run_once", "保存后立即扫描一次本地目录", md=3),
             ),
             _row(
                 _field(
@@ -5776,9 +5783,10 @@ class JavAutoOrganizer(_PluginBase):
                                 ),
                             ),
                             _row(
-                                _switch("manual_rescrape_refresh_artwork", "重下封面并重绘角标", md=4),
-                                _switch("manual_rescrape_sync_emby", "同步刷新 Emby 与头像", md=4),
-                                _switch("manual_rescrape_run_once", "保存后立即执行手动整理入库", md=4),
+                                _field("VTextField", "manual_rescrape_delay", "单部刮削间隔(秒)", md=3, type="number", placeholder="0", hint="每整理完一部后的等待秒数，0 为不等待", persistentHint=True),
+                                _switch("manual_rescrape_refresh_artwork", "重下封面并重绘角标", md=3),
+                                _switch("manual_rescrape_sync_emby", "同步刷新 Emby 与头像", md=3),
+                                _switch("manual_rescrape_run_once", "保存后立即执行手动整理入库", md=3),
                             ),
                             _row(
                                 _switch("manual_rescrape_in_place", "原地重刮（更新封面、NFO 与字幕，不移动改名）", md=6),
@@ -6350,6 +6358,7 @@ class JavAutoOrganizer(_PluginBase):
             "local_transfer_mode": "move",
             "local_watch_enabled": False,
             "local_watch_interval": 5,
+            "local_watch_item_delay": 0,
             "local_watch_run_once": False,
             "watch_local_dirs": "/vol3/1000/3E14T/downloads/LTX",
             "target_115_root": DEFAULT_TARGET_ROOT,
@@ -6416,6 +6425,7 @@ class JavAutoOrganizer(_PluginBase):
             "tg_bot_progress_interval": 30,
             "manual_rescrape_refresh_artwork": True,
             "manual_rescrape_sync_emby": True,
+            "manual_rescrape_delay": 0,
             "manual_rescrape_run_once": False,
             "batch_retranslate_since": "2026-12-01 19:30:00",
             "batch_retranslate_rescrape_missing": True,

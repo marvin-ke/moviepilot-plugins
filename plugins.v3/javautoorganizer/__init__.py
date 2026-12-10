@@ -94,7 +94,7 @@ class JavAutoOrganizer(_PluginBase):
     plugin_name = "番号刮削与整理"
     plugin_desc = "自动识别、多源刮削、本地/115 整理入库。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavAutoOrganizerV2.png"
-    plugin_version = "3.0.39"
+    plugin_version = "3.0.40"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "javautoorganizer_"
@@ -1428,6 +1428,10 @@ class JavAutoOrganizer(_PluginBase):
                             same_inode = False
                         if not same_inode:
                             if on_exists_mode == "skip" or (dup_in_lib is not None and on_exists_mode == "rename_diff_size"):
+                                if dup_in_lib is not None and on_exists_mode == "rename_diff_size" and str(self._config.get("dup_move_dir") or "").strip():
+                                    moved_dup = self._move_local_dup_to_dir(local_file, parsed_number=parsed.number)
+                                    res_out = {"success": True, "skipped": True, "reason": "moved_to_dup_dir" if moved_dup else "dest_exists_same_size", "number": parsed.number, "dest": moved_dup or str(conflict_target), "storage": "local"}
+                                    return res_out
                                 logger.info(f"[JavOrganizer] 库内已存在同番号同体积视频，跳过本地整理 ({parsed.number}): {conflict_target}")
                                 res_out = {"success": True, "skipped": True, "reason": "dest_exists_same_size" if dup_in_lib else "dest_exists", "number": parsed.number, "dest": str(conflict_target), "storage": "local"}
                                 return res_out
@@ -1453,6 +1457,10 @@ class JavAutoOrganizer(_PluginBase):
                                     quality_tag=self._extract_quality_label(local_file.name, parsed),
                                 )
                                 if not resolved_name:
+                                    if on_exists_mode == "rename_diff_size" and str(self._config.get("dup_move_dir") or "").strip():
+                                        moved_dup = self._move_local_dup_to_dir(local_file, parsed_number=parsed.number)
+                                        res_out = {"success": True, "skipped": True, "reason": "moved_to_dup_dir" if moved_dup else "dest_exists_same_size", "number": parsed.number, "dest": moved_dup or file_abs, "storage": "local"}
+                                        return res_out
                                     logger.info(f"[JavOrganizer] 目标文件已存在且大小相同，跳过本地整理 ({parsed.number}): {file_abs}")
                                     res_out = {"success": True, "skipped": True, "reason": skip_reason or "dest_exists_same_size", "number": parsed.number, "dest": file_abs, "storage": "local"}
                                     return res_out
@@ -4578,6 +4586,49 @@ class JavAutoOrganizer(_PluginBase):
             logger.warning(f"[JavOrganizer] 移动重复源文件失败 ({src_local}): {e}")
             return None
 
+    def _move_115_dup_to_dir(
+        self,
+        sc: Any,
+        u115_oper: Any,
+        video_item: FileItem,
+        parsed_number: str = "",
+        sibling_subs: Optional[List[Any]] = None,
+    ) -> Optional[str]:
+        """Move a duplicate 115 source video (and sibling subtitles) to the configured 115 duplicate directory."""
+        dup_dir_raw = str((getattr(self, "_config", None) or {}).get("dup_move_dir", "") or "").strip()
+        if not dup_dir_raw:
+            return None
+        clean_dup = "/" + dup_dir_raw.strip("/")
+        storage_name = self._cloud_storage_name()
+        try:
+            dup_dir_item = Cloud115Watcher.ensure_u115_folder(sc, clean_dup, storage_name)
+            if not dup_dir_item:
+                logger.warning(f"[JavOrganizer] 无法创建 115 重复文件目录: {clean_dup}")
+                return None
+            existing_names = {it.name for it in (sc.list_files(dup_dir_item, recursion=False) or [])}
+            p_src = PurePosixPath(video_item.name or video_item.path)
+            target_name = p_src.name
+            if target_name in existing_names:
+                for idx in range(1, 1000):
+                    cand = f"{p_src.stem} ({idx}){p_src.suffix}"
+                    if cand not in existing_names:
+                        target_name = cand
+                        break
+            if u115_oper.move(video_item, Path(clean_dup), target_name):
+                for sub_it in (sibling_subs or []):
+                    try:
+                        sub_p = PurePosixPath(sub_it.name or sub_it.path)
+                        sub_name = sub_p.name if sub_p.name not in existing_names else f"{PurePosixPath(target_name).stem}{sub_p.suffix}"
+                        u115_oper.move(sub_it, Path(clean_dup), sub_name)
+                    except Exception:
+                        pass
+                dest_show = f"{clean_dup}/{target_name}"
+                logger.info(f"[JavOrganizer] 目标库已存在同体积文件，已将 115 重复源文件移至指定目录 ({parsed_number}): {video_item.path} -> {dest_show}")
+                return dest_show
+        except Exception as e:
+            logger.warning(f"[JavOrganizer] 移动 115 重复源文件失败 ({video_item.path}): {e}")
+        return None
+
     def _dest_on_exists_mode(self) -> str:
         raw = str(self._config.get("dest_on_exists", "rename_diff_size") or "rename_diff_size").strip().lower()
         return raw if raw in ("skip", "rename_diff_size", "rename", "move_dup", "overwrite") else "skip"
@@ -4964,8 +5015,33 @@ class JavAutoOrganizer(_PluginBase):
                                 conflict_dest = dest_existing.get(dest_name) or (
                                     dest_existing.get(video_item.name) if video_item.name != dest_name else None
                                 )
+                                rename_skip_reason = ""
+                                if conflict_dest is not None and on_exists_mode in ("rename_diff_size", "rename"):
+                                    resolved_115, skip_reason_115, _ = self._resolve_dest_rename_candidate(
+                                        dest_name,
+                                        self._item_size(video_item),
+                                        on_exists_mode,
+                                        lambda nm: (nm in dest_existing, self._item_size(dest_existing.get(nm))),
+                                        quality_tag=self._extract_quality_label(video_item.name or video_item.path, parsed),
+                                    )
+                                    if resolved_115:
+                                        dest_name = resolved_115
+                                        dest_stem = PurePosixPath(dest_name).stem
+                                        dest_file_abs = f"{dest_folder.rstrip('/')}/{dest_name}"
+                                    else:
+                                        rename_skip_reason = skip_reason_115 or "dest_exists_same_size"
+
                                 if conflict_dest is not None and on_exists_mode == "skip":
                                     conflict_err = "dest_exists"
+                                elif conflict_dest is not None and on_exists_mode == "move_dup":
+                                    moved_115 = self._move_115_dup_to_dir(sc, u115_oper, video_item, parsed_number=parsed.number, sibling_subs=sibling_subs)
+                                    conflict_err = "moved_to_dup_dir" if moved_115 else "dest_exists"
+                                elif conflict_dest is not None and rename_skip_reason:
+                                    if on_exists_mode == "rename_diff_size" and str(self._config.get("dup_move_dir") or "").strip():
+                                        moved_115 = self._move_115_dup_to_dir(sc, u115_oper, video_item, parsed_number=parsed.number, sibling_subs=sibling_subs)
+                                        conflict_err = "moved_to_dup_dir" if moved_115 else rename_skip_reason
+                                    else:
+                                        conflict_err = rename_skip_reason
                                 elif conflict_dest is not None and on_exists_mode == "refresh":
                                     target_video_item = conflict_dest
                                     refreshed_only = True
@@ -5263,6 +5339,13 @@ class JavAutoOrganizer(_PluginBase):
                     )
                 if dest_occupied or dup_in_lib is not None:
                     conflict_show = dest_file_abs if dest_occupied else str(dup_in_lib)
+                    if dup_in_lib is not None and on_exists_mode == "rename_diff_size" and str(self._config.get("dup_move_dir") or "").strip():
+                        moved_dup = self._move_local_dup_to_dir(src_local_path, parsed_number=parsed.number, sibling_subs=sibling_subs)
+                        msg = f"库内已存在同番号同体积视频，已移至指定目录: {moved_dup or conflict_show}"
+                        self._record_manual_outcome(
+                            results, "跳过", parsed.number, meta.display_title, str(src_local_path), moved_dup or conflict_show, src_folder, "moved_to_dup_dir" if moved_dup else "dest_exists_same_size", msg
+                        )
+                        continue
                     if on_exists_mode == "skip" or (dup_in_lib is not None and on_exists_mode == "rename_diff_size"):
                         msg = f"库内已存在同番号同体积视频，跳过防止重复: {conflict_show}"
                         self._record_manual_outcome(
@@ -5306,6 +5389,13 @@ class JavAutoOrganizer(_PluginBase):
                             quality_tag=self._extract_quality_label(src_local_path.name, parsed),
                         )
                         if not resolved_name:
+                            if on_exists_mode == "rename_diff_size" and str(self._config.get("dup_move_dir") or "").strip():
+                                moved_dup = self._move_local_dup_to_dir(src_local_path, parsed_number=parsed.number, sibling_subs=sibling_subs)
+                                msg = f"目标文件已存在且大小相同，已移至指定目录: {moved_dup or dest_file_abs}"
+                                self._record_manual_outcome(
+                                    results, "跳过", parsed.number, meta.display_title, str(src_local_path), moved_dup or dest_file_abs, src_folder, "moved_to_dup_dir" if moved_dup else "dest_exists_same_size", msg
+                                )
+                                continue
                             msg = f"目标文件已存在且大小相同，跳过整理: {dest_file_abs}"
                             self._record_manual_outcome(
                                 results, "跳过", parsed.number, meta.display_title, str(src_local_path), dest_file_abs, src_folder, skip_reason or "dest_exists_same_size", msg
@@ -5979,13 +6069,13 @@ class JavAutoOrganizer(_PluginBase):
                     persistentHint=True,
                 ),
                 _field(
-                    "VPathField",
+                    "VCombobox",
                     "dup_move_dir",
                     "重复文件移至目录（可选）",
                     md=6,
-                    storage="local",
-                    placeholder="/vol3/1000/3E14T/重复待处理",
-                    hint="当选择「跳过入库并将源文件移至指定目录」时，将重复的本地源文件移入此目录",
+                    items=dir_options,
+                    placeholder="/vol3/1000/3E14T/重复待处理 或 /LTX999去重",
+                    hint="当选择「同大小跳过 / 跳过入库并将源文件移至指定目录」时，遇到同大小重复文件将自动移入此目录（支持本地或 115 路径）",
                     persistentHint=True,
                 ),
             ),

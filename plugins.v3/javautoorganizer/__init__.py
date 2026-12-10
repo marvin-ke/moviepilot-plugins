@@ -94,7 +94,7 @@ class JavAutoOrganizer(_PluginBase):
     plugin_name = "番号刮削与整理"
     plugin_desc = "自动识别、多源刮削、本地/115 整理入库。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavAutoOrganizerV2.png"
-    plugin_version = "1.3.9"
+    plugin_version = "1.3.10"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "javautoorganizer_"
@@ -755,88 +755,13 @@ class JavAutoOrganizer(_PluginBase):
         for stype, _ in storages:
             if stype == "u115":
                 return "u115"
-
-    def _resolve_115_cookie(self) -> str:
-        """Return configured 115 Cookie, falling back to MoviePilot u115 / 115网盘Plus storage config."""
-        direct = str((getattr(self, "_config", None) or {}).get("cloud115_cookie") or "").strip()
-        if direct:
-            return direct
-
-        def _extract_ck(obj: Any) -> str:
-            if not isinstance(obj, dict):
-                return ""
-            for k in ("cookies", "cookie", "ck", "115_cookie", "u115_cookie", "cookie_str", "user_cookie"):
-                v = str(obj.get(k) or "").strip()
-                low = v.lower()
-                if v and ("uid=" in low or "cid=" in low or "seid=" in low):
-                    return v
-            for v in obj.values():
-                if isinstance(v, dict):
-                    nested = _extract_ck(v)
-                    if nested:
-                        return nested
-                elif isinstance(v, str):
-                    s = v.strip()
-                    low = s.lower()
-                    if "uid=" in low and "cid=" in low and "seid=" in low:
-                        return s
-            return ""
-
-        # 1. Try StorageHelper().get_storages()
-        try:
-            from app.helper.storage import StorageHelper
-            storages = StorageHelper().get_storages() or []
-            for s in storages:
-                stype = str(getattr(s, "type", "") or "").strip()
-                sname = str(getattr(s, "name", "") or "").strip()
-                if "115" not in stype and "115" not in sname:
-                    continue
-                cfg = getattr(s, "config", None) or {}
-                ck = _extract_ck(cfg)
-                if ck:
-                    return ck
-        except Exception:
-            pass
-
-        # 2. Try SystemConfigKey.Storages
-        try:
-            from app.db.systemconfig_oper import SystemConfigOper
-            from app.schemas.types import SystemConfigKey
-            raw_cfg = SystemConfigOper().get(SystemConfigKey.Storages)
-            items = list(raw_cfg.values()) if isinstance(raw_cfg, dict) else (list(raw_cfg) if isinstance(raw_cfg, list) else [])
-            for s in items:
-                if not isinstance(s, dict):
-                    continue
-                stype = str(s.get("type") or s.get("name") or "").strip()
-                sname = str(s.get("name") or "").strip()
-                if "115" not in stype and "115" not in sname:
-                    continue
-                ck = _extract_ck(s.get("config") or s)
-                if ck:
-                    return ck
-        except Exception:
-            pass
-
-        # 3. Try 115网盘Plus / P115StrmHelper plugin config if stored under plugin.<id>
-        try:
-            from app.db.systemconfig_oper import SystemConfigOper
-            oper = SystemConfigOper()
-            for pid in ("Pan115Plus", "pan115plus", "P115StrmHelper", "p115strmhelper", "115网盘Plus"):
-                pcfg = oper.get(f"plugin.{pid}")
-                ck = _extract_ck(pcfg)
-                if ck:
-                    return ck
-        except Exception:
-            pass
-
-        return ""
         for stype, sname in storages:
             if stype and ("115" in stype or "115" in sname):
                 return stype
         return "u115"
 
     def _resolve_115_cookie(self) -> str:
-        """Return configured 115 Cookie, falling back to MoviePilot u115 / 115网盘Plus storage config."""
+        """Return configured 115 Cookie, falling back to MoviePilot u115 / 115网盘Plus / 115网盘储存 config."""
         direct = str((getattr(self, "_config", None) or {}).get("cloud115_cookie") or "").strip()
         if direct:
             return direct
@@ -896,15 +821,34 @@ class JavAutoOrganizer(_PluginBase):
         except Exception:
             pass
 
-        # 3. Try 115网盘Plus / P115StrmHelper plugin config if stored under plugin.<id>
+        # 3. Try running plugins (e.g. 115网盘储存 / 115网盘Plus / 115网盘STRM助手)
+        try:
+            from app.core.plugin import PluginManager
+            pm = PluginManager()
+            running = getattr(pm, "running_plugins", None) or {}
+            for pid, pinst in running.items():
+                pname = str(getattr(pinst, "plugin_name", "") or "")
+                if "115" not in str(pid) and "115" not in pname:
+                    continue
+                if hasattr(pinst, "get_config"):
+                    ck = _extract_ck(pinst.get_config())
+                    if ck:
+                        return ck
+        except Exception:
+            pass
+
+        # 4. Try SystemConfigOper().all() for any plugin.* config containing a 115 cookie
         try:
             from app.db.systemconfig_oper import SystemConfigOper
             oper = SystemConfigOper()
-            for pid in ("Pan115Plus", "pan115plus", "P115StrmHelper", "p115strmhelper", "115网盘Plus"):
-                pcfg = oper.get(f"plugin.{pid}")
-                ck = _extract_ck(pcfg)
-                if ck:
-                    return ck
+            all_cfg = oper.all() if hasattr(oper, "all") else {}
+            if isinstance(all_cfg, dict):
+                for k, val in all_cfg.items():
+                    ks = str(k or "")
+                    if "115" in ks or ks.startswith("plugin."):
+                        ck = _extract_ck(val)
+                        if ck:
+                            return ck
         except Exception:
             pass
 

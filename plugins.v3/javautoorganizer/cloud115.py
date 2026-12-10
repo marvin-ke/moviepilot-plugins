@@ -364,7 +364,9 @@ class Cloud115Watcher:
 
         parts = [p for p in clean.split("/") if p]
         cur_path = "/"
-        cur_item = FileItem(storage=storage_name, path="/", fileid="0", type="dir")
+        cur_item = storagechain.get_item(FileItem(storage=storage_name, path="/")) or FileItem(
+            storage=storage_name, path="/", fileid="0", type="dir"
+        )
         for part in parts:
             next_path = f"{cur_path.rstrip('/')}/{part}"
             found = _cache_get_folder(storage_name, next_path)
@@ -382,6 +384,30 @@ class Cloud115Watcher:
                     return None
                 created = storagechain.create_folder(cur_item, part)
                 if not created:
+                    # Re-fetch parent in case cached FileItem was stale, or check if folder already exists
+                    _FOLDER_ITEM_CACHE.pop((storage_name, cur_path), None)
+                    fresh_parent = storagechain.get_item(FileItem(storage=storage_name, path=cur_path.rstrip("/") + "/")) or storagechain.get_item(
+                        FileItem(storage=storage_name, path=cur_path)
+                    )
+                    if fresh_parent:
+                        cur_item = fresh_parent
+                        created = storagechain.create_folder(cur_item, part)
+                    if not created:
+                        created = storagechain.get_item(FileItem(storage=storage_name, path=next_path + "/")) or storagechain.get_item(
+                            FileItem(storage=storage_name, path=next_path)
+                        )
+                    if not created:
+                        try:
+                            for ch in (storagechain.list_files(cur_item, recursion=False) or []):
+                                if getattr(ch, "type", "") == "dir" and getattr(ch, "name", "") == part:
+                                    created = ch
+                                    break
+                        except Exception:
+                            pass
+                if not created:
+                    logger.warning(
+                        f"[JavOrganizer] 115 创建目录失败: parent={cur_path} (fileid={getattr(cur_item, 'fileid', '')}), part={part}, storage={storage_name}"
+                    )
                     return None
                 _cache_set_folder(storage_name, next_path, created)
                 cur_item = created

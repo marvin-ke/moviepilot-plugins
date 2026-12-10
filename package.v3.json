@@ -2,13 +2,14 @@
   "JavAutoOrganizer": {
     "name": "番号刮削与整理",
     "description": "自动识别、多源刮削、本地/115 整理入库。",
-    "version": "3.0.40",
+    "version": "3.0.41",
     "icon": "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavAutoOrganizerV2.png",
     "author": "marvin",
     "level": 1,
     "v3": true,
     "system_version": ">=3.0.0",
     "history": {
+      "v3.0.41": "1) 修复 ensure_u115_folder 在目录缓存过期或 115网盘储存 create_folder 返回空时报错 cannot_create_115_dir 的问题：自动刷新父目录并二次校验目录是否已存在。",
       "v3.0.40": "1) 在「同大小跳过，不同大小保留 Emby 多版本」模式下，若配置了「重复文件移至目录」，遇到同体积重复文件时自动将源文件移至该指定目录（同时支持本地与 115 网盘）；2) 115 手动整理同步支持 Emby 多版本命名与同体积移动去重。",
       "v3.0.39": "1) 同番号多版本入库优先按源文件名画质标签命名（如「 - 4K」「 - 60FPS」「 - 1080P」「 - REMUX」）；若同画质且不同体积再自动顺延「 - 版本2」「 - 版本3」，完全同体积则跳过。",
       "v3.0.38": "1) 将「同大小跳过，不同大小保留」与「总是重命名保留」的多版本后缀从 (1)/(2) 升级为符合 Emby 多版本合并规范的「 - 版本2」「 - 版本3」，同番号不同体积入库后可直接在 Emby 内下拉切换版本。",

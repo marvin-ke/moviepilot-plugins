@@ -2,13 +2,14 @@
   "JavAutoOrganizer": {
     "name": "番号刮削与整理",
     "description": "自动识别、多源刮削、本地/115 整理入库。",
-    "version": "1.2.2",
+    "version": "1.2.3",
     "icon": "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavAutoOrganizerV2.png",
     "author": "marvin",
     "level": 1,
     "v3": true,
     "system_version": ">=3.0.0",
     "history": {
+      "v1.2.3": "1) 恢复「目标已存在处理方式」中的「同大小跳过，不同大小保留 (1) (2)」与「总是重命名保留 (1) (2)」选项及对应重命名防重逻辑。",
       "v1.2.2": "1) 「手动指定目录整理入库」恢复「原地重刮（更新封面、NFO 与字幕，不移动改名）」；2) 新增「仅下载字幕（不重刮封面与 NFO，不移动改名）」开关，支持本地与 115 目录单独补下中文字幕（含内置 ffmpeg 音轨自动校轴）。",
       "v1.2.1": "1) 支持动态读取 MoviePilot「设定 → 存储」中已配置的全部云盘存储（如「115网盘Plus」），可在「入库存储位置」直接选择并自动适配底层文件操作与目录浏览。",
       "v1.2.0": "1) 同步上游 v1.2.10–v1.3.0 全部新特性：新增「115 批量离线入库（ed2k/磁力 · 流控断点）」与 Cookie 失效微信通知；2) 115 转存新增 3 线程流水线预刮削与进程级全局防撞车锁；3) 内置免安装 ffmpeg 音轨字幕自动校轴引擎、新增 OpenSubtitles 与 SubDL 字幕源、严格番号边界与时长密度校验及硬字幕保护；4) parser 补强 REMUX/BDRip/3DSVR/DMM CID 等格式识别（保留全部本地默认目录与 LTX破解 标签定制）。",

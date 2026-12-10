@@ -93,7 +93,7 @@ class JavAutoOrganizer(_PluginBase):
     plugin_name = "番号刮削与整理"
     plugin_desc = "自动识别、多源刮削、本地/115 整理入库。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavAutoOrganizerV2.png"
-    plugin_version = "1.2.2"
+    plugin_version = "1.2.3"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "javautoorganizer_"
@@ -204,7 +204,7 @@ class JavAutoOrganizer(_PluginBase):
                 manual_dirs = str(cfg.get("manual_rescrape_dir", "") or "").strip()
                 manual_num = str(cfg.get("manual_rescrape_number", "") or "").strip()
                 manual_tag = str(cfg.get("manual_rescrape_forced_tag", "") or "").strip()
-                manual_on_exists = str(cfg.get("manual_rescrape_on_exists", "skip") or "skip").strip().lower()
+                manual_on_exists = str(cfg.get("manual_rescrape_on_exists", "rename_diff_size") or "rename_diff_size").strip().lower()
                 refresh_art = bool(cfg.get("manual_rescrape_refresh_artwork", True))
                 sync_emby = bool(cfg.get("manual_rescrape_sync_emby", True))
                 in_place = bool(cfg.get("manual_rescrape_in_place", False))
@@ -3432,6 +3432,48 @@ class JavAutoOrganizer(_PluginBase):
             entry["skipped"] = True
         results.append(entry)
 
+    @staticmethod
+    def _item_size(item: Any) -> Optional[int]:
+        sz = getattr(item, "size", None)
+        if isinstance(sz, (int, float)) and sz is not None and int(sz) >= 0:
+            return int(sz)
+        return None
+
+    @staticmethod
+    def _local_file_size(path: Path) -> Optional[int]:
+        try:
+            return int(path.stat().st_size)
+        except OSError:
+            return None
+
+    @staticmethod
+    def _resolve_dest_rename_candidate(
+        dest_name: str,
+        src_size: Optional[int],
+        on_exists_mode: str,
+        lookup_fn: Callable[[str], Tuple[bool, Optional[int]]],
+    ) -> Tuple[Optional[str], Optional[str], Optional[str]]:
+        p = PurePosixPath(dest_name)
+        base_stem = p.stem
+        ext = p.suffix
+        for idx in range(1000):
+            cand_name = dest_name if idx == 0 else f"{base_stem} ({idx}){ext}"
+            exists, existing_size = lookup_fn(cand_name)
+            if not exists:
+                return cand_name, None, None
+            if (
+                on_exists_mode == "rename_diff_size"
+                and src_size is not None
+                and existing_size is not None
+                and int(src_size) == int(existing_size)
+            ):
+                return None, "dest_exists_same_size", cand_name
+        return None, "dest_exists", dest_name
+
+    def _dest_on_exists_mode(self) -> str:
+        raw = str(self._config.get("dest_on_exists", "rename_diff_size") or "rename_diff_size").strip().lower()
+        return raw if raw in ("skip", "rename_diff_size", "rename", "overwrite") else "skip"
+
     def run_manual_rescrape_dirs(
         self,
         dirs_text: str,
@@ -3452,8 +3494,8 @@ class JavAutoOrganizer(_PluginBase):
         if not raw_lines:
             return {"success": False, "message": "请输入至少一个待整理的目录或文件路径"}
 
-        raw_oe = str(on_exists or "skip").strip().lower()
-        on_exists_mode = raw_oe if raw_oe in ("skip", "refresh", "overwrite") else "skip"
+        raw_oe = str(on_exists or "rename_diff_size").strip().lower()
+        on_exists_mode = raw_oe if raw_oe in ("skip", "rename_diff_size", "rename", "refresh", "overwrite") else "skip"
 
         raw_min = self._config.get("cloud115_min_size_mb")
         min_mb = 50 if raw_min is None or raw_min == "" else max(0, int(raw_min))
@@ -4014,6 +4056,28 @@ class JavAutoOrganizer(_PluginBase):
                             dest_dir_item = Cloud115Watcher.ensure_u115_folder(sc, dest_folder, self._cloud_storage_name())
                             if not dest_dir_item:
                                 err_reason = "cannot_create_115_dir"
+                            elif existing_115 and on_exists_mode in ("rename_diff_size", "rename"):
+                                dest_existing = {it.name: it for it in (sc.list_files(dest_dir_item, recursion=False) or [])}
+                                if dest_name not in dest_existing:
+                                    dest_existing[dest_name] = existing_115
+                                resolved_name, skip_reason, _ = self._resolve_dest_rename_candidate(
+                                    dest_name,
+                                    self._local_file_size(src_local_path),
+                                    on_exists_mode,
+                                    lambda nm: (nm in dest_existing, self._item_size(dest_existing.get(nm))),
+                                )
+                                if not resolved_name:
+                                    err_reason = skip_reason or "dest_exists"
+                                else:
+                                    dest_name = resolved_name
+                                    dest_stem = PurePosixPath(dest_name).stem
+                                    dest_file_abs = f"{dest_folder.rstrip('/')}/{dest_name}"
+                                    logger.info(f"[JavOrganizer] 手动整理上传本地影片到 115: {src_local_path.name} -> {dest_file_abs}")
+                                    uploaded_item = sc.upload_file(dest_dir_item, src_local_path, dest_name) or sc.get_item(
+                                        FileItem(storage=self._cloud_storage_name(), path=dest_file_abs)
+                                    )
+                                    if not uploaded_item:
+                                        err_reason = "upload_failed"
                             else:
                                 logger.info(f"[JavOrganizer] 手动整理上传本地影片到 115: {src_local_path.name} -> {dest_file_abs}")
                                 uploaded_item = sc.upload_file(dest_dir_item, src_local_path, dest_name) or sc.get_item(
@@ -4098,6 +4162,29 @@ class JavAutoOrganizer(_PluginBase):
                         if not same_inode:
                             logger.info(f"[JavOrganizer] 手动整理覆盖删除原本地文件 ({parsed.number}): {dest_file_abs}")
                             dst_local_path.unlink()
+                    elif on_exists_mode in ("rename_diff_size", "rename"):
+                        def _lookup_local(nm: str) -> Tuple[bool, Optional[int]]:
+                            cand = dst_local_path.parent / nm
+                            if not (cand.exists() or cand.is_symlink()):
+                                return False, None
+                            return True, self._local_file_size(cand)
+
+                        resolved_name, skip_reason, _ = self._resolve_dest_rename_candidate(
+                            dst_local_path.name,
+                            self._local_file_size(src_local_path),
+                            on_exists_mode,
+                            _lookup_local,
+                        )
+                        if not resolved_name:
+                            msg = f"目标文件已存在且大小相同，跳过整理: {dest_file_abs}"
+                            self._record_manual_outcome(
+                                results, "跳过", parsed.number, meta.display_title, str(src_local_path), dest_file_abs, src_folder, skip_reason or "dest_exists_same_size", msg
+                            )
+                            continue
+                        dest_name = resolved_name
+                        dest_stem = PurePosixPath(dest_name).stem
+                        dst_local_path = dst_local_path.parent / dest_name
+                        dest_file_abs = str(dst_local_path)
 
                 if not refreshed_only:
                     if same_local_dir:
@@ -5059,6 +5146,8 @@ class JavAutoOrganizer(_PluginBase):
                                     md=4,
                                     items=[
                                         {"title": "跳过不覆盖（推荐）", "value": "skip"},
+                                        {"title": "同大小跳过，不同大小保留 (1) (2)", "value": "rename_diff_size"},
+                                        {"title": "总是重命名保留 (1) (2)", "value": "rename"},
                                         {"title": "仅刷新目标封面与 NFO", "value": "refresh"},
                                         {"title": "覆盖替换目标视频", "value": "overwrite"},
                                     ],
@@ -5610,9 +5699,10 @@ class JavAutoOrganizer(_PluginBase):
             "manual_rescrape_dir": "/vol3/1000/3E14T/downloads/LTX",
             "manual_rescrape_number": "",
             "manual_rescrape_forced_tag": "",
-            "manual_rescrape_on_exists": "skip",
+            "manual_rescrape_on_exists": "rename_diff_size",
             "manual_rescrape_in_place": False,
             "manual_rescrape_sub_only": False,
+            "dest_on_exists": "rename_diff_size",
             "manual_rescrape_refresh_artwork": True,
             "manual_rescrape_sync_emby": True,
             "manual_rescrape_run_once": False,

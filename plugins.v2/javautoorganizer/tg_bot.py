@@ -32,6 +32,8 @@ class TgOfflineBot:
         get_logs: Optional[Callable[[int], str]] = None,
         get_scrape_progress: Optional[Callable[[], str]] = None,
         trigger_manual_scrape: Optional[Callable[[], str]] = None,
+        get_version_info: Optional[Callable[[], str]] = None,
+        trigger_update: Optional[Callable[[], str]] = None,
     ):
         self.token = str(token or "").strip()
         cmd = str(command or "/lx").strip()
@@ -48,6 +50,8 @@ class TgOfflineBot:
         self._get_logs = get_logs
         self._get_scrape_progress = get_scrape_progress
         self._trigger_manual_scrape = trigger_manual_scrape
+        self._get_version_info = get_version_info
+        self._trigger_update = trigger_update
 
         self._stop_event = threading.Event()
         self._thread: Optional[threading.Thread] = None
@@ -67,6 +71,8 @@ class TgOfflineBot:
             {"command": "scrape", "description": "查看刮削整理进度"},
             {"command": "rescrape", "description": "立即触发一次手动刮削整理"},
             {"command": "logs", "description": "查看插件最近运行日志"},
+            {"command": "version", "description": "查看当前版本号与最新版本"},
+            {"command": "update", "description": "检查并一键更新插件"},
             {"command": "pause", "description": "暂停当前批量离线任务"},
             {"command": "resume", "description": "继续当前批量离线任务"},
             {"command": "menu", "description": "打开常用快捷菜单按钮"},
@@ -189,6 +195,7 @@ class TgOfflineBot:
                 "keyboard": [
                     [{"text": "📊 离线进度"}, {"text": "🎬 刮削进度"}],
                     [{"text": "🔄 手动刮削"}, {"text": "📜 查看日志"}],
+                    [{"text": "🏷 版本信息"}, {"text": "⬆️ 检查更新"}],
                     [{"text": "⏸ 暂停离线"}, {"text": "▶️ 继续离线"}],
                     [{"text": "❓ 使用帮助"}],
                 ],
@@ -280,6 +287,17 @@ class TgOfflineBot:
             "日志": "logs",
             "查看日志": "logs",
             "📜 查看日志": "logs",
+            "/version": "version",
+            "/ver": "version",
+            "版本": "version",
+            "版本号": "version",
+            "版本信息": "version",
+            "🏷 版本信息": "version",
+            "/update": "update",
+            "更新": "update",
+            "检查更新": "update",
+            "更新插件": "update",
+            "⬆️ 检查更新": "update",
             "/pause": "pause",
             "暂停": "pause",
             "⏸ 暂停离线": "pause",
@@ -319,6 +337,25 @@ class TgOfflineBot:
             self._send_message(chat_id, txt)
             return
 
+        if low_arg in ("version", "ver", "版本", "版本号", "版本信息"):
+            txt = self._get_version_info() if self._get_version_info else "⚠️ 版本查询接口未就绪。"
+            self._send_message(chat_id, txt)
+            return
+
+        if low_arg in ("update", "更新", "检查更新", "更新插件"):
+            if not self._trigger_update:
+                self._send_message(chat_id, "⚠️ 更新接口未就绪。")
+                return
+            self._send_message(chat_id, "🔍 正在检查并更新插件，请稍候…")
+            def _run_update_and_reply():
+                try:
+                    res_txt = self._trigger_update()
+                except Exception as exc:
+                    res_txt = f"❌ 更新执行异常: {exc}"
+                self._send_message(chat_id, res_txt)
+            threading.Thread(target=_run_update_and_reply, daemon=True).start()
+            return
+
         if low_arg in ("scrape", "progress", "刮削进度"):
             txt = self._get_scrape_progress() if self._get_scrape_progress else "⚠️ 刮削进度接口未就绪。"
             self._send_message(chat_id, txt)
@@ -353,6 +390,8 @@ class TgOfflineBot:
                 f"• /scrape 或 刮削进度：查看当前刮削入库进度\n"
                 f"• /rescrape 或 手动刮削：立即触发一次刮削整理\n"
                 f"• /logs 或 日志：查看插件最近运行日志\n"
+                f"• /version 或 版本号：查看当前与最新版本\n"
+                f"• /update 或 更新：检查并一键更新插件\n"
                 f"• /pause / /resume：暂停或继续批量离线任务\n"
                 f"• /menu：显示底部快捷菜单按钮",
                 with_menu=True,

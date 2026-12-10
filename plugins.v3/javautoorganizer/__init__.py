@@ -94,7 +94,7 @@ class JavAutoOrganizer(_PluginBase):
     plugin_name = "番号刮削与整理"
     plugin_desc = "自动识别、多源刮削、本地/115 整理入库。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavAutoOrganizerV2.png"
-    plugin_version = "1.3.13"
+    plugin_version = "1.3.14"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "javautoorganizer_"
@@ -209,6 +209,8 @@ class JavAutoOrganizer(_PluginBase):
                 get_logs=self._tg_get_logs,
                 get_scrape_progress=self._tg_get_scrape_progress,
                 trigger_manual_scrape=self._tg_trigger_manual_scrape,
+                get_version_info=self._tg_get_version_info,
+                trigger_update=self._tg_trigger_update,
             )
             self._tg_bot.start()
 
@@ -225,6 +227,8 @@ class JavAutoOrganizer(_PluginBase):
                 get_logs=self._tg_get_logs,
                 get_scrape_progress=self._tg_get_scrape_progress,
                 trigger_manual_scrape=self._tg_trigger_manual_scrape,
+                get_version_info=self._tg_get_version_info,
+                trigger_update=self._tg_trigger_update,
             )
             threading.Thread(target=test_bot.send_test_message, daemon=True).start()
 
@@ -1079,6 +1083,76 @@ class JavAutoOrganizer(_PluginBase):
         ok_cnt = int((res or {}).get("organized", 0) or 0)
         fail_cnt = int((res or {}).get("failed", 0) or 0)
         return f"✅ 本地手动刮削整理完成：本次入库 {ok_cnt} 部，失败 {fail_cnt} 部。"
+
+    def _fetch_remote_version_info(self) -> Dict[str, Any]:
+        proxy = str((self._config or {}).get("proxy", "") or "").strip()
+        use_mp_proxy = bool((self._config or {}).get("use_mp_proxy", True))
+        proxies = _resolve_proxy(proxy or None, use_mp_proxy)
+        url = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/package.v3.json"
+        r = requests.get(url, proxies=proxies, timeout=12)
+        r.raise_for_status()
+        data = r.json() or {}
+        info = data.get("JavAutoOrganizer") or {}
+        ver = str(info.get("version") or "").strip()
+        hist = info.get("history") or {}
+        changelog = str(hist.get(f"v{ver}") or hist.get(ver) or "").strip()
+        return {"version": ver, "changelog": changelog}
+
+    def _tg_get_version_info(self) -> str:
+        cur = str(getattr(self, "plugin_version", "") or "unknown")
+        try:
+            remote = self._fetch_remote_version_info()
+            rver = remote.get("version") or "未知"
+            clog = remote.get("changelog") or ""
+            status = "✅ 已是最新版本" if rver == cur else f"🆕 发现新版本 v{rver}（可发送 /update 更新）"
+            lines = [
+                "🏷 插件版本信息（番号刮削与整理）",
+                "━━━━━━━━━━━━━━",
+                f"• 当前版本：v{cur}",
+                f"• 仓库最新：v{rver}",
+                f"• 状态：{status}",
+            ]
+            if clog:
+                lines.append(f"• 最新说明：{clog}")
+            return "\n".join(lines)
+        except Exception as e:
+            return f"🏷 当前插件版本：v{cur}\n⚠️ 检查仓库最新版本失败: {e}"
+
+    def _tg_trigger_update(self) -> str:
+        cur = str(getattr(self, "plugin_version", "") or "unknown")
+        try:
+            remote = self._fetch_remote_version_info()
+            rver = remote.get("version") or ""
+            clog = remote.get("changelog") or ""
+        except Exception as e:
+            return f"❌ 检查远程仓库版本失败（当前 v{cur}）: {e}"
+
+        if rver and rver == cur:
+            return f"✅ 当前已是最新版本 v{cur}，无需更新。"
+
+        repo_url = "https://github.com/marvin-ke/moviepilot-plugins/"
+        try:
+            from app.helper.plugin import PluginHelper  # type: ignore
+            ph = PluginHelper()
+            ok, msg = ph.install(pid="JavAutoOrganizer", repo_url=repo_url)
+            if ok:
+                try:
+                    from app.core.plugin import PluginManager  # type: ignore
+                    PluginManager().reload_plugin("JavAutoOrganizer")
+                except Exception:
+                    pass
+                return (
+                    f"✅ 已更新插件：v{cur} → v{rver}\n"
+                    + (f"📝 更新内容：{clog}" if clog else "")
+                )
+            return f"⚠️ 发现新版本 v{rver}，自动更新返回：{msg or '失败'}，请前往 MoviePilot 插件市场手动点更新。"
+        except Exception as e:
+            return (
+                f"🆕 发现新版本 v{rver}（当前 v{cur}）\n"
+                f"⚠️ 调用 MP 自动更新接口失败: {e}\n"
+                f"请前往 MoviePilot 插件列表点击更新。"
+                + (f"\n📝 更新内容：{clog}" if clog else "")
+            )
 
     def _cloud115_exclude_dirs(self) -> List[str]:
         raw = str(
@@ -5967,7 +6041,7 @@ class JavAutoOrganizer(_PluginBase):
             {
                 "component": "VAlert",
                 "props": {"type": "info", "variant": "tonal", "class": "mt-2 text-body-2", "title": "TG 机器人斜杠菜单与常用命令说明"},
-                "text": "• /lx <链接>（或直接发送 ed2k/magnet 链接 / .txt / .zip 文件）：自动去重加入 115 离线队列并回复任务状态与完成通知\n• /status（离线进度）：查看 115 批量离线进度  |  • /scrape（刮削进度）：查看刮削入库进度\n• /rescrape（手动刮削）：立即触发一次刮削整理  |  • /logs（日志）：查看插件最近运行日志\n• /pause（暂停）  |  • /resume（继续）  |  • /menu（底部快捷按钮）  |  • /help（帮助）",
+                "text": "• /lx <链接>（或直接发送 ed2k/magnet 链接 / .txt / .zip 文件）：自动去重加入 115 离线队列并回复任务状态与完成通知\n• /status（离线进度）：查看 115 批量离线进度  |  • /scrape（刮削进度）：查看刮削入库进度\n• /rescrape（手动刮削）：立即触发一次刮削整理  |  • /logs（日志）：查看插件最近运行日志\n• /version（版本号）：查看当前与最新版本  |  • /update（更新）：检查并一键更新插件\n• /pause（暂停）  |  • /resume（继续）  |  • /menu（底部快捷按钮）  |  • /help（帮助）",
             },
         ]
 

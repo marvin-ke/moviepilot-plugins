@@ -94,7 +94,7 @@ class JavAutoOrganizer(_PluginBase):
     plugin_name = "番号刮削与整理"
     plugin_desc = "自动识别、多源刮削、本地/115 整理入库。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavAutoOrganizerV2.png"
-    plugin_version = "2.0.36"
+    plugin_version = "2.0.37"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "javautoorganizer_"
@@ -4123,6 +4123,7 @@ class JavAutoOrganizer(_PluginBase):
         total_videos = 0
         dup_deleted = 0
         empty_deleted = 0
+        renamed_count = 0
         dup_items: List[dict] = []
         empty_dirs: List[str] = []
         dup_plan_save: List[dict] = []
@@ -4301,7 +4302,48 @@ class JavAutoOrganizer(_PluginBase):
                                                 })
                                             empty_deleted += 1
                                             empty_dirs.append(dp)
+                                            deleted_115_paths.add(dp)
                                             logger.info(f"[JavOrganizer] {'[试运行] ' if dry_run else ''}清理 115 无视频空目录: {dp}")
+
+                                # Strip trailing (1)/(2) suffix on remaining 115 files & folders when clean name does not exist
+                                for dp in dir_order:
+                                    if dp in deleted_115_paths:
+                                        continue
+                                    siblings = dir_children.get(dp) or []
+                                    active_names = {
+                                        str(getattr(s, "name", "") or "")
+                                        for s in siblings
+                                        if ("/" + str(getattr(s, "path", "") or "").strip("/")) not in deleted_115_paths
+                                    }
+                                    for ent in siblings:
+                                        ep = "/" + str(getattr(ent, "path", "") or "").strip("/")
+                                        if ep in deleted_115_paths:
+                                            continue
+                                        old_name = str(getattr(ent, "name", "") or "")
+                                        if not old_name:
+                                            continue
+                                        if getattr(ent, "type", "") == "dir":
+                                            clean_name = re.sub(r"\s*[\(（]\d+[\)）]$", "", old_name).strip()
+                                        else:
+                                            p_ent = PurePosixPath(old_name)
+                                            clean_stem = re.sub(r"\s*[\(（]\d+[\)）]$", "", p_ent.stem).strip()
+                                            clean_name = f"{clean_stem}{p_ent.suffix}" if clean_stem else old_name
+                                        if not clean_name or clean_name == old_name or clean_name in active_names:
+                                            continue
+                                        if not dry_run:
+                                            if req_delay > 0:
+                                                time.sleep(req_delay)
+                                            try:
+                                                if not u115_oper.rename(ent, clean_name):
+                                                    logger.warning(f"[JavOrganizer] 115 重命名去除 (1) 失败: {ep} -> {clean_name}")
+                                                    continue
+                                            except Exception as re_err:
+                                                logger.warning(f"[JavOrganizer] 115 重命名去除 (1) 异常 ({ep}): {re_err}")
+                                                continue
+                                        active_names.discard(old_name)
+                                        active_names.add(clean_name)
+                                        renamed_count += 1
+                                        logger.info(f"[JavOrganizer] {'[试运行] ' if dry_run else ''}115 重命名去除 (1) 后缀: {ep} -> {clean_name}")
                     except Exception as e:
                         logger.warning(f"[JavOrganizer] 扫描 115 去重目录异常 ({d_str}): {e}")
                 if not handled_115:
@@ -4390,6 +4432,41 @@ class JavAutoOrganizer(_PluginBase):
                         empty_dirs.append(str(dp))
                         logger.info(f"[JavOrganizer] {'[试运行] ' if dry_run else ''}清理无视频空目录: {dp}")
 
+            # Strip trailing (1)/(2) suffix on remaining local files & folders when clean name does not exist
+            for dirpath, dirnames, filenames in os.walk(root, topdown=False):
+                dp = Path(dirpath)
+                if not dp.exists():
+                    continue
+                for fname in filenames:
+                    fp = dp / fname
+                    if not fp.exists():
+                        continue
+                    clean_stem = re.sub(r"\s*[\(（]\d+[\)）]$", "", fp.stem).strip()
+                    clean_name = f"{clean_stem}{fp.suffix}" if clean_stem else fname
+                    if clean_name and clean_name != fname and not (dp / clean_name).exists():
+                        if not dry_run:
+                            try:
+                                fp.rename(dp / clean_name)
+                            except OSError as e:
+                                logger.warning(f"[JavOrganizer] 重命名去除 (1) 失败 ({fp}): {e}")
+                                continue
+                        renamed_count += 1
+                        logger.info(f"[JavOrganizer] {'[试运行] ' if dry_run else ''}重命名去除 (1) 后缀: {fp} -> {clean_name}")
+                for dname in dirnames:
+                    sub_dp = dp / dname
+                    if not sub_dp.exists():
+                        continue
+                    clean_dname = re.sub(r"\s*[\(（]\d+[\)）]$", "", dname).strip()
+                    if clean_dname and clean_dname != dname and not (dp / clean_dname).exists():
+                        if not dry_run:
+                            try:
+                                sub_dp.rename(dp / clean_dname)
+                            except OSError as e:
+                                logger.warning(f"[JavOrganizer] 重命名去除 (1) 失败 ({sub_dp}): {e}")
+                                continue
+                        renamed_count += 1
+                        logger.info(f"[JavOrganizer] {'[试运行] ' if dry_run else ''}重命名去除 (1) 后缀: {sub_dp} -> {clean_dname}")
+
         if dry_run:
             try:
                 cache_payload = {
@@ -4405,14 +4482,15 @@ class JavAutoOrganizer(_PluginBase):
                 logger.debug(f"[JavOrganizer] 保存去重预览缓存失败: {ce}")
 
         logger.info(
-            f"[JavOrganizer] 库内去重与空目录清理完成 (dry_run={dry_run}): 扫描视频={total_videos}, 清理重复={dup_deleted}, 清理空目录={empty_deleted}"
+            f"[JavOrganizer] 库内去重与空目录清理完成 (dry_run={dry_run}): 扫描视频={total_videos}, 清理重复={dup_deleted}, 清理空目录={empty_deleted}, 重命名去(1)={renamed_count}"
         )
         self._send_plugin_notify(
             "🧹 JavOrganizer 去重预览完成（试运行）" if dry_run else "🧹 JavOrganizer 去重与空目录清理完成",
             f"📁 目录：{', '.join(raw_dirs)}\n"
             f"🎬 扫描视频：{total_videos} 部\n"
             f"🗑 {'预计清理重复' if dry_run else '清理重复视频'}：{dup_deleted} 个\n"
-            f"📂 {'预计清理空目录' if dry_run else '清理无视频空目录'}：{empty_deleted} 个",
+            f"📂 {'预计清理空目录' if dry_run else '清理无视频空目录'}：{empty_deleted} 个\n"
+            f"✏️ {'预计重命名去(1)' if dry_run else '重命名去(1)后缀'}：{renamed_count} 个",
         )
         return {
             "success": True,
@@ -4420,6 +4498,7 @@ class JavAutoOrganizer(_PluginBase):
             "total_videos": total_videos,
             "dup_deleted": dup_deleted,
             "empty_deleted": empty_deleted,
+            "renamed_count": renamed_count,
             "dup_items": dup_items[:100],
             "empty_dirs": empty_dirs[:100],
         }

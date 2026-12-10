@@ -94,7 +94,7 @@ class JavAutoOrganizer(_PluginBase):
     plugin_name = "番号刮削与整理"
     plugin_desc = "自动识别、多源刮削、本地/115 整理入库。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavAutoOrganizerV2.png"
-    plugin_version = "1.3.3"
+    plugin_version = "1.3.4"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "javautoorganizer_"
@@ -5511,35 +5511,38 @@ class JavAutoOrganizer(_PluginBase):
                             {"component": "VRow", "props": {"dense": True}, "content": preview_cards},
                         ],
                     ),
-                    (
-                        "中文字幕自动同步",
-                        "mdi-subtitles-outline",
-                        [
-                            _row(
-                                _switch("sub_enabled", "同步下载中文字幕", md=4),
-                                _switch("sub_thunder", "迅雷 CID/番号字幕", md=4),
-                                _switch("sub_subtitlecat", "SubtitleCat 字幕", md=4),
-                            ),
-                            _row(
-                                _switch("sub_opensubtitles", "OpenSubtitles 字幕", md=4),
-                                _switch("sub_subdl", "SubDL 字幕", md=4),
-                                _switch("sub_skip_if_hardsub", "已有硬字幕(-C/UC)跳过在线", md=4),
-                            ),
-                            _row(
-                                _switch("sub_translate_foreign", "AI 翻译外语字幕", md=4),
-                                _switch("sub_auto_badge", "字幕命中自动加「中字」标", md=4),
-                                _switch("sub_ffsubsync", "本地整理启用音轨自动校轴（免安装）", md=4),
-                            ),
-                            _row(
-                                _field("VTextField", "opensubtitles_api_key", "OpenSubtitles API Key（可选）", md=6, type="password", autocomplete="new-password", placeholder="开启 OpenSubtitles 时填写免费 Api-Key"),
-                                _field("VTextField", "subdl_api_key", "SubDL API Key（可选）", md=6, type="password", autocomplete="new-password", placeholder="开启 SubDL 时填写免费 API Key"),
-                            ),
-                            _row(
-                                _field("VPathField", "local_sub_dir", "本地字幕库目录（可选）", md=12, storage="local", placeholder="/pt/subtitles（优先于在线下载匹配）"),
-                            ),
-                        ],
-                    ),
                 ],
+            ),
+            {"component": "VDivider", "props": {"class": "my-4"}},
+            {
+                "component": "div",
+                "props": {"class": "d-flex align-center text-subtitle-1 font-weight-bold mb-3"},
+                "content": [
+                    {"component": "VIcon", "props": {"icon": "mdi-subtitles-outline", "color": "primary", "size": "small", "class": "me-2"}},
+                    {"component": "span", "text": "中文字幕自动同步"},
+                ],
+            },
+            _row(
+                _switch("sub_enabled", "同步下载中文字幕", md=4),
+                _switch("sub_thunder", "迅雷 CID/番号字幕", md=4),
+                _switch("sub_subtitlecat", "SubtitleCat 字幕", md=4),
+            ),
+            _row(
+                _switch("sub_opensubtitles", "OpenSubtitles 字幕", md=4),
+                _switch("sub_subdl", "SubDL 字幕", md=4),
+                _switch("sub_skip_if_hardsub", "已有硬字幕(-C/UC)跳过在线", md=4),
+            ),
+            _row(
+                _switch("sub_translate_foreign", "AI 翻译外语字幕", md=4),
+                _switch("sub_auto_badge", "字幕命中自动加「中字」标", md=4),
+                _switch("sub_ffsubsync", "本地整理启用音轨自动校轴（免安装）", md=4),
+            ),
+            _row(
+                _field("VTextField", "opensubtitles_api_key", "OpenSubtitles API Key（可选）", md=6, type="password", autocomplete="new-password", placeholder="开启 OpenSubtitles 时填写免费 Api-Key"),
+                _field("VTextField", "subdl_api_key", "SubDL API Key（可选）", md=6, type="password", autocomplete="new-password", placeholder="开启 SubDL 时填写免费 API Key"),
+            ),
+            _row(
+                _field("VPathField", "local_sub_dir", "本地字幕库目录（可选）", md=12, storage="local", placeholder="/pt/subtitles（优先于在线下载匹配）"),
             ),
         ]
 

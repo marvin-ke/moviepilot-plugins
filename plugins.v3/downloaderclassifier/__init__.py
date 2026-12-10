@@ -36,7 +36,7 @@ class DownloaderClassifier(_PluginBase):
     # 插件图标
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/DownloaderClassifier.png"
     # 插件版本
-    plugin_version = "1.1.10"
+    plugin_version = "1.1.11"
     # 插件作者
     plugin_author = "marvin"
     # 作者主页
@@ -90,9 +90,11 @@ class DownloaderClassifier(_PluginBase):
     __config_default: Dict[str, Any] = {
         'site_name_priority': True,
         'enable_btpt_tag': True,
+        'enable_hr_tag': True,
         'delete_empty_torrent': True,
         'empty_torrent_delay_minutes': 0,
         'seeding_delete_minutes': 0,
+        'hr_seeding_delete_minutes': 0,
         'enable_mp_tag': True,
         'enable_organized_tag': True,
         'enable_media_title_tag': True,
@@ -432,6 +434,20 @@ class DownloaderClassifier(_PluginBase):
                             'hint': '自动识别公网/私有种子并添加「BT」或「PT」标签'
                         }
                     }]
+                }, {
+                    'component': 'VCol',
+                    'props': {
+                        'cols': 12,
+                        'xxl': 4, 'xl': 4, 'lg': 4, 'md': 4, 'sm': 6, 'xs': 12
+                    },
+                    'content': [{
+                        'component': 'VSwitch',
+                        'props': {
+                            'model': 'enable_hr_tag',
+                            'label': '自动打 HR 标签',
+                            'hint': '识别 MP 下载记录或种子中的 H&R 标记并添加「HR」标签，非 HR 种子跳过'
+                        }
+                    }]
                 }]
             }, {
                 'component': 'VRow',
@@ -523,6 +539,22 @@ class DownloaderClassifier(_PluginBase):
                             'placeholder': '0（不启用，如 14400 表示 10 天）',
                             'type': 'number',
                             'hint': '达到总做种时间(分钟)后自动删除种子及所属文件；填 0 或留空则不按做种时间删种'
+                        }
+                    }]
+                }, {
+                    'component': 'VCol',
+                    'props': {
+                        'cols': 12,
+                        'xxl': 4, 'xl': 4, 'lg': 4, 'md': 4, 'sm': 6, 'xs': 12
+                    },
+                    'content': [{
+                        'component': 'VTextField',
+                        'props': {
+                            'model': 'hr_seeding_delete_minutes',
+                            'label': 'HR 做种超时删种(分钟)',
+                            'placeholder': '0（如 20160 表示 14 天）',
+                            'type': 'number',
+                            'hint': 'HR 种子优先使用此做种时长(分钟)后删种及文件；填 0 则跟随普通做种超时设置'
                         }
                     }]
                 }, {
@@ -1664,14 +1696,49 @@ class DownloaderClassifier(_PluginBase):
             return domain_len > root_domain_len
         return domain_len > 1
 
-    def __consult_mp_extra_tags(self, hash_str: Optional[str], torrent_name: Optional[str]) -> List[str]:
+    def __is_hr_torrent(self, hash_str: Optional[str], torrent_name: Optional[str], torrent_tags: Optional[List[str]] = None, torrent_comment: Optional[str] = None) -> bool:
         """
-        结合 MoviePilot 下载历史、整理历史与名称解析，生成 MP / 已整理 / 剧名 标签
+        判断种子是否为 HR (Hit & Run) 种子：检查现有标签、MP 下载历史、种子名与注释
+        """
+        for t in (torrent_tags or []):
+            if str(t or '').strip().upper() in ('HR', 'H&R'):
+                return True
+
+        for txt in (torrent_name, torrent_comment):
+            if txt and re.search(r'(?i)(\[H&R\]|\[HR\]|\bH&R\b)', str(txt)):
+                return True
+
+        h = (hash_str or '').strip().lower()
+        if h:
+            try:
+                from app.db.downloadhistory_oper import DownloadHistoryOper
+                dl_oper = DownloadHistoryOper()
+                dl_hist = dl_oper.get_by_hash(h) if hasattr(dl_oper, 'get_by_hash') else None
+                if dl_hist:
+                    if getattr(dl_hist, 'hit_and_run', False) or getattr(dl_hist, 'hr', False):
+                        return True
+                    note = getattr(dl_hist, 'note', None)
+                    if isinstance(note, dict) and (note.get('hit_and_run') or note.get('hr')):
+                        return True
+                    if isinstance(note, str) and note:
+                        if '"hit_and_run": true' in note.lower() or '"hr": true' in note.lower():
+                            return True
+                    desc = getattr(dl_hist, 'torrent_description', None) or getattr(dl_hist, 'description', None)
+                    if desc and re.search(r'(?i)(\[H&R\]|\[HR\]|\bH&R\b|hit.?and.?run)', str(desc)):
+                        return True
+            except Exception as e:
+                logger.debug(f'查询 HR 下载历史失败 ({h}): {e}')
+        return False
+
+    def __consult_mp_extra_tags(self, hash_str: Optional[str], torrent_name: Optional[str], torrent_tags: Optional[List[str]] = None, torrent_comment: Optional[str] = None) -> List[str]:
+        """
+        结合 MoviePilot 下载历史、整理历史与名称解析，生成 MP / 已整理 / 剧名 / HR 标签
         """
         enable_mp = bool(self.__get_config_item('enable_mp_tag'))
         enable_org = bool(self.__get_config_item('enable_organized_tag'))
         enable_title = bool(self.__get_config_item('enable_media_title_tag'))
-        if not (enable_mp or enable_org or enable_title):
+        enable_hr = bool(self.__get_config_item('enable_hr_tag'))
+        if not (enable_mp or enable_org or enable_title or enable_hr):
             return []
 
         extra_tags: List[str] = []
@@ -1716,6 +1783,10 @@ class DownloaderClassifier(_PluginBase):
                 clean_title = str(media_title).strip().replace(',', '，')[:50]
                 if clean_title and clean_title not in extra_tags:
                     extra_tags.append(clean_title)
+
+        if enable_hr and self.__is_hr_torrent(hash_str=hash_str, torrent_name=torrent_name, torrent_tags=torrent_tags, torrent_comment=torrent_comment):
+            if 'HR' not in extra_tags:
+                extra_tags.append('HR')
 
         return extra_tags
 
@@ -1898,19 +1969,27 @@ class DownloaderClassifier(_PluginBase):
         if not is_empty_detected and torrent.get('hash'):
             self.__empty_torrent_first_seen.pop(str(torrent.get('hash')).strip().lower(), None)
 
-        # 做种时长达到阈值后自动删种及所属文件
+        # 做种时长达到阈值后自动删种及所属文件（HR 种子优先使用 HR 做种超时）
         try:
             seeding_limit_min = int(self.__get_config_item('seeding_delete_minutes') or 0)
         except (TypeError, ValueError):
             seeding_limit_min = 0
-        if seeding_limit_min > 0 and float(torrent.get('progress') or 0) >= 1.0:
+        try:
+            hr_limit_min = int(self.__get_config_item('hr_seeding_delete_minutes') or 0)
+        except (TypeError, ValueError):
+            hr_limit_min = 0
+        t_tags_qb = self.__split_tags(torrent.get('tags'))
+        is_hr = self.__is_hr_torrent(torrent.get('hash'), torrent.get('name'), t_tags_qb, torrent.get('comment'))
+        effective_limit_min = hr_limit_min if (is_hr and hr_limit_min > 0) else seeding_limit_min
+        if effective_limit_min > 0 and float(torrent.get('progress') or 0) >= 1.0:
             seeding_sec = float(torrent.get('seeding_time') or 0)
             if seeding_sec <= 0:
                 completion_on = float(torrent.get('completion_on') or 0)
                 if completion_on > 0:
                     seeding_sec = max(0.0, datetime.now().timestamp() - completion_on)
-            if seeding_sec >= seeding_limit_min * 60:
-                return True, f"做种时长达到 {seeding_limit_min} 分钟", True
+            if seeding_sec >= effective_limit_min * 60:
+                prefix = "HR做种时长达到" if (is_hr and hr_limit_min > 0) else "做种时长达到"
+                return True, f"{prefix} {effective_limit_min} 分钟", True
 
         # 源文件删除事件数据
         download_file_deleted_event_data = context.get_download_file_deleted_event_data()
@@ -1978,12 +2057,19 @@ class DownloaderClassifier(_PluginBase):
         if not is_empty_detected and getattr(torrent, 'hashString', None):
             self.__empty_torrent_first_seen.pop(str(torrent.hashString).strip().lower(), None)
 
-        # 做种时长达到阈值后自动删种及所属文件
+        # 做种时长达到阈值后自动删种及所属文件（HR 种子优先使用 HR 做种超时）
         try:
             seeding_limit_min = int(self.__get_config_item('seeding_delete_minutes') or 0)
         except (TypeError, ValueError):
             seeding_limit_min = 0
-        if seeding_limit_min > 0 and float(getattr(torrent, 'progress', 0) or 0) >= 100.0:
+        try:
+            hr_limit_min = int(self.__get_config_item('hr_seeding_delete_minutes') or 0)
+        except (TypeError, ValueError):
+            hr_limit_min = 0
+        t_tags_tr = torrent.get('labels') or []
+        is_hr = self.__is_hr_torrent(torrent.hashString, torrent.name, t_tags_tr, getattr(torrent, 'comment', None))
+        effective_limit_min = hr_limit_min if (is_hr and hr_limit_min > 0) else seeding_limit_min
+        if effective_limit_min > 0 and float(getattr(torrent, 'progress', 0) or 0) >= 100.0:
             seeding_sec = float(getattr(torrent, 'seconds_seeding', 0) or 0)
             if seeding_sec <= 0:
                 done_date = getattr(torrent, 'done_date', None)
@@ -1992,8 +2078,9 @@ class DownloaderClassifier(_PluginBase):
                         seeding_sec = max(0.0, datetime.now().timestamp() - done_date.timestamp())
                     except Exception:
                         pass
-            if seeding_sec >= seeding_limit_min * 60:
-                return True, f"做种时长达到 {seeding_limit_min} 分钟", True
+            if seeding_sec >= effective_limit_min * 60:
+                prefix = "HR做种时长达到" if (is_hr and hr_limit_min > 0) else "做种时长达到"
+                return True, f"{prefix} {effective_limit_min} 分钟", True
 
         # 源文件删除事件数据
         download_file_deleted_event_data = context.get_download_file_deleted_event_data()
@@ -2445,9 +2532,9 @@ class DownloaderClassifier(_PluginBase):
                 if site_tag and site_tag not in torrent_tags and site_tag not in add_tags:
                     add_tags.append(site_tag)
 
-        # 处理 MP / 已整理 / 剧名 标签
+        # 处理 MP / 已整理 / 剧名 / HR 标签
         t_name = self.__extract_torrent_value_for_qbittorrent(torrent=torrent, field=TorrentField.NAME)
-        for extra_tag in self.__consult_mp_extra_tags(hash_str=hash_str, torrent_name=t_name):
+        for extra_tag in self.__consult_mp_extra_tags(hash_str=hash_str, torrent_name=t_name, torrent_tags=torrent_tags, torrent_comment=torrent.get('comment')):
             if extra_tag and extra_tag not in torrent_tags and extra_tag not in add_tags:
                 add_tags.append(extra_tag)
 
@@ -2804,9 +2891,9 @@ class DownloaderClassifier(_PluginBase):
                 if site_tag and site_tag not in torrent_tags and site_tag not in add_tags:
                     add_tags.append(site_tag)
 
-        # 处理 MP / 已整理 / 剧名 标签
+        # 处理 MP / 已整理 / 剧名 / HR 标签
         t_name = self.__extract_torrent_value_for_transmission(torrent=torrent, field=TorrentField.NAME)
-        for extra_tag in self.__consult_mp_extra_tags(hash_str=hash_str, torrent_name=t_name):
+        for extra_tag in self.__consult_mp_extra_tags(hash_str=hash_str, torrent_name=t_name, torrent_tags=torrent_tags, torrent_comment=getattr(torrent, 'comment', None)):
             if extra_tag and extra_tag not in torrent_tags and extra_tag not in add_tags:
                 add_tags.append(extra_tag)
 

@@ -2,12 +2,12 @@
   "JavAutoOrganizer": {
     "name": "番号刮削与整理",
     "description": "自动识别、多源刮削、本地/115 整理入库。",
-    "version": "1.5.1",
+    "version": "3.0.1",
     "icon": "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavAutoOrganizerV2.png",
     "author": "marvin",
     "level": 1,
     "history": {
-      "v1.5.1": "1) 「去重与清理」新增试运行预览结果缓存（2小时内有效）：先开试运行预览一次后，关掉预览直接执行清理时自动复用缓存结果直接删除，无需重新扫描一遍目录。",
+      "v3.0.1": "1) 「去重与清理」新增试运行预览结果缓存（2小时内有效）：先开试运行预览一次后，关掉预览直接执行清理时自动复用缓存结果直接删除，无需重新扫描一遍目录。",
       "v1.4.9": "1) 「去重与清理」新增「115 请求间隔（秒）」（默认 0.5s）与「115 单次最多扫描目录数」（默认 200 个，0 为不限制），防止一次扫描过多 115 目录触发风控，并确保未扫描到的子目录不会被误判为空目录。",
       "v1.4.8": "1) 修复扫描 115 去重目录时嵌套函数内 total_videos 缺少 nonlocal 声明导致的 UnboundLocalError 异常；2) 在去重入口补充即时开始日志。",
       "v1.4.7": "1) 「去重与清理」全面支持 115 网盘目录：支持扫描 115 目录进行同番号同体积重复视频去重、同步清理附属文件与无视频空目录，并支持试运行预览日志。",
@@ -50,13 +50,13 @@
     "name": "下载器分类与标签",
     "description": "自动标签、自动做种、自动删种。",
     "labels": "下载管理,仪表板",
-    "version": "1.2.3",
+    "version": "3.0.1",
     "release": true,
     "icon": "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/DownloaderClassifier.png",
     "author": "marvin",
     "level": 1,
     "history": {
-      "v1.2.3": "1) 将「已订阅影片下载历史」拆分为独立插件「订阅追剧日历」，本插件聚焦下载器打标、做种与删种。",
+      "v3.0.1": "1) 将「已订阅影片下载历史」拆分为独立插件「订阅追剧日历」，本插件聚焦下载器打标、做种与删种。",
       "v1.2.2": "1) 新增「自动打 HR 标签」开关，识别 H&R 种子自动打上 HR 标签（非 HR 跳过）；2) 新增「HR 做种超时删种(分钟)」配置，HR 种子优先按专属保种时长到期后删种及文件。",
       "v1.2.1": "1) 在「查看数据」面板新增「已订阅影片下载历史」表格，自动关联订阅中/已完成影片的下载种子、站点、下载器、时间与整理状态。",
       "v1.1.9": "1) 新增「查看数据」统计与执行记录面板，展示累计打标/做种/删种/待删空种子数及最近执行明细。",
@@ -78,13 +78,13 @@
     "name": "订阅追剧日历",
     "description": "日历视图展示已订阅影片下载与入库进度，点击剧集可查看完整下载详情。",
     "labels": "订阅,历史记录",
-    "version": "1.1.1",
+    "version": "3.0.1",
     "release": true,
     "icon": "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/SubscribeCalendar.png",
     "author": "marvin",
     "level": 1,
     "history": {
-      "v1.1.1": "1) 修复缺少 stop_service 抽象方法导致安装/加载失败的问题。",
+      "v3.0.1": "1) 修复缺少 stop_service 抽象方法导致安装/加载失败的问题。",
       "v1.1.0": "1) 初始发布 v1.1.0：7 列追剧日历视图展示已订阅影片每日下载、集数、海报与入库状态；2) 支持点击任意剧集展开完整下载种子、站点、下载器与整理状态详情。"
     },
     "v2": true

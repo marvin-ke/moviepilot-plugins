@@ -10,7 +10,7 @@ MoviePilot第三方插件市场：https://github.com/marvin-ke/moviepilot-plugin
 https://github.com/marvin-ke/moviepilot-plugins/
 ```
 
-保存后即可在插件市场中搜索安装并一键更新。详细配置与更新日志请查看 [**安装与配置说明.md**](./安装与配置说明.md)。
+保存后即可在插件市场中搜索安装并一键更新。
 
 ## 插件列表
 

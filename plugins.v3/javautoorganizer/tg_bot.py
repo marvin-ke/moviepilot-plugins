@@ -161,14 +161,14 @@ class TgOfflineBot:
             st = mgr.get_status()
             if not st.get("running"):
                 sub_delta = max(0, int(st.get("submitted", 0) or 0) - baseline_submitted)
-                fail_delta = max(0, int(st.get("failed", 0) or 0) - baseline_failed)
-                if st.get("paused") and st.get("pause_reason"):
+                fail_delta = max(0, int(st.get("failed_count", 0) or 0) - baseline_failed)
+                if st.get("status") == "paused" and st.get("paused_reason"):
                     self._send_message(
                         chat_id,
                         f"⏸ 转存/离线任务已暂停\n"
                         f"📝 本次离线: 成功 {sub_delta}，失败 {fail_delta}\n"
                         f"📁 离线路径: {watch_dir}\n"
-                        f"⚠️ 原因: {st.get('pause_reason')}",
+                        f"⚠️ 原因: {st.get('paused_reason')}",
                     )
                 else:
                     self._send_message(
@@ -381,9 +381,9 @@ class TgOfflineBot:
 
         if low_arg in ("resume", "继续"):
             opts = self._get_batch_options() if self._get_batch_options else {}
-            res = mgr.start_or_resume(
+            res = mgr.start(
                 batch_size=int(opts.get("batch_size", 85) or 85),
-                cooldown_sec=int(opts.get("cooldown_sec", 60) or 60),
+                cooldown=int(opts.get("cooldown_sec", 60) or 60),
                 notify=bool(opts.get("notify", True)),
             )
             self._send_message(chat_id, f"▶️ {res.get('message', '已触发继续运行')}")
@@ -400,53 +400,60 @@ class TgOfflineBot:
         dedup = bool(opts.get("dedup", True))
         zip_pwd = arg_str if (is_supported_doc and arg_str and not links_input) else str(opts.get("zip_pwd", "") or "")
 
-        if is_supported_doc:
-            with tempfile.TemporaryDirectory(prefix="javtg_") as tmpdir:
-                saved = self._download_document(doc["file_id"], doc.get("file_name") or "links.txt", Path(tmpdir))
-                if not saved:
-                    self._send_message(chat_id, "❌ 下载 TG 附件失败，请检查网络或代理设置。")
-                    return
-                imp = mgr.import_queue(
+        try:
+            if is_supported_doc:
+                with tempfile.TemporaryDirectory(prefix="javtg_") as tmpdir:
+                    saved = self._download_document(doc["file_id"], doc.get("file_name") or "links.txt", Path(tmpdir))
+                    if not saved:
+                        self._send_message(chat_id, "❌ 下载 TG 附件失败，请检查网络或代理设置。")
+                        return
+                    imp = mgr.import_and_save_queue(
+                        links_text=links_input,
+                        file_path=str(saved),
+                        zip_password=zip_pwd,
+                        ed2k_only=ed2k_only,
+                        dedup=dedup,
+                    )
+            elif links_input:
+                imp = mgr.import_and_save_queue(
                     links_text=links_input,
-                    file_path=str(saved),
-                    zip_pwd=zip_pwd,
+                    file_path="",
+                    zip_password="",
                     ed2k_only=ed2k_only,
                     dedup=dedup,
                 )
-        elif links_input:
-            imp = mgr.import_queue(
-                links_text=links_input,
-                file_path="",
-                zip_pwd="",
-                ed2k_only=ed2k_only,
-                dedup=dedup,
-            )
-        else:
-            self._send_message(
-                chat_id,
-                f"未检测到有效的 ed2k:// 或 magnet:? 链接。\n"
-                f"用法：{self.command} <链接> 或发送 {self.command} 帮助",
-            )
+            else:
+                self._send_message(
+                    chat_id,
+                    f"未检测到有效的 ed2k:// 或 magnet:? 链接。\n"
+                    f"用法：{self.command} <链接> 或发送 {self.command} 帮助",
+                )
+                return
+        except Exception as exc:
+            self._send_message(chat_id, f"❌ 导入失败: {exc}")
             return
 
-        if not imp.get("success"):
-            self._send_message(chat_id, f"❌ 导入失败: {imp.get('message', '未知错误')}")
+        added_cnt = int(imp.get("net_new", 0) or 0)
+        raw_cnt = int(imp.get("raw_count", added_cnt) or added_cnt)
+        if added_cnt <= 0:
+            self._send_message(
+                chat_id,
+                f"ℹ️ 共检测到 {raw_cnt} 个链接，包内及已有库去重后新增 0 个，无需重复离线。",
+            )
             return
 
         before_st = mgr.get_status()
         base_sub = int(before_st.get("submitted", 0) or 0)
-        base_fail = int(before_st.get("failed", 0) or 0)
+        base_fail = int(before_st.get("failed_count", 0) or 0)
         watch_dir = self._get_watch_dir() if self._get_watch_dir else "/云下载"
         task_id = uuid.uuid4().hex[:6]
 
-        start_res = mgr.start_or_resume(
+        start_res = mgr.start(
             batch_size=int(opts.get("batch_size", 85) or 85),
-            cooldown_sec=int(opts.get("cooldown_sec", 60) or 60),
+            cooldown=int(opts.get("cooldown_sec", 60) or 60),
             notify=bool(opts.get("notify", True)),
         )
-        added_cnt = int(imp.get("added", 0) or 0)
-        raw_cnt = int(imp.get("raw_count", added_cnt) or added_cnt)
-        queue_pos = max(1, int(before_st.get("total", 0) or 0) - int(before_st.get("next_index", 0) or 0) + 1)
+        queue_pos = max(1, int(before_st.get("total_items", 0) or 0) - int(before_st.get("next_index", 0) or 0))
         self._send_message(
             chat_id,
             f"⏳ 转存/离线任务已加入队列\n"
@@ -456,7 +463,7 @@ class TgOfflineBot:
             f"⏳ 队列位置: {queue_pos}\n"
             f"处理完成后会自动通知你",
         )
-        if start_res.get("started") or mgr.get_status().get("running"):
+        if start_res.get("success") or mgr.get_status().get("running"):
             threading.Thread(
                 target=self._watch_and_notify_completion,
                 args=(chat_id, mgr, watch_dir, base_sub, base_fail),

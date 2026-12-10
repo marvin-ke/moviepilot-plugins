@@ -94,7 +94,7 @@ class JavAutoOrganizer(_PluginBase):
     plugin_name = "番号刮削与整理"
     plugin_desc = "自动识别、多源刮削、本地/115 整理入库。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavAutoOrganizerV2.png"
-    plugin_version = "1.3.17"
+    plugin_version = "1.3.18"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "javautoorganizer_"
@@ -4011,6 +4011,10 @@ class JavAutoOrganizer(_PluginBase):
                                     continue
 
                                 # Walk 115 directory tree collecting files & dirs in bottom-up order
+                                req_delay = max(0.0, float((self._config or {}).get("dedup_115_delay", 0.5) or 0.5))
+                                max_dirs = max(0, int((self._config or {}).get("dedup_max_dirs", 200) or 0))
+                                scanned_dirs = 0
+                                cap_reached = False
                                 dir_children: Dict[str, List[Any]] = {}
                                 dir_items: Dict[str, Any] = {}
                                 dir_order: List[str] = []
@@ -4018,7 +4022,15 @@ class JavAutoOrganizer(_PluginBase):
                                 groups_115: Dict[Tuple[str, int], List[Tuple[Any, str]]] = {}
 
                                 def _walk_115(cur_item: Any, cur_p: str) -> None:
-                                    nonlocal total_videos
+                                    nonlocal total_videos, scanned_dirs, cap_reached
+                                    if max_dirs > 0 and scanned_dirs >= max_dirs:
+                                        if not cap_reached:
+                                            cap_reached = True
+                                            logger.info(f"[JavOrganizer] 已达单次 115 最多扫描目录数上限 ({max_dirs})，停止继续递归以防风控")
+                                        return
+                                    if scanned_dirs > 0 and req_delay > 0:
+                                        time.sleep(req_delay)
+                                    scanned_dirs += 1
                                     entries = sc.list_files(cur_item, recursion=False) or []
                                     dir_items[cur_p] = cur_item
                                     dir_children[cur_p] = entries
@@ -4091,7 +4103,7 @@ class JavAutoOrganizer(_PluginBase):
                                             for v in (video_by_dir.get(dp) or [])
                                         )
                                         has_child_vid = any(
-                                            subtree_has_video.get("/" + str(getattr(ch, "path", "") or "").strip("/"), False)
+                                            subtree_has_video.get("/" + str(getattr(ch, "path", "") or "").strip("/"), True)
                                             for ch in (dir_children.get(dp) or [])
                                             if getattr(ch, "type", "") == "dir"
                                         )
@@ -6115,6 +6127,28 @@ class JavAutoOrganizer(_PluginBase):
                 ),
             ),
             _row(
+                _field(
+                    "VTextField",
+                    "dedup_115_delay",
+                    "115 请求间隔（秒）",
+                    md=6,
+                    type="number",
+                    placeholder="0.5",
+                    hint="扫描 115 目录时每次列目录请求的间隔秒数（默认 0.5 秒，防风控）",
+                    persistentHint=True,
+                ),
+                _field(
+                    "VTextField",
+                    "dedup_max_dirs",
+                    "115 单次最多扫描目录数",
+                    md=6,
+                    type="number",
+                    placeholder="200",
+                    hint="限制单次最多扫描的子目录数量以防风控（默认 200，填 0 为不限制）",
+                    persistentHint=True,
+                ),
+            ),
+            _row(
                 _switch("dedup_clean_empty_dirs", "清理不包含视频文件的空目录", md=4),
                 _switch("dedup_dry_run", "仅试运行预览（不实际删除）", md=4),
                 _switch("dedup_run_once", "保存后立即执行去重与空目录清理", md=4),
@@ -6620,6 +6654,8 @@ class JavAutoOrganizer(_PluginBase):
             "dest_on_exists": "rename_diff_size",
             "dup_move_dir": "",
             "dedup_scan_dir": "/vol4/1000/4E16T/艾薇",
+            "dedup_115_delay": 0.5,
+            "dedup_max_dirs": 200,
             "dedup_clean_empty_dirs": True,
             "dedup_dry_run": False,
             "dedup_run_once": False,

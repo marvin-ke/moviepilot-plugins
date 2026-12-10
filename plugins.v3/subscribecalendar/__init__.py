@@ -14,7 +14,7 @@ class SubscribeCalendar(_PluginBase):
     plugin_name = "订阅追剧日历"
     plugin_desc = "日历视图展示已订阅影片下载与入库进度，点击剧集可查看完整下载详情。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/SubscribeCalendar.png"
-    plugin_version = "1.1.0"
+    plugin_version = "1.1.1"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "subscribecalendar_"
@@ -28,6 +28,9 @@ class SubscribeCalendar(_PluginBase):
 
     def get_state(self) -> bool:
         return bool(self._config.get("enabled", True))
+
+    def stop_service(self):
+        pass
 
     @staticmethod
     def get_command() -> List[Dict[str, Any]]:

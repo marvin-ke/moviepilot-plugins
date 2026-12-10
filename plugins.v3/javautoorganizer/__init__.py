@@ -94,7 +94,7 @@ class JavAutoOrganizer(_PluginBase):
     plugin_name = "番号刮削与整理"
     plugin_desc = "自动识别、多源刮削、本地/115 整理入库。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavAutoOrganizerV2.png"
-    plugin_version = "3.0.38"
+    plugin_version = "3.0.39"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "javautoorganizer_"
@@ -1450,6 +1450,7 @@ class JavAutoOrganizer(_PluginBase):
                                     self._local_file_size(local_file),
                                     on_exists_mode,
                                     _lookup_auto_local,
+                                    quality_tag=self._extract_quality_label(local_file.name, parsed),
                                 )
                                 if not resolved_name:
                                     logger.info(f"[JavOrganizer] 目标文件已存在且大小相同，跳过本地整理 ({parsed.number}): {file_abs}")
@@ -3896,26 +3897,69 @@ class JavAutoOrganizer(_PluginBase):
             return None
 
     @staticmethod
+    def _extract_quality_label(filename: str, parsed: Any = None) -> str:
+        s = str(filename or "").upper()
+        if getattr(parsed, "is_4k", False) or re.search(r"(?<![0-9])(4K|2160P)(?![0-9A-Z])", s):
+            return "4K"
+        if re.search(r"(?<![0-9])60FPS(?![0-9A-Z])", s):
+            return "60FPS"
+        if re.search(r"(?<![0-9A-Z])REMUX(?![0-9A-Z])", s):
+            return "REMUX"
+        if re.search(r"(?<![0-9])(1080P|FHD)(?![0-9A-Z])", s):
+            return "1080P"
+        if re.search(r"(?<![0-9])(720P)(?![0-9A-Z])", s):
+            return "720P"
+        if re.search(r"(?<![0-9A-Z])BDRIP(?![0-9A-Z])", s):
+            return "BDRip"
+        return ""
+
+    @staticmethod
     def _resolve_dest_rename_candidate(
         dest_name: str,
         src_size: Optional[int],
         on_exists_mode: str,
         lookup_fn: Callable[[str], Tuple[bool, Optional[int]]],
+        quality_tag: str = "",
     ) -> Tuple[Optional[str], Optional[str], Optional[str]]:
         p = PurePosixPath(dest_name)
         base_stem = p.stem
         ext = p.suffix
-        for idx in range(1000):
-            cand_name = dest_name if idx == 0 else f"{base_stem} - 版本{idx + 1}{ext}"
+        q = str(quality_tag or "").strip()
+
+        def _check(cand_name: str) -> Tuple[bool, bool]:
             exists, existing_size = lookup_fn(cand_name)
             if not exists:
-                return cand_name, None, None
+                return True, False
             if (
                 on_exists_mode == "rename_diff_size"
                 and src_size is not None
                 and existing_size is not None
                 and int(src_size) == int(existing_size)
             ):
+                return False, True
+            return False, False
+
+        ok, same_sz = _check(dest_name)
+        if ok:
+            return dest_name, None, None
+        if same_sz:
+            return None, "dest_exists_same_size", dest_name
+
+        if q:
+            q_cand = f"{base_stem} - {q}{ext}"
+            ok, same_sz = _check(q_cand)
+            if ok:
+                return q_cand, None, None
+            if same_sz:
+                return None, "dest_exists_same_size", q_cand
+
+        prefix = f"{base_stem} - {q}" if q else base_stem
+        for idx in range(2, 1000):
+            cand_name = f"{prefix} - 版本{idx}{ext}"
+            ok, same_sz = _check(cand_name)
+            if ok:
+                return cand_name, None, None
+            if same_sz:
                 return None, "dest_exists_same_size", cand_name
         return None, "dest_exists", dest_name
 
@@ -5132,6 +5176,7 @@ class JavAutoOrganizer(_PluginBase):
                                     self._local_file_size(src_local_path),
                                     on_exists_mode,
                                     lambda nm: (nm in dest_existing, self._item_size(dest_existing.get(nm))),
+                                    quality_tag=self._extract_quality_label(src_local_path.name, parsed),
                                 )
                                 if not resolved_name:
                                     err_reason = skip_reason or "dest_exists"
@@ -5258,6 +5303,7 @@ class JavAutoOrganizer(_PluginBase):
                             self._local_file_size(src_local_path),
                             on_exists_mode,
                             _lookup_local,
+                            quality_tag=self._extract_quality_label(src_local_path.name, parsed),
                         )
                         if not resolved_name:
                             msg = f"目标文件已存在且大小相同，跳过整理: {dest_file_abs}"
@@ -5924,8 +5970,8 @@ class JavAutoOrganizer(_PluginBase):
                     md=6,
                     items=[
                         {"title": "跳过刮削与整理（目标存在即跳过）", "value": "skip"},
-                        {"title": "同大小跳过，不同大小保留 Emby 多版本 ( - 版本2)", "value": "rename_diff_size"},
-                        {"title": "总是重命名保留 Emby 多版本 ( - 版本2)", "value": "rename"},
+                        {"title": "同大小跳过，不同大小保留 Emby 多版本 ( - 画质/版本2)", "value": "rename_diff_size"},
+                        {"title": "总是重命名保留 Emby 多版本 ( - 画质/版本2)", "value": "rename"},
                         {"title": "跳过入库并将源文件移至指定目录", "value": "move_dup"},
                         {"title": "覆盖替换目标视频", "value": "overwrite"},
                     ],
@@ -6282,8 +6328,8 @@ class JavAutoOrganizer(_PluginBase):
                                     md=4,
                                     items=[
                                         {"title": "跳过不覆盖（推荐）", "value": "skip"},
-                                        {"title": "同大小跳过，不同大小保留 Emby 多版本 ( - 版本2)", "value": "rename_diff_size"},
-                                        {"title": "总是重命名保留 Emby 多版本 ( - 版本2)", "value": "rename"},
+                                        {"title": "同大小跳过，不同大小保留 Emby 多版本 ( - 画质/版本2)", "value": "rename_diff_size"},
+                                        {"title": "总是重命名保留 Emby 多版本 ( - 画质/版本2)", "value": "rename"},
                                         {"title": "跳过入库并将源文件移至指定目录", "value": "move_dup"},
                                         {"title": "仅刷新目标封面与 NFO", "value": "refresh"},
                                         {"title": "覆盖替换目标视频", "value": "overwrite"},

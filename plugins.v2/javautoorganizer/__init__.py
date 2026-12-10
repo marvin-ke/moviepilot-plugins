@@ -94,7 +94,7 @@ class JavAutoOrganizer(_PluginBase):
     plugin_name = "番号刮削与整理"
     plugin_desc = "自动识别、多源刮削、本地/115 整理入库。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavAutoOrganizerV2.png"
-    plugin_version = "2.0.35"
+    plugin_version = "2.0.36"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "javautoorganizer_"
@@ -4100,6 +4100,13 @@ class JavAutoOrganizer(_PluginBase):
                     logger.info(
                         f"[JavOrganizer] 库内去重与空目录清理完成 (缓存直清): 清理重复={dup_deleted}, 清理空目录={empty_deleted}"
                     )
+                    self._send_plugin_notify(
+                        "🧹 JavOrganizer 去重与空目录清理完成",
+                        f"📁 目录：{', '.join(raw_dirs)}\n"
+                        f"⚡ 模式：命中预览缓存直清\n"
+                        f"🗑 清理重复视频：{dup_deleted} 个\n"
+                        f"📂 清理无视频空目录：{empty_deleted} 个",
+                    )
                     return {
                         "success": True,
                         "dry_run": False,
@@ -4187,7 +4194,14 @@ class JavAutoOrganizer(_PluginBase):
                                 for (num, sz), pairs in groups_115.items():
                                     if len(pairs) <= 1:
                                         continue
-                                    pairs_sorted = sorted(pairs, key=lambda x: (len(str(getattr(x[0], "path", "") or "")), str(getattr(x[0], "name", "") or "")))
+                                    pairs_sorted = sorted(
+                                        pairs,
+                                        key=lambda x: (
+                                            1 if re.search(r"\(\d+\)", str(getattr(x[0], "path", "") or "")) else 0,
+                                            len(str(getattr(x[0], "path", "") or "")),
+                                            str(getattr(x[0], "name", "") or ""),
+                                        ),
+                                    )
                                     keep_item, _ = pairs_sorted[0]
                                     for dup_item, parent_p in pairs_sorted[1:]:
                                         dup_path = str(getattr(dup_item, "path", "") or "")
@@ -4392,6 +4406,13 @@ class JavAutoOrganizer(_PluginBase):
 
         logger.info(
             f"[JavOrganizer] 库内去重与空目录清理完成 (dry_run={dry_run}): 扫描视频={total_videos}, 清理重复={dup_deleted}, 清理空目录={empty_deleted}"
+        )
+        self._send_plugin_notify(
+            "🧹 JavOrganizer 去重预览完成（试运行）" if dry_run else "🧹 JavOrganizer 去重与空目录清理完成",
+            f"📁 目录：{', '.join(raw_dirs)}\n"
+            f"🎬 扫描视频：{total_videos} 部\n"
+            f"🗑 {'预计清理重复' if dry_run else '清理重复视频'}：{dup_deleted} 个\n"
+            f"📂 {'预计清理空目录' if dry_run else '清理无视频空目录'}：{empty_deleted} 个",
         )
         return {
             "success": True,

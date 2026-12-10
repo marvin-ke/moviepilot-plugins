@@ -94,7 +94,7 @@ class JavAutoOrganizer(_PluginBase):
     plugin_name = "番号刮削与整理"
     plugin_desc = "自动识别、多源刮削、本地/115 整理入库。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavAutoOrganizerV2.png"
-    plugin_version = "2.0.44"
+    plugin_version = "2.0.45"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "javautoorganizer_"
@@ -2401,6 +2401,43 @@ class JavAutoOrganizer(_PluginBase):
                         if not dest_dir_item:
                             summary["errors"] += 1
                             continue
+
+                        on_exists_115 = self._dest_on_exists_mode()
+                        dest_existing_115 = {it.name: it for it in (storagechain.list_files(dest_dir_item, recursion=False) or [])}
+                        conflict_115 = dest_existing_115.get(dest_name) or (
+                            dest_existing_115.get(video_item.name) if video_item.name != dest_name else None
+                        )
+                        if conflict_115 is not None:
+                            if on_exists_115 == "skip":
+                                logger.info(f"[JavOrganizer] 115 监控目标已存在，跳过 ({parsed.number}): {file_abs}")
+                                self._watcher.mark_processed(fkey, video_item.path, conflict_115.path, "skipped_exists")
+                                continue
+                            if on_exists_115 == "move_dup":
+                                moved_dup = self._move_115_dup_to_dir(storagechain, u115_oper, video_item, parsed_number=parsed.number, sibling_subs=sibling_subs)
+                                self._watcher.mark_processed(fkey, video_item.path, moved_dup or conflict_115.path, "moved_to_dup_dir")
+                                continue
+                            if on_exists_115 in ("rename_diff_size", "rename"):
+                                resolved_115, skip_reason_115, _ = self._resolve_dest_rename_candidate(
+                                    dest_name,
+                                    self._item_size(video_item),
+                                    on_exists_115,
+                                    lambda nm: (nm in dest_existing_115, self._item_size(dest_existing_115.get(nm))),
+                                    quality_tag=self._extract_quality_label(video_item.name or video_item.path, parsed),
+                                )
+                                if not resolved_115:
+                                    if on_exists_115 == "rename_diff_size" and str(self._config.get("dup_move_dir") or "").strip():
+                                        moved_dup = self._move_115_dup_to_dir(storagechain, u115_oper, video_item, parsed_number=parsed.number, sibling_subs=sibling_subs)
+                                        self._watcher.mark_processed(fkey, video_item.path, moved_dup or conflict_115.path, "moved_to_dup_dir")
+                                    else:
+                                        logger.info(f"[JavOrganizer] 115 监控目标已存在且同体积，跳过 ({parsed.number}): {file_abs}")
+                                        self._watcher.mark_processed(fkey, video_item.path, conflict_115.path, skip_reason_115 or "dest_exists_same_size")
+                                    continue
+                                dest_name = resolved_115
+                                dest_stem = PurePosixPath(dest_name).stem
+                                moved_file_abs = f"{folder_abs.rstrip('/')}/{dest_name}"
+                            elif on_exists_115 == "overwrite":
+                                if u115_oper.delete(conflict_115):
+                                    time.sleep(1.5)
 
                         ok = (
                             u115_oper.copy(video_item, Path(folder_abs), dest_name)
@@ -5165,11 +5202,14 @@ class JavAutoOrganizer(_PluginBase):
                     if conflict_err or not target_video_item or not dest_dir_item:
                         reason = conflict_err or "move_failed"
                         is_skip = reason in ("dest_exists", "dest_exists_same_size", "moved_to_dup_dir", "already_moved")
-                        msg = (
-                            f"目标文件已存在，跳过防止覆盖: {dest_file_abs}"
-                            if is_skip
-                            else f"115 文件迁移失败 ({reason}): {video_item.path} -> {dest_file_abs}"
-                        )
+                        if reason == "moved_to_dup_dir":
+                            msg = f"目标已存在同体积文件，已移至指定目录: {self._config.get('dup_move_dir', '')}"
+                        elif reason == "already_moved":
+                            msg = f"源文件已被其他任务整理移走，跳过: {video_item.path}"
+                        elif is_skip:
+                            msg = f"目标文件已存在，跳过防止覆盖: {dest_file_abs}"
+                        else:
+                            msg = f"115 文件迁移失败 ({reason}): {video_item.path} -> {dest_file_abs}"
                         self._record_manual_outcome(
                             results,
                             "跳过" if is_skip else "失败",

@@ -94,7 +94,7 @@ class JavAutoOrganizer(_PluginBase):
     plugin_name = "番号刮削与整理"
     plugin_desc = "自动识别、多源刮削、本地/115 整理入库。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavAutoOrganizerV2.png"
-    plugin_version = "1.3.2"
+    plugin_version = "1.3.3"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "javautoorganizer_"
@@ -206,6 +206,9 @@ class JavAutoOrganizer(_PluginBase):
                     "zip_pwd": str((self._config or {}).get("batch_offline_zip_pwd", "") or ""),
                 },
                 get_watch_dir=tg_watch_dir_fn,
+                get_logs=self._tg_get_logs,
+                get_scrape_progress=self._tg_get_scrape_progress,
+                trigger_manual_scrape=self._tg_trigger_manual_scrape,
             )
             self._tg_bot.start()
 
@@ -219,6 +222,9 @@ class JavAutoOrganizer(_PluginBase):
                 allowed_chat_ids=str(cfg.get("tg_bot_chat_ids", "") or ""),
                 proxies=tg_proxies,
                 get_watch_dir=tg_watch_dir_fn,
+                get_logs=self._tg_get_logs,
+                get_scrape_progress=self._tg_get_scrape_progress,
+                trigger_manual_scrape=self._tg_trigger_manual_scrape,
             )
             threading.Thread(target=test_bot.send_test_message, daemon=True).start()
 
@@ -902,6 +908,83 @@ class JavAutoOrganizer(_PluginBase):
         sent = self._tg_bot.send_broadcast("\n".join(lines))
         self._tg_last_reported_total_ok = total_ok
         return {"sent": sent, "total_ok": total_ok, "next_index": next_idx, "total_items": total_items}
+
+    def _tg_get_logs(self, limit: int = 25) -> str:
+        """Read recent JavOrganizer log lines from MoviePilot log files (fallback to organize history)."""
+        from collections import deque
+        candidates = [
+            Path("/config/logs/plugins/JavAutoOrganizer.log"),
+            Path("/config/logs/moviepilot.log"),
+            Path("/config/logs/app.log"),
+        ]
+        matched: deque = deque(maxlen=max(5, int(limit or 25)))
+        for lp in candidates:
+            if not lp.is_file():
+                continue
+            try:
+                with lp.open("r", encoding="utf-8", errors="ignore") as fp:
+                    if lp.name == "JavAutoOrganizer.log":
+                        for line in fp:
+                            s = line.strip()
+                            if s:
+                                matched.append(s)
+                    else:
+                        for line in fp:
+                            if "JavOrganizer" in line or "JavAutoOrganizer" in line:
+                                s = line.strip()
+                                if s:
+                                    matched.append(s)
+                if matched:
+                    out = f"📜 最近日志（{lp.name}，最新 {len(matched)} 条）：\n\n" + "\n".join(matched)
+                    if len(out) > 3800:
+                        out = out[-3800:]
+                    return out
+            except Exception:
+                continue
+
+        rows = self._get_history(limit=min(12, limit))
+        if not rows:
+            return "📜 暂无可读取的插件日志文件或整理记录。"
+        lines = ["📜 未找到日志文件，以下为最近整理记录："]
+        for r in rows:
+            lines.append(f"• [{r.get('created_at', '')}] {r.get('number', '')} | {r.get('status', '')} | {r.get('entry_type', '')}")
+        return "\n".join(lines)
+
+    def _tg_get_scrape_progress(self) -> str:
+        """Return formatted scraping & organization progress for Telegram bot."""
+        summary = self._get_history_summary()
+        bo = self._batch_offline.get_status() if self._batch_offline else {}
+        rows = self._get_history(limit=5)
+        lines = [
+            "🎬 刮削整理进度",
+            "━━━━━━━━━━━━━━",
+            f"• 今日入库：{summary.get('today_ok', 0)} 部",
+            f"• 累计入库：{summary.get('total_ok', 0)} 部（失败 {summary.get('fail_count', 0)}）",
+            f"• 115 监控扫描：{'已开启' if self._config.get('cloud115_enabled') else '未开启'} | 离线目录待处理：{bo.get('watch_items_now', 0)} 项",
+            f"• 本地监控扫描：{'已开启' if self._config.get('local_watch_enabled') else '未开启'}",
+        ]
+        if rows:
+            lines.append("━━━━━━━━━━━━━━")
+            lines.append("📌 最近 5 条整理记录：")
+            for r in rows:
+                lines.append(f"• {r.get('number', '?')} | {r.get('status', '')} | {r.get('created_at', '')}")
+        return "\n".join(lines)
+
+    def _tg_trigger_manual_scrape(self) -> str:
+        """Trigger an immediate scrape/organize pass from Telegram bot."""
+        if bool((self._config or {}).get("cloud115_enabled", False)) or self._target_storage() == "u115":
+            res = self.run_cloud115_watch(force=True)
+            if isinstance(res, dict) and res.get("skipped"):
+                return f"⏳ 115 刮削整理未执行：{res.get('reason') or res.get('skipped')}"
+            ok_cnt = int((res or {}).get("organized", 0) or 0)
+            fail_cnt = int((res or {}).get("failed", 0) or 0)
+            return f"✅ 115 手动刮削整理完成：本次入库 {ok_cnt} 部，失败 {fail_cnt} 部。"
+        res = self.run_local_watch()
+        if isinstance(res, dict) and res.get("skipped"):
+            return f"⏳ 本地刮削整理未执行：{res.get('reason') or res.get('skipped')}"
+        ok_cnt = int((res or {}).get("organized", 0) or 0)
+        fail_cnt = int((res or {}).get("failed", 0) or 0)
+        return f"✅ 本地手动刮削整理完成：本次入库 {ok_cnt} 部，失败 {fail_cnt} 部。"
 
     def _cloud115_exclude_dirs(self) -> List[str]:
         raw = str(
@@ -5762,7 +5845,7 @@ class JavAutoOrganizer(_PluginBase):
             {
                 "component": "VAlert",
                 "props": {"type": "info", "variant": "tonal", "class": "mt-2 text-body-2", "title": "TG 机器人斜杠菜单与常用命令说明"},
-                "text": "• /lx <链接>（或直接发送 ed2k/magnet 链接 / .txt / .zip 文件）：自动去重加入 115 离线队列并回复任务状态与完成通知\n• /status：查看当前 115 批量离线进度  |  • /pause：暂停任务  |  • /resume：继续任务\n• /menu：弹出底部常用快捷按钮（离线进度 / 暂停 / 继续 / 帮助）  |  • /help：查看使用帮助",
+                "text": "• /lx <链接>（或直接发送 ed2k/magnet 链接 / .txt / .zip 文件）：自动去重加入 115 离线队列并回复任务状态与完成通知\n• /status（离线进度）：查看 115 批量离线进度  |  • /scrape（刮削进度）：查看刮削入库进度\n• /rescrape（手动刮削）：立即触发一次刮削整理  |  • /logs（日志）：查看插件最近运行日志\n• /pause（暂停）  |  • /resume（继续）  |  • /menu（底部快捷按钮）  |  • /help（帮助）",
             },
         ]
 

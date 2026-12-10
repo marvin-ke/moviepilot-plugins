@@ -29,6 +29,9 @@ class TgOfflineBot:
         get_batch_manager: Optional[Callable[[], Any]] = None,
         get_batch_options: Optional[Callable[[], Dict[str, Any]]] = None,
         get_watch_dir: Optional[Callable[[], str]] = None,
+        get_logs: Optional[Callable[[int], str]] = None,
+        get_scrape_progress: Optional[Callable[[], str]] = None,
+        trigger_manual_scrape: Optional[Callable[[], str]] = None,
     ):
         self.token = str(token or "").strip()
         cmd = str(command or "/lx").strip()
@@ -42,6 +45,9 @@ class TgOfflineBot:
         self._get_batch_manager = get_batch_manager
         self._get_batch_options = get_batch_options
         self._get_watch_dir = get_watch_dir
+        self._get_logs = get_logs
+        self._get_scrape_progress = get_scrape_progress
+        self._trigger_manual_scrape = trigger_manual_scrape
 
         self._stop_event = threading.Event()
         self._thread: Optional[threading.Thread] = None
@@ -58,6 +64,9 @@ class TgOfflineBot:
         commands = [
             {"command": cmd_name, "description": "提交磁力/ed2k离线（后跟链接或回复消息）"},
             {"command": "status", "description": "查看 115 批量离线进度"},
+            {"command": "scrape", "description": "查看刮削整理进度"},
+            {"command": "rescrape", "description": "立即触发一次手动刮削整理"},
+            {"command": "logs", "description": "查看插件最近运行日志"},
             {"command": "pause", "description": "暂停当前批量离线任务"},
             {"command": "resume", "description": "继续当前批量离线任务"},
             {"command": "menu", "description": "打开常用快捷菜单按钮"},
@@ -178,8 +187,10 @@ class TgOfflineBot:
         if with_menu:
             payload["reply_markup"] = {
                 "keyboard": [
-                    [{"text": "📊 离线进度"}, {"text": "⏸ 暂停离线"}],
-                    [{"text": "▶️ 继续离线"}, {"text": "❓ 使用帮助"}],
+                    [{"text": "📊 离线进度"}, {"text": "🎬 刮削进度"}],
+                    [{"text": "🔄 手动刮削"}, {"text": "📜 查看日志"}],
+                    [{"text": "⏸ 暂停离线"}, {"text": "▶️ 继续离线"}],
+                    [{"text": "❓ 使用帮助"}],
                 ],
                 "resize_keyboard": True,
                 "is_persistent": True,
@@ -254,10 +265,26 @@ class TgOfflineBot:
             "/menu": "menu",
             "菜单": "menu",
             "/status": "status",
+            "离线进度": "status",
             "📊 离线进度": "status",
+            "/scrape": "scrape",
+            "/progress": "scrape",
+            "刮削进度": "scrape",
+            "🎬 刮削进度": "scrape",
+            "/rescrape": "rescrape",
+            "/scan": "rescrape",
+            "手动刮削": "rescrape",
+            "🔄 手动刮削": "rescrape",
+            "/logs": "logs",
+            "/log": "logs",
+            "日志": "logs",
+            "查看日志": "logs",
+            "📜 查看日志": "logs",
             "/pause": "pause",
+            "暂停": "pause",
             "⏸ 暂停离线": "pause",
             "/resume": "resume",
+            "继续": "resume",
             "▶️ 继续离线": "resume",
             "/help": "help",
             "❓ 使用帮助": "help",
@@ -281,10 +308,34 @@ class TgOfflineBot:
         if low_arg in ("menu", "菜单", "start"):
             self._send_message(
                 chat_id,
-                f"🤖 115 离线机器人已就绪！\n"
+                f"🤖 115 离线与刮削机器人已就绪！\n"
                 f"直接发送磁力/ed2k链接、.txt/.zip 文件，或点击下方常用按钮：",
                 with_menu=True,
             )
+            return
+
+        if low_arg in ("logs", "log", "日志", "查看日志"):
+            txt = self._get_logs(25) if self._get_logs else "⚠️ 日志读取接口未就绪。"
+            self._send_message(chat_id, txt)
+            return
+
+        if low_arg in ("scrape", "progress", "刮削进度"):
+            txt = self._get_scrape_progress() if self._get_scrape_progress else "⚠️ 刮削进度接口未就绪。"
+            self._send_message(chat_id, txt)
+            return
+
+        if low_arg in ("rescrape", "scan", "手动刮削"):
+            if not self._trigger_manual_scrape:
+                self._send_message(chat_id, "⚠️ 手动刮削接口未就绪。")
+                return
+            self._send_message(chat_id, "🔄 已开始执行手动刮削整理，完成后将自动回传结果…")
+            def _run_scrape_and_reply():
+                try:
+                    res_txt = self._trigger_manual_scrape()
+                except Exception as exc:
+                    res_txt = f"❌ 手动刮削执行异常: {exc}"
+                self._send_message(chat_id, res_txt)
+            threading.Thread(target=_run_scrape_and_reply, daemon=True).start()
             return
 
         mgr = self._get_batch_manager() if self._get_batch_manager else None
@@ -295,26 +346,31 @@ class TgOfflineBot:
         if low_arg in ("help", "帮助", "?"):
             self._send_message(
                 chat_id,
-                f"📌 115 离线机器人命令：\n"
+                f"📌 离线与刮削机器人命令：\n"
                 f"• {self.command} <ed2k或磁力链接>（或直接发送链接，支持多行）\n"
                 f"• 发送 .txt / .zip 文件（说明填 {self.command}，带密码写 {self.command} 密码）\n"
-                f"• /status 或 {self.command} 进度：查看进度\n"
-                f"• /pause 或 {self.command} 暂停：暂停任务\n"
-                f"• /resume 或 {self.command} 继续：继续任务\n"
+                f"• /status 或 离线进度：查看 115 批量离线进度\n"
+                f"• /scrape 或 刮削进度：查看当前刮削入库进度\n"
+                f"• /rescrape 或 手动刮削：立即触发一次刮削整理\n"
+                f"• /logs 或 日志：查看插件最近运行日志\n"
+                f"• /pause / /resume：暂停或继续批量离线任务\n"
                 f"• /menu：显示底部快捷菜单按钮",
                 with_menu=True,
             )
             return
 
-        if low_arg in ("status", "进度"):
+        if low_arg in ("status", "进度", "离线进度"):
             st = mgr.get_status()
+            total = int(st.get("total_items", 0) or 0)
+            nxt = int(st.get("next_index", 0) or 0)
+            pct = round((nxt / total) * 100, 1) if total > 0 else 0.0
             self._send_message(
                 chat_id,
-                f"📊 115 批量离线状态\n"
-                f"运行中: {'是' if st.get('running') else '否'} | 已暂停: {'是' if st.get('paused') else '否'}\n"
-                f"进度: {st.get('next_index', 0)}/{st.get('total', 0)}\n"
-                f"已提交: {st.get('submitted', 0)} | 失败: {st.get('failed', 0)}"
-                + (f"\n暂停原因: {st.get('pause_reason')}" if st.get("pause_reason") else ""),
+                f"📊 115 批量离线进度\n"
+                f"状态: {st.get('status', 'idle')} | 运行中: {'是' if st.get('running') else '否'}\n"
+                f"队列进度: {nxt}/{total}（{pct}%，第 {st.get('batches_done', 0)}/{st.get('total_batches', 0)} 批）\n"
+                f"已提交: {st.get('submitted', 0)} | 115已有: {st.get('already_in_115', 0)} | 失败: {st.get('failed_count', 0)}"
+                + (f"\n暂停原因: {st.get('paused_reason')}" if st.get("paused_reason") else ""),
             )
             return
 

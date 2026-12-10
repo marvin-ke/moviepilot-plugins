@@ -278,25 +278,25 @@ class Cloud115Watcher:
             return []
 
     @staticmethod
-    def ensure_u115_folder(storagechain: Any, folder_path: str) -> Optional[Any]:
-        """Recursively resolve or create a directory on u115 via StorageChain."""
+    def ensure_u115_folder(storagechain: Any, folder_path: str, storage_name: str = "u115") -> Optional[Any]:
+        """Recursively resolve or create a directory on 115 via StorageChain."""
         from app.schemas import FileItem  # type: ignore
 
         clean = "/" + folder_path.strip().strip("/")
-        existing = storagechain.get_item(FileItem(storage="u115", path=clean + "/"))
+        existing = storagechain.get_item(FileItem(storage=storage_name, path=clean + "/"))
         if existing:
             return existing
-        existing = storagechain.get_item(FileItem(storage="u115", path=clean))
+        existing = storagechain.get_item(FileItem(storage=storage_name, path=clean))
         if existing:
             return existing
 
         parts = [p for p in clean.split("/") if p]
         cur_path = "/"
-        cur_item = FileItem(storage="u115", path="/", fileid="0", type="dir")
+        cur_item = FileItem(storage=storage_name, path="/", fileid="0", type="dir")
         for part in parts:
             next_path = f"{cur_path.rstrip('/')}/{part}"
-            found = storagechain.get_item(FileItem(storage="u115", path=next_path + "/")) or storagechain.get_item(
-                FileItem(storage="u115", path=next_path)
+            found = storagechain.get_item(FileItem(storage=storage_name, path=next_path + "/")) or storagechain.get_item(
+                FileItem(storage=storage_name, path=next_path)
             )
             if found:
                 cur_item = found
@@ -312,25 +312,26 @@ class Cloud115Watcher:
         return cur_item
 
     @staticmethod
-    def get_u115_oper(storagechain: Any) -> Optional[Any]:
-        """Get underlying U115Pan storage instance from StorageChain."""
+    def get_u115_oper(storagechain: Any, storage_name: str = "u115") -> Optional[Any]:
+        """Get underlying 115 storage instance from StorageChain."""
         try:
-            oper = storagechain.run_module("storage_oper", storage="u115")
+            oper = storagechain.run_module("storage_oper", storage=storage_name)
             if oper:
                 return oper
         except Exception:
             pass
-        try:
-            from app.modules.filemanager.storages.u115 import U115Pan  # type: ignore
-            from app.helper.storage import StorageHelper  # type: ignore
+        if storage_name == "u115":
+            try:
+                from app.modules.filemanager.storages.u115 import U115Pan  # type: ignore
+                from app.helper.storage import StorageHelper  # type: ignore
 
-            conf = StorageHelper().get_storage("u115")
-            if conf:
-                pan = U115Pan()
-                pan.init_storage()
-                return pan
-        except Exception:
-            pass
+                conf = StorageHelper().get_storage("u115")
+                if conf:
+                    pan = U115Pan()
+                    pan.init_storage()
+                    return pan
+            except Exception:
+                pass
         return None
 
     def scan_watch_dirs(
@@ -339,6 +340,7 @@ class Cloud115Watcher:
         watch_dirs: List[str],
         exclude_dirs: List[str],
         min_video_size_mb: int = 50,
+        storage_name: str = "u115",
     ) -> List[Tuple[Any, List[Any], Optional[Any]]]:
         """
         Scan custom 115 watch directories (top-level + 1 sub-level) for unprocessed JAV videos.
@@ -364,8 +366,8 @@ class Cloud115Watcher:
             wdir = "/" + raw_dir.strip().strip("/")
             if wdir == "/":
                 continue
-            root_item = storagechain.get_item(FileItem(storage="u115", path=wdir + "/")) or storagechain.get_item(
-                FileItem(storage="u115", path=wdir)
+            root_item = storagechain.get_item(FileItem(storage=storage_name, path=wdir + "/")) or storagechain.get_item(
+                FileItem(storage=storage_name, path=wdir)
             )
             if not root_item:
                 continue
@@ -377,7 +379,7 @@ class Cloud115Watcher:
                 if entry.type == "file":
                     if not is_video_file(entry.name) or _should_skip_video(entry):
                         continue
-                    fkey = f"u115:{entry.fileid or entry.path}"
+                    fkey = f"{storage_name}:{entry.fileid or entry.path}"
                     if self.is_processed(fkey):
                         continue
                     if parse_file(entry.path):
@@ -394,7 +396,7 @@ class Cloud115Watcher:
                     for sf in sub_entries:
                         if sf.type != "file" or not is_video_file(sf.name) or _should_skip_video(sf):
                             continue
-                        fkey = f"u115:{sf.fileid or sf.path}"
+                        fkey = f"{storage_name}:{sf.fileid or sf.path}"
                         if self.is_processed(fkey):
                             continue
                         if parse_file(sf.path, extra_context=entry.name):

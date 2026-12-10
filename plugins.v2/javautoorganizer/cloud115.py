@@ -157,6 +157,29 @@ def is_cleanable_manual_source_dir(dir_name: str, sub_entries: List[Any]) -> boo
     return True
 
 
+_FOLDER_ITEM_CACHE: Dict[Tuple[str, str], Tuple[float, Any]] = {}
+_FOLDER_CACHE_TTL = 300.0
+
+
+def _cache_get_folder(storage_name: str, path_str: str) -> Optional[Any]:
+    entry = _FOLDER_ITEM_CACHE.get((storage_name, path_str))
+    if not entry:
+        return None
+    ts, item = entry
+    if (time.time() - ts) > _FOLDER_CACHE_TTL:
+        _FOLDER_ITEM_CACHE.pop((storage_name, path_str), None)
+        return None
+    return item
+
+
+def _cache_set_folder(storage_name: str, path_str: str, item: Any) -> None:
+    if not item:
+        return
+    if len(_FOLDER_ITEM_CACHE) >= 2000:
+        _FOLDER_ITEM_CACHE.clear()
+    _FOLDER_ITEM_CACHE[(storage_name, path_str)] = (time.time(), item)
+
+
 class _StorageChainOperAdapter:
     """Adapter delegating move/copy/rename/delete/upload to MoviePilot StorageChain."""
 
@@ -322,15 +345,21 @@ class Cloud115Watcher:
 
     @staticmethod
     def ensure_u115_folder(storagechain: Any, folder_path: str, storage_name: str = "u115") -> Optional[Any]:
-        """Recursively resolve or create a directory on 115 via StorageChain."""
+        """Recursively resolve or create a directory on 115 via StorageChain (with short TTL cache)."""
         from app.schemas import FileItem  # type: ignore
 
         clean = "/" + folder_path.strip().strip("/")
+        cached_target = _cache_get_folder(storage_name, clean)
+        if cached_target:
+            return cached_target
+
         existing = storagechain.get_item(FileItem(storage=storage_name, path=clean + "/"))
         if existing:
+            _cache_set_folder(storage_name, clean, existing)
             return existing
         existing = storagechain.get_item(FileItem(storage=storage_name, path=clean))
         if existing:
+            _cache_set_folder(storage_name, clean, existing)
             return existing
 
         parts = [p for p in clean.split("/") if p]
@@ -338,9 +367,13 @@ class Cloud115Watcher:
         cur_item = FileItem(storage=storage_name, path="/", fileid="0", type="dir")
         for part in parts:
             next_path = f"{cur_path.rstrip('/')}/{part}"
-            found = storagechain.get_item(FileItem(storage=storage_name, path=next_path + "/")) or storagechain.get_item(
-                FileItem(storage=storage_name, path=next_path)
-            )
+            found = _cache_get_folder(storage_name, next_path)
+            if not found:
+                found = storagechain.get_item(FileItem(storage=storage_name, path=next_path + "/")) or storagechain.get_item(
+                    FileItem(storage=storage_name, path=next_path)
+                )
+                if found:
+                    _cache_set_folder(storage_name, next_path, found)
             if found:
                 cur_item = found
                 cur_path = next_path
@@ -350,6 +383,7 @@ class Cloud115Watcher:
                 created = storagechain.create_folder(cur_item, part)
                 if not created:
                     return None
+                _cache_set_folder(storage_name, next_path, created)
                 cur_item = created
                 cur_path = next_path
         return cur_item

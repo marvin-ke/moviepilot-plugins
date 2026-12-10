@@ -314,6 +314,7 @@ class BatchOfflineManager:
         zip_password: str = "",
         ed2k_only: bool = True,
         dedup: bool = True,
+        keywords: str = "",
     ) -> Dict[str, Any]:
         raw_links = extract_links_from_source(
             links_text=links_text,
@@ -321,8 +322,17 @@ class BatchOfflineManager:
             zip_password=zip_password,
             ed2k_only=ed2k_only,
         )
+        kw_list = [k.strip().lower() for k in re.split(r"[,，\n]+", str(keywords or "")) if k.strip()]
+        if kw_list and raw_links:
+            filtered_links: List[str] = []
+            for u in raw_links:
+                _, fname, _, _ = _parse_link_entry(u)
+                hay = f"{u}\n{fname}".lower()
+                if any(kw in hay for kw in kw_list):
+                    filtered_links.append(u)
+            raw_links = filtered_links
         if not raw_links:
-            raise ValueError("未提取到有效 ed2k / 磁力链接")
+            raise ValueError("未提取到满足条件的 ed2k / 磁力链接")
         owned = self.get_owned_numbers_fn() if dedup else set()
         queue = build_deduped_queue(raw_links, owned_numbers=owned, dedup=dedup)
         tmp_q = self.queue_path.with_suffix(".tmp")

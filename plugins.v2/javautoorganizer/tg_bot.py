@@ -85,6 +85,12 @@ class TgOfflineBot:
                 proxies=self.proxies,
                 timeout=15,
             )
+            self._session.post(
+                f"{self._base_url}/setMyCommands",
+                json={"commands": commands, "scope": {"type": "all_private_chats"}},
+                proxies=self.proxies,
+                timeout=15,
+            )
         except Exception as e:
             logger.debug(f"[JavOrganizer] 注册 TG 菜单命令失败: {e}")
 
@@ -324,6 +330,7 @@ class TgOfflineBot:
         low_arg = arg_str.lower()
 
         if low_arg in ("menu", "菜单", "start"):
+            self._register_bot_commands()
             self._send_message(
                 chat_id,
                 f"🤖 115 离线与刮削机器人已就绪！\n"
@@ -437,6 +444,7 @@ class TgOfflineBot:
         opts = self._get_batch_options() if self._get_batch_options else {}
         ed2k_only = bool(opts.get("ed2k_only", True))
         dedup = bool(opts.get("dedup", True))
+        keywords = str(opts.get("keywords", "") or "")
         zip_pwd = arg_str if (is_supported_doc and arg_str and not links_input) else str(opts.get("zip_pwd", "") or "")
 
         try:
@@ -452,6 +460,7 @@ class TgOfflineBot:
                         zip_password=zip_pwd,
                         ed2k_only=ed2k_only,
                         dedup=dedup,
+                        keywords=keywords,
                     )
             elif links_input:
                 imp = mgr.import_and_save_queue(
@@ -460,6 +469,7 @@ class TgOfflineBot:
                     zip_password="",
                     ed2k_only=ed2k_only,
                     dedup=dedup,
+                    keywords=keywords,
                 )
             else:
                 self._send_message(

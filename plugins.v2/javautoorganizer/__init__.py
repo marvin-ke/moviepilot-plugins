@@ -94,7 +94,7 @@ class JavAutoOrganizer(_PluginBase):
     plugin_name = "番号刮削与整理"
     plugin_desc = "自动识别、多源刮削、本地/115 整理入库。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavAutoOrganizerV2.png"
-    plugin_version = "1.3.14"
+    plugin_version = "1.3.15"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "javautoorganizer_"
@@ -204,6 +204,7 @@ class JavAutoOrganizer(_PluginBase):
                     "batch_size": int((self._config or {}).get("batch_offline_batch_size", 85) or 85),
                     "cooldown_sec": int((self._config or {}).get("batch_offline_cooldown", 60) or 60),
                     "zip_pwd": str((self._config or {}).get("batch_offline_zip_pwd", "") or ""),
+                    "keywords": str((self._config or {}).get("batch_offline_keywords", "") or ""),
                 },
                 get_watch_dir=tg_watch_dir_fn,
                 get_logs=self._tg_get_logs,
@@ -340,6 +341,7 @@ class JavAutoOrganizer(_PluginBase):
                                     zip_password=bo_pwd,
                                     ed2k_only=bo_ed2k_only,
                                     dedup=bo_dedup,
+                                    keywords=str(cfg.get("batch_offline_keywords", "") or ""),
                                 )
                             if bo_action == "start":
                                 self._batch_offline.start(
@@ -5286,6 +5288,7 @@ class JavAutoOrganizer(_PluginBase):
                         zip_password=zip_password,
                         ed2k_only=ed2k_only,
                         dedup=dedup,
+                        keywords=str((self._config or {}).get("batch_offline_keywords", "") or ""),
                     )
                 except Exception as e:
                     return {"success": False, "message": str(e)}
@@ -5903,10 +5906,19 @@ class JavAutoOrganizer(_PluginBase):
                     "VCombobox",
                     "batch_offline_target_dir",
                     "115 离线转存目录（可选）",
-                    md=12,
+                    md=6,
                     items=dir_options,
                     placeholder="留空则默认使用「115 网盘 -> 115 转存监控目录」（当前默认 /云下载）",
                     hint="可下拉选择或手填 115 目录；留空时与「115 网盘」的转存监控目录一致，TG 机器人离线也会同步使用此目录",
+                    persistentHint=True,
+                ),
+                _field(
+                    "VTextField",
+                    "batch_offline_keywords",
+                    "关键词筛选（可选，多个用逗号分隔）",
+                    md=6,
+                    placeholder="如：LTX,破解,中字（留空不筛选）",
+                    hint="仅保留文件名或链接中包含任意关键词的条目（不区分大小写）；同时适用于批量离线与 TG 机器人",
                     persistentHint=True,
                 ),
             ),
@@ -6508,6 +6520,7 @@ class JavAutoOrganizer(_PluginBase):
             "batch_retranslate_reset_checkpoint": False,
             "batch_retranslate_run_once": False,
             "batch_offline_target_dir": "",
+            "batch_offline_keywords": "",
             "batch_offline_links": "",
             "batch_offline_file": "",
             "batch_offline_zip_pwd": "",

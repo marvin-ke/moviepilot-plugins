@@ -94,7 +94,7 @@ class JavAutoOrganizer(_PluginBase):
     plugin_name = "番号刮削与整理"
     plugin_desc = "自动识别、多源刮削、本地/115 整理入库。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavAutoOrganizerV2.png"
-    plugin_version = "2.0.41"
+    plugin_version = "2.0.42"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "javautoorganizer_"
@@ -126,6 +126,7 @@ class JavAutoOrganizer(_PluginBase):
         self._manual_rescrape_lock = threading.Lock()
         self._batch_retranslate_lock = threading.Lock()
         self._batch_retranslate_status: Dict[str, Any] = {"running": False}
+        self._manual_rescrape_status: Dict[str, Any] = {"running": False}
         self._rescue_inflight: set[str] = set()
         self._rescue_fail_ts: Dict[str, float] = {}
         self._last_115_full_scan: float = 0.0
@@ -4633,6 +4634,18 @@ class JavAutoOrganizer(_PluginBase):
         raw = str(self._config.get("dest_on_exists", "rename_diff_size") or "rename_diff_size").strip().lower()
         return raw if raw in ("skip", "rename_diff_size", "rename", "move_dup", "overwrite") else "skip"
 
+    def _save_manual_status(self, **fields: Any) -> None:
+        st = dict(getattr(self, "_manual_rescrape_status", {}) or {})
+        st.update(fields)
+        st["updated_at"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        self._manual_rescrape_status = st
+        try:
+            p = getattr(self, "_data_dir", None)
+            if p:
+                (p / "manual_rescrape_status.json").write_text(json.dumps(st, ensure_ascii=False), encoding="utf-8")
+        except Exception:
+            pass
+
     def run_manual_rescrape_dirs(
         self,
         dirs_text: str,
@@ -4742,12 +4755,34 @@ class JavAutoOrganizer(_PluginBase):
             logger.info(
                 f"[JavOrganizer] 启动手动整理入库: 共 {len(targets)} 个待处理视频 (forced_tag={forced_tag or 'auto'}, on_exists={on_exists_mode})"
             )
+            self._save_manual_status(
+                running=True,
+                total=len(targets),
+                done=0,
+                ok=0,
+                skipped=0,
+                failed=0,
+                current="",
+                target_dirs=str(dirs_text or "")[:120],
+            )
 
             override_clean = override_number.strip().upper()
             apply_override = bool(override_clean and len(targets) == 1)
 
             manual_delay = max(0.0, float((self._config or {}).get("manual_rescrape_delay", 0) or 0))
             for idx, (src_folder, src_diritem, video_item, all_subs, is_local_source, is_single_video_dir) in enumerate(targets):
+                _ok_now = sum(1 for r in results if r.get("success"))
+                _sk_now = sum(1 for r in results if r.get("skipped"))
+                _fl_now = len(results) - _ok_now - _sk_now
+                self._save_manual_status(
+                    running=True,
+                    total=len(targets),
+                    done=idx,
+                    ok=_ok_now,
+                    skipped=_sk_now,
+                    failed=_fl_now,
+                    current=PurePosixPath(video_item.path).name[:60],
+                )
                 if idx > 0:
                     wait_s = manual_delay if manual_delay > 0 else (0.5 if not is_local_source else 0.0)
                     if wait_s > 0:
@@ -5483,6 +5518,15 @@ class JavAutoOrganizer(_PluginBase):
         ok_count = sum(1 for r in results if r.get("success"))
         skip_count = sum(1 for r in results if r.get("skipped"))
         fail_count = len(results) - ok_count - skip_count
+        self._save_manual_status(
+            running=False,
+            total=len(targets),
+            done=len(targets),
+            ok=ok_count,
+            skipped=skip_count,
+            failed=fail_count,
+            current="",
+        )
         logger.info(
             f"[JavOrganizer] 手动整理入库完成: 成功 {ok_count} 部, 跳过 {skip_count} 部, 失败 {fail_count} 部 (共 {len(results)} 项)"
         )
@@ -7311,6 +7355,70 @@ class JavAutoOrganizer(_PluginBase):
                                     "component": "VCard",
                                     "props": {"variant": "outlined"},
                                     "content": [{"component": "VCardText", "props": {"class": "py-3 px-4"}, "content": bo_body}],
+                                }
+                            ],
+                        }
+                    ],
+                }
+            )
+
+        mr = dict(getattr(self, "_manual_rescrape_status", {}) or {})
+        if not mr.get("total") and hasattr(self, "_data_dir"):
+            try:
+                mp_file = self._data_dir / "manual_rescrape_status.json"
+                if mp_file.exists():
+                    mr = json.loads(mp_file.read_text(encoding="utf-8"))
+            except Exception:
+                pass
+        mr_total = int(mr.get("total") or 0)
+        mr_done = int(mr.get("done") or 0)
+        if mr_total > 0 or mr.get("running"):
+            mr_running = bool(mr.get("running"))
+            mr_pct = round(mr_done * 100 / mr_total, 1) if mr_total > 0 else 0.0
+            mr_color = "warning" if mr_running else "success"
+            mr_label = "进行中" if mr_running else "已完成"
+            mr_cur = f"  |  当前: {mr.get('current')}" if (mr_running and mr.get("current")) else ""
+            mr_info = (
+                f"已处理 {mr_done} / {mr_total}（{mr_pct}%）"
+                f"  |  成功 {mr.get('ok', 0)} · 跳过 {mr.get('skipped', 0)} · 失败 {mr.get('failed', 0)}"
+                f"{mr_cur}"
+            )
+            mr_body = [
+                {
+                    "component": "div",
+                    "props": {"class": "d-flex align-center justify-space-between mb-2 flex-wrap ga-2"},
+                    "content": [
+                        {
+                            "component": "div",
+                            "props": {"class": "d-flex align-center ga-2"},
+                            "content": [
+                                {"component": "VIcon", "props": {"icon": "mdi-folder-refresh-outline", "color": mr_color, "size": "small"}},
+                                {"component": "span", "props": {"class": "text-subtitle-2 font-weight-bold"}, "text": "手动整理入库进度"},
+                                _chip(mr_label, mr_color),
+                            ],
+                        },
+                        {"component": "span", "props": {"class": "text-caption text-medium-emphasis"}, "text": f"更新于 {mr.get('updated_at') or '-'}"},
+                    ],
+                },
+                {
+                    "component": "VProgressLinear",
+                    "props": {"modelValue": mr_pct, "color": mr_color, "height": 8, "rounded": True, "class": "mb-2"},
+                },
+                {"component": "div", "props": {"class": "text-caption text-medium-emphasis"}, "text": mr_info},
+            ]
+            elements.append(
+                {
+                    "component": "VRow",
+                    "props": {"dense": True, "class": "mb-3"},
+                    "content": [
+                        {
+                            "component": "VCol",
+                            "props": {"cols": 12},
+                            "content": [
+                                {
+                                    "component": "VCard",
+                                    "props": {"variant": "outlined"},
+                                    "content": [{"component": "VCardText", "props": {"class": "py-3 px-4"}, "content": mr_body}],
                                 }
                             ],
                         }

@@ -580,7 +580,7 @@ class BatchOfflineManager:
                 cfg = self.get_config_fn() or {}
                 cookie_str = str(cfg.get("cloud115_cookie") or "").strip()
                 if not cookie_str:
-                    reason = "115 Cookie 未配置或为空，请在「115 网盘」填写后再继续"
+                    reason = "115 Cookie 未配置或为空（若 115网盘Plus 仅使用 OpenAPI 授权而无 Cookie，请在「115 网盘 → 115 Cookie」填写一次后再继续）"
                     state["status"] = "paused"
                     state["paused_reason"] = reason
                     self._save_state(state)

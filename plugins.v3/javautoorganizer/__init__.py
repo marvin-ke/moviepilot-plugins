@@ -94,7 +94,7 @@ class JavAutoOrganizer(_PluginBase):
     plugin_name = "番号刮削与整理"
     plugin_desc = "自动识别、多源刮削、本地/115 整理入库。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavAutoOrganizerV2.png"
-    plugin_version = "3.0.43"
+    plugin_version = "3.0.44"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "javautoorganizer_"
@@ -5090,17 +5090,23 @@ class JavAutoOrganizer(_PluginBase):
                                                 if u115_oper.delete(c_it):
                                                     time.sleep(1.5)
                                                 dest_existing.pop(c_name, None)
-                                    moved_file_abs = dest_file_abs
-                                    ok = u115_oper.move(video_item, Path(dest_folder), dest_name)
-                                    if not ok:
-                                        if sc.get_item(FileItem(storage=self._cloud_storage_name(), path=video_item.path)) is None:
-                                            fallback = f"{dest_folder}/{video_item.name}"
-                                            if sc.get_item(FileItem(storage=self._cloud_storage_name(), path=fallback)):
-                                                moved_file_abs = fallback
-                                                ok = True
-                                    if not ok:
-                                        conflict_err = "move_failed"
+                                    if sc.get_item(FileItem(storage=self._cloud_storage_name(), path=video_item.path)) is None:
+                                        conflict_err = "already_moved"
                                     else:
+                                        moved_file_abs = dest_file_abs
+                                        ok = u115_oper.move(video_item, Path(dest_folder), dest_name)
+                                        if not ok:
+                                            if sc.get_item(FileItem(storage=self._cloud_storage_name(), path=dest_file_abs)):
+                                                moved_file_abs = dest_file_abs
+                                                ok = True
+                                            elif sc.get_item(FileItem(storage=self._cloud_storage_name(), path=video_item.path)) is None:
+                                                fallback = f"{dest_folder}/{video_item.name}"
+                                                if sc.get_item(FileItem(storage=self._cloud_storage_name(), path=fallback)):
+                                                    moved_file_abs = fallback
+                                                    ok = True
+                                        if not ok:
+                                            conflict_err = "move_failed"
+                                    if not conflict_err:
                                         if mirror_local and dest_folder.startswith("/媒体库") and src_folder.startswith("/媒体库"):
                                             local_src = Path(src_folder)
                                             if local_src.is_dir():
@@ -5158,7 +5164,7 @@ class JavAutoOrganizer(_PluginBase):
 
                     if conflict_err or not target_video_item or not dest_dir_item:
                         reason = conflict_err or "move_failed"
-                        is_skip = reason == "dest_exists"
+                        is_skip = reason in ("dest_exists", "dest_exists_same_size", "moved_to_dup_dir", "already_moved")
                         msg = (
                             f"目标文件已存在，跳过防止覆盖: {dest_file_abs}"
                             if is_skip
@@ -5310,7 +5316,7 @@ class JavAutoOrganizer(_PluginBase):
                                     err_reason = "upload_failed"
                     if err_reason or not uploaded_item or not dest_dir_item:
                         reason = err_reason or "upload_failed"
-                        is_skip = reason == "dest_exists"
+                        is_skip = reason in ("dest_exists", "dest_exists_same_size", "moved_to_dup_dir", "already_moved")
                         msg = (
                             f"目标文件已存在，跳过防止覆盖: {dest_file_abs}"
                             if is_skip

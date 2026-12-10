@@ -2,11 +2,12 @@
   "JavAutoOrganizer": {
     "name": "番号刮削与整理",
     "description": "自动识别、多源刮削、本地/115 整理入库。",
-    "version": "2.0.42",
+    "version": "2.0.43",
     "icon": "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavAutoOrganizerV2.png",
     "author": "marvin",
     "level": 1,
     "history": {
+      "v2.0.43": "1) 将「手动整理入库进度」进度条卡片改为常驻展示（未执行时显示「空闲」状态，运行中与完成后实时展示进度与统计）。",
       "v2.0.42": "1) 在「查看数据」页面「115 批量离线入库进度」下方新增「手动整理入库进度」实时进度条卡片，展示当前状态、已处理/总数、成功/跳过/失败统计及当前正在处理的影片。",
       "v2.0.41": "1) 修复 ensure_u115_folder 在目录缓存过期或 115网盘储存 create_folder 返回空时报错 cannot_create_115_dir 的问题：自动刷新父目录并二次校验目录是否已存在。",
       "v2.0.40": "1) 在「同大小跳过，不同大小保留 Emby 多版本」模式下，若配置了「重复文件移至目录」，遇到同体积重复文件时自动将源文件移至该指定目录（同时支持本地与 115 网盘）；2) 115 手动整理同步支持 Emby 多版本命名与同体积移动去重。",

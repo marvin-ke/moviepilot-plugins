@@ -94,7 +94,7 @@ class JavAutoOrganizer(_PluginBase):
     plugin_name = "番号刮削与整理"
     plugin_desc = "自动识别、多源刮削、本地/115 整理入库。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavAutoOrganizerV2.png"
-    plugin_version = "2.0.42"
+    plugin_version = "2.0.43"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "javautoorganizer_"
@@ -7372,59 +7372,60 @@ class JavAutoOrganizer(_PluginBase):
                 pass
         mr_total = int(mr.get("total") or 0)
         mr_done = int(mr.get("done") or 0)
-        if mr_total > 0 or mr.get("running"):
-            mr_running = bool(mr.get("running"))
-            mr_pct = round(mr_done * 100 / mr_total, 1) if mr_total > 0 else 0.0
-            mr_color = "warning" if mr_running else "success"
-            mr_label = "进行中" if mr_running else "已完成"
-            mr_cur = f"  |  当前: {mr.get('current')}" if (mr_running and mr.get("current")) else ""
-            mr_info = (
-                f"已处理 {mr_done} / {mr_total}（{mr_pct}%）"
-                f"  |  成功 {mr.get('ok', 0)} · 跳过 {mr.get('skipped', 0)} · 失败 {mr.get('failed', 0)}"
-                f"{mr_cur}"
-            )
-            mr_body = [
-                {
-                    "component": "div",
-                    "props": {"class": "d-flex align-center justify-space-between mb-2 flex-wrap ga-2"},
-                    "content": [
-                        {
-                            "component": "div",
-                            "props": {"class": "d-flex align-center ga-2"},
-                            "content": [
-                                {"component": "VIcon", "props": {"icon": "mdi-folder-refresh-outline", "color": mr_color, "size": "small"}},
-                                {"component": "span", "props": {"class": "text-subtitle-2 font-weight-bold"}, "text": "手动整理入库进度"},
-                                _chip(mr_label, mr_color),
-                            ],
-                        },
-                        {"component": "span", "props": {"class": "text-caption text-medium-emphasis"}, "text": f"更新于 {mr.get('updated_at') or '-'}"},
-                    ],
-                },
-                {
-                    "component": "VProgressLinear",
-                    "props": {"modelValue": mr_pct, "color": mr_color, "height": 8, "rounded": True, "class": "mb-2"},
-                },
-                {"component": "div", "props": {"class": "text-caption text-medium-emphasis"}, "text": mr_info},
-            ]
-            elements.append(
-                {
-                    "component": "VRow",
-                    "props": {"dense": True, "class": "mb-3"},
-                    "content": [
-                        {
-                            "component": "VCol",
-                            "props": {"cols": 12},
-                            "content": [
-                                {
-                                    "component": "VCard",
-                                    "props": {"variant": "outlined"},
-                                    "content": [{"component": "VCardText", "props": {"class": "py-3 px-4"}, "content": mr_body}],
-                                }
-                            ],
-                        }
-                    ],
-                }
-            )
+        mr_running = bool(mr.get("running"))
+        mr_pct = round(mr_done * 100 / mr_total, 1) if mr_total > 0 else 0.0
+        mr_color = "warning" if mr_running else ("success" if mr_total > 0 else "secondary")
+        mr_label = "进行中" if mr_running else ("已完成" if mr_total > 0 else "空闲")
+        mr_cur = f"  |  当前: {mr.get('current')}" if (mr_running and mr.get("current")) else ""
+        mr_info = (
+            f"已处理 {mr_done} / {mr_total}（{mr_pct}%）"
+            f"  |  成功 {mr.get('ok', 0)} · 跳过 {mr.get('skipped', 0)} · 失败 {mr.get('failed', 0)}"
+            f"{mr_cur}"
+            if (mr_total > 0 or mr_running)
+            else "当前无手动整理任务（可在「手动工具」触发后在此实时查看进度）"
+        )
+        mr_body = [
+            {
+                "component": "div",
+                "props": {"class": "d-flex align-center justify-space-between mb-2 flex-wrap ga-2"},
+                "content": [
+                    {
+                        "component": "div",
+                        "props": {"class": "d-flex align-center ga-2"},
+                        "content": [
+                            {"component": "VIcon", "props": {"icon": "mdi-folder-refresh-outline", "color": mr_color, "size": "small"}},
+                            {"component": "span", "props": {"class": "text-subtitle-2 font-weight-bold"}, "text": "手动整理入库进度"},
+                            _chip(mr_label, mr_color),
+                        ],
+                    },
+                    {"component": "span", "props": {"class": "text-caption text-medium-emphasis"}, "text": f"更新于 {mr.get('updated_at') or '-'}"},
+                ],
+            },
+            {
+                "component": "VProgressLinear",
+                "props": {"modelValue": mr_pct, "color": mr_color, "height": 8, "rounded": True, "class": "mb-2"},
+            },
+            {"component": "div", "props": {"class": "text-caption text-medium-emphasis"}, "text": mr_info},
+        ]
+        elements.append(
+            {
+                "component": "VRow",
+                "props": {"dense": True, "class": "mb-3"},
+                "content": [
+                    {
+                        "component": "VCol",
+                        "props": {"cols": 12},
+                        "content": [
+                            {
+                                "component": "VCard",
+                                "props": {"variant": "outlined"},
+                                "content": [{"component": "VCardText", "props": {"class": "py-3 px-4"}, "content": mr_body}],
+                            }
+                        ],
+                    }
+                ],
+            }
+        )
 
         elements.append(
             {

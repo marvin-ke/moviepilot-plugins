@@ -94,7 +94,7 @@ class JavAutoOrganizer(_PluginBase):
     plugin_name = "番号刮削与整理"
     plugin_desc = "自动识别、多源刮削、本地/115 整理入库。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavAutoOrganizerV2.png"
-    plugin_version = "1.3.18"
+    plugin_version = "1.3.19"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "javautoorganizer_"
@@ -3982,11 +3982,144 @@ class JavAutoOrganizer(_PluginBase):
 
         logger.info(f"[JavOrganizer] 收到去重与空目录清理任务: dirs={raw_dirs}, clean_empty={clean_empty}, dry_run={dry_run}")
 
+        cache_file = self._data_dir / "dedup_preview_cache.json"
+        req_delay_cfg = max(0.0, float((self._config or {}).get("dedup_115_delay", 0.5) or 0.5))
+
+        def _fi_to_dict(fi: Any, storage_name: str) -> Dict[str, Any]:
+            return {
+                "storage": str(getattr(fi, "storage", "") or storage_name),
+                "path": str(getattr(fi, "path", "") or ""),
+                "fileid": str(getattr(fi, "fileid", "") or ""),
+                "type": str(getattr(fi, "type", "") or "file"),
+                "name": str(getattr(fi, "name", "") or ""),
+                "size": int(getattr(fi, "size", 0) or 0),
+            }
+
+        # Fast-path: if dry_run=False and a recent (<2h) preview cache matches the exact same scan_dirs, execute directly without re-scanning
+        if not dry_run and cache_file.exists():
+            try:
+                cached = json.loads(cache_file.read_text(encoding="utf-8"))
+                if (
+                    cached.get("scan_dirs") == raw_dirs
+                    and (time.time() - float(cached.get("ts") or 0)) <= 7200
+                ):
+                    dup_plan = list(cached.get("dup_plan") or [])
+                    empty_plan = list(cached.get("empty_plan") or []) if clean_empty else []
+                    logger.info(
+                        f"[JavOrganizer] 命中试运行预览缓存（重复视频={len(dup_plan)}, 空目录={len(empty_plan)}），跳过重新扫描直接执行清理..."
+                    )
+                    dup_deleted = 0
+                    empty_deleted = 0
+                    dup_items_out: List[dict] = []
+                    empty_dirs_out: List[str] = []
+                    sc_cached = None
+                    oper_cache: Dict[str, Any] = {}
+
+                    def _get_oper(sname: str) -> Any:
+                        nonlocal sc_cached
+                        if sname in oper_cache:
+                            return oper_cache[sname]
+                        if sc_cached is None:
+                            sc_cached = StorageChain()
+                        op = Cloud115Watcher.get_u115_oper(sc_cached, sname)
+                        oper_cache[sname] = op
+                        return op
+
+                    with _U115_LOCK:
+                        for entry in dup_plan:
+                            if entry.get("is_115"):
+                                sname = str(entry.get("storage_name") or self._cloud_storage_name())
+                                op = _get_oper(sname)
+                                if not op:
+                                    continue
+                                if req_delay_cfg > 0:
+                                    time.sleep(req_delay_cfg)
+                                d_item = FileItem(**entry["dup_item"])
+                                try:
+                                    if not op.delete(d_item):
+                                        logger.warning(f"[JavOrganizer] 删除 115 重复视频失败: {d_item.path}")
+                                        continue
+                                    for sf_d in (entry.get("sibling_items") or []):
+                                        try:
+                                            op.delete(FileItem(**sf_d))
+                                        except Exception:
+                                            pass
+                                except Exception as e:
+                                    logger.warning(f"[JavOrganizer] 删除 115 重复视频异常 ({d_item.path}): {e}")
+                                    continue
+                            else:
+                                dup_fp = Path(str(entry.get("dup_path") or ""))
+                                try:
+                                    if dup_fp.exists():
+                                        dup_fp.unlink()
+                                    for sf_p in (entry.get("sibling_paths") or []):
+                                        try:
+                                            Path(sf_p).unlink(missing_ok=True)
+                                        except Exception:
+                                            pass
+                                except Exception as e:
+                                    logger.warning(f"[JavOrganizer] 删除重复视频失败 ({dup_fp}): {e}")
+                                    continue
+                            dup_deleted += 1
+                            dup_items_out.append({
+                                "number": entry.get("number", ""),
+                                "size": entry.get("size", 0),
+                                "deleted": entry.get("dup_path", ""),
+                                "kept": entry.get("keep_path", ""),
+                            })
+                            logger.info(
+                                f"[JavOrganizer] 删除同番号同体积重复视频 ({entry.get('number')}, {entry.get('size')}B): "
+                                f"{entry.get('dup_path')} (保留: {entry.get('keep_path')})"
+                            )
+
+                        for entry in empty_plan:
+                            if entry.get("is_115"):
+                                sname = str(entry.get("storage_name") or self._cloud_storage_name())
+                                op = _get_oper(sname)
+                                if not op:
+                                    continue
+                                if req_delay_cfg > 0:
+                                    time.sleep(req_delay_cfg)
+                                try:
+                                    op.delete(FileItem(**entry["dir_item"]))
+                                except Exception as e:
+                                    logger.warning(f"[JavOrganizer] 清理 115 空目录失败 ({entry.get('dir_path')}): {e}")
+                                    continue
+                            else:
+                                dp = Path(str(entry.get("dir_path") or ""))
+                                if dp.exists():
+                                    shutil.rmtree(dp, ignore_errors=True)
+                            empty_deleted += 1
+                            empty_dirs_out.append(str(entry.get("dir_path") or ""))
+                            logger.info(f"[JavOrganizer] 清理无视频空目录: {entry.get('dir_path')}")
+
+                    try:
+                        cache_file.unlink(missing_ok=True)
+                    except Exception:
+                        pass
+                    logger.info(
+                        f"[JavOrganizer] 库内去重与空目录清理完成 (缓存直清): 清理重复={dup_deleted}, 清理空目录={empty_deleted}"
+                    )
+                    return {
+                        "success": True,
+                        "dry_run": False,
+                        "from_cache": True,
+                        "total_videos": int(cached.get("total_videos") or 0),
+                        "dup_deleted": dup_deleted,
+                        "empty_deleted": empty_deleted,
+                        "dup_items": dup_items_out[:100],
+                        "empty_dirs": empty_dirs_out[:100],
+                    }
+            except Exception as ce:
+                logger.debug(f"[JavOrganizer] 读取去重预览缓存失败，回退正常扫描: {ce}")
+
         total_videos = 0
         dup_deleted = 0
         empty_deleted = 0
         dup_items: List[dict] = []
         empty_dirs: List[str] = []
+        dup_plan_save: List[dict] = []
+        empty_plan_save: List[dict] = []
 
         for d_str in raw_dirs:
             root = Path(d_str)
@@ -4090,6 +4223,35 @@ class JavAutoOrganizer(_PluginBase):
                                                 continue
                                         else:
                                             deleted_115_paths.add("/" + dup_path.strip("/"))
+                                            dup_stem = PurePosixPath(dup_path).stem
+                                            siblings = dir_children.get(parent_p) or []
+                                            other_same_stem = any(
+                                                getattr(v, "type", "") == "file"
+                                                and is_video_file(getattr(v, "name", "") or "")
+                                                and ("/" + str(getattr(v, "path", "") or "").strip("/")) not in deleted_115_paths
+                                                and PurePosixPath(getattr(v, "name", "") or "").stem == dup_stem
+                                                for v in siblings
+                                            )
+                                            sib_dicts = []
+                                            if not other_same_stem:
+                                                for sf in siblings:
+                                                    sf_name = str(getattr(sf, "name", "") or "")
+                                                    if (
+                                                        getattr(sf, "type", "") == "file"
+                                                        and not is_video_file(sf_name)
+                                                        and PurePosixPath(sf_name).stem.startswith(dup_stem)
+                                                    ):
+                                                        sib_dicts.append(_fi_to_dict(sf, storage_name))
+                                            dup_plan_save.append({
+                                                "is_115": True,
+                                                "storage_name": storage_name,
+                                                "number": num,
+                                                "size": sz,
+                                                "dup_path": dup_path,
+                                                "keep_path": str(getattr(keep_item, "path", "") or ""),
+                                                "dup_item": _fi_to_dict(dup_item, storage_name),
+                                                "sibling_items": sib_dicts,
+                                            })
                                         dup_deleted += 1
                                         dup_items.append({"number": num, "size": sz, "deleted": dup_path, "kept": str(getattr(keep_item, "path", "") or "")})
                                         logger.info(f"[JavOrganizer] {'[试运行] ' if dry_run else ''}删除 115 同番号同体积重复视频 ({num}, {sz}B): {dup_path} (保留: {getattr(keep_item, 'path', '')})")
@@ -4116,6 +4278,13 @@ class JavAutoOrganizer(_PluginBase):
                                                 except Exception as e:
                                                     logger.warning(f"[JavOrganizer] 清理 115 空目录失败 ({dp}): {e}")
                                                     continue
+                                            else:
+                                                empty_plan_save.append({
+                                                    "is_115": True,
+                                                    "storage_name": storage_name,
+                                                    "dir_path": dp,
+                                                    "dir_item": _fi_to_dict(dir_items[dp], storage_name),
+                                                })
                                             empty_deleted += 1
                                             empty_dirs.append(dp)
                                             logger.info(f"[JavOrganizer] {'[试运行] ' if dry_run else ''}清理 115 无视频空目录: {dp}")
@@ -4167,6 +4336,21 @@ class JavAutoOrganizer(_PluginBase):
                         except Exception as e:
                             logger.warning(f"[JavOrganizer] 删除重复视频失败 ({dup_fp}): {e}")
                             continue
+                    else:
+                        sib_paths = []
+                        stem = dup_fp.stem
+                        if not self._has_other_local_video_with_stem(dup_fp.parent, stem):
+                            for sf in list(dup_fp.parent.iterdir()):
+                                if sf.is_file() and not is_video_file(sf) and sf.stem.startswith(stem):
+                                    sib_paths.append(str(sf))
+                        dup_plan_save.append({
+                            "is_115": False,
+                            "number": num,
+                            "size": sz,
+                            "dup_path": str(dup_fp),
+                            "keep_path": str(keep_fp),
+                            "sibling_paths": sib_paths,
+                        })
                     dup_deleted += 1
                     dup_items.append({"number": num, "size": sz, "deleted": str(dup_fp), "kept": str(keep_fp)})
                     logger.info(f"[JavOrganizer] {'[试运行] ' if dry_run else ''}删除同番号同体积重复视频 ({num}, {sz}B): {dup_fp} (保留: {keep_fp})")
@@ -4186,9 +4370,25 @@ class JavAutoOrganizer(_PluginBase):
                     if not has_video:
                         if not dry_run:
                             shutil.rmtree(dp, ignore_errors=True)
+                        else:
+                            empty_plan_save.append({"is_115": False, "dir_path": str(dp)})
                         empty_deleted += 1
                         empty_dirs.append(str(dp))
                         logger.info(f"[JavOrganizer] {'[试运行] ' if dry_run else ''}清理无视频空目录: {dp}")
+
+        if dry_run:
+            try:
+                cache_payload = {
+                    "ts": time.time(),
+                    "scan_dirs": raw_dirs,
+                    "clean_empty": clean_empty,
+                    "total_videos": total_videos,
+                    "dup_plan": dup_plan_save,
+                    "empty_plan": empty_plan_save,
+                }
+                cache_file.write_text(json.dumps(cache_payload, ensure_ascii=False), encoding="utf-8")
+            except Exception as ce:
+                logger.debug(f"[JavOrganizer] 保存去重预览缓存失败: {ce}")
 
         logger.info(
             f"[JavOrganizer] 库内去重与空目录清理完成 (dry_run={dry_run}): 扫描视频={total_videos}, 清理重复={dup_deleted}, 清理空目录={empty_deleted}"

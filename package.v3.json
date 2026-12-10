@@ -2,13 +2,14 @@
   "JavAutoOrganizer": {
     "name": "番号刮削与整理",
     "description": "自动识别、多源刮削、本地/115 整理入库。",
-    "version": "1.3.18",
+    "version": "1.3.19",
     "icon": "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavAutoOrganizerV2.png",
     "author": "marvin",
     "level": 1,
     "v3": true,
     "system_version": ">=3.0.0",
     "history": {
+      "v1.3.19": "1) 「去重与清理」新增试运行预览结果缓存（2小时内有效）：先开试运行预览一次后，关掉预览直接执行清理时自动复用缓存结果直接删除，无需重新扫描一遍目录。",
       "v1.3.18": "1) 「去重与清理」新增「115 请求间隔（秒）」（默认 0.5s）与「115 单次最多扫描目录数」（默认 200 个，0 为不限制），防止一次扫描过多 115 目录触发风控，并确保未扫描到的子目录不会被误判为空目录。",
       "v1.3.17": "1) 修复扫描 115 去重目录时嵌套函数内 total_videos 缺少 nonlocal 声明导致的 UnboundLocalError 异常；2) 在去重入口补充即时开始日志。",
       "v1.3.16": "1) 「去重与清理」全面支持 115 网盘目录：支持扫描 115 目录进行同番号同体积重复视频去重、同步清理附属文件与无视频空目录，并支持试运行预览日志。",

@@ -4,7 +4,7 @@ MoviePilot第三方插件市场：https://github.com/marvin-ke/moviepilot-plugin
 
 ## 使用方法
 
-在 **MoviePilot v3 → 插件 → 右上角设定 / 插件仓库（`PLUGIN_MARKET`）** 中添加本仓库地址（如有多个仓库请用英文逗号 `,` 分隔）：
+在 **MoviePilot v2 / v3 → 插件 → 右上角设定 / 插件仓库（`PLUGIN_MARKET`）** 中添加本仓库地址（如有多个仓库请用英文逗号 `,` 分隔）：
 
 ```text
 https://github.com/marvin-ke/moviepilot-plugins/

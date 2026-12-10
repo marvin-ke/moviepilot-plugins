@@ -94,7 +94,7 @@ class JavAutoOrganizer(_PluginBase):
     plugin_name = "番号刮削与整理"
     plugin_desc = "自动识别、多源刮削、本地/115 整理入库。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavAutoOrganizerV2.png"
-    plugin_version = "3.0.37"
+    plugin_version = "3.0.38"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "javautoorganizer_"
@@ -3906,7 +3906,7 @@ class JavAutoOrganizer(_PluginBase):
         base_stem = p.stem
         ext = p.suffix
         for idx in range(1000):
-            cand_name = dest_name if idx == 0 else f"{base_stem} ({idx}){ext}"
+            cand_name = dest_name if idx == 0 else f"{base_stem} - 版本{idx + 1}{ext}"
             exists, existing_size = lookup_fn(cand_name)
             if not exists:
                 return cand_name, None, None
@@ -5924,8 +5924,8 @@ class JavAutoOrganizer(_PluginBase):
                     md=6,
                     items=[
                         {"title": "跳过刮削与整理（目标存在即跳过）", "value": "skip"},
-                        {"title": "同大小跳过，不同大小保留 (1) (2)", "value": "rename_diff_size"},
-                        {"title": "总是重命名保留 (1) (2)", "value": "rename"},
+                        {"title": "同大小跳过，不同大小保留 Emby 多版本 ( - 版本2)", "value": "rename_diff_size"},
+                        {"title": "总是重命名保留 Emby 多版本 ( - 版本2)", "value": "rename"},
                         {"title": "跳过入库并将源文件移至指定目录", "value": "move_dup"},
                         {"title": "覆盖替换目标视频", "value": "overwrite"},
                     ],
@@ -6282,8 +6282,8 @@ class JavAutoOrganizer(_PluginBase):
                                     md=4,
                                     items=[
                                         {"title": "跳过不覆盖（推荐）", "value": "skip"},
-                                        {"title": "同大小跳过，不同大小保留 (1) (2)", "value": "rename_diff_size"},
-                                        {"title": "总是重命名保留 (1) (2)", "value": "rename"},
+                                        {"title": "同大小跳过，不同大小保留 Emby 多版本 ( - 版本2)", "value": "rename_diff_size"},
+                                        {"title": "总是重命名保留 Emby 多版本 ( - 版本2)", "value": "rename"},
                                         {"title": "跳过入库并将源文件移至指定目录", "value": "move_dup"},
                                         {"title": "仅刷新目标封面与 NFO", "value": "refresh"},
                                         {"title": "覆盖替换目标视频", "value": "overwrite"},

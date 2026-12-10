@@ -36,7 +36,7 @@ class DownloaderClassifier(_PluginBase):
     # 插件图标
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/DownloaderClassifier.png"
     # 插件版本
-    plugin_version = "1.1.9"
+    plugin_version = "1.1.10"
     # 插件作者
     plugin_author = "marvin"
     # 作者主页
@@ -794,6 +794,128 @@ class DownloaderClassifier(_PluginBase):
         except Exception as e:
             logger.debug(f"记录插件执行历史失败: {e}")
 
+    def __get_subscribe_download_records(self, limit: int = 60) -> Tuple[Dict[str, int], List[dict]]:
+        """
+        查询 MoviePilot 已订阅影片（订阅中 + 历史已完成）及其关联的下载与整理记录
+        """
+        sub_stats = {"total_subs": 0, "active_subs": 0, "done_subs": 0, "matched_downloads": 0}
+        records: List[dict] = []
+
+        sub_by_tmdb: Dict[str, dict] = {}
+        sub_by_douban: Dict[str, dict] = {}
+        sub_by_title: Dict[str, dict] = {}
+
+        def _index_sub(item: Any, status_label: str):
+            name = str(getattr(item, "name", "") or "").strip()
+            year = str(getattr(item, "year", "") or "").strip()
+            mtype = str(getattr(item, "type", "") or "").strip()
+            tmdb = str(getattr(item, "tmdbid", "") or "").strip()
+            douban = str(getattr(item, "doubanid", "") or "").strip()
+            info = {
+                "name": name or "-",
+                "year": year,
+                "type": mtype,
+                "status": status_label,
+            }
+            if tmdb and tmdb != "0":
+                sub_by_tmdb.setdefault(tmdb, info)
+            if douban:
+                sub_by_douban.setdefault(douban, info)
+            if name:
+                sub_by_title.setdefault(name.lower(), info)
+
+        try:
+            from app.db.subscribe_oper import SubscribeOper
+            sub_oper = SubscribeOper()
+            active_list = []
+            if hasattr(sub_oper, "list"):
+                active_list = sub_oper.list() or []
+            elif hasattr(sub_oper, "get_all"):
+                active_list = sub_oper.get_all() or []
+            sub_stats["active_subs"] = len(active_list)
+            for s in active_list:
+                _index_sub(s, "订阅中")
+
+            done_list = []
+            if hasattr(sub_oper, "list_history"):
+                done_list = sub_oper.list_history() or []
+            else:
+                try:
+                    from app.db.subscribehistory_oper import SubscribeHistoryOper
+                    sh_oper = SubscribeHistoryOper()
+                    if hasattr(sh_oper, "list"):
+                        done_list = sh_oper.list() or []
+                    elif hasattr(sh_oper, "list_by_type"):
+                        done_list = (sh_oper.list_by_type("电影") or []) + (sh_oper.list_by_type("电视剧") or [])
+                except Exception:
+                    pass
+            sub_stats["done_subs"] = len(done_list)
+            for s in done_list:
+                _index_sub(s, "已完成")
+        except Exception as e:
+            logger.debug(f"查询订阅列表失败: {e}")
+
+        sub_stats["total_subs"] = sub_stats["active_subs"] + sub_stats["done_subs"]
+
+        try:
+            from app.db.downloadhistory_oper import DownloadHistoryOper
+            dl_oper = DownloadHistoryOper()
+            dl_list = []
+            if hasattr(dl_oper, "list_by_page"):
+                dl_list = dl_oper.list_by_page(page=1, count=300) or []
+            elif hasattr(dl_oper, "list"):
+                dl_list = dl_oper.list() or []
+            elif hasattr(dl_oper, "get_by_date"):
+                since_dt = (datetime.now() - timedelta(days=90)).strftime("%Y-%m-%d %H:%M:%S")
+                dl_list = dl_oper.get_by_date(since_dt) or []
+
+            tr_oper = None
+            try:
+                from app.db.transferhistory_oper import TransferHistoryOper
+                tr_oper = TransferHistoryOper()
+            except Exception:
+                pass
+
+            for dl in dl_list:
+                tmdb = str(getattr(dl, "tmdbid", "") or "").strip()
+                douban = str(getattr(dl, "doubanid", "") or "").strip()
+                title = str(getattr(dl, "title", "") or "").strip()
+                sub_info = (
+                    (sub_by_tmdb.get(tmdb) if tmdb and tmdb != "0" else None)
+                    or (sub_by_douban.get(douban) if douban else None)
+                    or (sub_by_title.get(title.lower()) if title else None)
+                )
+                if not sub_info:
+                    continue
+
+                dl_hash = str(getattr(dl, "download_hash", "") or "").strip().lower()
+                organized = False
+                if tr_oper and dl_hash and hasattr(tr_oper, "get_by_hash"):
+                    try:
+                        th = tr_oper.get_by_hash(dl_hash)
+                        th_items = th if isinstance(th, list) else ([th] if th else [])
+                        organized = any(getattr(x, "status", True) for x in th_items)
+                    except Exception:
+                        pass
+
+                records.append({
+                    "title": sub_info["name"] + (f" ({sub_info['year']})" if sub_info.get("year") else ""),
+                    "type": sub_info.get("type") or str(getattr(dl, "type", "") or "-"),
+                    "sub_status": sub_info.get("status") or "订阅中",
+                    "torrent_name": str(getattr(dl, "torrent_name", "") or "-"),
+                    "site": str(getattr(dl, "torrent_site", "") or "-"),
+                    "downloader": str(getattr(dl, "downloader", "") or "-"),
+                    "date": str(getattr(dl, "date", "") or "-"),
+                    "organized": organized,
+                })
+                if len(records) >= limit:
+                    break
+        except Exception as e:
+            logger.debug(f"查询订阅下载历史失败: {e}")
+
+        sub_stats["matched_downloads"] = len(records)
+        return sub_stats, records
+
     def get_page(self) -> List[dict]:
         """
         构造「查看数据」统计与执行记录页面
@@ -873,6 +995,39 @@ class DownloaderClassifier(_PluginBase):
                 }],
             })
 
+        sub_stats, sub_records = self.__get_subscribe_download_records(limit=60)
+        sub_trs = []
+        for sr in sub_records:
+            t_name = str(sr.get("torrent_name") or "-")
+            short_t = t_name[:40] + ("…" if len(t_name) > 40 else "")
+            sub_status = str(sr.get("sub_status") or "订阅中")
+            org_ok = bool(sr.get("organized"))
+            sub_trs.append({
+                "component": "tr",
+                "content": [
+                    {"component": "td", "props": {"class": "font-weight-medium text-no-wrap"}, "text": str(sr.get("title") or "-")},
+                    {"component": "td", "props": {"class": "text-no-wrap"}, "content": [
+                        _chip(sub_status, "primary" if sub_status == "订阅中" else "success"),
+                        _chip(str(sr.get("type") or "-"), "secondary"),
+                    ]},
+                    {"component": "td", "props": {"class": "text-caption"}, "text": short_t},
+                    {"component": "td", "props": {"class": "text-caption text-no-wrap"}, "text": f"{sr.get('site', '-')} / {sr.get('downloader', '-')}"},
+                    {"component": "td", "props": {"class": "text-caption text-no-wrap"}, "text": str(sr.get("date") or "-")},
+                    {"component": "td", "props": {"class": "text-no-wrap"}, "content": [
+                        _chip("已整理" if org_ok else "未整理", "success" if org_ok else "warning"),
+                    ]},
+                ],
+            })
+        if not sub_trs:
+            sub_trs.append({
+                "component": "tr",
+                "content": [{
+                    "component": "td",
+                    "props": {"colspan": 6, "class": "text-center text-medium-emphasis py-6"},
+                    "text": "暂无匹配的已订阅影片下载记录...",
+                }],
+            })
+
         return [
             {
                 "component": "VRow",
@@ -880,13 +1035,57 @@ class DownloaderClassifier(_PluginBase):
                     _stat_card("累计打标", str(int(stats.get("tagged", 0) or 0)), "mdi-tag-multiple", "primary"),
                     _stat_card("累计做种", str(int(stats.get("seeded", 0) or 0)), "mdi-seed", "success"),
                     _stat_card("累计删种", str(int(stats.get("deleted", 0) or 0)), "mdi-delete-sweep", "warning"),
-                    _stat_card("待删空种子", str(len(self.__empty_torrent_first_seen)), "mdi-timer-sand", "info"),
+                    _stat_card("订阅下载记录", f"{sub_stats['matched_downloads']} ({sub_stats['active_subs']}订阅中)", "mdi-bookmark-check", "info"),
                 ],
             },
             {
                 "component": "VCard",
                 "props": {"variant": "outlined", "rounded": "lg", "class": "mt-4"},
                 "content": [
+                    {
+                        "component": "VCardTitle",
+                        "props": {"class": "text-subtitle-1 font-weight-bold px-4 pt-3 pb-1"},
+                        "text": "已订阅影片下载历史",
+                    },
+                    {
+                        "component": "VCardText",
+                        "props": {"class": "pa-0"},
+                        "content": [{
+                            "component": "VTable",
+                            "props": {"density": "comfortable"},
+                            "content": [
+                                {
+                                    "component": "thead",
+                                    "content": [{
+                                        "component": "tr",
+                                        "content": [
+                                            {"component": "th", "text": "影片名称"},
+                                            {"component": "th", "text": "订阅状态"},
+                                            {"component": "th", "text": "下载种子"},
+                                            {"component": "th", "text": "站点 / 下载器"},
+                                            {"component": "th", "text": "下载时间"},
+                                            {"component": "th", "text": "整理状态"},
+                                        ],
+                                    }],
+                                },
+                                {
+                                    "component": "tbody",
+                                    "content": sub_trs,
+                                },
+                            ],
+                        }],
+                    },
+                ],
+            },
+            {
+                "component": "VCard",
+                "props": {"variant": "outlined", "rounded": "lg", "class": "mt-4"},
+                "content": [
+                    {
+                        "component": "VCardTitle",
+                        "props": {"class": "text-subtitle-1 font-weight-bold px-4 pt-3 pb-1"},
+                        "text": "最近打标 / 做种 / 删种记录",
+                    },
                     {
                         "component": "VCardText",
                         "props": {"class": "pa-0"},

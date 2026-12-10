@@ -94,7 +94,7 @@ class JavAutoOrganizer(_PluginBase):
     plugin_name = "番号刮削与整理"
     plugin_desc = "自动识别、多源刮削、本地/115 整理入库。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavAutoOrganizerV2.png"
-    plugin_version = "1.2.10"
+    plugin_version = "1.2.11"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "javautoorganizer_"
@@ -188,7 +188,7 @@ class JavAutoOrganizer(_PluginBase):
         self._batch_offline = self._build_batch_offline_manager()
         tg_token = str(cfg.get("tg_bot_token", "") or "").strip()
         tg_proxies = _resolve_proxy(proxy or None, use_mp_proxy)
-        tg_watch_dir_fn = lambda: (self._cloud115_watch_dirs()[0] if self._cloud115_watch_dirs() else "/云下载")
+        tg_watch_dir_fn = self._offline_target_dir
         if self._enabled and bool(cfg.get("tg_bot_enabled", False)) and tg_token:
             self._tg_bot = TgOfflineBot(
                 token=tg_token,
@@ -827,6 +827,16 @@ class JavAutoOrganizer(_PluginBase):
     def _cloud115_watch_dirs(self) -> List[str]:
         raw = str(self._config.get("cloud115_watch_dirs", "/云下载") or "/云下载")
         return ["/" + x.strip().strip("/") for x in raw.replace("\n", ",").split(",") if x.strip()]
+
+    def _offline_target_dir(self) -> str:
+        raw = (self._config or {}).get("batch_offline_target_dir")
+        if isinstance(raw, list):
+            raw = raw[0] if raw else ""
+        custom = str(raw or "").strip()
+        if custom:
+            return custom
+        dirs = self._cloud115_watch_dirs()
+        return dirs[0] if dirs else "/云下载"
 
     def _cloud115_exclude_dirs(self) -> List[str]:
         raw = str(
@@ -5546,6 +5556,18 @@ class JavAutoOrganizer(_PluginBase):
             *_section_header("115 批量离线入库", "支持粘贴 ed2k / 磁力链接或选择 .txt / .zip 压缩包，自动双重去重、分批提交与流控断点续跑。"),
             _row(
                 _field(
+                    "VCombobox",
+                    "batch_offline_target_dir",
+                    "115 离线转存目录（可选）",
+                    md=12,
+                    items=dir_options,
+                    placeholder="留空则默认使用「115 网盘 -> 115 转存监控目录」（当前默认 /云下载）",
+                    hint="可下拉选择或手填 115 目录；留空时与「115 网盘」的转存监控目录一致，TG 机器人离线也会同步使用此目录",
+                    persistentHint=True,
+                ),
+            ),
+            _row(
+                _field(
                     "VTextarea",
                     "batch_offline_links",
                     "粘贴离线链接（每行一条，可选）",
@@ -6124,6 +6146,7 @@ class JavAutoOrganizer(_PluginBase):
             "batch_retranslate_sync_emby": True,
             "batch_retranslate_reset_checkpoint": False,
             "batch_retranslate_run_once": False,
+            "batch_offline_target_dir": "",
             "batch_offline_links": "",
             "batch_offline_file": "",
             "batch_offline_zip_pwd": "",

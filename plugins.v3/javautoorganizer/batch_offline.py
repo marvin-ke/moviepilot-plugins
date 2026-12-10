@@ -528,6 +528,16 @@ class BatchOfflineManager:
                 stable_ticks = 0
             last_cnt = cur_cnt
 
+    def _resolve_target_dir(self, cfg: Dict[str, Any]) -> str:
+        raw = cfg.get("batch_offline_target_dir")
+        if isinstance(raw, list):
+            raw = raw[0] if raw else ""
+        custom = str(raw or "").strip()
+        if custom:
+            return custom
+        wdirs = [x.strip() for x in str(cfg.get("cloud115_watch_dirs") or "/云下载").split(",") if x.strip()]
+        return wdirs[0] if wdirs else "/云下载"
+
     def _worker_loop(
         self,
         stop_ev: threading.Event,
@@ -550,10 +560,10 @@ class BatchOfflineManager:
                 try:
                     cfg0 = self.get_config_fn() or {}
                     ck0 = str(cfg0.get("cloud115_cookie") or "").strip()
-                    wdirs0 = [x.strip() for x in str(cfg0.get("cloud115_watch_dirs") or "/云下载").split(",") if x.strip()]
+                    wdir0 = self._resolve_target_dir(cfg0)
                     if ck0:
                         hdr0 = self._headers(ck0)
-                        cid0 = self._get_watch_cid(hdr0, wdirs0[0] if wdirs0 else "/云下载")
+                        cid0 = self._get_watch_cid(hdr0, wdir0)
                         cur0 = self._count_watch_items(hdr0, cid0)
                         if cur0 is not None:
                             state["watch_items_now"] = cur0
@@ -577,8 +587,7 @@ class BatchOfflineManager:
                     self._emit_notify(notify, "JavOrganizer 批量离线已暂停", reason)
                     return
 
-                watch_dirs = [x.strip() for x in str(cfg.get("cloud115_watch_dirs") or "/云下载").split(",") if x.strip()]
-                watch_dir = watch_dirs[0] if watch_dirs else "/云下载"
+                watch_dir = self._resolve_target_dir(cfg)
                 idx = int(state["next_index"])
                 batch = items[idx : idx + batch_size]
                 batch_no = int(state["batches_done"]) + 1

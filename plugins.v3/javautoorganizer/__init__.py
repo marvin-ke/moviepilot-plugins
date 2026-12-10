@@ -94,7 +94,7 @@ class JavAutoOrganizer(_PluginBase):
     plugin_name = "番号刮削与整理"
     plugin_desc = "自动识别、多源刮削、本地/115 整理入库。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavAutoOrganizerV2.png"
-    plugin_version = "3.0.45"
+    plugin_version = "3.0.46"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "javautoorganizer_"
@@ -4652,7 +4652,14 @@ class JavAutoOrganizer(_PluginBase):
                     if cand not in existing_names:
                         target_name = cand
                         break
-            if u115_oper.move(video_item, Path(clean_dup), target_name):
+            moved_ok = bool(u115_oper.move(video_item, Path(clean_dup), target_name))
+            if not moved_ok and sc.get_item(FileItem(storage=storage_name, path=video_item.path)) is None:
+                if sc.get_item(FileItem(storage=storage_name, path=f"{clean_dup}/{target_name}")):
+                    moved_ok = True
+                elif sc.get_item(FileItem(storage=storage_name, path=f"{clean_dup}/{p_src.name}")):
+                    target_name = p_src.name
+                    moved_ok = True
+            if moved_ok:
                 for sub_it in (sibling_subs or []):
                     try:
                         sub_p = PurePosixPath(sub_it.name or sub_it.path)
@@ -6150,7 +6157,7 @@ class JavAutoOrganizer(_PluginBase):
                     md=6,
                     items=[
                         {"title": "跳过刮削与整理（目标存在即跳过）", "value": "skip"},
-                        {"title": "同大小跳过，不同大小保留 Emby 多版本 ( - 画质/版本2)", "value": "rename_diff_size"},
+                        {"title": "同大小移入指定目录(未填则跳过)，不同大小保留 Emby 多版本", "value": "rename_diff_size"},
                         {"title": "总是重命名保留 Emby 多版本 ( - 画质/版本2)", "value": "rename"},
                         {"title": "跳过入库并将源文件移至指定目录", "value": "move_dup"},
                         {"title": "覆盖替换目标视频", "value": "overwrite"},
@@ -6508,7 +6515,7 @@ class JavAutoOrganizer(_PluginBase):
                                     md=4,
                                     items=[
                                         {"title": "跳过不覆盖（推荐）", "value": "skip"},
-                                        {"title": "同大小跳过，不同大小保留 Emby 多版本 ( - 画质/版本2)", "value": "rename_diff_size"},
+                                        {"title": "同大小移入指定目录(未填则跳过)，不同大小保留 Emby 多版本", "value": "rename_diff_size"},
                                         {"title": "总是重命名保留 Emby 多版本 ( - 画质/版本2)", "value": "rename"},
                                         {"title": "跳过入库并将源文件移至指定目录", "value": "move_dup"},
                                         {"title": "仅刷新目标封面与 NFO", "value": "refresh"},

@@ -36,7 +36,7 @@ class DownloaderClassifier(_PluginBase):
     # 插件图标
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/DownloaderClassifier.png"
     # 插件版本
-    plugin_version = "2.0.1"
+    plugin_version = "2.1.5"
     # 插件作者
     plugin_author = "marvin"
     # 作者主页

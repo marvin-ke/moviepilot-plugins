@@ -95,7 +95,7 @@ class JavAutoOrganizer(_PluginBase):
     plugin_name = "番号刮削与整理"
     plugin_desc = "自动识别、多源刮削、本地/115 整理入库。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavOrganizerTGBot.png"
-    plugin_version = "3.0.60"
+    plugin_version = "3.0.61"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "javautoorganizer_"
@@ -281,6 +281,7 @@ class JavAutoOrganizer(_PluginBase):
                 refresh_art = bool(cfg.get("manual_rescrape_refresh_artwork", True))
                 sync_emby = bool(cfg.get("manual_rescrape_sync_emby", True))
                 in_place = bool(cfg.get("manual_rescrape_in_place", False))
+                fill_missing = bool(cfg.get("manual_rescrape_fill_missing", False))
                 sub_only = bool(cfg.get("manual_rescrape_sub_only", False))
                 cfg["manual_rescrape_run_once"] = False
                 self._config = cfg
@@ -298,6 +299,7 @@ class JavAutoOrganizer(_PluginBase):
                             "on_exists": manual_on_exists,
                             "in_place": in_place,
                             "sub_only": sub_only,
+                            "fill_missing": fill_missing,
                         },
                         daemon=True,
                     ).start()
@@ -5006,6 +5008,7 @@ class JavAutoOrganizer(_PluginBase):
         on_exists: str = "skip",
         in_place: bool = False,
         sub_only: bool = False,
+        fill_missing: bool = False,
     ) -> Dict[str, Any]:
         """Scan specified local or 115 directories and organize/route videos into target library with metadata, artwork & cleanup."""
         if not self._scraper or not self._translator:
@@ -5120,6 +5123,9 @@ class JavAutoOrganizer(_PluginBase):
             apply_override = bool(override_clean and len(targets) == 1)
 
             manual_delay = max(0.0, float((self._config or {}).get("manual_rescrape_delay", 0) or 0))
+            if fill_missing and not sub_only:
+                in_place = True
+            dir_meta_cache: Dict[str, bool] = {}
             stop_reason = ""
             try:
                 for idx, (src_folder, src_diritem, video_item, all_subs, is_local_source, is_single_video_dir) in enumerate(targets):
@@ -5141,6 +5147,41 @@ class JavAutoOrganizer(_PluginBase):
                         current=_cur_name,
                     )
                     logger.info(f"[JavOrganizer] 手动整理进度 ({idx + 1}/{len(targets)}): {_cur_name}")
+
+                    if fill_missing and not sub_only:
+                        has_full_meta = dir_meta_cache.get(src_folder)
+                        if has_full_meta is None:
+                            has_nfo_f = False
+                            has_poster_f = False
+                            if is_local_source:
+                                lp_dir = Path(src_folder)
+                                if lp_dir.is_dir():
+                                    for lf in lp_dir.iterdir():
+                                        if not lf.is_file():
+                                            continue
+                                        ln = lf.name
+                                        if ln.lower().endswith(".nfo"):
+                                            has_nfo_f = True
+                                        elif re.search(r"-poster\.(jpg|jpeg|png)$", ln, re.I):
+                                            has_poster_f = True
+                            elif src_diritem and sc is not None:
+                                with _U115_LOCK:
+                                    for cf in (sc.list_files(src_diritem, recursion=False) or []):
+                                        if getattr(cf, "type", "") != "file":
+                                            continue
+                                        cn = str(getattr(cf, "name", "") or "")
+                                        if cn.lower().endswith(".nfo"):
+                                            has_nfo_f = True
+                                        elif re.search(r"-poster\.(jpg|jpeg|png)$", cn, re.I):
+                                            has_poster_f = True
+                            has_full_meta = has_nfo_f and has_poster_f
+                            dir_meta_cache[src_folder] = has_full_meta
+                        if has_full_meta:
+                            self._record_manual_outcome(
+                                results, "跳过", PurePosixPath(video_item.path).stem, "", video_item.path, video_item.path, src_folder, "fill_missing_skip", "已有 NFO 与封面，补缺跳过"
+                            )
+                            continue
+
                     if idx > 0:
                         wait_s = manual_delay if manual_delay > 0 else (0.5 if not is_local_source else 0.0)
                         if wait_s > 0:
@@ -5182,6 +5223,11 @@ class JavAutoOrganizer(_PluginBase):
 
                     # Branch 0A: 仅下载字幕（不重刮封面与 NFO，不移动改名）
                     if sub_only:
+                        if fill_missing and sibling_subs:
+                            self._record_manual_outcome(
+                                results, "跳过", parsed.number, "", video_item.path, video_item.path, src_folder, "fill_missing_sub_skip", "已有同级字幕，补缺跳过"
+                            )
+                            continue
                         sub_finder = getattr(self, "_sub_finder", None)
                         if not sub_finder:
                             self._record_manual_outcome(
@@ -6878,8 +6924,9 @@ class JavAutoOrganizer(_PluginBase):
                                 _switch("manual_rescrape_run_once", "保存后立即执行手动整理入库", md=3),
                             ),
                             _row(
-                                _switch("manual_rescrape_in_place", "原地重刮（更新封面、NFO 与字幕，不移动改名）", md=6),
-                                _switch("manual_rescrape_sub_only", "仅下载字幕（不重刮封面与 NFO，不移动改名）", md=6),
+                                _switch("manual_rescrape_in_place", "原地重刮（更新封面、NFO 与字幕，不移动改名）", md=4),
+                                _switch("manual_rescrape_fill_missing", "原地重刮仅补缺（已有 .nfo 与封面时跳过）", md=4),
+                                _switch("manual_rescrape_sub_only", "仅下载字幕（不重刮封面与 NFO，不移动改名）", md=4),
                             ),
                         ],
                     ),
@@ -7540,6 +7587,7 @@ class JavAutoOrganizer(_PluginBase):
             "manual_rescrape_forced_tag": "",
             "manual_rescrape_on_exists": "rename_diff_size",
             "manual_rescrape_in_place": False,
+            "manual_rescrape_fill_missing": False,
             "manual_rescrape_sub_only": False,
             "dest_on_exists": "rename_diff_size",
             "dup_move_dir": "",

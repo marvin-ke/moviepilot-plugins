@@ -95,7 +95,7 @@ class JavAutoOrganizer(_PluginBase):
     plugin_name = "番号刮削与整理"
     plugin_desc = "自动识别、多源刮削、本地/115 整理入库。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavOrganizerTGBot.png"
-    plugin_version = "3.0.61"
+    plugin_version = "3.0.62"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "javautoorganizer_"
@@ -303,6 +303,11 @@ class JavAutoOrganizer(_PluginBase):
                         },
                         daemon=True,
                     ).start()
+            if bool(cfg.get("manual_retry_pending_uploads", False)):
+                cfg["manual_retry_pending_uploads"] = False
+                self._config = cfg
+                self.update_config(cfg)
+                threading.Thread(target=self.run_retry_pending_115_uploads, daemon=True).start()
             if bool(cfg.get("dedup_run_once", False)):
                 dedup_dirs = str(cfg.get("dedup_scan_dir", "") or "").strip() or self._default_target_root()
                 dedup_empty = bool(cfg.get("dedup_clean_empty_dirs", True))
@@ -2036,6 +2041,7 @@ class JavAutoOrganizer(_PluginBase):
                             if replace_existing_115_meta
                             else {}
                         )
+                        upload_failed_files: List[str] = []
                         for idx, gf in enumerate(generated_files):
                             if idx > 0:
                                 time.sleep(0.3)
@@ -2052,9 +2058,17 @@ class JavAutoOrganizer(_PluginBase):
                                             time.sleep(1.5)
                                     except Exception:
                                         pass
-                                storagechain.upload_file(target_diritem, gf, gf.name)
+                                up_res = storagechain.upload_file(target_diritem, gf, gf.name)
+                                if not up_res:
+                                    upload_failed_files.append(gf.name)
+                                    logger.warn(f"[JavOrganizer] 上传 {gf.name} 到 115 失败（返回空，可能受 403 风控拦截），已加入待补传队列: {target_folder}")
                             except Exception as ue:
+                                upload_failed_files.append(gf.name)
                                 logger.warn(f"[JavOrganizer] 上传 {gf.name} 到 115 失败: {ue}")
+                        if upload_failed_files:
+                            self._update_pending_115_upload(target_folder, add=True)
+                        else:
+                            self._update_pending_115_upload(target_folder, add=False)
 
                 # 6. Local /媒体库 mirror write (for OneSTRM where download_other_files=no)
                 if generated_files and bool(self._config.get("mirror_local_media", True)) and target_folder.startswith("/媒体库"):
@@ -4981,6 +4995,62 @@ class JavAutoOrganizer(_PluginBase):
             logger.warning(f"[JavOrganizer] 移动 115 重复源文件失败 ({video_item.path}): {e}")
         return None
 
+    def _get_pending_115_uploads(self) -> List[str]:
+        if not hasattr(self, "_data_dir"):
+            return []
+        pf = self._data_dir / "pending_115_uploads.json"
+        if not pf.exists():
+            return []
+        try:
+            data = json.loads(pf.read_text(encoding="utf-8"))
+            if isinstance(data, list):
+                return [str(x).strip() for x in data if str(x).strip()]
+        except Exception:
+            pass
+        return []
+
+    def _update_pending_115_upload(self, folder_path: str, add: bool = True) -> None:
+        fp_clean = "/" + str(folder_path or "").strip().strip("/")
+        if fp_clean == "/" or not hasattr(self, "_data_dir"):
+            return
+        pf = self._data_dir / "pending_115_uploads.json"
+        cur = self._get_pending_115_uploads()
+        if add:
+            if fp_clean not in cur:
+                cur.append(fp_clean)
+                try:
+                    pf.write_text(json.dumps(cur, ensure_ascii=False, indent=2), encoding="utf-8")
+                except Exception:
+                    pass
+        else:
+            if fp_clean in cur:
+                cur = [x for x in cur if x != fp_clean]
+                try:
+                    pf.write_text(json.dumps(cur, ensure_ascii=False, indent=2), encoding="utf-8")
+                except Exception:
+                    pass
+
+    def run_retry_pending_115_uploads(self) -> Dict[str, Any]:
+        """Retry uploading metadata/artwork/subtitles for 115 directories that previously failed upload."""
+        pending = self._get_pending_115_uploads()
+        if not pending:
+            logger.info("[JavOrganizer] 当前没有待补传的 115 上传失败目录")
+            return {"success": True, "total": 0, "message": "暂无待补传目录"}
+        logger.info(f"[JavOrganizer] 开始一键补传 115 失败元数据/封面: 共 {len(pending)} 个目录")
+        refresh_art = bool((self._config or {}).get("manual_rescrape_refresh_artwork", True))
+        sync_emby = bool((self._config or {}).get("manual_rescrape_sync_emby", True))
+        res = self.run_manual_rescrape_dirs(
+            "\n".join(pending),
+            refresh_artwork=refresh_art,
+            sync_emby=sync_emby,
+            force_scrape=False,
+            in_place=True,
+            fill_missing=False,
+        )
+        rem = len(self._get_pending_115_uploads())
+        logger.info(f"[JavOrganizer] 115 失败补传任务结束: 剩余待补传目录 {rem} 个")
+        return {"success": True, "remaining": rem, "detail": res}
+
     def _dest_on_exists_mode(self) -> str:
         raw = str(self._config.get("dest_on_exists", "rename_diff_size") or "rename_diff_size").strip().lower()
         return raw if raw in ("skip", "rename_diff_size", "rename", "move_dup", "overwrite") else "skip"
@@ -6928,6 +6998,13 @@ class JavAutoOrganizer(_PluginBase):
                                 _switch("manual_rescrape_fill_missing", "原地重刮仅补缺（已有 .nfo 与封面时跳过）", md=4),
                                 _switch("manual_rescrape_sub_only", "仅下载字幕（不重刮封面与 NFO，不移动改名）", md=4),
                             ),
+                            _row(
+                                _switch(
+                                    "manual_retry_pending_uploads",
+                                    f"一键补传 115 上传失败的元数据/封面（当前待补传 {len(self._get_pending_115_uploads())} 个目录）",
+                                    md=12,
+                                ),
+                            ),
                         ],
                     ),
                     (
@@ -7589,6 +7666,7 @@ class JavAutoOrganizer(_PluginBase):
             "manual_rescrape_in_place": False,
             "manual_rescrape_fill_missing": False,
             "manual_rescrape_sub_only": False,
+            "manual_retry_pending_uploads": False,
             "dest_on_exists": "rename_diff_size",
             "dup_move_dir": "",
             "dedup_scan_dir": "/vol4/1000/4E16T/艾薇",

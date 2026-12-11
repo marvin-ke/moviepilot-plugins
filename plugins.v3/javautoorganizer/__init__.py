@@ -82,12 +82,16 @@ if not isinstance(_RT, dict):
         "scan_115": threading.Lock(),
         "scan_local": threading.Lock(),
         "ck_alert_ts": 0.0,
+        "manual_stop": threading.Event(),
     }
     setattr(sys, "_javorganizer_runtime_locks", _RT)
+if "manual_stop" not in _RT:
+    _RT["manual_stop"] = threading.Event()
 _POST_LOCK = _RT["post"]
 _U115_LOCK = _RT["u115"]
 _GLOBAL_SCAN_LOCK = _RT["scan_115"]
 _GLOBAL_LOCAL_SCAN_LOCK = _RT["scan_local"]
+_MANUAL_STOP_EVENT: threading.Event = _RT["manual_stop"]
 _U115_DIR_CACHE: Tuple[float, List[str]] = (0.0, [])
 
 
@@ -95,7 +99,7 @@ class JavAutoOrganizer(_PluginBase):
     plugin_name = "番号刮削与整理"
     plugin_desc = "自动识别、多源刮削、本地/115 整理入库。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavOrganizerTGBot.png"
-    plugin_version = "3.0.62"
+    plugin_version = "3.0.63"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "javautoorganizer_"
@@ -213,6 +217,12 @@ class JavAutoOrganizer(_PluginBase):
         tg_token = str(cfg.get("tg_bot_token", "") or "").strip()
         tg_proxies = _resolve_proxy(proxy or None, use_mp_proxy)
         tg_watch_dir_fn = self._offline_target_dir
+        if bool(cfg.get("manual_rescrape_stop_now", False)):
+            cfg["manual_rescrape_stop_now"] = False
+            self._config = cfg
+            self.update_config(cfg)
+            self._tg_stop_manual_scrape()
+
         if self._enabled and bool(cfg.get("tg_bot_enabled", False)) and tg_token:
             self._tg_bot = TgOfflineBot(
                 token=tg_token,
@@ -234,6 +244,7 @@ class JavAutoOrganizer(_PluginBase):
                 get_scrape_progress=self._tg_get_scrape_progress,
                 get_manual_progress=self._tg_get_manual_progress,
                 trigger_manual_scrape=self._tg_trigger_manual_scrape,
+                stop_manual_scrape=self._tg_stop_manual_scrape,
                 get_version_info=self._tg_get_version_info,
                 trigger_update=self._tg_trigger_update,
             )
@@ -253,6 +264,7 @@ class JavAutoOrganizer(_PluginBase):
                 get_scrape_progress=self._tg_get_scrape_progress,
                 get_manual_progress=self._tg_get_manual_progress,
                 trigger_manual_scrape=self._tg_trigger_manual_scrape,
+                stop_manual_scrape=self._tg_stop_manual_scrape,
                 get_version_info=self._tg_get_version_info,
                 trigger_update=self._tg_trigger_update,
             )
@@ -1190,6 +1202,15 @@ class JavAutoOrganizer(_PluginBase):
             for r in rows:
                 lines.append(f"• {r.get('number', '?')} | {r.get('status', '')} | {r.get('created_at', '')}")
         return "\n".join(lines)
+
+    def _tg_stop_manual_scrape(self) -> str:
+        """Request immediate cancellation of any running manual scrape/organize task."""
+        _MANUAL_STOP_EVENT.set()
+        mr = self._load_manual_status()
+        if bool(mr.get("running", False)):
+            logger.info("[JavOrganizer] 收到取消指令，正在停止当前手动刮削任务（处理完当前步骤后立即退出）...")
+            return "⏹ 已发送停止信号！当前正在处理的一步完成后会立即安全退出。"
+        return "ℹ️ 已触发停止信号（当前无运行中的手动刮削任务）。"
 
     def _tg_trigger_manual_scrape(self) -> str:
         """Trigger an immediate scrape/organize pass from Telegram bot."""
@@ -5196,9 +5217,14 @@ class JavAutoOrganizer(_PluginBase):
             if fill_missing and not sub_only:
                 in_place = True
             dir_meta_cache: Dict[str, bool] = {}
+            _MANUAL_STOP_EVENT.clear()
             stop_reason = ""
             try:
                 for idx, (src_folder, src_diritem, video_item, all_subs, is_local_source, is_single_video_dir) in enumerate(targets):
+                    if _MANUAL_STOP_EVENT.is_set():
+                        stop_reason = "用户手动取消/停止"
+                        logger.info("[JavOrganizer] 收到手动停止信号，手动刮削任务已安全退出")
+                        break
                     if not self._enabled:
                         stop_reason = "插件停用或配置保存重载，安全退出"
                         logger.info("[JavOrganizer] 插件已停用或重载，手动整理任务提前退出")
@@ -5255,7 +5281,10 @@ class JavAutoOrganizer(_PluginBase):
                     if idx > 0:
                         wait_s = manual_delay if manual_delay > 0 else (0.5 if not is_local_source else 0.0)
                         if wait_s > 0:
-                            time.sleep(wait_s)
+                            if _MANUAL_STOP_EVENT.wait(wait_s):
+                                stop_reason = "用户手动取消/停止"
+                                logger.info("[JavOrganizer] 收到手动停止信号，手动刮削任务已安全退出")
+                                break
 
                     src_folder_name = PurePosixPath(src_folder).name
                     parsed = parse_file(video_item.path, extra_context=src_folder_name)
@@ -7002,8 +7031,9 @@ class JavAutoOrganizer(_PluginBase):
                                 _switch(
                                     "manual_retry_pending_uploads",
                                     f"一键补传 115 上传失败的元数据/封面（当前待补传 {len(self._get_pending_115_uploads())} 个目录）",
-                                    md=12,
+                                    md=6,
                                 ),
+                                _switch("manual_rescrape_stop_now", "立即取消/停止当前手动刮削任务", md=6),
                             ),
                         ],
                     ),
@@ -7667,6 +7697,7 @@ class JavAutoOrganizer(_PluginBase):
             "manual_rescrape_fill_missing": False,
             "manual_rescrape_sub_only": False,
             "manual_retry_pending_uploads": False,
+            "manual_rescrape_stop_now": False,
             "dest_on_exists": "rename_diff_size",
             "dup_move_dir": "",
             "dedup_scan_dir": "/vol4/1000/4E16T/艾薇",

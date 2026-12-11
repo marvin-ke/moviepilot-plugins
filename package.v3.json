@@ -2,13 +2,14 @@
   "JavAutoOrganizer": {
     "name": "番号刮削与整理",
     "description": "自动识别、多源刮削、本地/115 整理入库。",
-    "version": "3.0.62",
+    "version": "3.0.63",
     "icon": "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavOrganizerTGBot.png",
     "author": "marvin",
     "level": 1,
     "v3": true,
     "system_version": ">=3.0.0",
     "history": {
+      "v3.0.63": "1) 新增「立即取消/停止当前手动刮削任务」开关（手动工具）与 TG 命令 /stopmanual，支持随时安全中断正在运行的手动整理、原地重刮或补传任务，并在进度卡片展示已中断状态与原因。",
       "v3.0.62": "1) 新增 115 上传失败检测与自动待补传队列（pending_115_uploads.json）：检测到 upload_file 异常或返回空（如 403 风控）时自动记录目标目录；2) 「手动工具」新增「一键补传 115 上传失败的元数据/封面（显示待补传目录数）」开关，风控解除后可直接接着补传，传成功一个自动移出一个。",
       "v3.0.61": "1) 「手动工具」新增「原地重刮仅补缺（已有 .nfo 与封面时跳过）」选项：目录内已有 .nfo 和封面时秒跳过且不等待间隔，只针对漏传封面或 NFO 的目录进行补刮补传。",
       "v3.0.60": "1) 修复多版本入库跳过重复封面/NFO时未初始化 badges 局部变量导致抛出 UnboundLocalError 中断手动整理任务的问题；2) 统一 TG 机器人与网页端读取手动整理实时进度的逻辑（自动对比内存与磁盘状态文件取最新），修复网页端显示运行中时 TG「📋 手动进度」误报暂无运行中任务的问题。",

@@ -33,6 +33,7 @@ class TgOfflineBot:
         get_scrape_progress: Optional[Callable[[], str]] = None,
         get_manual_progress: Optional[Callable[[], str]] = None,
         trigger_manual_scrape: Optional[Callable[[], str]] = None,
+        stop_manual_scrape: Optional[Callable[[], str]] = None,
         get_version_info: Optional[Callable[[], str]] = None,
         trigger_update: Optional[Callable[[], str]] = None,
     ):
@@ -52,6 +53,7 @@ class TgOfflineBot:
         self._get_scrape_progress = get_scrape_progress
         self._get_manual_progress = get_manual_progress
         self._trigger_manual_scrape = trigger_manual_scrape
+        self._stop_manual_scrape = stop_manual_scrape
         self._get_version_info = get_version_info
         self._trigger_update = trigger_update
 
@@ -73,6 +75,7 @@ class TgOfflineBot:
             {"command": "manual", "description": "查看手动整理入库进度"},
             {"command": "scrape", "description": "查看刮削整理进度"},
             {"command": "rescrape", "description": "立即触发一次手动刮削整理"},
+            {"command": "stopmanual", "description": "立即停止当前手动刮削任务"},
             {"command": "logs", "description": "查看插件最近运行日志"},
             {"command": "version", "description": "查看当前版本号与最新版本"},
             {"command": "update", "description": "检查并一键更新插件"},
@@ -282,6 +285,9 @@ class TgOfflineBot:
             "/rescrape": "rescrape",
             "/scan": "rescrape",
             "手动刮削": "rescrape",
+            "/stopmanual": "stopmanual",
+            "停止手动": "stopmanual",
+            "取消手动": "stopmanual",
             "🔄 手动刮削": "rescrape",
             "/logs": "logs",
             "/log": "logs",
@@ -369,6 +375,11 @@ class TgOfflineBot:
 
         if low_arg in ("scrape", "progress", "刮削进度"):
             txt = self._get_scrape_progress() if self._get_scrape_progress else "⚠️ 刮削进度接口未就绪。"
+            self._send_message(chat_id, txt)
+            return
+
+        if low_arg in ("stopmanual", "停止手动", "取消手动"):
+            txt = self._stop_manual_scrape() if self._stop_manual_scrape else "⚠️ 停止接口未就绪。"
             self._send_message(chat_id, txt)
             return
 

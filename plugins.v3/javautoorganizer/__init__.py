@@ -5071,6 +5071,7 @@ class JavAutoOrganizer(_PluginBase):
                 skipped=0,
                 failed=0,
                 current="",
+                stop_reason="",
                 target_dirs=str(dirs_text or "")[:120],
             )
 
@@ -5078,9 +5079,11 @@ class JavAutoOrganizer(_PluginBase):
             apply_override = bool(override_clean and len(targets) == 1)
 
             manual_delay = max(0.0, float((self._config or {}).get("manual_rescrape_delay", 0) or 0))
+            stop_reason = ""
             try:
                 for idx, (src_folder, src_diritem, video_item, all_subs, is_local_source, is_single_video_dir) in enumerate(targets):
                     if not self._enabled:
+                        stop_reason = "插件停用或配置保存重载，安全退出"
                         logger.info("[JavOrganizer] 插件已停用或重载，手动整理任务提前退出")
                         break
                     _ok_now = sum(1 for r in results if r.get("success"))
@@ -5840,6 +5843,7 @@ class JavAutoOrganizer(_PluginBase):
                         }
                     )
             except Exception as loop_err:
+                stop_reason = f"异常中断: {loop_err}"
                 logger.exception(f"[JavOrganizer] 手动整理任务异常中断: {loop_err}")
 
         ok_count = sum(1 for r in results if r.get("success"))
@@ -5853,6 +5857,7 @@ class JavAutoOrganizer(_PluginBase):
             skipped=skip_count,
             failed=fail_count,
             current="",
+            stop_reason=stop_reason,
         )
         logger.info(
             f"[JavOrganizer] 手动整理入库完成: 成功 {ok_count} 部, 跳过 {skip_count} 部, 失败 {fail_count} 部 (共 {len(results)} 项)"
@@ -7813,9 +7818,11 @@ class JavAutoOrganizer(_PluginBase):
         mr_total = int(mr.get("total") or 0)
         mr_done = int(mr.get("done") or 0)
         mr_running = bool(mr.get("running"))
+        mr_stop_reason = str(mr.get("stop_reason") or "").strip()
+        mr_incomplete = (not mr_running) and mr_total > 0 and mr_done < mr_total
         mr_pct = round(mr_done * 100 / mr_total, 1) if mr_total > 0 else 0.0
-        mr_color = "warning" if mr_running else ("success" if mr_total > 0 else "secondary")
-        mr_label = "进行中" if mr_running else ("已完成" if mr_total > 0 else "空闲")
+        mr_color = "warning" if mr_running else ("error" if mr_incomplete else ("success" if mr_total > 0 else "secondary"))
+        mr_label = "进行中" if mr_running else ("已中断" if mr_incomplete else ("已完成" if mr_total > 0 else "空闲"))
         mr_cur = f"  |  当前: {mr.get('current')}" if (mr_running and mr.get("current")) else ""
         mr_info = (
             f"已处理 {mr_done} / {mr_total}（{mr_pct}%）"
@@ -7847,6 +7854,14 @@ class JavAutoOrganizer(_PluginBase):
             },
             {"component": "div", "props": {"class": "text-caption text-medium-emphasis"}, "text": mr_info},
         ]
+        if mr_incomplete and mr_stop_reason:
+            mr_body.append(
+                {
+                    "component": "VAlert",
+                    "props": {"type": "warning", "variant": "tonal", "density": "compact", "class": "mt-2"},
+                    "text": f"中断原因：{mr_stop_reason}",
+                }
+            )
         elements.append(
             {
                 "component": "VRow",

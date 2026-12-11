@@ -95,7 +95,7 @@ class JavAutoOrganizer(_PluginBase):
     plugin_name = "番号刮削与整理"
     plugin_desc = "自动识别、多源刮削、本地/115 整理入库。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavAutoOrganizerV2.png"
-    plugin_version = "3.0.50"
+    plugin_version = "3.0.51"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "javautoorganizer_"
@@ -1837,39 +1837,76 @@ class JavAutoOrganizer(_PluginBase):
                 with _U115_LOCK:
                     target_diritem = Cloud115Watcher.ensure_u115_folder(storagechain, target_folder, self._cloud_storage_name())
 
-            # 3. Artwork + Watermark
-            use_crack_model = bool(self._config.get("watermark_crack_model", True))
-            badges = self._filter_enabled_badges(parsed.get_watermark_badges(use_crack_model_badge=use_crack_model))
-            art_files = (
-                generate_artwork_files(
-                    out_dir=tmp,
-                    stem=stem,
-                    cover_url=meta.cover_url,
-                    poster_url=meta.poster_url,
-                    badges=badges,
-                    watermark_enabled=bool(self._config.get("watermark_enabled", True)),
-                    watermark_style=str(self._config.get("watermark_style", "pill_row") or "pill_row"),
-                    watermark_position=str(self._config.get("watermark_position", "top_left") or "top_left"),
-                    watermark_thumb=bool(self._config.get("watermark_thumb", True)),
-                    watermark_font=str(self._config.get("watermark_font", "pmzd") or "pmzd"),
-                    watermark_custom_font=str(self._config.get("watermark_custom_font", "") or "").strip(),
-                    proxy=str(self._config.get("proxy", "") or "").strip() or None,
-                    use_mp_proxy=bool(self._config.get("use_mp_proxy", True)),
+            # Check if target folder already has scraped metadata from another version (e.g. main version .nfo / -poster.jpg)
+            dir_files_115: Optional[List[Any]] = None
+            has_other_version_meta = False
+            if is_local:
+                local_target_dir_chk = Path(target_folder)
+                if local_target_dir_chk.is_dir():
+                    for lf in local_target_dir_chk.iterdir():
+                        if not lf.is_file():
+                            continue
+                        lname = lf.name
+                        if (lname.lower().endswith(".nfo") and lname != f"{stem}.nfo") or (
+                            re.search(r"-(poster|fanart|thumb)\.(jpg|jpeg|png)$", lname, re.I)
+                            and not lname.startswith(f"{stem}-")
+                        ):
+                            has_other_version_meta = True
+                            break
+            elif target_diritem and storagechain is not None:
+                with _U115_LOCK:
+                    dir_files_115 = storagechain.list_files(target_diritem, recursion=False) or []
+                for it in dir_files_115:
+                    if getattr(it, "type", "") != "file":
+                        continue
+                    iname = str(getattr(it, "name", "") or "")
+                    if (iname.lower().endswith(".nfo") and iname != f"{stem}.nfo") or (
+                        re.search(r"-(poster|fanart|thumb)\.(jpg|jpeg|png)$", iname, re.I)
+                        and not iname.startswith(f"{stem}-")
+                    ):
+                        has_other_version_meta = True
+                        break
+
+            generated_files: List[Path] = []
+            if has_other_version_meta:
+                logger.info(
+                    f"[JavOrganizer] 目标目录已存在其他版本的刮削数据，跳过重复生成/上传 NFO 与封面（仅保留当前版本视频与字幕）: {target_folder}"
                 )
-                if refresh_artwork
-                else {}
-            )
+            else:
+                # 3. Artwork + Watermark
+                use_crack_model = bool(self._config.get("watermark_crack_model", True))
+                badges = self._filter_enabled_badges(parsed.get_watermark_badges(use_crack_model_badge=use_crack_model))
+                art_files = (
+                    generate_artwork_files(
+                        out_dir=tmp,
+                        stem=stem,
+                        cover_url=meta.cover_url,
+                        poster_url=meta.poster_url,
+                        badges=badges,
+                        watermark_enabled=bool(self._config.get("watermark_enabled", True)),
+                        watermark_style=str(self._config.get("watermark_style", "pill_row") or "pill_row"),
+                        watermark_position=str(self._config.get("watermark_position", "top_left") or "top_left"),
+                        watermark_thumb=bool(self._config.get("watermark_thumb", True)),
+                        watermark_font=str(self._config.get("watermark_font", "pmzd") or "pmzd"),
+                        watermark_custom_font=str(self._config.get("watermark_custom_font", "") or "").strip(),
+                        proxy=str(self._config.get("proxy", "") or "").strip() or None,
+                        use_mp_proxy=bool(self._config.get("use_mp_proxy", True)),
+                    )
+                    if refresh_artwork
+                    else {}
+                )
 
-            # 4. NFO
-            nfo_path = write_nfo(tmp, stem=stem, meta=meta, parsed=parsed)
+                # 4. NFO
+                nfo_path = write_nfo(tmp, stem=stem, meta=meta, parsed=parsed)
 
-            # Collect all files to upload or copy locally
-            generated_files: List[Path] = [nfo_path]
-            generated_files.extend(art_files.values())
+                # Collect all files to upload or copy locally
+                generated_files.append(nfo_path)
+                generated_files.extend(art_files.values())
+
             if sub_res and Path(sub_res.local_path).exists():
                 generated_files.append(Path(sub_res.local_path))
 
-            if is_local:
+            if generated_files and is_local:
                 local_target_dir = Path(target_folder)
                 local_target_dir.mkdir(parents=True, exist_ok=True)
                 for gf in generated_files:
@@ -1878,13 +1915,20 @@ class JavAutoOrganizer(_PluginBase):
                     except Exception as le:
                         logger.warn(f"[JavOrganizer] 写入本地文件 {gf.name} 失败: {le}")
                 logger.info(f"[JavOrganizer] 已写入本地元数据/封面/字幕: {local_target_dir}")
-            else:
+            elif generated_files:
                 # 5. Upload to 115 target folder
                 if target_diritem and storagechain is not None:
                     with _U115_LOCK:
                         u115_oper = Cloud115Watcher.get_u115_oper(storagechain, self._cloud_storage_name()) if replace_existing_115_meta else None
                         existing_115 = (
-                            {it.name: it for it in (storagechain.list_files(target_diritem, recursion=False) or [])}
+                            {
+                                it.name: it
+                                for it in (
+                                    dir_files_115
+                                    if dir_files_115 is not None
+                                    else (storagechain.list_files(target_diritem, recursion=False) or [])
+                                )
+                            }
                             if replace_existing_115_meta
                             else {}
                         )
@@ -1909,7 +1953,7 @@ class JavAutoOrganizer(_PluginBase):
                                 logger.warn(f"[JavOrganizer] 上传 {gf.name} 到 115 失败: {ue}")
 
                 # 6. Local /媒体库 mirror write (for OneSTRM where download_other_files=no)
-                if bool(self._config.get("mirror_local_media", True)) and target_folder.startswith("/媒体库"):
+                if generated_files and bool(self._config.get("mirror_local_media", True)) and target_folder.startswith("/媒体库"):
                     local_mirror_dir = Path(target_folder)
                     try:
                         local_mirror_dir.mkdir(parents=True, exist_ok=True)
@@ -4096,6 +4140,49 @@ class JavAutoOrganizer(_PluginBase):
                 "size": int(getattr(fi, "size", 0) or 0),
             }
 
+        def _find_redundant_meta_names(file_names: List[str], active_video_stems: set[str]) -> Tuple[Optional[str], List[str]]:
+            """Find redundant multi-version .nfo / artwork filenames in a single movie folder, keeping one main set."""
+            meta_by_stem: Dict[str, List[str]] = {}
+            nfo_stems: set[str] = set()
+            art_re = re.compile(r"^(.+)-(poster|fanart|thumb|backdrop)\.(jpg|jpeg|png)$", re.I)
+            for fn in file_names:
+                low = fn.lower()
+                if low.endswith(".nfo") and low not in ("tvshow.nfo", "movie.nfo"):
+                    st = fn[:-4]
+                    nfo_stems.add(st)
+                    meta_by_stem.setdefault(st, []).append(fn)
+                else:
+                    m = art_re.match(fn)
+                    if m:
+                        st = m.group(1)
+                        meta_by_stem.setdefault(st, []).append(fn)
+            if len(meta_by_stem) <= 1:
+                return None, []
+            # Safety guard: only clean if all stems with parseable JAV numbers belong to the same number
+            nums = set()
+            for st in meta_by_stem:
+                p_st = parse_file(st + ".mp4")
+                if p_st:
+                    nums.add(p_st.number.upper())
+            if len(nums) > 1:
+                return None, []
+            keep_stem = min(
+                meta_by_stem.keys(),
+                key=lambda st: (
+                    0 if st in nfo_stems else 1,
+                    0 if st in active_video_stems else 1,
+                    1 if re.search(r"(?: - 版本\d+|\s*[\(（]\d+[\)）])$", st) else 0,
+                    1 if re.search(r" - (?:4K|8K|2160P|1080P|720P|60FPS|REMUX|HEVC|H265)$", st, re.I) else 0,
+                    len(st),
+                    st,
+                ),
+            )
+            redundant: List[str] = []
+            for st, fns in meta_by_stem.items():
+                if st != keep_stem:
+                    redundant.extend(fns)
+            return keep_stem, redundant
+
         # Fast-path: if dry_run=False and a recent (<2h) preview cache matches the exact same scan_dirs, execute directly without re-scanning
         if not dry_run and cache_file.exists():
             try:
@@ -4106,11 +4193,13 @@ class JavAutoOrganizer(_PluginBase):
                 ):
                     dup_plan = list(cached.get("dup_plan") or [])
                     empty_plan = list(cached.get("empty_plan") or []) if clean_empty else []
+                    extra_meta_plan = list(cached.get("extra_meta_plan") or [])
                     logger.info(
-                        f"[JavOrganizer] 命中试运行预览缓存（重复视频={len(dup_plan)}, 空目录={len(empty_plan)}），跳过重新扫描直接执行清理..."
+                        f"[JavOrganizer] 命中试运行预览缓存（重复视频={len(dup_plan)}, 空目录={len(empty_plan)}, 多余刮削={len(extra_meta_plan)}），跳过重新扫描直接执行清理..."
                     )
                     dup_deleted = 0
                     empty_deleted = 0
+                    extra_meta_deleted = 0
                     dup_items_out: List[dict] = []
                     empty_dirs_out: List[str] = []
                     sc_cached = None
@@ -4194,19 +4283,43 @@ class JavAutoOrganizer(_PluginBase):
                             empty_dirs_out.append(str(entry.get("dir_path") or ""))
                             logger.info(f"[JavOrganizer] 清理无视频空目录: {entry.get('dir_path')}")
 
+                        for entry in extra_meta_plan:
+                            if entry.get("is_115"):
+                                sname = str(entry.get("storage_name") or self._cloud_storage_name())
+                                op = _get_oper(sname)
+                                if not op:
+                                    continue
+                                if req_delay_cfg > 0:
+                                    time.sleep(req_delay_cfg)
+                                try:
+                                    op.delete(FileItem(**entry["meta_item"]))
+                                except Exception as e:
+                                    logger.warning(f"[JavOrganizer] 清理 115 多余刮削文件失败 ({entry.get('meta_path')}): {e}")
+                                    continue
+                            else:
+                                mp_fp = Path(str(entry.get("meta_path") or ""))
+                                try:
+                                    mp_fp.unlink(missing_ok=True)
+                                except Exception as e:
+                                    logger.warning(f"[JavOrganizer] 清理多余刮削文件失败 ({mp_fp}): {e}")
+                                    continue
+                            extra_meta_deleted += 1
+                            logger.info(f"[JavOrganizer] 清理多余多版本刮削文件: {entry.get('meta_path')} (保留: {entry.get('keep_stem')})")
+
                     try:
                         cache_file.unlink(missing_ok=True)
                     except Exception:
                         pass
                     logger.info(
-                        f"[JavOrganizer] 库内去重与空目录清理完成 (缓存直清): 清理重复={dup_deleted}, 清理空目录={empty_deleted}"
+                        f"[JavOrganizer] 库内去重与空目录清理完成 (缓存直清): 清理重复={dup_deleted}, 清理空目录={empty_deleted}, 清理多余刮削={extra_meta_deleted}"
                     )
                     self._send_plugin_notify(
                         "🧹 JavOrganizer 去重与空目录清理完成",
                         f"📁 目录：{', '.join(raw_dirs)}\n"
                         f"⚡ 模式：命中预览缓存直清\n"
                         f"🗑 清理重复视频：{dup_deleted} 个\n"
-                        f"📂 清理无视频空目录：{empty_deleted} 个",
+                        f"📂 清理无视频空目录：{empty_deleted} 个\n"
+                        f"🖼 清理多余刮削文件：{extra_meta_deleted} 个",
                     )
                     return {
                         "success": True,
@@ -4215,6 +4328,7 @@ class JavAutoOrganizer(_PluginBase):
                         "total_videos": int(cached.get("total_videos") or 0),
                         "dup_deleted": dup_deleted,
                         "empty_deleted": empty_deleted,
+                        "extra_meta_deleted": extra_meta_deleted,
                         "dup_items": dup_items_out[:100],
                         "empty_dirs": empty_dirs_out[:100],
                     }
@@ -4224,11 +4338,13 @@ class JavAutoOrganizer(_PluginBase):
         total_videos = 0
         dup_deleted = 0
         empty_deleted = 0
+        extra_meta_deleted = 0
         renamed_count = 0
         dup_items: List[dict] = []
         empty_dirs: List[str] = []
         dup_plan_save: List[dict] = []
         empty_plan_save: List[dict] = []
+        extra_meta_plan_save: List[dict] = []
 
         for d_str in raw_dirs:
             root = Path(d_str)
@@ -4406,6 +4522,51 @@ class JavAutoOrganizer(_PluginBase):
                                             deleted_115_paths.add(dp)
                                             logger.info(f"[JavOrganizer] {'[试运行] ' if dry_run else ''}清理 115 无视频空目录: {dp}")
 
+                                # Clean redundant multi-version .nfo / artwork in each 115 folder (keep one main set)
+                                for dp in dir_order:
+                                    if dp in deleted_115_paths:
+                                        continue
+                                    siblings = [
+                                        s for s in (dir_children.get(dp) or [])
+                                        if getattr(s, "type", "") == "file"
+                                        and ("/" + str(getattr(s, "path", "") or "").strip("/")) not in deleted_115_paths
+                                    ]
+                                    if not siblings:
+                                        continue
+                                    active_v_stems = {
+                                        PurePosixPath(str(getattr(s, "name", "") or "")).stem
+                                        for s in siblings
+                                        if is_video_file(str(getattr(s, "name", "") or ""))
+                                    }
+                                    file_by_name = {str(getattr(s, "name", "") or ""): s for s in siblings}
+                                    keep_st, red_names = _find_redundant_meta_names(list(file_by_name.keys()), active_v_stems)
+                                    for rname in red_names:
+                                        ent = file_by_name.get(rname)
+                                        if not ent:
+                                            continue
+                                        ep = "/" + str(getattr(ent, "path", "") or "").strip("/")
+                                        if not dry_run:
+                                            if req_delay > 0:
+                                                time.sleep(req_delay)
+                                            try:
+                                                if not u115_oper.delete(ent):
+                                                    logger.warning(f"[JavOrganizer] 清理 115 多余刮削文件失败: {ep}")
+                                                    continue
+                                            except Exception as me:
+                                                logger.warning(f"[JavOrganizer] 清理 115 多余刮削文件异常 ({ep}): {me}")
+                                                continue
+                                        else:
+                                            extra_meta_plan_save.append({
+                                                "is_115": True,
+                                                "storage_name": storage_name,
+                                                "meta_path": ep,
+                                                "keep_stem": keep_st or "",
+                                                "meta_item": _fi_to_dict(ent, storage_name),
+                                            })
+                                        deleted_115_paths.add(ep)
+                                        extra_meta_deleted += 1
+                                        logger.info(f"[JavOrganizer] {'[试运行] ' if dry_run else ''}清理 115 多余刮削文件: {ep} (保留: {keep_st})")
+
                                 # Strip trailing (1)/(2) suffix on remaining 115 files & folders when clean name does not exist
                                 for dp in dir_order:
                                     if dp in deleted_115_paths:
@@ -4533,6 +4694,33 @@ class JavAutoOrganizer(_PluginBase):
                         empty_dirs.append(str(dp))
                         logger.info(f"[JavOrganizer] {'[试运行] ' if dry_run else ''}清理无视频空目录: {dp}")
 
+            # Clean redundant multi-version .nfo / artwork in each local folder (keep one main set)
+            for dirpath, _, filenames in os.walk(root, topdown=False):
+                dp = Path(dirpath)
+                if not dp.exists():
+                    continue
+                active_files = [fn for fn in filenames if (dp / fn).is_file()]
+                if not active_files:
+                    continue
+                active_v_stems = {Path(fn).stem for fn in active_files if is_video_file(fn)}
+                keep_st, red_names = _find_redundant_meta_names(active_files, active_v_stems)
+                for rname in red_names:
+                    rfp = dp / rname
+                    if not dry_run:
+                        try:
+                            rfp.unlink(missing_ok=True)
+                        except OSError as e:
+                            logger.warning(f"[JavOrganizer] 清理本地多余刮削文件失败 ({rfp}): {e}")
+                            continue
+                    else:
+                        extra_meta_plan_save.append({
+                            "is_115": False,
+                            "meta_path": str(rfp),
+                            "keep_stem": keep_st or "",
+                        })
+                    extra_meta_deleted += 1
+                    logger.info(f"[JavOrganizer] {'[试运行] ' if dry_run else ''}清理本地多余刮削文件: {rfp} (保留: {keep_st})")
+
             # Strip trailing (1)/(2) suffix on remaining local files & folders when clean name does not exist
             for dirpath, dirnames, filenames in os.walk(root, topdown=False):
                 dp = Path(dirpath)
@@ -4577,13 +4765,14 @@ class JavAutoOrganizer(_PluginBase):
                     "total_videos": total_videos,
                     "dup_plan": dup_plan_save,
                     "empty_plan": empty_plan_save,
+                    "extra_meta_plan": extra_meta_plan_save,
                 }
                 cache_file.write_text(json.dumps(cache_payload, ensure_ascii=False), encoding="utf-8")
             except Exception as ce:
                 logger.debug(f"[JavOrganizer] 保存去重预览缓存失败: {ce}")
 
         logger.info(
-            f"[JavOrganizer] 库内去重与空目录清理完成 (dry_run={dry_run}): 扫描视频={total_videos}, 清理重复={dup_deleted}, 清理空目录={empty_deleted}, 重命名去(1)={renamed_count}"
+            f"[JavOrganizer] 库内去重与空目录清理完成 (dry_run={dry_run}): 扫描视频={total_videos}, 清理重复={dup_deleted}, 清理空目录={empty_deleted}, 清理多余刮削={extra_meta_deleted}, 重命名去(1)={renamed_count}"
         )
         self._send_plugin_notify(
             "🧹 JavOrganizer 去重预览完成（试运行）" if dry_run else "🧹 JavOrganizer 去重与空目录清理完成",
@@ -4591,6 +4780,7 @@ class JavAutoOrganizer(_PluginBase):
             f"🎬 扫描视频：{total_videos} 部\n"
             f"🗑 {'预计清理重复' if dry_run else '清理重复视频'}：{dup_deleted} 个\n"
             f"📂 {'预计清理空目录' if dry_run else '清理无视频空目录'}：{empty_deleted} 个\n"
+            f"🖼 {'预计清理多余刮削' if dry_run else '清理多余刮削文件'}：{extra_meta_deleted} 个\n"
             f"✏️ {'预计重命名去(1)' if dry_run else '重命名去(1)后缀'}：{renamed_count} 个",
         )
         return {
@@ -4599,6 +4789,7 @@ class JavAutoOrganizer(_PluginBase):
             "total_videos": total_videos,
             "dup_deleted": dup_deleted,
             "empty_deleted": empty_deleted,
+            "extra_meta_deleted": extra_meta_deleted,
             "renamed_count": renamed_count,
             "dup_items": dup_items[:100],
             "empty_dirs": empty_dirs[:100],

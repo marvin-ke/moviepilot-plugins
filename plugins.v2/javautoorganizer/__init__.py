@@ -95,7 +95,7 @@ class JavAutoOrganizer(_PluginBase):
     plugin_name = "番号刮削与整理"
     plugin_desc = "自动识别、多源刮削、本地/115 整理入库。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavAutoOrganizerV2.png"
-    plugin_version = "2.0.56"
+    plugin_version = "2.0.57"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "javautoorganizer_"
@@ -996,15 +996,17 @@ class JavAutoOrganizer(_PluginBase):
         scrape_fail = int(summary.get("fail_count", 0) or 0)
         watch_now = int(bo.get("watch_items_now", 0) or 0)
 
-        is_bo_active = bool(bo.get("running")) or (bo.get("status") == "paused" and total_items > 0)
+        mr = dict(getattr(self, "_manual_rescrape_status", None) or {})
+        is_bo_active = bool(bo.get("running")) or (str(bo.get("status") or "") in ("paused", "paused_reload") and total_items > 0)
+        is_mr_active = bool(mr.get("running", False))
         has_new_scrape = self._tg_last_reported_total_ok is not None and total_ok > self._tg_last_reported_total_ok
         has_pending_watch = total_items > 0 and watch_now > 0
 
-        if not (is_bo_active or has_new_scrape or has_pending_watch):
+        if not (is_bo_active or is_mr_active or has_new_scrape or has_pending_watch):
             self._tg_last_reported_total_ok = total_ok
             return {"sent": 0, "reason": "idle"}
 
-        status_map = {"running": "运行中", "paused": "已暂停", "done": "已全部提交", "idle": "空闲"}
+        status_map = {"running": "运行中", "paused": "已暂停", "paused_reload": "重载续跑中", "done": "已全部提交", "idle": "空闲"}
         st_cn = status_map.get(str(bo.get("status") or "idle"), str(bo.get("status") or "未知"))
         pct = round((next_idx / total_items) * 100, 1) if total_items > 0 else 0.0
         interval_mins = max(1, int((self._config or {}).get("tg_bot_progress_interval", 30) or 30))
@@ -1012,18 +1014,34 @@ class JavAutoOrganizer(_PluginBase):
 
         lines = [
             f"📊 115 离线与刮削进度播报（每 {interval_mins} 分钟）",
-            "━━━━━━━━━━━━━━",
-            f"📥 批量离线：{st_cn}",
-            f"• 队列进度：{next_idx}/{total_items}（{pct}%，第 {bo.get('batches_done', 0)}/{bo.get('total_batches', 0)} 批）",
-            f"• 已提交：{bo.get('submitted', 0)} | 已存在：{bo.get('already_in_115', 0)} | 失败：{bo.get('failed_count', 0)}",
-            f"• 离线目录：{watch_dir}（当前待处理 {watch_now} 项）",
+        ]
+        if is_bo_active:
+            lines.extend([
+                "━━━━━━━━━━━━━━",
+                f"📥 批量离线：{st_cn}",
+                f"• 队列进度：{next_idx}/{total_items}（{pct}%，第 {bo.get('batches_done', 0)}/{bo.get('total_batches', 0)} 批）",
+                f"• 已提交：{bo.get('submitted', 0)} | 已存在：{bo.get('already_in_115', 0)} | 失败：{bo.get('failed_count', 0)}",
+                f"• 离线目录：{watch_dir}（当前待处理 {watch_now} 项）",
+            ])
+            paused_reason = str(bo.get("paused_reason") or "").strip()
+            if paused_reason:
+                lines.append(f"⏸ 暂停原因：{paused_reason}")
+        if is_mr_active:
+            mr_total = int(mr.get("total", 0) or 0)
+            mr_done = int(mr.get("done", 0) or 0)
+            mr_pct = round(min(100.0, (mr_done * 100.0) / max(1, mr_total)), 1) if mr_total > 0 else 0.0
+            lines.extend([
+                "━━━━━━━━━━━━━━",
+                "📋 手动整理：进行中",
+                f"• 进度：{mr_done}/{mr_total}（{mr_pct}%） | 成功 {int(mr.get('ok', 0) or 0)} · 跳过 {int(mr.get('skipped', 0) or 0)} · 失败 {int(mr.get('failed', 0) or 0)}",
+            ])
+            if mr.get("current"):
+                lines.append(f"• 当前：{mr.get('current')}")
+        lines.extend([
             "━━━━━━━━━━━━━━",
             "🎬 刮削整理进度：",
             f"• 今日入库：{today_ok} 部 | 累计入库：{total_ok} 部 | 失败：{scrape_fail}",
-        ]
-        paused_reason = str(bo.get("paused_reason") or "").strip()
-        if paused_reason:
-            lines.append(f"⏸ 暂停原因：{paused_reason}")
+        ])
 
         sent = self._tg_bot.send_broadcast("\n".join(lines))
         self._tg_last_reported_total_ok = total_ok
@@ -1071,49 +1089,24 @@ class JavAutoOrganizer(_PluginBase):
         return "\n".join(lines)
 
     def _tg_get_manual_progress(self) -> str:
-        """Return formatted manual organize & batch offline progress for Telegram bot."""
+        """Return formatted manual organize progress for Telegram bot (only when running)."""
         mr = dict(getattr(self, "_manual_rescrape_status", None) or {})
-        if not mr or (not mr.get("running") and int(mr.get("total", 0) or 0) == 0):
-            try:
-                mr_file = self._data_dir / "manual_rescrape_status.json"
-                if mr_file.exists():
-                    mr = json.loads(mr_file.read_text(encoding="utf-8"))
-            except Exception:
-                pass
+        mr_running = bool(mr.get("running", False))
+        if not mr_running:
+            return "📭 暂无运行中的手动整理任务。"
         mr_total = int(mr.get("total", 0) or 0)
         mr_done = int(mr.get("done", 0) or 0)
-        mr_running = bool(mr.get("running", False))
         mr_pct = round(min(100.0, (mr_done * 100.0) / max(1, mr_total)), 1) if mr_total > 0 else 0.0
-        mr_state = "进行中" if mr_running else ("已完成" if mr_total > 0 else "空闲")
         lines = [
-            f"📋 手动整理入库进度（{mr_state}）",
+            "📋 手动整理入库进度（进行中）",
             "━━━━━━━━━━━━━━",
+            f"• 进度：{mr_done} / {mr_total}（{mr_pct}%）",
+            f"• 统计：成功 {int(mr.get('ok', 0) or 0)} · 跳过 {int(mr.get('skipped', 0) or 0)} · 失败 {int(mr.get('failed', 0) or 0)}",
         ]
-        if mr_total > 0 or mr_running:
-            lines.append(f"• 进度：{mr_done} / {mr_total}（{mr_pct}%）")
-            lines.append(
-                f"• 统计：成功 {int(mr.get('ok', 0) or 0)} · 跳过 {int(mr.get('skipped', 0) or 0)} · 失败 {int(mr.get('failed', 0) or 0)}"
-            )
-            if mr_running and mr.get("current"):
-                lines.append(f"• 当前：{mr.get('current')}")
-            if mr.get("updated_at"):
-                lines.append(f"• 更新：{mr.get('updated_at')}")
-        else:
-            lines.append("• 当前没有正在进行或已记录的手动整理任务。")
-
-        bo = self._batch_offline.get_status() if self._batch_offline else {}
-        if bo.get("total_items", 0) > 0:
-            bo_total = int(bo["total_items"])
-            bo_idx = int(bo["next_index"])
-            bo_pct = round(min(100.0, (bo_idx * 100.0) / max(1, bo_total)), 1)
-            lines.extend([
-                "",
-                f"☁️ 115 批量离线进度（{bo.get('status') or 'ready'}）",
-                "━━━━━━━━━━━━━━",
-                f"• 已提交：{bo_idx} / {bo_total}（第 {bo.get('batches_done', 0)}/{bo.get('total_batches', 0)} 批 · {bo_pct}%）",
-                f"• 统计：新建 {bo.get('submitted', 0)} · 已存在 {bo.get('already_in_115', 0)} · 失败 {bo.get('failed_count', 0)}",
-                f"• 监控待消化：{bo.get('watch_items_now', 0)} 项",
-            ])
+        if mr.get("current"):
+            lines.append(f"• 当前：{mr.get('current')}")
+        if mr.get("updated_at"):
+            lines.append(f"• 更新：{mr.get('updated_at')}")
         return "\n".join(lines)
 
     def _tg_get_scrape_progress(self) -> str:

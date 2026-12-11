@@ -79,7 +79,6 @@ class TgOfflineBot:
             {"command": "pause", "description": "暂停当前批量离线任务"},
             {"command": "resume", "description": "继续当前批量离线任务"},
             {"command": "menu", "description": "打开常用快捷菜单按钮"},
-            {"command": "help", "description": "查看离线机器人使用帮助"},
         ]
         try:
             self._session.post(
@@ -205,7 +204,7 @@ class TgOfflineBot:
                     [{"text": "📊 离线进度"}, {"text": "📋 手动进度"}, {"text": "🎬 刮削进度"}],
                     [{"text": "🔄 手动刮削"}, {"text": "📜 查看日志"}],
                     [{"text": "🏷 版本信息"}, {"text": "⬆️ 检查更新"}],
-                    [{"text": "⏸ 暂停离线"}, {"text": "▶️ 继续离线"}, {"text": "❓ 使用帮助"}],
+                    [{"text": "⏸ 暂停离线"}, {"text": "▶️ 继续离线"}],
                 ],
                 "resize_keyboard": True,
                 "is_persistent": True,
@@ -404,18 +403,7 @@ class TgOfflineBot:
         if low_arg in ("help", "帮助", "?"):
             self._send_message(
                 chat_id,
-                f"📌 离线与刮削机器人命令：\n"
-                f"• {self.command} <ed2k或磁力链接>（或直接发送链接，支持多行）\n"
-                f"• 发送 .txt / .zip 文件（说明填 {self.command}，带密码写 {self.command} 密码）\n"
-                f"• /status 或 离线进度：查看 115 批量离线进度\n"
-                f"• /manual 或 手动进度：查看手动整理入库进度\n"
-                f"• /scrape 或 刮削进度：查看当前刮削入库进度\n"
-                f"• /rescrape 或 手动刮削：立即触发一次刮削整理\n"
-                f"• /logs 或 日志：查看插件最近运行日志\n"
-                f"• /version 或 版本号：查看当前与最新版本\n"
-                f"• /update 或 更新：检查并一键更新插件\n"
-                f"• /pause / /resume：暂停或继续批量离线任务\n"
-                f"• /menu：显示底部快捷菜单按钮",
+                f"📌 直接发送磁力/ed2k链接或 .txt/.zip 文件即可离线；常用功能请使用左下角「菜单」或下方快捷按钮。",
                 with_menu=True,
             )
             return
@@ -424,11 +412,16 @@ class TgOfflineBot:
             st = mgr.get_status()
             total = int(st.get("total_items", 0) or 0)
             nxt = int(st.get("next_index", 0) or 0)
+            status_val = str(st.get("status") or "idle")
+            is_active = bool(st.get("running")) or (status_val in ("paused", "paused_reload") and total > 0)
+            if not is_active:
+                self._send_message(chat_id, "📭 暂无运行中的 115 批量离线任务。")
+                return
             pct = round((nxt / total) * 100, 1) if total > 0 else 0.0
             self._send_message(
                 chat_id,
                 f"📊 115 批量离线进度\n"
-                f"状态: {st.get('status', 'idle')} | 运行中: {'是' if st.get('running') else '否'}\n"
+                f"状态: {status_val} | 运行中: {'是' if st.get('running') else '否'}\n"
                 f"队列进度: {nxt}/{total}（{pct}%，第 {st.get('batches_done', 0)}/{st.get('total_batches', 0)} 批）\n"
                 f"已提交: {st.get('submitted', 0)} | 115已有: {st.get('already_in_115', 0)} | 失败: {st.get('failed_count', 0)}"
                 + (f"\n暂停原因: {st.get('paused_reason')}" if st.get("paused_reason") else ""),

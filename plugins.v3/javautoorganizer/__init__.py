@@ -94,7 +94,7 @@ class JavAutoOrganizer(_PluginBase):
     plugin_name = "番号刮削与整理"
     plugin_desc = "自动识别、多源刮削、本地/115 整理入库。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavAutoOrganizerV2.png"
-    plugin_version = "3.0.46"
+    plugin_version = "3.0.47"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "javautoorganizer_"
@@ -4815,9 +4815,13 @@ class JavAutoOrganizer(_PluginBase):
 
             manual_delay = max(0.0, float((self._config or {}).get("manual_rescrape_delay", 0) or 0))
             for idx, (src_folder, src_diritem, video_item, all_subs, is_local_source, is_single_video_dir) in enumerate(targets):
+                if not self._enabled:
+                    logger.info("[JavOrganizer] 插件已停用或重载，手动整理任务提前退出")
+                    break
                 _ok_now = sum(1 for r in results if r.get("success"))
                 _sk_now = sum(1 for r in results if r.get("skipped"))
                 _fl_now = len(results) - _ok_now - _sk_now
+                _cur_name = PurePosixPath(video_item.path).name[:60]
                 self._save_manual_status(
                     running=True,
                     total=len(targets),
@@ -4825,8 +4829,9 @@ class JavAutoOrganizer(_PluginBase):
                     ok=_ok_now,
                     skipped=_sk_now,
                     failed=_fl_now,
-                    current=PurePosixPath(video_item.path).name[:60],
+                    current=_cur_name,
                 )
+                logger.info(f"[JavOrganizer] 手动整理进度 ({idx + 1}/{len(targets)}): {_cur_name}")
                 if idx > 0:
                     wait_s = manual_delay if manual_delay > 0 else (0.5 if not is_local_source else 0.0)
                     if wait_s > 0:

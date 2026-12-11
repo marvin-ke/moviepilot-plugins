@@ -95,7 +95,7 @@ class JavAutoOrganizer(_PluginBase):
     plugin_name = "番号刮削与整理"
     plugin_desc = "自动识别、多源刮削、本地/115 整理入库。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavAutoOrganizerV2.png"
-    plugin_version = "3.0.51"
+    plugin_version = "3.0.52"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "javautoorganizer_"
@@ -152,9 +152,15 @@ class JavAutoOrganizer(_PluginBase):
 
         use_mp_proxy = bool(cfg.get("use_mp_proxy", True))
         proxy = str(cfg.get("proxy", "") or "").strip()
-        sources_raw = cfg.get("sources") or ["r18dev", "dmm", "javbus", "javdb", "avbase", "mgstage", "fc2"]
-        if isinstance(sources_raw, str):
-            sources_raw = [s.strip() for s in sources_raw.split(",") if s.strip()]
+        source_keys = ("r18dev", "dmm", "javbus", "javdb", "avbase", "mgstage", "fc2", "madou")
+        if any(f"src_{k}" in cfg for k in source_keys):
+            sources_raw = [k for k in source_keys if bool(cfg.get(f"src_{k}", True))]
+            if not sources_raw:
+                sources_raw = list(source_keys)
+        else:
+            sources_raw = cfg.get("sources") or list(source_keys)
+            if isinstance(sources_raw, str):
+                sources_raw = [s.strip() for s in sources_raw.split(",") if s.strip()]
 
         self._scraper = ScraperEngine(
             cache_dir=self._data_dir,
@@ -6533,6 +6539,27 @@ class JavAutoOrganizer(_PluginBase):
             _row(
                 _field("VTextField", "javdb_cookie", "JavDB Cookie（可选）", md=12, type="password", autocomplete="new-password", placeholder="仅需登录才可见的条目使用"),
             ),
+            {"component": "VDivider", "props": {"class": "my-4"}},
+            {
+                "component": "div",
+                "props": {"class": "d-flex align-center text-subtitle-1 font-weight-bold mb-3"},
+                "content": [
+                    {"component": "VIcon", "props": {"icon": "mdi-database-search-outline", "color": "primary", "size": "small", "class": "me-2"}},
+                    {"component": "span", "text": "刮削数据源开关"},
+                ],
+            },
+            _row(
+                _switch("src_r18dev", "R18.dev（有码主力）", md=3),
+                _switch("src_dmm", "DMM / FANZA", md=3),
+                _switch("src_javbus", "JavBus", md=3),
+                _switch("src_javdb", "JavDB", md=3),
+            ),
+            _row(
+                _switch("src_avbase", "AVBASE", md=3),
+                _switch("src_mgstage", "MGStage（素人）", md=3),
+                _switch("src_fc2", "FC2", md=3),
+                _switch("src_madou", "麻豆 / 国产", md=3),
+            ),
         ]
 
         artwork_sub_tab_panel = [
@@ -7364,6 +7391,14 @@ class JavAutoOrganizer(_PluginBase):
             "watermark_crack_model": True,
             "watermark_font": "pmzd",
             "watermark_custom_font": "",
+            "src_r18dev": True,
+            "src_dmm": True,
+            "src_javbus": True,
+            "src_javdb": True,
+            "src_avbase": True,
+            "src_mgstage": True,
+            "src_fc2": True,
+            "src_madou": True,
             "sub_enabled": True,
             "sub_thunder": True,
             "sub_subtitlecat": True,

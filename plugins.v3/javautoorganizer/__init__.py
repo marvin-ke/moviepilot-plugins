@@ -686,13 +686,19 @@ class JavAutoOrganizer(_PluginBase):
         except Exception as e:
             logger.debug(f"写入 JavOrganizer 历史失败: {e}")
 
-    def _get_history(self, limit: int = 30) -> List[Dict[str, Any]]:
+    def _get_history(self, limit: int = 30, entry_type: Optional[str] = None) -> List[Dict[str, Any]]:
         try:
             with sqlite3.connect(self._history_db) as conn:
                 conn.row_factory = sqlite3.Row
-                rows = conn.execute(
-                    "SELECT * FROM organize_history ORDER BY id DESC LIMIT ?", (limit,)
-                ).fetchall()
+                if entry_type:
+                    rows = conn.execute(
+                        "SELECT * FROM organize_history WHERE entry_type = ? ORDER BY id DESC LIMIT ?",
+                        (entry_type, limit),
+                    ).fetchall()
+                else:
+                    rows = conn.execute(
+                        "SELECT * FROM organize_history ORDER BY id DESC LIMIT ?", (limit,)
+                    ).fetchall()
             return [dict(r) for r in rows]
         except Exception:
             return []
@@ -1135,6 +1141,12 @@ class JavAutoOrganizer(_PluginBase):
             lines.append(f"• 当前：{mr.get('current')}")
         if mr.get("updated_at"):
             lines.append(f"• 更新：{mr.get('updated_at')}")
+        rows = self._get_history(limit=5, entry_type="手动整理")
+        if rows:
+            lines.append("━━━━━━━━━━━━━━")
+            lines.append("📌 最近 5 条整理记录：")
+            for r in rows:
+                lines.append(f"• {r.get('number', '?')} | {r.get('status', '')} | {r.get('created_at', '')}")
         return "\n".join(lines)
 
     def _tg_get_scrape_progress(self) -> str:

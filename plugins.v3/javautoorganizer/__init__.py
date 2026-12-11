@@ -95,7 +95,7 @@ class JavAutoOrganizer(_PluginBase):
     plugin_name = "番号刮削与整理"
     plugin_desc = "自动识别、多源刮削、本地/115 整理入库。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavOrganizerTGBot.png"
-    plugin_version = "3.0.59"
+    plugin_version = "3.0.60"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "javautoorganizer_"
@@ -1001,7 +1001,7 @@ class JavAutoOrganizer(_PluginBase):
         scrape_fail = int(summary.get("fail_count", 0) or 0)
         watch_now = int(bo.get("watch_items_now", 0) or 0)
 
-        mr = dict(getattr(self, "_manual_rescrape_status", None) or {})
+        mr = self._load_manual_status()
         is_bo_active = bool(bo.get("running")) or (str(bo.get("status") or "") in ("paused", "paused_reload") and total_items > 0)
         is_mr_active = bool(mr.get("running", False))
         has_new_scrape = self._tg_last_reported_total_ok is not None and total_ok > self._tg_last_reported_total_ok
@@ -1093,9 +1093,32 @@ class JavAutoOrganizer(_PluginBase):
             lines.append(f"• [{r.get('created_at', '')}] {r.get('number', '')} | {r.get('status', '')} | {r.get('entry_type', '')}")
         return "\n".join(lines)
 
+    def _load_manual_status(self) -> Dict[str, Any]:
+        """Return the freshest manual organize status between memory and disk."""
+        mem = dict(getattr(self, "_manual_rescrape_status", None) or {})
+        disk: Dict[str, Any] = {}
+        if hasattr(self, "_data_dir"):
+            try:
+                mp_file = self._data_dir / "manual_rescrape_status.json"
+                if mp_file.exists():
+                    disk = json.loads(mp_file.read_text(encoding="utf-8"))
+            except Exception:
+                disk = {}
+        if not disk:
+            return mem
+        if not mem:
+            return disk
+        mem_ts = str(mem.get("updated_at") or "")
+        disk_ts = str(disk.get("updated_at") or "")
+        if disk_ts > mem_ts:
+            return disk
+        if disk_ts == mem_ts and bool(disk.get("running")) and not bool(mem.get("running")):
+            return disk
+        return mem
+
     def _tg_get_manual_progress(self) -> str:
         """Return formatted manual organize progress for Telegram bot (only when running)."""
-        mr = dict(getattr(self, "_manual_rescrape_status", None) or {})
+        mr = self._load_manual_status()
         mr_running = bool(mr.get("running", False))
         if not mr_running:
             return "📭 暂无运行中的手动整理任务。"
@@ -1118,7 +1141,7 @@ class JavAutoOrganizer(_PluginBase):
         """Return formatted scraping & organization progress for Telegram bot."""
         summary = self._get_history_summary()
         bo = self._batch_offline.get_status() if self._batch_offline else {}
-        mr = dict(getattr(self, "_manual_rescrape_status", None) or {})
+        mr = self._load_manual_status()
         mr_total = int(mr.get("total", 0) or 0)
         mr_done = int(mr.get("done", 0) or 0)
         mr_running = bool(mr.get("running", False))
@@ -1928,6 +1951,8 @@ class JavAutoOrganizer(_PluginBase):
                         has_other_version_meta = True
                         break
 
+            use_crack_model = bool(self._config.get("watermark_crack_model", True))
+            badges = self._filter_enabled_badges(parsed.get_watermark_badges(use_crack_model_badge=use_crack_model))
             generated_files: List[Path] = []
             if has_other_version_meta:
                 logger.info(
@@ -1935,8 +1960,6 @@ class JavAutoOrganizer(_PluginBase):
                 )
             else:
                 # 3. Artwork + Watermark
-                use_crack_model = bool(self._config.get("watermark_crack_model", True))
-                badges = self._filter_enabled_badges(parsed.get_watermark_badges(use_crack_model_badge=use_crack_model))
                 art_files = (
                     generate_artwork_files(
                         out_dir=tmp,
@@ -7807,14 +7830,7 @@ class JavAutoOrganizer(_PluginBase):
                 }
             )
 
-        mr = dict(getattr(self, "_manual_rescrape_status", {}) or {})
-        if not mr.get("total") and hasattr(self, "_data_dir"):
-            try:
-                mp_file = self._data_dir / "manual_rescrape_status.json"
-                if mp_file.exists():
-                    mr = json.loads(mp_file.read_text(encoding="utf-8"))
-            except Exception:
-                pass
+        mr = self._load_manual_status()
         mr_total = int(mr.get("total") or 0)
         mr_done = int(mr.get("done") or 0)
         mr_running = bool(mr.get("running"))

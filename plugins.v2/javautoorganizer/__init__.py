@@ -95,7 +95,7 @@ class JavAutoOrganizer(_PluginBase):
     plugin_name = "番号刮削与整理"
     plugin_desc = "自动识别、多源刮削、本地/115 整理入库。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavAutoOrganizerV2.png"
-    plugin_version = "2.0.53"
+    plugin_version = "2.0.54"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "javautoorganizer_"
@@ -7548,6 +7548,12 @@ class JavAutoOrganizer(_PluginBase):
                 )
             title_txt = str(r.get("title") or "")
             short_title = title_txt[:34] + ("…" if len(title_txt) > 34 else "")
+            src_txt = str(r.get("src_path") or "").strip() or "-"
+            dest_txt = str(r.get("dest_path") or "").strip() or "-"
+            path_children = [
+                {"component": "div", "props": {"class": "text-caption text-medium-emphasis"}, "text": f"刮削目录：{src_txt}"},
+                {"component": "div", "props": {"class": "text-caption mt-1"}, "text": f"媒体库：{dest_txt}"},
+            ]
             trs.append(
                 {
                     "component": "tr",
@@ -7558,7 +7564,7 @@ class JavAutoOrganizer(_PluginBase):
                         {"component": "td", "text": short_title},
                         {"component": "td", "props": {"class": "text-no-wrap"}, "content": badge_nodes},
                         {"component": "td", "props": {"class": "text-caption"}, "text": str(r.get("subtitle_source") or "-")},
-                        {"component": "td", "props": {"class": "text-caption"}, "text": str(r.get("dest_path") or "")},
+                        {"component": "td", "content": path_children},
                         {"component": "td", "content": status_children},
                     ],
                 }
@@ -7762,7 +7768,7 @@ class JavAutoOrganizer(_PluginBase):
                                                             {"component": "th", "text": "中文标题"},
                                                             {"component": "th", "text": "角标"},
                                                             {"component": "th", "text": "字幕"},
-                                                            {"component": "th", "text": "目标路径"},
+                                                            {"component": "th", "text": "路径（刮削 / 媒体库）"},
                                                             {"component": "th", "text": "状态"},
                                                         ],
                                                     }

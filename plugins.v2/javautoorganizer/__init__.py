@@ -94,7 +94,7 @@ class JavAutoOrganizer(_PluginBase):
     plugin_name = "番号刮削与整理"
     plugin_desc = "自动识别、多源刮削、本地/115 整理入库。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavAutoOrganizerV2.png"
-    plugin_version = "2.0.48"
+    plugin_version = "2.0.49"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "javautoorganizer_"
@@ -188,6 +188,16 @@ class JavAutoOrganizer(_PluginBase):
         )
         self._watcher = Cloud115Watcher(self._data_dir / "cloud115.db")
         self._batch_offline = self._build_batch_offline_manager()
+        try:
+            mr_file = self._data_dir / "manual_rescrape_status.json"
+            if mr_file.exists() and not self._manual_rescrape_status.get("running"):
+                mr_disk = json.loads(mr_file.read_text(encoding="utf-8"))
+                if mr_disk.get("running"):
+                    mr_disk["running"] = False
+                    mr_file.write_text(json.dumps(mr_disk, ensure_ascii=False), encoding="utf-8")
+                    self._manual_rescrape_status = mr_disk
+        except Exception:
+            pass
         tg_token = str(cfg.get("tg_bot_token", "") or "").strip()
         tg_proxies = _resolve_proxy(proxy or None, use_mp_proxy)
         tg_watch_dir_fn = self._offline_target_dir

@@ -2,11 +2,12 @@
   "JavAutoOrganizer": {
     "name": "番号刮削与整理",
     "description": "自动识别、多源刮削、本地/115 整理入库。",
-    "version": "2.0.54",
+    "version": "2.0.55",
     "icon": "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavAutoOrganizerV2.png",
     "author": "marvin",
     "level": 1,
     "history": {
+      "v2.0.55": "1) 优化「最近整理记录」路径列为 MoviePilot 原生双行时间线样式（空心灰圈+竖线+存储标签+灰路径白文件名 -> 实心紫点+目标路径）；2) 修复 115 转存与 115 原地重刮写入历史记录时漏传源文件路径导致显示为 - 的问题。",
       "v2.0.54": "1) 「最近整理记录」表格的路径列升级为双行显示：第一行显示「刮削目录」，第二行显示「媒体库」目标路径，来源与去向一目了然。",
       "v2.0.53": "1) 修复手动整理任务中途中断或重载退出时，进度条收尾误显示为 100% (总数量/总数量) 的问题，改为如实显示实际已处理数量。",
       "v2.0.52": "1) 在「刮削与翻译」设置页新增可视化的「刮削数据源开关」，支持像字幕源一样按需勾选开启/关闭 R18.dev、DMM、JavBus、JavDB、AVBASE、MGStage、FC2、麻豆/国产。",

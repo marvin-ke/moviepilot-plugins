@@ -95,7 +95,7 @@ class JavAutoOrganizer(_PluginBase):
     plugin_name = "番号刮削与整理"
     plugin_desc = "自动识别、多源刮削、本地/115 整理入库。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavAutoOrganizerV2.png"
-    plugin_version = "3.0.54"
+    plugin_version = "3.0.55"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "javautoorganizer_"
@@ -2549,6 +2549,7 @@ class JavAutoOrganizer(_PluginBase):
                         cloud_sibling_subs=moved_subs,
                         pre_scraped_meta=meta,
                         pre_sub_res=pre_sub_res,
+                        src_path_override=video_item.path,
                     ) or moved_file_abs
                     self._watcher.mark_processed(fkey, video_item.path, final_file_abs, "done")
 
@@ -5167,6 +5168,7 @@ class JavAutoOrganizer(_PluginBase):
                                 sync_emby=sync_emby,
                                 pre_scraped_meta=meta,
                                 replace_existing_115_meta=refresh_artwork,
+                                src_path_override=video_item.path,
                             ) or video_item.path
                         else:
                             local_dir_item = FileItem(storage="local", type="dir", path=src_folder, name=PurePosixPath(src_folder).name)
@@ -5181,6 +5183,7 @@ class JavAutoOrganizer(_PluginBase):
                                 sync_emby=sync_emby,
                                 pre_scraped_meta=meta,
                                 replace_existing_115_meta=refresh_artwork,
+                                src_path_override=video_item.path,
                             ) or video_item.path
                         badges = self._filter_enabled_badges(parsed.get_watermark_badges(use_crack_model_badge=use_crack_model))
                         results.append({
@@ -7532,6 +7535,76 @@ class JavAutoOrganizer(_PluginBase):
         entry_colors = {"qB整理": "primary", "本地整理": "teal", "115转存": "purple", "手动整理": "info", "手动重刮": "info", "手动补救": "cyan"}
         badge_colors = {"中字": "success", "LTX": "warning", "破解": "orange", "无码": "cyan", "流出": "pink", "4K": "indigo", "8K": "deep-purple"}
 
+        def _split_dir_file(p_str: str) -> Tuple[str, str]:
+            s = str(p_str or "").strip()
+            if not s or s == "-":
+                return "", "-"
+            idx = s.rfind("/")
+            if idx == -1:
+                return "", s
+            return s[: idx + 1], s[idx + 1 :]
+
+        def _storage_badge(p_str: str, is_src: bool, etype_val: str) -> str:
+            if etype_val == "115转存":
+                return "115"
+            if etype_val in ("qB整理", "本地整理") and is_src:
+                return "本地"
+            if not is_src and self._cloud_storage_name() != "local":
+                return "115"
+            s = str(p_str or "").strip()
+            if s.startswith(("/vol", "/mnt", "/pt", "/downloads", "/media", "/data", "/home")):
+                return "本地"
+            return "115" if self._cloud_storage_name() != "local" else "本地"
+
+        def _path_line_node(p_str: str, label: str, is_target: bool) -> dict:
+            parent_d, fname = _split_dir_file(p_str)
+            dot_style = (
+                "width:8px;height:8px;min-width:8px;border-radius:50%;background:#7c4dff;margin-top:5px;"
+                if is_target
+                else "width:8px;height:8px;min-width:8px;border-radius:50%;border:2px solid #9e9e9e;margin-top:5px;"
+            )
+            line_col = [
+                {"component": "div", "props": {"style": dot_style}},
+            ]
+            if not is_target:
+                line_col.append(
+                    {"component": "div", "props": {"style": "width:1px;flex:1;min-height:14px;background:rgba(158,158,158,0.35);margin-top:2px;margin-bottom:2px;"}}
+                )
+            text_spans = []
+            if parent_d:
+                text_spans.append({"component": "span", "props": {"class": "text-medium-emphasis"}, "text": parent_d})
+            text_spans.append({"component": "span", "props": {"class": "font-weight-medium"}, "text": fname})
+            return {
+                "component": "div",
+                "props": {"class": "d-flex align-stretch"},
+                "content": [
+                    {
+                        "component": "div",
+                        "props": {"class": "d-flex flex-column align-center me-2", "style": "width:10px;"},
+                        "content": line_col,
+                    },
+                    {
+                        "component": "div",
+                        "props": {"class": "d-flex align-start flex-grow-1" + (" pt-1" if is_target else " pb-1")},
+                        "content": [
+                            {
+                                "component": "span",
+                                "props": {
+                                    "class": "text-caption text-medium-emphasis px-2 py-0 rounded me-2 text-no-wrap",
+                                    "style": "background:rgba(255,255,255,0.08);line-height:20px;font-size:11px;",
+                                },
+                                "text": label,
+                            },
+                            {
+                                "component": "div",
+                                "props": {"class": "text-caption", "style": "word-break:break-all;line-height:20px;"},
+                                "content": text_spans,
+                            },
+                        ],
+                    },
+                ],
+            }
+
         trs = []
         for r in rows:
             etype = str(r.get("entry_type") or "")
@@ -7551,8 +7624,8 @@ class JavAutoOrganizer(_PluginBase):
             src_txt = str(r.get("src_path") or "").strip() or "-"
             dest_txt = str(r.get("dest_path") or "").strip() or "-"
             path_children = [
-                {"component": "div", "props": {"class": "text-caption text-medium-emphasis"}, "text": f"刮削目录：{src_txt}"},
-                {"component": "div", "props": {"class": "text-caption mt-1"}, "text": f"媒体库：{dest_txt}"},
+                _path_line_node(src_txt, _storage_badge(src_txt, True, etype), is_target=False),
+                _path_line_node(dest_txt, _storage_badge(dest_txt, False, etype), is_target=True),
             ]
             trs.append(
                 {
@@ -7564,7 +7637,7 @@ class JavAutoOrganizer(_PluginBase):
                         {"component": "td", "text": short_title},
                         {"component": "td", "props": {"class": "text-no-wrap"}, "content": badge_nodes},
                         {"component": "td", "props": {"class": "text-caption"}, "text": str(r.get("subtitle_source") or "-")},
-                        {"component": "td", "content": path_children},
+                        {"component": "td", "props": {"class": "py-2"}, "content": path_children},
                         {"component": "td", "content": status_children},
                     ],
                 }

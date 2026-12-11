@@ -95,7 +95,7 @@ class JavAutoOrganizer(_PluginBase):
     plugin_name = "番号刮削与整理"
     plugin_desc = "自动识别、多源刮削、本地/115 整理入库。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavAutoOrganizerV2.png"
-    plugin_version = "3.0.55"
+    plugin_version = "3.0.56"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "javautoorganizer_"
@@ -227,6 +227,7 @@ class JavAutoOrganizer(_PluginBase):
                 get_watch_dir=tg_watch_dir_fn,
                 get_logs=self._tg_get_logs,
                 get_scrape_progress=self._tg_get_scrape_progress,
+                get_manual_progress=self._tg_get_manual_progress,
                 trigger_manual_scrape=self._tg_trigger_manual_scrape,
                 get_version_info=self._tg_get_version_info,
                 trigger_update=self._tg_trigger_update,
@@ -245,6 +246,7 @@ class JavAutoOrganizer(_PluginBase):
                 get_watch_dir=tg_watch_dir_fn,
                 get_logs=self._tg_get_logs,
                 get_scrape_progress=self._tg_get_scrape_progress,
+                get_manual_progress=self._tg_get_manual_progress,
                 trigger_manual_scrape=self._tg_trigger_manual_scrape,
                 get_version_info=self._tg_get_version_info,
                 trigger_update=self._tg_trigger_update,
@@ -1068,10 +1070,62 @@ class JavAutoOrganizer(_PluginBase):
             lines.append(f"• [{r.get('created_at', '')}] {r.get('number', '')} | {r.get('status', '')} | {r.get('entry_type', '')}")
         return "\n".join(lines)
 
+    def _tg_get_manual_progress(self) -> str:
+        """Return formatted manual organize & batch offline progress for Telegram bot."""
+        mr = dict(getattr(self, "_manual_rescrape_status", None) or {})
+        if not mr or (not mr.get("running") and int(mr.get("total", 0) or 0) == 0):
+            try:
+                mr_file = self._data_dir / "manual_rescrape_status.json"
+                if mr_file.exists():
+                    mr = json.loads(mr_file.read_text(encoding="utf-8"))
+            except Exception:
+                pass
+        mr_total = int(mr.get("total", 0) or 0)
+        mr_done = int(mr.get("done", 0) or 0)
+        mr_running = bool(mr.get("running", False))
+        mr_pct = round(min(100.0, (mr_done * 100.0) / max(1, mr_total)), 1) if mr_total > 0 else 0.0
+        mr_state = "进行中" if mr_running else ("已完成" if mr_total > 0 else "空闲")
+        lines = [
+            f"📋 手动整理入库进度（{mr_state}）",
+            "━━━━━━━━━━━━━━",
+        ]
+        if mr_total > 0 or mr_running:
+            lines.append(f"• 进度：{mr_done} / {mr_total}（{mr_pct}%）")
+            lines.append(
+                f"• 统计：成功 {int(mr.get('ok', 0) or 0)} · 跳过 {int(mr.get('skipped', 0) or 0)} · 失败 {int(mr.get('failed', 0) or 0)}"
+            )
+            if mr_running and mr.get("current"):
+                lines.append(f"• 当前：{mr.get('current')}")
+            if mr.get("updated_at"):
+                lines.append(f"• 更新：{mr.get('updated_at')}")
+        else:
+            lines.append("• 当前没有正在进行或已记录的手动整理任务。")
+
+        bo = self._batch_offline.get_status() if self._batch_offline else {}
+        if bo.get("total_items", 0) > 0:
+            bo_total = int(bo["total_items"])
+            bo_idx = int(bo["next_index"])
+            bo_pct = round(min(100.0, (bo_idx * 100.0) / max(1, bo_total)), 1)
+            lines.extend([
+                "",
+                f"☁️ 115 批量离线进度（{bo.get('status') or 'ready'}）",
+                "━━━━━━━━━━━━━━",
+                f"• 已提交：{bo_idx} / {bo_total}（第 {bo.get('batches_done', 0)}/{bo.get('total_batches', 0)} 批 · {bo_pct}%）",
+                f"• 统计：新建 {bo.get('submitted', 0)} · 已存在 {bo.get('already_in_115', 0)} · 失败 {bo.get('failed_count', 0)}",
+                f"• 监控待消化：{bo.get('watch_items_now', 0)} 项",
+            ])
+        return "\n".join(lines)
+
     def _tg_get_scrape_progress(self) -> str:
         """Return formatted scraping & organization progress for Telegram bot."""
         summary = self._get_history_summary()
         bo = self._batch_offline.get_status() if self._batch_offline else {}
+        mr = dict(getattr(self, "_manual_rescrape_status", None) or {})
+        mr_total = int(mr.get("total", 0) or 0)
+        mr_done = int(mr.get("done", 0) or 0)
+        mr_running = bool(mr.get("running", False))
+        mr_pct = round(min(100.0, (mr_done * 100.0) / max(1, mr_total)), 1) if mr_total > 0 else 0.0
+        mr_state = "进行中" if mr_running else ("已完成" if mr_total > 0 else "空闲")
         rows = self._get_history(limit=5)
         lines = [
             "🎬 刮削整理进度",
@@ -1080,7 +1134,10 @@ class JavAutoOrganizer(_PluginBase):
             f"• 累计入库：{summary.get('total_ok', 0)} 部（失败 {summary.get('fail_count', 0)}）",
             f"• 115 监控扫描：{'已开启' if self._config.get('cloud115_enabled') else '未开启'} | 离线目录待处理：{bo.get('watch_items_now', 0)} 项",
             f"• 本地监控扫描：{'已开启' if self._config.get('local_watch_enabled') else '未开启'}",
+            f"• 手动整理：{mr_state}" + (f" ({mr_done}/{mr_total}, {mr_pct}%, 成功 {int(mr.get('ok', 0) or 0)}/跳过 {int(mr.get('skipped', 0) or 0)}/失败 {int(mr.get('failed', 0) or 0)})" if mr_total > 0 or mr_running else ""),
         ]
+        if mr_running and mr.get("current"):
+            lines.append(f"• 当前处理：{mr.get('current')}")
         if rows:
             lines.append("━━━━━━━━━━━━━━")
             lines.append("📌 最近 5 条整理记录：")

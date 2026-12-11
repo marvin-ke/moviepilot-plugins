@@ -31,6 +31,7 @@ class TgOfflineBot:
         get_watch_dir: Optional[Callable[[], str]] = None,
         get_logs: Optional[Callable[[int], str]] = None,
         get_scrape_progress: Optional[Callable[[], str]] = None,
+        get_manual_progress: Optional[Callable[[], str]] = None,
         trigger_manual_scrape: Optional[Callable[[], str]] = None,
         get_version_info: Optional[Callable[[], str]] = None,
         trigger_update: Optional[Callable[[], str]] = None,
@@ -49,6 +50,7 @@ class TgOfflineBot:
         self._get_watch_dir = get_watch_dir
         self._get_logs = get_logs
         self._get_scrape_progress = get_scrape_progress
+        self._get_manual_progress = get_manual_progress
         self._trigger_manual_scrape = trigger_manual_scrape
         self._get_version_info = get_version_info
         self._trigger_update = trigger_update
@@ -68,6 +70,7 @@ class TgOfflineBot:
         commands = [
             {"command": cmd_name, "description": "提交磁力/ed2k离线（后跟链接或回复消息）"},
             {"command": "status", "description": "查看 115 批量离线进度"},
+            {"command": "manual", "description": "查看手动整理入库进度"},
             {"command": "scrape", "description": "查看刮削整理进度"},
             {"command": "rescrape", "description": "立即触发一次手动刮削整理"},
             {"command": "logs", "description": "查看插件最近运行日志"},
@@ -199,11 +202,10 @@ class TgOfflineBot:
         if with_menu:
             payload["reply_markup"] = {
                 "keyboard": [
-                    [{"text": "📊 离线进度"}, {"text": "🎬 刮削进度"}],
+                    [{"text": "📊 离线进度"}, {"text": "📋 手动进度"}, {"text": "🎬 刮削进度"}],
                     [{"text": "🔄 手动刮削"}, {"text": "📜 查看日志"}],
                     [{"text": "🏷 版本信息"}, {"text": "⬆️ 检查更新"}],
-                    [{"text": "⏸ 暂停离线"}, {"text": "▶️ 继续离线"}],
-                    [{"text": "❓ 使用帮助"}],
+                    [{"text": "⏸ 暂停离线"}, {"text": "▶️ 继续离线"}, {"text": "❓ 使用帮助"}],
                 ],
                 "resize_keyboard": True,
                 "is_persistent": True,
@@ -280,6 +282,9 @@ class TgOfflineBot:
             "/status": "status",
             "离线进度": "status",
             "📊 离线进度": "status",
+            "/manual": "manual",
+            "手动进度": "manual",
+            "📋 手动进度": "manual",
             "/scrape": "scrape",
             "/progress": "scrape",
             "刮削进度": "scrape",
@@ -363,6 +368,15 @@ class TgOfflineBot:
             threading.Thread(target=_run_update_and_reply, daemon=True).start()
             return
 
+        if low_arg in ("manual", "手动进度"):
+            txt = (
+                self._get_manual_progress()
+                if self._get_manual_progress
+                else (self._get_scrape_progress() if self._get_scrape_progress else "⚠️ 手动整理进度接口未就绪。")
+            )
+            self._send_message(chat_id, txt)
+            return
+
         if low_arg in ("scrape", "progress", "刮削进度"):
             txt = self._get_scrape_progress() if self._get_scrape_progress else "⚠️ 刮削进度接口未就绪。"
             self._send_message(chat_id, txt)
@@ -394,6 +408,7 @@ class TgOfflineBot:
                 f"• {self.command} <ed2k或磁力链接>（或直接发送链接，支持多行）\n"
                 f"• 发送 .txt / .zip 文件（说明填 {self.command}，带密码写 {self.command} 密码）\n"
                 f"• /status 或 离线进度：查看 115 批量离线进度\n"
+                f"• /manual 或 手动进度：查看手动整理入库进度\n"
                 f"• /scrape 或 刮削进度：查看当前刮削入库进度\n"
                 f"• /rescrape 或 手动刮削：立即触发一次刮削整理\n"
                 f"• /logs 或 日志：查看插件最近运行日志\n"

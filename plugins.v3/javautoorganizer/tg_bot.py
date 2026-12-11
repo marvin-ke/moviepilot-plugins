@@ -78,7 +78,7 @@ class TgOfflineBot:
             {"command": "update", "description": "检查并一键更新插件"},
             {"command": "pause", "description": "暂停当前批量离线任务"},
             {"command": "resume", "description": "继续当前批量离线任务"},
-            {"command": "menu", "description": "打开常用快捷菜单按钮"},
+            {"command": "menu", "description": "刷新左下角命令菜单"},
         ]
         try:
             self._session.post(
@@ -199,16 +199,7 @@ class TgOfflineBot:
             return
         payload: Dict[str, Any] = {"chat_id": chat_id, "text": text[:4000]}
         if with_menu:
-            payload["reply_markup"] = {
-                "keyboard": [
-                    [{"text": "📊 离线进度"}, {"text": "📋 手动进度"}, {"text": "🎬 刮削进度"}],
-                    [{"text": "🔄 手动刮削"}, {"text": "📜 查看日志"}],
-                    [{"text": "🏷 版本信息"}, {"text": "⬆️ 检查更新"}],
-                    [{"text": "⏸ 暂停离线"}, {"text": "▶️ 继续离线"}],
-                ],
-                "resize_keyboard": True,
-                "is_persistent": True,
-            }
+            payload["reply_markup"] = {"remove_keyboard": True}
         try:
             self._session.post(
                 f"{self._base_url}/sendMessage",
@@ -338,7 +329,7 @@ class TgOfflineBot:
             self._send_message(
                 chat_id,
                 f"🤖 115 离线与刮削机器人已就绪！\n"
-                f"直接发送磁力/ed2k链接、.txt/.zip 文件，或点击下方常用按钮：",
+                f"直接发送磁力/ed2k链接、.txt/.zip 文件，或点击左下角「菜单」选择命令：",
                 with_menu=True,
             )
             return

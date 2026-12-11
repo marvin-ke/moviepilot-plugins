@@ -1053,6 +1053,12 @@ class JavAutoOrganizer(_PluginBase):
             "🎬 刮削整理进度：",
             f"• 今日入库：{today_ok} 部 | 累计入库：{total_ok} 部 | 失败：{scrape_fail}",
         ])
+        recent_rows = self._get_history(limit=5)
+        if recent_rows:
+            lines.append("━━━━━━━━━━━━━━")
+            lines.append("📌 最近 5 条整理记录：")
+            for r in recent_rows:
+                lines.append(f"• {r.get('number', '?')} | {r.get('status', '')} | {r.get('created_at', '')}")
 
         sent = self._tg_bot.send_broadcast("\n".join(lines))
         self._tg_last_reported_total_ok = total_ok

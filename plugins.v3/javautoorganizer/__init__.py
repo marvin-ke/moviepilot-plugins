@@ -99,7 +99,7 @@ class JavAutoOrganizer(_PluginBase):
     plugin_name = "番号刮削与整理"
     plugin_desc = "自动识别、多源刮削、本地/115 整理入库。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavOrganizerTGBot.png"
-    plugin_version = "3.0.63"
+    plugin_version = "3.0.64"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "javautoorganizer_"
@@ -2062,10 +2062,14 @@ class JavAutoOrganizer(_PluginBase):
                             if replace_existing_115_meta
                             else {}
                         )
+                        raw_up_delay = (self._config or {}).get("cloud115_upload_delay")
+                        upload_delay = 0.5 if raw_up_delay is None or raw_up_delay == "" else max(0.0, float(raw_up_delay))
                         upload_failed_files: List[str] = []
                         for idx, gf in enumerate(generated_files):
-                            if idx > 0:
-                                time.sleep(0.3)
+                            if idx > 0 and upload_delay > 0:
+                                if _MANUAL_STOP_EVENT.is_set():
+                                    break
+                                time.sleep(upload_delay)
                             try:
                                 if (
                                     replace_existing_115_meta
@@ -7017,9 +7021,10 @@ class JavAutoOrganizer(_PluginBase):
                                 ),
                             ),
                             _row(
-                                _field("VTextField", "manual_rescrape_delay", "单部刮削间隔(秒)", md=3, type="number", placeholder="0", hint="每整理完一部后的等待秒数，0 为不等待", persistentHint=True),
+                                _field("VTextField", "manual_rescrape_delay", "单部刮削间隔(秒)", md=2, type="number", placeholder="0", hint="每整理完一部后的等待秒数，0 为不等待", persistentHint=True),
+                                _field("VTextField", "cloud115_upload_delay", "115文件上传间隔(秒)", md=2, type="number", placeholder="0.5", hint="同部影片 NFO/封面/字幕间上传间隔", persistentHint=True),
                                 _switch("manual_rescrape_refresh_artwork", "重下封面并重绘角标", md=3),
-                                _switch("manual_rescrape_sync_emby", "同步刷新 Emby 与头像", md=3),
+                                _switch("manual_rescrape_sync_emby", "同步刷新 Emby 与头像", md=2),
                                 _switch("manual_rescrape_run_once", "保存后立即执行手动整理入库", md=3),
                             ),
                             _row(
@@ -7680,6 +7685,7 @@ class JavAutoOrganizer(_PluginBase):
             "cloud115_enabled": False,
             "cloud115_mode": "move",
             "cloud115_interval": 3,
+            "cloud115_upload_delay": 0.5,
             "cloud115_clean_empty": True,
             "cloud115_clean_junk": True,
             "cloud115_watch_dirs": "/云下载",

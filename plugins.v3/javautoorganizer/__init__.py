@@ -95,7 +95,7 @@ class JavAutoOrganizer(_PluginBase):
     plugin_name = "番号刮削与整理"
     plugin_desc = "自动识别、多源刮削、本地/115 整理入库。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavAutoOrganizerV2.png"
-    plugin_version = "3.0.57"
+    plugin_version = "3.0.58"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "javautoorganizer_"
@@ -152,7 +152,7 @@ class JavAutoOrganizer(_PluginBase):
 
         use_mp_proxy = bool(cfg.get("use_mp_proxy", True))
         proxy = str(cfg.get("proxy", "") or "").strip()
-        source_keys = ("r18dev", "dmm", "javbus", "javdb", "avbase", "mgstage", "fc2", "madou")
+        source_keys = ("r18dev", "dmm", "javbus", "javdb", "avbase", "mgstage", "jav321", "javmenu", "javgg", "fc2", "madou")
         if any(f"src_{k}" in cfg for k in source_keys):
             sources_raw = [k for k in source_keys if bool(cfg.get(f"src_{k}", True))]
             if not sources_raw:
@@ -161,6 +161,11 @@ class JavAutoOrganizer(_PluginBase):
             sources_raw = cfg.get("sources") or list(source_keys)
             if isinstance(sources_raw, str):
                 sources_raw = [s.strip() for s in sources_raw.split(",") if s.strip()]
+            else:
+                sources_raw = list(sources_raw)
+            for new_src in ("jav321", "javmenu", "javgg"):
+                if new_src not in sources_raw:
+                    sources_raw.append(new_src)
 
         self._scraper = ScraperEngine(
             cache_dir=self._data_dir,
@@ -6610,6 +6615,11 @@ class JavAutoOrganizer(_PluginBase):
             _row(
                 _switch("src_avbase", "AVBASE", md=3),
                 _switch("src_mgstage", "MGStage（素人）", md=3),
+                _switch("src_jav321", "Jav321（素人主力）", md=3),
+                _switch("src_javmenu", "JavMenu（老片兜底）", md=3),
+            ),
+            _row(
+                _switch("src_javgg", "JavGG（冷门兜底）", md=3),
                 _switch("src_fc2", "FC2", md=3),
                 _switch("src_madou", "麻豆 / 国产", md=3),
             ),
@@ -7450,6 +7460,9 @@ class JavAutoOrganizer(_PluginBase):
             "src_javdb": True,
             "src_avbase": True,
             "src_mgstage": True,
+            "src_jav321": True,
+            "src_javmenu": True,
+            "src_javgg": True,
             "src_fc2": True,
             "src_madou": True,
             "sub_enabled": True,

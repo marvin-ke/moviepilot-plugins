@@ -99,7 +99,7 @@ class JavAutoOrganizer(_PluginBase):
     plugin_name = "番号刮削与整理"
     plugin_desc = "自动识别、多源刮削、本地/115 整理入库。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavOrganizerTGBot.png"
-    plugin_version = "3.0.73"
+    plugin_version = "3.0.74"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "javautoorganizer_"
@@ -5977,13 +5977,13 @@ class JavAutoOrganizer(_PluginBase):
                                         except Exception:
                                             pass
                                     if cd_sec > 0 and rem_paths:
-                                        wait_resume = cd_sec + 30
+                                        wait_resume = cd_sec + 1800
                                         eta_resume = (datetime.now() + timedelta(seconds=wait_resume)).strftime("%H:%M")
                                         t_res = threading.Timer(wait_resume, self.run_resume_manual_rescrape, kwargs={"auto_triggered": True})
                                         t_res.daemon = True
                                         t_res.start()
                                         _RT["manual_resume_timer"] = t_res
-                                        auto_note = f"\n• 自动续跑：已预约于 {eta_resume} 冷却结束后自动接着跑剩余 {len(rem_paths)} 部（发 /stopmanual 可取消）"
+                                        auto_note = f"\n• 自动续跑：已预约于 {eta_resume}（冷却结束再等 30 分钟）自动接着跑剩余 {len(rem_paths)} 部（发 /stopmanual 可取消）"
                                     elif rem_paths:
                                         auto_note = f"\n• 续跑提示：剩余 {len(rem_paths)} 部已保存断点，冷却后发 /resumemanual 即可一键接着跑"
                                     self._notify_115_risk_cooldown(

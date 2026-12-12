@@ -99,7 +99,7 @@ class JavAutoOrganizer(_PluginBase):
     plugin_name = "番号刮削与整理"
     plugin_desc = "自动识别、多源刮削、本地/115 整理入库。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavOrganizerTGBot.png"
-    plugin_version = "3.0.66"
+    plugin_version = "3.0.67"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "javautoorganizer_"
@@ -293,6 +293,7 @@ class JavAutoOrganizer(_PluginBase):
                 refresh_art = bool(cfg.get("manual_rescrape_refresh_artwork", True))
                 sync_emby = bool(cfg.get("manual_rescrape_sync_emby", True))
                 in_place = bool(cfg.get("manual_rescrape_in_place", False))
+                in_place_mkdir = bool(cfg.get("manual_rescrape_in_place_mkdir", False))
                 fill_missing = bool(cfg.get("manual_rescrape_fill_missing", False))
                 sub_only = bool(cfg.get("manual_rescrape_sub_only", False))
                 cfg["manual_rescrape_run_once"] = False
@@ -310,6 +311,7 @@ class JavAutoOrganizer(_PluginBase):
                             "forced_tag": manual_tag,
                             "on_exists": manual_on_exists,
                             "in_place": in_place,
+                            "in_place_mkdir": in_place_mkdir,
                             "sub_only": sub_only,
                             "fill_missing": fill_missing,
                         },
@@ -5103,6 +5105,7 @@ class JavAutoOrganizer(_PluginBase):
         forced_tag: str = "",
         on_exists: str = "skip",
         in_place: bool = False,
+        in_place_mkdir: bool = False,
         sub_only: bool = False,
         fill_missing: bool = False,
     ) -> Dict[str, Any]:
@@ -5219,7 +5222,7 @@ class JavAutoOrganizer(_PluginBase):
             apply_override = bool(override_clean and len(targets) == 1)
 
             manual_delay = max(0.0, float((self._config or {}).get("manual_rescrape_delay", 0) or 0))
-            if fill_missing and not sub_only:
+            if (fill_missing or in_place_mkdir) and not sub_only:
                 in_place = True
             dir_files_cache: Dict[str, List[str]] = {}
             _MANUAL_STOP_EVENT.clear()
@@ -5415,6 +5418,74 @@ class JavAutoOrganizer(_PluginBase):
 
                     # Branch 0B: 原地重刮（更新封面、NFO 与字幕，不移动或改名视频）
                     if in_place:
+                        orig_video_src = video_item.path
+                        video_stem_folder = PurePosixPath(video_item.name).stem
+                        if (
+                            in_place_mkdir
+                            and not is_single_video_dir
+                            and video_stem_folder
+                            and PurePosixPath(src_folder).name != video_stem_folder
+                            and PurePosixPath(src_folder).name.upper() != parsed.number.upper()
+                        ):
+                            if not is_local_source:
+                                if sc is None:
+                                    sc = StorageChain()
+                                sub_folder = f"{src_folder.rstrip('/')}/{video_stem_folder}"
+                                with _U115_LOCK:
+                                    u115_oper = Cloud115Watcher.get_u115_oper(sc, self._cloud_storage_name())
+                                    sub_diritem = Cloud115Watcher.ensure_u115_folder(sc, sub_folder, self._cloud_storage_name())
+                                    if u115_oper and sub_diritem:
+                                        mv_ok = bool(u115_oper.move(video_item, Path(sub_folder), video_item.name))
+                                        if not mv_ok:
+                                            chk_dst = sc.get_item(FileItem(storage=self._cloud_storage_name(), path=f"{sub_folder}/{video_item.name}"))
+                                            if chk_dst:
+                                                mv_ok = True
+                                        if mv_ok:
+                                            for sub_it in (sibling_subs or []):
+                                                try:
+                                                    u115_oper.move(sub_it, Path(sub_folder), sub_it.name)
+                                                except Exception:
+                                                    pass
+                                            src_folder = sub_folder
+                                            src_diritem = sub_diritem
+                                            video_item = sc.get_item(
+                                                FileItem(storage=self._cloud_storage_name(), path=f"{sub_folder}/{video_item.name}")
+                                            ) or FileItem(
+                                                storage=self._cloud_storage_name(),
+                                                path=f"{sub_folder}/{video_item.name}",
+                                                name=video_item.name,
+                                                type="file",
+                                                fileid=getattr(video_item, "fileid", None),
+                                                pickcode=getattr(video_item, "pickcode", None),
+                                                size=getattr(video_item, "size", None),
+                                            )
+                                            logger.info(f"[JavOrganizer] 原地重刮就地建子目录 ({parsed.number}): {video_item.path}")
+                            else:
+                                sub_dir = Path(src_folder) / video_stem_folder
+                                try:
+                                    sub_dir.mkdir(parents=True, exist_ok=True)
+                                    src_lp = Path(video_item.path)
+                                    dst_lp = sub_dir / src_lp.name
+                                    if src_lp.exists() and not dst_lp.exists():
+                                        shutil.move(str(src_lp), str(dst_lp))
+                                    for sub_p in (sibling_subs or []):
+                                        sp = Path(getattr(sub_p, "path", str(sub_p)))
+                                        if sp.exists() and not (sub_dir / sp.name).exists():
+                                            shutil.move(str(sp), str(sub_dir / sp.name))
+                                    src_folder = str(sub_dir)
+                                    video_item = FileItem(
+                                        storage="local",
+                                        type="file",
+                                        path=str(dst_lp),
+                                        name=dst_lp.name,
+                                        basename=dst_lp.stem,
+                                        extension=dst_lp.suffix.lstrip("."),
+                                        size=dst_lp.stat().st_size if dst_lp.exists() else None,
+                                    )
+                                    logger.info(f"[JavOrganizer] 原地重刮就地建子目录 ({parsed.number}): {dst_lp}")
+                                except Exception as mke:
+                                    logger.warn(f"[JavOrganizer] 原地建子目录失败 ({parsed.number}): {mke}")
+
                         if not is_local_source:
                             if sc is None:
                                 sc = StorageChain()
@@ -5429,7 +5500,7 @@ class JavAutoOrganizer(_PluginBase):
                                 sync_emby=sync_emby,
                                 pre_scraped_meta=meta,
                                 replace_existing_115_meta=refresh_artwork,
-                                src_path_override=video_item.path,
+                                src_path_override=orig_video_src,
                             ) or video_item.path
                         else:
                             local_dir_item = FileItem(storage="local", type="dir", path=src_folder, name=PurePosixPath(src_folder).name)
@@ -5444,7 +5515,7 @@ class JavAutoOrganizer(_PluginBase):
                                 sync_emby=sync_emby,
                                 pre_scraped_meta=meta,
                                 replace_existing_115_meta=refresh_artwork,
-                                src_path_override=video_item.path,
+                                src_path_override=orig_video_src,
                             ) or video_item.path
                         badges = self._filter_enabled_badges(parsed.get_watermark_badges(use_crack_model_badge=use_crack_model))
                         results.append({
@@ -7041,9 +7112,10 @@ class JavAutoOrganizer(_PluginBase):
                                 _switch("manual_rescrape_run_once", "保存后立即执行手动整理入库", md=3),
                             ),
                             _row(
-                                _switch("manual_rescrape_in_place", "原地重刮（更新封面、NFO 与字幕，不移动改名）", md=4),
-                                _switch("manual_rescrape_fill_missing", "原地重刮仅补缺（已有 .nfo 与封面时跳过）", md=4),
-                                _switch("manual_rescrape_sub_only", "仅下载字幕（不重刮封面与 NFO，不移动改名）", md=4),
+                                _switch("manual_rescrape_in_place", "原地重刮（更新封面、NFO 与字幕，不移动改名）", md=3),
+                                _switch("manual_rescrape_in_place_mkdir", "原地按部建子目录（就地一部一文件夹）", md=3),
+                                _switch("manual_rescrape_fill_missing", "原地重刮仅补缺（已有 .nfo 与封面时跳过）", md=3),
+                                _switch("manual_rescrape_sub_only", "仅下载字幕（不重刮封面与 NFO，不移动改名）", md=3),
                             ),
                             _row(
                                 _switch(
@@ -7713,6 +7785,7 @@ class JavAutoOrganizer(_PluginBase):
             "manual_rescrape_forced_tag": "",
             "manual_rescrape_on_exists": "rename_diff_size",
             "manual_rescrape_in_place": False,
+            "manual_rescrape_in_place_mkdir": False,
             "manual_rescrape_fill_missing": False,
             "manual_rescrape_sub_only": False,
             "manual_retry_pending_uploads": False,

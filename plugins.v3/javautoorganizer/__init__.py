@@ -99,7 +99,7 @@ class JavAutoOrganizer(_PluginBase):
     plugin_name = "番号刮削与整理"
     plugin_desc = "自动识别、多源刮削、本地/115 整理入库。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavOrganizerTGBot.png"
-    plugin_version = "3.0.65"
+    plugin_version = "3.0.66"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "javautoorganizer_"
@@ -1967,33 +1967,34 @@ class JavAutoOrganizer(_PluginBase):
                 with _U115_LOCK:
                     target_diritem = Cloud115Watcher.ensure_u115_folder(storagechain, target_folder, self._cloud_storage_name())
 
-            # Check if target folder already has scraped metadata from another version (e.g. main version .nfo / -poster.jpg)
+            # Check if target folder already has scraped metadata from another version of the SAME number
+            def _is_same_num_other_meta(fname: str) -> bool:
+                other_stem = ""
+                if fname.lower().endswith(".nfo") and fname != f"{stem}.nfo":
+                    other_stem = fname[:-4]
+                else:
+                    m_art = re.match(r"^(.+)-(poster|fanart|thumb)\.(jpg|jpeg|png)$", fname, re.I)
+                    if m_art and m_art.group(1) != stem:
+                        other_stem = m_art.group(1)
+                if not other_stem:
+                    return False
+                p_other = parse_file(other_stem + ".mp4")
+                return bool(p_other and p_other.number.upper() == parsed.number.upper())
+
             dir_files_115: Optional[List[Any]] = None
             has_other_version_meta = False
             if is_local:
                 local_target_dir_chk = Path(target_folder)
                 if local_target_dir_chk.is_dir():
                     for lf in local_target_dir_chk.iterdir():
-                        if not lf.is_file():
-                            continue
-                        lname = lf.name
-                        if (lname.lower().endswith(".nfo") and lname != f"{stem}.nfo") or (
-                            re.search(r"-(poster|fanart|thumb)\.(jpg|jpeg|png)$", lname, re.I)
-                            and not lname.startswith(f"{stem}-")
-                        ):
+                        if lf.is_file() and _is_same_num_other_meta(lf.name):
                             has_other_version_meta = True
                             break
             elif target_diritem and storagechain is not None:
                 with _U115_LOCK:
                     dir_files_115 = storagechain.list_files(target_diritem, recursion=False) or []
                 for it in dir_files_115:
-                    if getattr(it, "type", "") != "file":
-                        continue
-                    iname = str(getattr(it, "name", "") or "")
-                    if (iname.lower().endswith(".nfo") and iname != f"{stem}.nfo") or (
-                        re.search(r"-(poster|fanart|thumb)\.(jpg|jpeg|png)$", iname, re.I)
-                        and not iname.startswith(f"{stem}-")
-                    ):
+                    if getattr(it, "type", "") == "file" and _is_same_num_other_meta(str(getattr(it, "name", "") or "")):
                         has_other_version_meta = True
                         break
 
@@ -5220,7 +5221,7 @@ class JavAutoOrganizer(_PluginBase):
             manual_delay = max(0.0, float((self._config or {}).get("manual_rescrape_delay", 0) or 0))
             if fill_missing and not sub_only:
                 in_place = True
-            dir_meta_cache: Dict[str, bool] = {}
+            dir_files_cache: Dict[str, List[str]] = {}
             _MANUAL_STOP_EVENT.clear()
             stop_reason = ""
             try:
@@ -5249,36 +5250,48 @@ class JavAutoOrganizer(_PluginBase):
                     logger.info(f"[JavOrganizer] 手动整理进度 ({idx + 1}/{len(targets)}): {_cur_name}")
 
                     if fill_missing and not sub_only:
-                        has_full_meta = dir_meta_cache.get(src_folder)
-                        if has_full_meta is None:
-                            has_nfo_f = False
-                            has_poster_f = False
+                        dir_fnames = dir_files_cache.get(src_folder)
+                        if dir_fnames is None:
+                            dir_fnames = []
                             if is_local_source:
                                 lp_dir = Path(src_folder)
                                 if lp_dir.is_dir():
-                                    for lf in lp_dir.iterdir():
-                                        if not lf.is_file():
-                                            continue
-                                        ln = lf.name
-                                        if ln.lower().endswith(".nfo"):
-                                            has_nfo_f = True
-                                        elif re.search(r"-poster\.(jpg|jpeg|png)$", ln, re.I):
-                                            has_poster_f = True
+                                    dir_fnames = [lf.name for lf in lp_dir.iterdir() if lf.is_file()]
                             elif src_diritem and sc is not None:
                                 with _U115_LOCK:
-                                    for cf in (sc.list_files(src_diritem, recursion=False) or []):
-                                        if getattr(cf, "type", "") != "file":
-                                            continue
-                                        cn = str(getattr(cf, "name", "") or "")
-                                        if cn.lower().endswith(".nfo"):
-                                            has_nfo_f = True
-                                        elif re.search(r"-poster\.(jpg|jpeg|png)$", cn, re.I):
+                                    dir_fnames = [
+                                        str(getattr(cf, "name", "") or "")
+                                        for cf in (sc.list_files(src_diritem, recursion=False) or [])
+                                        if getattr(cf, "type", "") == "file"
+                                    ]
+                            dir_files_cache[src_folder] = dir_fnames
+                        cur_stem = PurePosixPath(video_item.path).stem
+                        p_cur = parse_file(video_item.path, extra_context=PurePosixPath(src_folder).name)
+                        cur_num = p_cur.number.upper() if p_cur else ""
+                        has_nfo_f = False
+                        has_poster_f = False
+                        for fn in dir_fnames:
+                            if fn.lower().endswith(".nfo"):
+                                st_fn = fn[:-4]
+                                if st_fn == cur_stem:
+                                    has_nfo_f = True
+                                elif cur_num:
+                                    pf_n = parse_file(st_fn + ".mp4")
+                                    if pf_n and pf_n.number.upper() == cur_num:
+                                        has_nfo_f = True
+                            else:
+                                m_pf = re.match(r"^(.+)-poster\.(jpg|jpeg|png)$", fn, re.I)
+                                if m_pf:
+                                    st_fn = m_pf.group(1)
+                                    if st_fn == cur_stem:
+                                        has_poster_f = True
+                                    elif cur_num:
+                                        pf_p = parse_file(st_fn + ".mp4")
+                                        if pf_p and pf_p.number.upper() == cur_num:
                                             has_poster_f = True
-                            has_full_meta = has_nfo_f and has_poster_f
-                            dir_meta_cache[src_folder] = has_full_meta
-                        if has_full_meta:
+                        if has_nfo_f and has_poster_f:
                             self._record_manual_outcome(
-                                results, "跳过", PurePosixPath(video_item.path).stem, "", video_item.path, video_item.path, src_folder, "fill_missing_skip", "已有 NFO 与封面，补缺跳过"
+                                results, "跳过", cur_num or cur_stem, "", video_item.path, video_item.path, src_folder, "fill_missing_skip", "已有 NFO 与封面，补缺跳过"
                             )
                             continue
 

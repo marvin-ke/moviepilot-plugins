@@ -99,7 +99,7 @@ class JavAutoOrganizer(_PluginBase):
     plugin_name = "番号刮削与整理"
     plugin_desc = "自动识别、多源刮削、本地/115 整理入库。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavOrganizerTGBot.png"
-    plugin_version = "3.0.68"
+    plugin_version = "3.0.69"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "javautoorganizer_"
@@ -4984,6 +4984,7 @@ class JavAutoOrganizer(_PluginBase):
         """Move a duplicate 115 source video (and sibling subtitles) to the configured 115 duplicate directory."""
         dup_dir_raw = str((getattr(self, "_config", None) or {}).get("dup_move_dir", "") or "").strip()
         if not dup_dir_raw:
+            logger.warning(f"[JavOrganizer] 未配置「重复文件移至目录」，无法移动 115 重复文件 ({parsed_number}): {video_item.path}")
             return None
         clean_dup = "/" + dup_dir_raw.strip("/")
         storage_name = self._cloud_storage_name()
@@ -5002,12 +5003,16 @@ class JavAutoOrganizer(_PluginBase):
                         target_name = cand
                         break
             moved_ok = bool(u115_oper.move(video_item, Path(clean_dup), target_name))
-            if not moved_ok and sc.get_item(FileItem(storage=storage_name, path=video_item.path)) is None:
-                if sc.get_item(FileItem(storage=storage_name, path=f"{clean_dup}/{target_name}")):
+            if not moved_ok:
+                refreshed_dup = {it.name for it in (sc.list_files(dup_dir_item, recursion=False) or [])}
+                if target_name in refreshed_dup:
                     moved_ok = True
-                elif sc.get_item(FileItem(storage=storage_name, path=f"{clean_dup}/{p_src.name}")):
-                    target_name = p_src.name
-                    moved_ok = True
+                elif sc.get_item(FileItem(storage=storage_name, path=video_item.path)) is None:
+                    if sc.get_item(FileItem(storage=storage_name, path=f"{clean_dup}/{target_name}")):
+                        moved_ok = True
+                    elif sc.get_item(FileItem(storage=storage_name, path=f"{clean_dup}/{p_src.name}")):
+                        target_name = p_src.name
+                        moved_ok = True
             if moved_ok:
                 for sub_it in (sibling_subs or []):
                     try:
@@ -5019,6 +5024,7 @@ class JavAutoOrganizer(_PluginBase):
                 dest_show = f"{clean_dup}/{target_name}"
                 logger.info(f"[JavOrganizer] 目标库已存在同体积文件，已将 115 重复源文件移至指定目录 ({parsed_number}): {video_item.path} -> {dest_show}")
                 return dest_show
+            logger.warning(f"[JavOrganizer] 移动 115 重复源文件返回失败 ({parsed_number}): {video_item.path} -> {clean_dup}/{target_name}")
         except Exception as e:
             logger.warning(f"[JavOrganizer] 移动 115 重复源文件失败 ({video_item.path}): {e}")
         return None

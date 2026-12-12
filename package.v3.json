@@ -2,13 +2,14 @@
   "JavAutoOrganizer": {
     "name": "番号刮削与整理",
     "description": "自动识别、多源刮削、本地/115 整理入库。",
-    "version": "3.0.64",
+    "version": "3.0.65",
     "icon": "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavOrganizerTGBot.png",
     "author": "marvin",
     "level": 1,
     "v3": true,
     "system_version": ">=3.0.0",
     "history": {
+      "v3.0.65": "1) 为国产（domestic）分类新增 JavMenu 兜底刮削源，解决 madou.club 未收录的皇家华人 RAS 系列等国产影片刮削失败问题；2) 补充识别皇家华人 RATW（如 RATW-001）与麻豆TV季播格式（如 MTVQ23-EP1）。",
       "v3.0.64": "1) 在「手动工具」新增「115文件上传间隔(秒)」配置（默认 0.5 秒），控制同部影片 NFO/封面/字幕文件之间的上传间隔，日常整理与失败补传均生效，可调大至 1~2 秒进一步降低 115 OSS 403 风控风险。",
       "v3.0.63": "1) 新增「立即取消/停止当前手动刮削任务」开关（手动工具）与 TG 命令 /stopmanual，支持随时安全中断正在运行的手动整理、原地重刮或补传任务，并在进度卡片展示已中断状态与原因。",
       "v3.0.62": "1) 新增 115 上传失败检测与自动待补传队列（pending_115_uploads.json）：检测到 upload_file 异常或返回空（如 403 风控）时自动记录目标目录；2) 「手动工具」新增「一键补传 115 上传失败的元数据/封面（显示待补传目录数）」开关，风控解除后可直接接着补传，传成功一个自动移出一个。",

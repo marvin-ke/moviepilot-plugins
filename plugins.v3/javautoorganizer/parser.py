@@ -74,7 +74,7 @@ DOMESTIC_PREFIX_BRANDS = {
     # 精东影业
     **{k: "精东影业" for k in ("JD", "JDXYX", "JDSY", "JDYA", "JDYG", "JDTY", "JDKR", "JDMY", "JDSYN")},
     # 皇家华人
-    **{k: "皇家华人" for k in ("RAS", "HJ", "RASS")},
+    **{k: "皇家华人" for k in ("RAS", "HJ", "RASS", "RATW")},
     # 糖心Vlog / 爱豆 / 大象 / 葫芦 / 香蕉 / 兔子 / 扣扣 / 杏吧
     "TX": "糖心Vlog",
     **{k: "爱豆传媒" for k in ("ID", "IDG", "ID5")},
@@ -88,7 +88,7 @@ DOMESTIC_PREFIX_BRANDS = {
 
 _DOMESTIC_PREFIX_ALT = "|".join(sorted(DOMESTIC_PREFIX_BRANDS.keys(), key=len, reverse=True))
 DOMESTIC_RE = re.compile(
-    rf"(?:^|[^A-Z0-9])({_DOMESTIC_PREFIX_ALT})[-_\s]?(\d{{2,5}}(?:-\d{{1,2}})?)(?:[^0-9A-Z]|$)",
+    rf"(?:^|[^A-Z0-9])({_DOMESTIC_PREFIX_ALT})[-_\s]?(\d{{2,5}}(?:-\d{{1,2}})?|\d{{1,2}}-EP\d{{1,3}})(?:[^0-9A-Z]|$)",
     re.IGNORECASE,
 )
 

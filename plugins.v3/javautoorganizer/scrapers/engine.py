@@ -114,7 +114,7 @@ class ScraperEngine:
 
     def _route_sources(self, category: str) -> List[str]:
         if category == "domestic":
-            order = ["madou", "javdb"]
+            order = ["madou", "javdb", "javmenu"]
         elif category == "fc2":
             order = ["fc2", "javdb", "javbus"]
         elif category == "amateur":

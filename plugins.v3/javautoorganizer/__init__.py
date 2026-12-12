@@ -99,7 +99,7 @@ class JavAutoOrganizer(_PluginBase):
     plugin_name = "番号刮削与整理"
     plugin_desc = "自动识别、多源刮削、本地/115 整理入库。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavOrganizerTGBot.png"
-    plugin_version = "3.0.71"
+    plugin_version = "3.0.72"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "javautoorganizer_"
@@ -1086,28 +1086,33 @@ class JavAutoOrganizer(_PluginBase):
         return {"sent": sent, "total_ok": total_ok, "next_index": next_idx, "total_items": total_items}
 
     def _detect_115_risk_cooldown(self, u115_oper: Any = None) -> int:
-        """Detect active 115 risk-control cooldown (in seconds) from oper attributes or recent log tail."""
+        """Detect active 115 risk-control cooldown (in seconds) from oper/module attributes or latest log tails."""
         now_ts = time.time()
         if u115_oper is not None:
             for attr in ("_cooldown_until", "cooldown_until", "risk_until", "_risk_until", "block_until"):
                 val = getattr(u115_oper, attr, None)
                 if isinstance(val, (int, float)) and val > now_ts:
                     return max(1, int(val - now_ts))
-        for lp in (
-            Path("/config/logs/moviepilot.log"),
-            Path("/config/logs/app.log"),
-            Path("/config/logs/plugins/p115disk.log"),
-            Path("/config/logs/plugins/u115.log"),
-        ):
-            if not lp.is_file():
-                continue
+
+        candidates: List[Path] = []
+        for log_dir in (Path("/config/logs"), Path("/config/logs/plugins")):
+            if log_dir.is_dir():
+                try:
+                    for fp in log_dir.iterdir():
+                        if fp.is_file() and fp.suffix.lower() == ".log":
+                            candidates.append(fp)
+                except Exception:
+                    pass
+        candidates.sort(key=lambda p: p.stat().st_mtime if p.exists() else 0.0, reverse=True)
+
+        for lp in candidates[:6]:
             try:
                 sz = lp.stat().st_size
                 with lp.open("rb") as fp:
-                    if sz > 12288:
-                        fp.seek(sz - 12288)
+                    if sz > 16384:
+                        fp.seek(sz - 16384)
                     tail_txt = fp.read().decode("utf-8", errors="ignore")
-                tail_lines = tail_txt.splitlines()[-25:]
+                tail_lines = tail_txt.splitlines()[-40:]
                 for line in reversed(tail_lines):
                     m = re.search(r"风控冷却中\s*[（(]\s*剩余\s*(\d+)\s*秒\s*[）)]", line)
                     if m:
@@ -1120,8 +1125,8 @@ class JavAutoOrganizer(_PluginBase):
                             diff = (now_dt - log_dt).total_seconds()
                             if diff < -43200:
                                 diff += 86400
-                            if 0 <= diff <= 180 and sec > 0:
-                                return sec
+                            if 0 <= diff <= 300 and sec > 0:
+                                return max(1, sec - int(diff))
                         elif sec > 0:
                             return sec
             except Exception:
@@ -1136,8 +1141,12 @@ class JavAutoOrganizer(_PluginBase):
             if now_ts - last_ts < 1800:
                 return
             _RT["risk_alert_ts"] = now_ts
-        mins = max(1, round(cooldown_sec / 60)) if cooldown_sec > 0 else 0
-        cd_desc = f"剩余约 {cooldown_sec} 秒（约 {mins} 分钟）" if cooldown_sec > 0 else "连续多次 115 操作失败，疑似触发风控"
+        if cooldown_sec > 0:
+            mins = max(1, round(cooldown_sec / 60))
+            eta_str = (datetime.now() + timedelta(seconds=cooldown_sec)).strftime("%H:%M")
+            cd_desc = f"剩余约 {cooldown_sec} 秒（约 {mins} 分钟，预计 {eta_str} 左右恢复）"
+        else:
+            cd_desc = "连续多次 115 操作失败，疑似触发风控（底层未返回具体倒计时）"
         body = f"• 来源：{source_label}\n• 状态：{cd_desc}"
         if detail_text:
             body += f"\n{detail_text}"

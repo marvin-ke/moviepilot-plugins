@@ -99,7 +99,7 @@ class JavAutoOrganizer(_PluginBase):
     plugin_name = "番号刮削与整理"
     plugin_desc = "自动识别、多源刮削、本地/115 整理入库。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavOrganizerTGBot.png"
-    plugin_version = "3.0.74"
+    plugin_version = "3.0.75"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "javautoorganizer_"
@@ -1317,11 +1317,10 @@ class JavAutoOrganizer(_PluginBase):
         if not rem_paths:
             return {"success": False, "message": "暂无可恢复的已中断手动任务"}
         logger.info(f"[JavOrganizer] {'自动' if auto_triggered else '手动'}恢复上次中断的手动整理任务: 剩余 {len(rem_paths)} 部")
-        if auto_triggered:
-            self._send_plugin_notify(
-                "▶️ JavOrganizer 115 冷却结束，自动恢复手动任务",
-                f"• 剩余待处理：{len(rem_paths)} 部\n• 提示：如需取消可随时发送 /stopmanual",
-            )
+        self._send_plugin_notify(
+            "▶️ JavOrganizer 115 冷却结束，自动恢复手动任务" if auto_triggered else "▶️ JavOrganizer 已恢复上次中断的手动任务",
+            f"• 剩余待处理：{len(rem_paths)} 部\n• 提示：如需取消可随时发送 /stopmanual",
+        )
         kwargs = dict(info.get("kwargs") or {})
         return self.run_manual_rescrape_dirs("\n".join(rem_paths), **kwargs)
 
@@ -2678,6 +2677,11 @@ class JavAutoOrganizer(_PluginBase):
             finally:
                 _U115_LOCK.release()
             summary["scanned"] = len(candidates)
+            if candidates:
+                self._send_plugin_notify(
+                    "▶️ JavOrganizer 开始 115 转存任务",
+                    f"• 扫描到待整理影片：{len(candidates)} 部\n• 监控目录：{', '.join(self._cloud115_watch_dirs())}",
+                )
             mode = str(self._config.get("cloud115_mode", "move") or "move").lower()
             preserve_suffix = bool(self._config.get("preserve_suffix", False))
             clean_empty = bool(self._config.get("cloud115_clean_empty", True))
@@ -2899,6 +2903,11 @@ class JavAutoOrganizer(_PluginBase):
                             pass
         finally:
             scan_lock.release()
+        if summary.get("processed", 0) > 0 or summary.get("errors", 0) > 0:
+            self._send_plugin_notify(
+                "✅ JavOrganizer 本轮 115 转存完成",
+                f"• 成功入库：{summary.get('processed', 0)} 部\n• 失败：{summary.get('errors', 0)} 部",
+            )
         return summary
 
     # ------------------------------------------------------------------
@@ -3484,6 +3493,11 @@ class JavAutoOrganizer(_PluginBase):
                     candidates.append(f)
 
             summary["scanned"] = len(candidates)
+            if candidates:
+                self._send_plugin_notify(
+                    "▶️ JavOrganizer 开始 115 转存任务",
+                    f"• 扫描到待整理影片：{len(candidates)} 部\n• 监控目录：{', '.join(self._cloud115_watch_dirs())}",
+                )
             item_delay = max(0.0, float((self._config or {}).get("local_watch_item_delay", 0) or 0))
             for idx, fp in enumerate(candidates):
                 if not self._enabled:
@@ -3549,6 +3563,11 @@ class JavAutoOrganizer(_PluginBase):
                     candidates.append(f)
 
             summary["scanned"] = len(candidates)
+            if candidates:
+                self._send_plugin_notify(
+                    "▶️ JavOrganizer 开始 115 转存任务",
+                    f"• 扫描到待整理影片：{len(candidates)} 部\n• 监控目录：{', '.join(self._cloud115_watch_dirs())}",
+                )
             for fp in candidates[:max(1, int(max_per_run))]:
                 if not self._enabled:
                     break
@@ -5368,6 +5387,13 @@ class JavAutoOrganizer(_PluginBase):
                 stop_reason="",
                 target_dirs=str(dirs_text or "")[:120],
             )
+            task_label = "仅下字幕" if sub_only else ("原地重刮(仅补缺)" if (in_place and fill_missing) else ("原地重刮" if in_place else "手动整理"))
+            if targets:
+                dirs_preview = raw_lines[0][:80] + (f" 等 {len(raw_lines)} 项" if len(raw_lines) > 1 else "")
+                self._send_plugin_notify(
+                    f"▶️ JavOrganizer 开始{task_label}任务",
+                    f"• 待处理：{len(targets)} 部\n• 目标：{dirs_preview}",
+                )
 
             override_clean = override_number.strip().upper()
             apply_override = bool(override_clean and len(targets) == 1)
@@ -6356,6 +6382,17 @@ class JavAutoOrganizer(_PluginBase):
         logger.info(
             f"[JavOrganizer] 手动整理入库完成: 成功 {ok_count} 部, 跳过 {skip_count} 部, 失败 {fail_count} 部 (共 {len(results)} 项)"
         )
+        if targets and not saved_resume_on_stop:
+            if not stop_reason:
+                self._send_plugin_notify(
+                    f"✅ JavOrganizer {task_label}任务完成",
+                    f"• 成功：{ok_count} 部 · 跳过：{skip_count} 部 · 失败：{fail_count} 部\n• 总计：{len(results)} / {len(targets)} 部",
+                )
+            else:
+                self._send_plugin_notify(
+                    f"⏹ JavOrganizer {task_label}任务已停止",
+                    f"• 原因：{stop_reason}\n• 进度：{len(results)} / {len(targets)}（成功 {ok_count} · 跳过 {skip_count} · 失败 {fail_count}）",
+                )
         return {
             "success": ok_count > 0 or len(results) == 0,
             "total": len(results),

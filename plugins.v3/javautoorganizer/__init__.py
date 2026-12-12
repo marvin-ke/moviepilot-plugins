@@ -99,7 +99,7 @@ class JavAutoOrganizer(_PluginBase):
     plugin_name = "番号刮削与整理"
     plugin_desc = "自动识别、多源刮削、本地/115 整理入库。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavOrganizerTGBot.png"
-    plugin_version = "3.0.70"
+    plugin_version = "3.0.71"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "javautoorganizer_"
@@ -1084,6 +1084,65 @@ class JavAutoOrganizer(_PluginBase):
         sent = self._tg_bot.send_broadcast("\n".join(lines))
         self._tg_last_reported_total_ok = total_ok
         return {"sent": sent, "total_ok": total_ok, "next_index": next_idx, "total_items": total_items}
+
+    def _detect_115_risk_cooldown(self, u115_oper: Any = None) -> int:
+        """Detect active 115 risk-control cooldown (in seconds) from oper attributes or recent log tail."""
+        now_ts = time.time()
+        if u115_oper is not None:
+            for attr in ("_cooldown_until", "cooldown_until", "risk_until", "_risk_until", "block_until"):
+                val = getattr(u115_oper, attr, None)
+                if isinstance(val, (int, float)) and val > now_ts:
+                    return max(1, int(val - now_ts))
+        for lp in (
+            Path("/config/logs/moviepilot.log"),
+            Path("/config/logs/app.log"),
+            Path("/config/logs/plugins/p115disk.log"),
+            Path("/config/logs/plugins/u115.log"),
+        ):
+            if not lp.is_file():
+                continue
+            try:
+                sz = lp.stat().st_size
+                with lp.open("rb") as fp:
+                    if sz > 12288:
+                        fp.seek(sz - 12288)
+                    tail_txt = fp.read().decode("utf-8", errors="ignore")
+                tail_lines = tail_txt.splitlines()[-25:]
+                for line in reversed(tail_lines):
+                    m = re.search(r"风控冷却中\s*[（(]\s*剩余\s*(\d+)\s*秒\s*[）)]", line)
+                    if m:
+                        sec = int(m.group(1))
+                        m_tm = re.search(r"\b(\d{2}):(\d{2}):(\d{2})\b", line)
+                        if m_tm:
+                            hh, mm, ss = int(m_tm.group(1)), int(m_tm.group(2)), int(m_tm.group(3))
+                            now_dt = datetime.now()
+                            log_dt = now_dt.replace(hour=hh, minute=mm, second=ss, microsecond=0)
+                            diff = (now_dt - log_dt).total_seconds()
+                            if diff < -43200:
+                                diff += 86400
+                            if 0 <= diff <= 180 and sec > 0:
+                                return sec
+                        elif sec > 0:
+                            return sec
+            except Exception:
+                continue
+        return 0
+
+    def _notify_115_risk_cooldown(self, source_label: str, cooldown_sec: int, detail_text: str = "") -> None:
+        """Send TG/MP notification when 115 risk-control cooldown triggers (rate-limited for background watch)."""
+        now_ts = time.time()
+        if source_label == "115转存":
+            last_ts = float(_RT.get("risk_alert_ts", 0.0) or 0.0)
+            if now_ts - last_ts < 1800:
+                return
+            _RT["risk_alert_ts"] = now_ts
+        mins = max(1, round(cooldown_sec / 60)) if cooldown_sec > 0 else 0
+        cd_desc = f"剩余约 {cooldown_sec} 秒（约 {mins} 分钟）" if cooldown_sec > 0 else "连续多次 115 操作失败，疑似触发风控"
+        body = f"• 来源：{source_label}\n• 状态：{cd_desc}"
+        if detail_text:
+            body += f"\n{detail_text}"
+        body += "\n• 建议：等待风控冷却结束后再重新运行"
+        self._send_plugin_notify("⚠️ JavOrganizer 触发 115 风控冷却，已自动停止", body)
 
     def _tg_get_logs(self, limit: int = 25) -> str:
         """Read recent JavOrganizer log lines from MoviePilot log files (fallback to organize history)."""
@@ -2653,7 +2712,14 @@ class JavAutoOrganizer(_PluginBase):
                                 ok = True
                         if not ok:
                             summary["errors"] += 1
+                            cd_sec = self._detect_115_risk_cooldown(u115_oper)
+                            consecutive_115_err = locals().get("consecutive_115_err", 0) + 1
+                            if cd_sec > 0 or consecutive_115_err >= 3:
+                                logger.warning(f"[JavOrganizer] 115 转存遇到风控冷却或连续失败 ({cd_sec}s)，本轮监控提前停止")
+                                self._notify_115_risk_cooldown("115转存", cd_sec, f"• 停在文件：{video_item.path}")
+                                break
                             continue
+                        consecutive_115_err = 0
 
                         # Also move/copy sibling subtitles in 115 folder
                         moved_subs: List[FileItem] = []
@@ -5233,6 +5299,7 @@ class JavAutoOrganizer(_PluginBase):
             dir_files_cache: Dict[str, List[str]] = {}
             _MANUAL_STOP_EVENT.clear()
             stop_reason = ""
+            consecutive_115_fail = 0
             try:
                 for idx, (src_folder, src_diritem, video_item, all_subs, is_local_source, is_single_video_dir) in enumerate(targets):
                     if _MANUAL_STOP_EVENT.is_set():
@@ -5783,7 +5850,29 @@ class JavAutoOrganizer(_PluginBase):
                                 reason,
                                 msg,
                             )
+                            if not is_skip and reason in ("cannot_create_115_dir", "move_failed", "upload_failed"):
+                                consecutive_115_fail += 1
+                                cd_sec = self._detect_115_risk_cooldown()
+                                if cd_sec > 0 or consecutive_115_fail >= 3:
+                                    stop_reason = (
+                                        f"触发 115 风控冷却（剩余约 {cd_sec} 秒），已自动停止"
+                                        if cd_sec > 0
+                                        else f"连续 {consecutive_115_fail} 部 115 操作失败（{reason}），已自动停止保护"
+                                    )
+                                    logger.warning(f"[JavOrganizer] {stop_reason}")
+                                    ok_now = sum(1 for r in results if r.get("success"))
+                                    sk_now = sum(1 for r in results if r.get("skipped"))
+                                    fl_now = len(results) - ok_now - sk_now
+                                    self._notify_115_risk_cooldown(
+                                        "手动整理",
+                                        cd_sec,
+                                        f"• 当前进度：{len(results)} / {len(targets)}（成功 {ok_now} · 跳过 {sk_now} · 失败 {fl_now}）\n• 停在影片：{PurePosixPath(video_item.path).name}",
+                                    )
+                                    break
+                            elif is_skip:
+                                consecutive_115_fail = 0
                             continue
+                        consecutive_115_fail = 0
 
                         if not refreshed_only and same_dir and old_stem != dest_stem and mirror_local and src_folder.startswith("/媒体库"):
                             local_dir = Path(src_folder)

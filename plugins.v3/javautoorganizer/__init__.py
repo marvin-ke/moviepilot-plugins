@@ -99,7 +99,7 @@ class JavAutoOrganizer(_PluginBase):
     plugin_name = "番号刮削与整理"
     plugin_desc = "自动识别、多源刮削、本地/115 整理入库。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavOrganizerTGBot.png"
-    plugin_version = "3.0.72"
+    plugin_version = "3.0.73"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "javautoorganizer_"
@@ -222,6 +222,11 @@ class JavAutoOrganizer(_PluginBase):
             self._config = cfg
             self.update_config(cfg)
             self._tg_stop_manual_scrape()
+        if bool(cfg.get("manual_rescrape_resume_now", False)):
+            cfg["manual_rescrape_resume_now"] = False
+            self._config = cfg
+            self.update_config(cfg)
+            threading.Thread(target=self.run_resume_manual_rescrape, daemon=True).start()
 
         if self._enabled and bool(cfg.get("tg_bot_enabled", False)) and tg_token:
             self._tg_bot = TgOfflineBot(
@@ -245,6 +250,7 @@ class JavAutoOrganizer(_PluginBase):
                 get_manual_progress=self._tg_get_manual_progress,
                 trigger_manual_scrape=self._tg_trigger_manual_scrape,
                 stop_manual_scrape=self._tg_stop_manual_scrape,
+                resume_manual_scrape=self._tg_resume_manual_scrape,
                 get_version_info=self._tg_get_version_info,
                 trigger_update=self._tg_trigger_update,
             )
@@ -265,6 +271,7 @@ class JavAutoOrganizer(_PluginBase):
                 get_manual_progress=self._tg_get_manual_progress,
                 trigger_manual_scrape=self._tg_trigger_manual_scrape,
                 stop_manual_scrape=self._tg_stop_manual_scrape,
+                resume_manual_scrape=self._tg_resume_manual_scrape,
                 get_version_info=self._tg_get_version_info,
                 trigger_update=self._tg_trigger_update,
             )
@@ -1273,8 +1280,71 @@ class JavAutoOrganizer(_PluginBase):
                 lines.append(f"• {r.get('number', '?')} | {r.get('status', '')} | {r.get('created_at', '')}")
         return "\n".join(lines)
 
+    def _get_manual_resume_info(self) -> Dict[str, Any]:
+        if not hasattr(self, "_data_dir"):
+            return {}
+        rf = self._data_dir / "manual_rescrape_resume.json"
+        if not rf.is_file():
+            return {}
+        try:
+            data = json.loads(rf.read_text(encoding="utf-8"))
+            return data if isinstance(data, dict) else {}
+        except Exception:
+            return {}
+
+    def _clear_manual_resume_info(self) -> None:
+        old_t = _RT.pop("manual_resume_timer", None)
+        if old_t is not None:
+            try:
+                old_t.cancel()
+            except Exception:
+                pass
+        if hasattr(self, "_data_dir"):
+            try:
+                (self._data_dir / "manual_rescrape_resume.json").unlink(missing_ok=True)
+            except Exception:
+                pass
+
+    def run_resume_manual_rescrape(self, auto_triggered: bool = False) -> Dict[str, Any]:
+        """Resume the previously interrupted manual scrape/organize task from remaining video paths."""
+        if not self._enabled:
+            return {"success": False, "message": "插件未启用"}
+        mr_now = self._load_manual_status()
+        if bool(mr_now.get("running", False)):
+            return {"success": False, "message": "当前已有手动整理任务正在运行中"}
+        info = self._get_manual_resume_info()
+        rem_paths = [str(p).strip() for p in (info.get("remaining_paths") or []) if str(p).strip()]
+        if not rem_paths:
+            return {"success": False, "message": "暂无可恢复的已中断手动任务"}
+        logger.info(f"[JavOrganizer] {'自动' if auto_triggered else '手动'}恢复上次中断的手动整理任务: 剩余 {len(rem_paths)} 部")
+        if auto_triggered:
+            self._send_plugin_notify(
+                "▶️ JavOrganizer 115 冷却结束，自动恢复手动任务",
+                f"• 剩余待处理：{len(rem_paths)} 部\n• 提示：如需取消可随时发送 /stopmanual",
+            )
+        kwargs = dict(info.get("kwargs") or {})
+        return self.run_manual_rescrape_dirs("\n".join(rem_paths), **kwargs)
+
+    def _tg_resume_manual_scrape(self) -> str:
+        """Resume interrupted manual task via Telegram bot."""
+        mr_now = self._load_manual_status()
+        if bool(mr_now.get("running", False)):
+            return "⏳ 当前已有手动整理任务正在运行中，请先用 📋 手动进度 查看。"
+        info = self._get_manual_resume_info()
+        rem = list(info.get("remaining_paths") or [])
+        if not rem:
+            return "📭 暂无可恢复的已中断手动整理任务。"
+        threading.Thread(target=self.run_resume_manual_rescrape, kwargs={"auto_triggered": False}, daemon=True).start()
+        return f"▶️ 已恢复执行上次中断的手动整理任务（剩余 {len(rem)} 部），可用 📋 手动进度 实时查看！"
+
     def _tg_stop_manual_scrape(self) -> str:
         """Request immediate cancellation of any running manual scrape/organize task."""
+        old_t = _RT.pop("manual_resume_timer", None)
+        if old_t is not None:
+            try:
+                old_t.cancel()
+            except Exception:
+                pass
         _MANUAL_STOP_EVENT.set()
         mr = self._load_manual_status()
         if bool(mr.get("running", False)):
@@ -5307,8 +5377,15 @@ class JavAutoOrganizer(_PluginBase):
                 in_place = True
             dir_files_cache: Dict[str, List[str]] = {}
             _MANUAL_STOP_EVENT.clear()
+            old_t = _RT.pop("manual_resume_timer", None)
+            if old_t is not None:
+                try:
+                    old_t.cancel()
+                except Exception:
+                    pass
             stop_reason = ""
             consecutive_115_fail = 0
+            saved_resume_on_stop = False
             try:
                 for idx, (src_folder, src_diritem, video_item, all_subs, is_local_source, is_single_video_dir) in enumerate(targets):
                     if _MANUAL_STOP_EVENT.is_set():
@@ -5872,10 +5949,47 @@ class JavAutoOrganizer(_PluginBase):
                                     ok_now = sum(1 for r in results if r.get("success"))
                                     sk_now = sum(1 for r in results if r.get("skipped"))
                                     fl_now = len(results) - ok_now - sk_now
+                                    start_rem_idx = max(0, idx - max(0, consecutive_115_fail - 1))
+                                    rem_paths = [t[2].path for t in targets[start_rem_idx:]]
+                                    auto_note = ""
+                                    if rem_paths and hasattr(self, "_data_dir"):
+                                        try:
+                                            resume_payload = {
+                                                "ts": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+                                                "remaining_paths": rem_paths,
+                                                "kwargs": {
+                                                    "override_number": override_number,
+                                                    "refresh_artwork": refresh_artwork,
+                                                    "sync_emby": sync_emby,
+                                                    "force_scrape": force_scrape,
+                                                    "forced_tag": forced_tag,
+                                                    "on_exists": on_exists,
+                                                    "in_place": in_place,
+                                                    "in_place_mkdir": in_place_mkdir,
+                                                    "sub_only": sub_only,
+                                                    "fill_missing": fill_missing,
+                                                },
+                                            }
+                                            (self._data_dir / "manual_rescrape_resume.json").write_text(
+                                                json.dumps(resume_payload, ensure_ascii=False), encoding="utf-8"
+                                            )
+                                            saved_resume_on_stop = True
+                                        except Exception:
+                                            pass
+                                    if cd_sec > 0 and rem_paths:
+                                        wait_resume = cd_sec + 30
+                                        eta_resume = (datetime.now() + timedelta(seconds=wait_resume)).strftime("%H:%M")
+                                        t_res = threading.Timer(wait_resume, self.run_resume_manual_rescrape, kwargs={"auto_triggered": True})
+                                        t_res.daemon = True
+                                        t_res.start()
+                                        _RT["manual_resume_timer"] = t_res
+                                        auto_note = f"\n• 自动续跑：已预约于 {eta_resume} 冷却结束后自动接着跑剩余 {len(rem_paths)} 部（发 /stopmanual 可取消）"
+                                    elif rem_paths:
+                                        auto_note = f"\n• 续跑提示：剩余 {len(rem_paths)} 部已保存断点，冷却后发 /resumemanual 即可一键接着跑"
                                     self._notify_115_risk_cooldown(
                                         "手动整理",
                                         cd_sec,
-                                        f"• 当前进度：{len(results)} / {len(targets)}（成功 {ok_now} · 跳过 {sk_now} · 失败 {fl_now}）\n• 停在影片：{PurePosixPath(video_item.path).name}",
+                                        f"• 当前进度：{len(results)} / {len(targets)}（成功 {ok_now} · 跳过 {sk_now} · 失败 {fl_now}）\n• 停在影片：{PurePosixPath(video_item.path).name}{auto_note}",
                                     )
                                     break
                             elif is_skip:
@@ -6224,6 +6338,8 @@ class JavAutoOrganizer(_PluginBase):
                 stop_reason = f"异常中断: {loop_err}"
                 logger.exception(f"[JavOrganizer] 手动整理任务异常中断: {loop_err}")
 
+        if not stop_reason and not saved_resume_on_stop:
+            self._clear_manual_resume_info()
         ok_count = sum(1 for r in results if r.get("success"))
         skip_count = sum(1 for r in results if r.get("skipped"))
         fail_count = len(results) - ok_count - skip_count
@@ -7225,9 +7341,14 @@ class JavAutoOrganizer(_PluginBase):
                                 _switch(
                                     "manual_retry_pending_uploads",
                                     f"一键补传 115 上传失败的元数据/封面（当前待补传 {len(self._get_pending_115_uploads())} 个目录）",
-                                    md=6,
+                                    md=4,
                                 ),
-                                _switch("manual_rescrape_stop_now", "立即取消/停止当前手动刮削任务", md=6),
+                                _switch(
+                                    "manual_rescrape_resume_now",
+                                    f"恢复上次中断的手动任务（剩余 {len(self._get_manual_resume_info().get('remaining_paths') or [])} 部）",
+                                    md=4,
+                                ),
+                                _switch("manual_rescrape_stop_now", "立即取消/停止当前手动刮削任务", md=4),
                             ),
                         ],
                     ),
@@ -7893,6 +8014,7 @@ class JavAutoOrganizer(_PluginBase):
             "manual_rescrape_fill_missing": False,
             "manual_rescrape_sub_only": False,
             "manual_retry_pending_uploads": False,
+            "manual_rescrape_resume_now": False,
             "manual_rescrape_stop_now": False,
             "dest_on_exists": "rename_diff_size",
             "dup_move_dir": "",

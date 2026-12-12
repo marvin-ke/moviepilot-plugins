@@ -99,7 +99,7 @@ class JavAutoOrganizer(_PluginBase):
     plugin_name = "番号刮削与整理"
     plugin_desc = "自动识别、多源刮削、本地/115 整理入库。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavOrganizerTGBot.png"
-    plugin_version = "3.0.75"
+    plugin_version = "3.0.76"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "javautoorganizer_"
@@ -1160,40 +1160,61 @@ class JavAutoOrganizer(_PluginBase):
         body += "\n• 建议：等待风控冷却结束后再重新运行"
         self._send_plugin_notify("⚠️ JavOrganizer 触发 115 风控冷却，已自动停止", body)
 
-    def _tg_get_logs(self, limit: int = 25) -> str:
-        """Read recent JavOrganizer log lines from MoviePilot log files (fallback to organize history)."""
+    def _tg_get_logs(self, limit: int = 100) -> str:
+        """Read recent compact JavOrganizer log lines (filtered and trimmed to fit cleanly in TG)."""
         from collections import deque
         candidates = [
+            Path("/config/logs/plugins/javautoorganizer.log"),
             Path("/config/logs/plugins/JavAutoOrganizer.log"),
             Path("/config/logs/moviepilot.log"),
             Path("/config/logs/app.log"),
         ]
-        matched: deque = deque(maxlen=max(5, int(limit or 25)))
+        max_lines = max(10, int(limit or 100))
+        matched: deque = deque(maxlen=max_lines)
+        noise_keys = ("dispatcher.py", "已触发媒体服务器", "GET /api/", "OSS Token", "SHA1 计算完成", "开始分片上传", "进度:")
         for lp in candidates:
             if not lp.is_file():
                 continue
             try:
-                with lp.open("r", encoding="utf-8", errors="ignore") as fp:
-                    if lp.name == "JavAutoOrganizer.log":
-                        for line in fp:
-                            s = line.strip()
-                            if s:
-                                matched.append(s)
-                    else:
-                        for line in fp:
-                            if "JavOrganizer" in line or "JavAutoOrganizer" in line:
-                                s = line.strip()
-                                if s:
-                                    matched.append(s)
+                is_plugin_log = lp.name.lower() == "javautoorganizer.log"
+                sz = lp.stat().st_size
+                with lp.open("rb") as fp:
+                    if sz > 524288:
+                        fp.seek(sz - 524288)
+                    text_chunk = fp.read().decode("utf-8", errors="ignore")
+                for raw_line in text_chunk.splitlines():
+                    s = raw_line.strip()
+                    if not s:
+                        continue
+                    if not is_plugin_log and ("JavOrganizer" not in s and "javautoorganizer" not in s.lower() and "JavAutoOrganizer" not in s):
+                        continue
+                    if any(nk in s for nk in noise_keys):
+                        continue
+                    lvl = ""
+                    if "ERROR" in s or "【ERROR】" in s:
+                        lvl = "ERR "
+                    elif "WARNING" in s or "【WARNING】" in s:
+                        lvl = "WARN "
+                    m_t = re.search(r"\b(\d{2}:\d{2}:\d{2})\b", s)
+                    tm_s = m_t.group(1) if m_t else ""
+                    body = re.sub(
+                        r"^(?:【?(?:INFO|WARNING|ERROR|DEBUG)】?:?\s*)?(?:\d{4}-\d{2}-\d{2}\s+)?\d{2}:\d{2}:\d{2}(?:[,.]\d+)?\s*(?:\[-\]\s*)?(?:-\s*)?(?:javautoorganizer\s*-\s*)?(?:\[JavOrganizer\]\s*)?",
+                        "",
+                        s,
+                        flags=re.IGNORECASE,
+                    ).strip()
+                    if not body:
+                        continue
+                    if len(body) > 120:
+                        body = body[:117] + "…"
+                    prefix = f"[{lvl}{tm_s}] " if (lvl or tm_s) else ""
+                    matched.append(f"{prefix}{body}")
                 if matched:
-                    out = f"📜 最近日志（{lp.name}，最新 {len(matched)} 条）：\n\n" + "\n".join(matched)
-                    if len(out) > 3800:
-                        out = out[-3800:]
-                    return out
+                    return f"📜 最近日志（{lp.name}，最新 {len(matched)} 条）：\n\n" + "\n".join(matched)
             except Exception:
                 continue
 
-        rows = self._get_history(limit=min(12, limit))
+        rows = self._get_history(limit=min(30, max_lines))
         if not rows:
             return "📜 暂无可读取的插件日志文件或整理记录。"
         lines = ["📜 未找到日志文件，以下为最近整理记录："]

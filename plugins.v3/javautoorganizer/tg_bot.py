@@ -203,18 +203,34 @@ class TgOfflineBot:
     def _send_message(self, chat_id: Any, text: str, with_menu: bool = False) -> None:
         if not self.token or not chat_id or not text:
             return
-        payload: Dict[str, Any] = {"chat_id": chat_id, "text": text[:4000]}
-        if with_menu:
-            payload["reply_markup"] = {"remove_keyboard": True}
-        try:
-            self._session.post(
-                f"{self._base_url}/sendMessage",
-                json=payload,
-                proxies=self.proxies,
-                timeout=15,
-            )
-        except Exception as e:
-            logger.debug(f"[JavOrganizer] TG 回复消息失败: {e}")
+        chunks: List[str] = []
+        if len(text) <= 3800:
+            chunks = [text]
+        else:
+            cur = ""
+            for ln in text.splitlines():
+                add = (ln + "\n") if cur else ln
+                if len(cur) + len(add) > 3800:
+                    if cur:
+                        chunks.append(cur.rstrip("\n"))
+                    cur = ln[:3800]
+                else:
+                    cur = (cur + "\n" + ln) if cur else ln
+            if cur:
+                chunks.append(cur.rstrip("\n"))
+        for idx, chunk in enumerate(chunks[:5]):
+            payload: Dict[str, Any] = {"chat_id": chat_id, "text": chunk[:4000]}
+            if with_menu and idx == len(chunks[:5]) - 1:
+                payload["reply_markup"] = {"remove_keyboard": True}
+            try:
+                self._session.post(
+                    f"{self._base_url}/sendMessage",
+                    json=payload,
+                    proxies=self.proxies,
+                    timeout=15,
+                )
+            except Exception as e:
+                logger.debug(f"[JavOrganizer] TG 回复消息失败: {e}")
 
     def _download_document(self, file_id: str, filename: str, dest_dir: Path) -> Optional[Path]:
         try:
@@ -347,7 +363,7 @@ class TgOfflineBot:
             return
 
         if low_arg in ("logs", "log", "日志", "查看日志"):
-            txt = self._get_logs(25) if self._get_logs else "⚠️ 日志读取接口未就绪。"
+            txt = self._get_logs(100) if self._get_logs else "⚠️ 日志读取接口未就绪。"
             self._send_message(chat_id, txt)
             return
 

@@ -14,7 +14,7 @@ onMounted(() => emit('switch'))
 <template>
   <div class="page-forward" aria-live="polite">
     <VProgressCircular indeterminate color="primary" size="28" />
-    <span>正在打开媒体库通知…</span>
+    <span>正在打开元数据刷新…</span>
   </div>
 </template>
 

@@ -1,8 +1,5 @@
 <script setup>
-import { computed, onMounted, ref, watch } from 'vue'
-import { actionMetaFallback, actionOrder, normalizeNotificationModel } from '../notificationModel.js'
-import { buildPreviewRows, createPreviewSample, previewActionIcons } from '../previewModel.js'
-import previewBanner from '../assets/preview-fantasy-banner.jpg'
+import { computed, ref, watch } from 'vue'
 
 const props = defineProps({
   initialConfig: { type: Object, default: () => ({}) },
@@ -11,41 +8,20 @@ const props = defineProps({
   sourcePluginId: { type: String, default: '' },
   nativeSubscribe: { type: Function, default: null },
 })
-const emit = defineEmits(['layout', 'save', 'close', 'switch'])
+const emit = defineEmits(['save', 'close', 'switch'])
 
 const clone = value => JSON.parse(JSON.stringify(value || {}))
-const draft = ref(normalizeNotificationModel(props.initialConfig))
-const activeSection = ref('notify')
-const settingsOpen = ref(false)
-const activeAction = ref('playback_started')
-const draggingIndex = ref(-1)
+const draft = ref(clone(props.initialConfig))
 const saved = ref(false)
-const previewSample = createPreviewSample()
-const actionGroups = [
-  { label: '媒体库', actions: ['library_added', 'library_deleted'] },
-  { label: '播放相关', actions: ['playback_started', 'playback_stopped', 'playback_paused', 'playback_resumed', 'rated'] },
-  { label: '账号与调试', actions: ['auth_success', 'auth_failed', 'test'] },
-]
-watch(() => props.initialConfig, value => { draft.value = normalizeNotificationModel(value) }, { deep: true })
-onMounted(() => {
-  try {
-    const key = `mediaservermanager:edit:${props.pluginId}`
-    const requestedAction = window.sessionStorage.getItem(key)
-    window.sessionStorage.removeItem(key)
-    if (actionOrder.includes(requestedAction)) openEditor(requestedAction)
-  } catch (_) { /* sessionStorage 不可用时仍可正常打开配置页 */ }
-})
 
-const actionMeta = action => {
-  const supplied = draft.value._action_meta?.[action]
-  return supplied || actionMetaFallback[action]
-}
-const fieldMeta = key => draft.value._field_catalog?.[key] || { label: key }
-const activeFields = computed(() => draft.value.field_configs?.[activeAction.value] || [])
-const activeMeta = computed(() => actionMeta(activeAction.value))
-const enabledTypes = computed(() => new Set(draft.value.types || []))
+watch(() => props.initialConfig, value => {
+  draft.value = clone(value)
+}, { deep: true })
+
 const serverOptions = computed(() => draft.value._server_options || [])
 const libraryOptions = computed(() => draft.value._library_options || [])
+const isRecentScope = computed(() => (draft.value.meta_refresh_scope || 'recent') === 'recent')
+
 const metaRefreshLibrariesModel = computed({
   get() {
     const val = draft.value.meta_refresh_libraries
@@ -58,263 +34,93 @@ const metaRefreshLibrariesModel = computed({
       : []
   },
 })
-const previewRows = computed(() => buildPreviewRows(activeFields.value, previewSample, draft.value.mediaservers?.[0]))
-const showsMedia = computed(() => !['auth_success', 'auth_failed', 'test'].includes(activeAction.value))
-const previewHeading = computed(() => activeAction.value === 'library_added'
-  ? `已入库 ${previewSample.fileCount} 个文件`
-  : activeMeta.value.label)
 
-function isEnabled(action) {
-  return enabledTypes.value.has(action)
-}
-function setEnabled(action, enabled) {
-  const next = new Set(draft.value.types || [])
-  enabled ? next.add(action) : next.delete(action)
-  draft.value.types = actionOrder.filter(item => next.has(item))
-}
-function openEditor(action) {
-  activeAction.value = action
-}
-function moveField(from, to) {
-  const rows = activeFields.value
-  if (from < 0 || to < 0 || from >= rows.length || to >= rows.length || from === to) return
-  const [row] = rows.splice(from, 1)
-  rows.splice(to, 0, row)
-}
-function startDrag(index, event) {
-  draggingIndex.value = index
-  event.dataTransfer.effectAllowed = 'move'
-}
-function dropField(index) {
-  moveField(draggingIndex.value, index)
-  draggingIndex.value = -1
-}
-function resetFields() {
-  const original = draft.value._default_field_configs?.[activeAction.value]
-  if (original) draft.value.field_configs[activeAction.value] = clone(original)
-}
 function cleanPayload() {
   const payload = clone(draft.value)
   Object.keys(payload).filter(key => key.startsWith('_')).forEach(key => delete payload[key])
-  delete payload.libraries
-  delete payload.fetch_metadata
-  delete payload.lookup_ip
-  payload.types = actionOrder.filter(action => (payload.types || []).includes(action))
   return payload
 }
+
 function saveConfig() {
   emit('save', cleanPayload())
   saved.value = true
   window.setTimeout(() => { saved.value = false }, 1800)
 }
-function enabledFieldCount(action) {
-  return (draft.value.field_configs?.[action] || []).filter(row => row.enabled).length
-}
 </script>
 
 <template>
-  <div class="notify-config">
-    <header class="page-header">
-      <div class="section-tabs" role="tablist" aria-label="功能板块">
-        <button
-          type="button"
-          class="section-tab"
-          :class="{ 'section-tab--active': activeSection === 'notify' }"
-          @click="activeSection = 'notify'"
-        >
-          <VIcon icon="mdi-bell-outline" size="22" />
-          <span>通知</span>
-        </button>
-        <button
-          type="button"
-          class="section-tab"
-          :class="{ 'section-tab--active': activeSection === 'refresh' }"
-          @click="activeSection = 'refresh'"
-        >
-          <VIcon icon="mdi-refresh" size="22" />
-          <span>刷新</span>
-        </button>
-        <button
-          type="button"
-          class="section-tab"
-          :class="{ 'section-tab--active': activeSection === 'meta_refresh' }"
-          @click="activeSection = 'meta_refresh'"
-        >
-          <VIcon icon="mdi-database-refresh-outline" size="22" />
-          <span>元数据刷新</span>
-        </button>
-      </div>
-      <VBtn class="settings-button" size="large" variant="tonal" prepend-icon="mdi-tune-variant" @click="settingsOpen = true">
-        全局设置
-      </VBtn>
-    </header>
-
-    <VAlert v-if="!draft.enabled" class="mb-5" type="warning" variant="tonal" icon="mdi-bell-off-outline">
-      插件当前未启用。你仍可编辑配置，启用后才会执行通知与刷新。
+  <div class="meta-config">
+    <VAlert v-if="!draft.enabled" class="mb-4" type="warning" variant="tonal" icon="mdi-database-off-outline">
+      插件当前未启用。你仍可编辑配置，启用后才会执行元数据刷新。
     </VAlert>
 
-    <div v-show="activeSection === 'notify'" class="workspace">
-      <nav class="event-sidebar" aria-label="通知类型">
-        <section v-for="group in actionGroups" :key="group.label" class="event-group">
-          <h2>{{ group.label }}</h2>
-          <div v-for="action in group.actions" :key="action" class="event-item" :class="{ 'event-item--active': activeAction === action }">
-            <button class="event-item__select" type="button" :aria-current="activeAction === action ? 'true' : undefined" @click="openEditor(action)">
-              <span class="event-icon"><VIcon :icon="actionMetaFallback[action].icon" size="22" /></span>
-              <span class="event-item__copy"><strong>{{ actionMeta(action).label }}</strong><small>{{ actionMeta(action).description }}</small></span>
-            </button>
-            <VSwitch
-              :model-value="isEnabled(action)"
-              color="primary"
-              hide-details
-              density="compact"
-              :aria-label="`启用${actionMeta(action).label}`"
-              @update:model-value="setEnabled(action, $event)"
-            />
-          </div>
-        </section>
-      </nav>
-
-      <section class="content-editor" aria-label="通知内容配置">
-        <div class="editor-heading">
-          <div><h2>通知内容配置</h2><p>自定义「{{ activeMeta.label }}」通知中显示的内容和顺序。</p></div>
-          <span class="field-count">{{ enabledFieldCount(activeAction) }} / {{ activeFields.length }} 个字段已启用</span>
-        </div>
-
-        <div class="editor-workspace">
-          <div class="preview-pane" aria-label="通知预览">
-            <div class="preview-controls">
-              <strong>消息预览</strong>
-            </div>
-            <div class="notification-card">
-              <img v-if="showsMedia" class="notification-card__banner" :src="previewBanner" alt="示例媒体封面" />
-              <div class="notification-card__body">
-                <div class="notification-card__heading"><span aria-hidden="true">{{ previewActionIcons[activeAction] }}</span>{{ previewHeading }}</div>
-                <div v-if="showsMedia" class="notification-card__media">{{ previewSample.mediaName }}</div>
-                <div class="notification-card__rows">
-                  <div v-for="row in previewRows" :key="row.key" class="preview-row" :class="{ 'preview-row--block': row.block }">
-                    <span class="preview-row__icon" aria-hidden="true">{{ row.icon }}</span>
-                    <div class="preview-row__text">
-                      <template v-if="row.block"><span>{{ row.label }}</span><p>{{ row.value }}</p></template>
-                      <template v-else>{{ row.label }}：{{ row.value }}</template>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-            <p class="preview-note">仅用于展示排版，不会发送通知。</p>
-          </div>
-
-          <div class="fields-pane">
-            <div class="field-list-heading">
-              <div><strong>可通知内容</strong><span>点击上下箭头调整顺序，也可拖动排序；勾选字段或修改展示名称，预览实时更新。</span></div>
-              <VBtn size="small" variant="text" prepend-icon="mdi-restore" @click="resetFields">恢复默认</VBtn>
-            </div>
-
-            <div class="field-list" role="group" :aria-label="`${activeMeta.label}可通知内容`">
-          <div class="field-list__header"><span>排序</span><span>字段</span><span>展示名称（可自定义）</span><span>调整</span><span>显示</span></div>
-          <div
-            v-for="(row, index) in activeFields"
-            :key="row.key"
-            class="field-row"
-            :class="{ 'field-row--disabled': !row.enabled }"
-            @dragover.prevent
-            @drop.prevent="dropField(index)"
-          >
-            <button class="drag-handle" type="button" draggable="true" :aria-label="`拖动${row.label}排序`" @dragstart="startDrag(index, $event)" @dragend="draggingIndex = -1"><VIcon icon="mdi-drag-vertical" /></button>
-            <div class="field-key">{{ fieldMeta(row.key).label }}</div>
-            <div class="field-value">
-              <VSelect
-                v-if="row.key === 'server'"
-                v-model="draft.mediaservers"
-                :items="serverOptions"
-                item-title="title"
-                item-value="value"
-                label="选择媒体服务器"
-                placeholder="未选择时监听全部"
-                density="compact"
-                variant="outlined"
-                multiple
-                chips
-                closable-chips
-                clearable
-                hide-details
-              />
-              <VTextField v-else v-model="row.label" :aria-label="`${fieldMeta(row.key).label}展示名称`" density="compact" variant="outlined" maxlength="30" hide-details />
-            </div>
-            <div class="field-order-buttons">
-              <VBtn :disabled="index === 0" icon="mdi-chevron-up" size="x-small" variant="text" :aria-label="`上移${row.label}`" @click="moveField(index, index - 1)" />
-              <VBtn :disabled="index === activeFields.length - 1" icon="mdi-chevron-down" size="x-small" variant="text" :aria-label="`下移${row.label}`" @click="moveField(index, index + 1)" />
-            </div>
-            <VCheckbox v-model="row.enabled" color="primary" hide-details :aria-label="`展示${row.label}`" />
-          </div>
-            </div>
-          </div>
-        </div>
-      </section>
-    </div>
-
-    <section v-show="activeSection === 'refresh'" class="module-panel" aria-label="入库刷新">
-      <div class="editor-heading">
-        <div>
-          <h2>入库自动刷新</h2>
-          <p>MoviePilot 整理入库完成后自动防抖刷新 Emby / Jellyfin / Plex 海报墙。</p>
-        </div>
-      </div>
-      <div class="settings-stack mt-4">
-        <div class="setting-row setting-row--featured">
-          <div><strong>启用入库自动刷新</strong><span>收到 TransferComplete 入库完成事件后自动刷新海报墙</span></div>
-          <VSwitch v-model="draft.refresh_enabled" color="primary" hide-details />
-        </div>
-        <div class="settings-grid">
-          <VTextField
-            v-model.number="draft.refresh_delay"
-            label="刷新延迟时间（秒）"
-            type="number"
-            min="0"
-            variant="outlined"
-            hint="连续入库时按此秒数防抖合并后再刷新，0 为立即刷新"
-            persistent-hint
-          />
-          <VSelect
-            v-model="draft.mediaservers"
-            :items="serverOptions"
-            item-title="title"
-            item-value="value"
-            label="目标媒体服务器（与通知共用）"
-            placeholder="未选择时作用于全部"
-            multiple
-            chips
-            closable-chips
-            clearable
-            variant="outlined"
-            hide-details
-          />
-        </div>
-        <div class="info-panel" role="note">
-          <VIcon class="info-panel__icon" icon="mdi-information-outline" size="20" />
-          <div class="info-panel__content">优先调用 Emby / Plex 单条目局部刷新接口；若 Jellyfin 无单条目接口则刷新根目录。</div>
-        </div>
-      </div>
-    </section>
-
-    <section v-show="activeSection === 'meta_refresh'" class="module-panel" aria-label="元数据刷新">
+    <section class="module-panel" aria-label="元数据刷新">
       <div class="editor-heading">
         <div>
           <h2>元数据刷新</h2>
-          <p>按计划周期或手动立即对媒体库执行元数据与封面图片刷新。</p>
+          <p>支持按最新入库天数仅刷新新入库条目的缺失元数据与图片，避免每次全库扫描。</p>
         </div>
       </div>
+
       <div class="settings-stack mt-4">
+        <div class="setting-row setting-row--featured">
+          <div>
+            <strong>启用插件</strong>
+            <span>开启媒体库元数据定时与立即刷新总开关</span>
+          </div>
+          <VSwitch v-model="draft.enabled" color="primary" hide-details />
+        </div>
+
         <div class="settings-grid">
-          <div class="setting-row setting-row--featured">
-            <div><strong>启用定时元数据刷新</strong><span>按下方间隔自动刷新所选媒体库元数据</span></div>
+          <div class="setting-row">
+            <div>
+              <strong>启用定时元数据刷新</strong>
+              <span>按下方间隔自动触发元数据补缺/刷新</span>
+            </div>
             <VSwitch v-model="draft.meta_refresh_enabled" color="primary" hide-details />
           </div>
           <div class="setting-row">
-            <div><strong>保存后立即执行一次</strong><span>点击底部「保存设置」后立即在后台触发一次刷新</span></div>
+            <div>
+              <strong>保存后立即执行一次</strong>
+              <span>点击底部「保存设置」后立即在后台执行一次</span>
+            </div>
             <VSwitch v-model="draft.meta_refresh_run_once" color="primary" hide-details />
           </div>
         </div>
+
+        <div class="settings-grid">
+          <VSelect
+            v-model="draft.meta_refresh_scope"
+            :items="[
+              { title: '仅最新入库（按天数，不扫全库）（推荐）', value: 'recent' },
+              { title: '全部媒体库（扫描所选库）', value: 'library' },
+            ]"
+            label="刷新范围"
+            variant="outlined"
+            hide-details
+          />
+          <VTextField
+            v-if="isRecentScope"
+            v-model.number="draft.meta_refresh_days"
+            label="最新入库天数"
+            type="number"
+            min="1"
+            variant="outlined"
+            hint="仅刷新最近 N 天内入库的影片/剧集，不扫描旧库"
+            persistent-hint
+          />
+          <VTextField
+            v-else
+            v-model.number="draft.meta_refresh_interval"
+            label="定时刷新间隔（小时）"
+            type="number"
+            min="0"
+            variant="outlined"
+            hint="填 0 表示不开启定时，仅在需要时手动触发"
+            persistent-hint
+          />
+        </div>
+
         <div class="settings-grid">
           <VSelect
             v-model="draft.meta_refresh_mode"
@@ -327,6 +133,7 @@ function enabledFieldCount(action) {
             hide-details
           />
           <VTextField
+            v-if="isRecentScope"
             v-model.number="draft.meta_refresh_interval"
             label="定时刷新间隔（小时）"
             type="number"
@@ -336,265 +143,71 @@ function enabledFieldCount(action) {
             persistent-hint
           />
         </div>
-        <VCombobox
-          v-model="metaRefreshLibrariesModel"
-          :items="libraryOptions"
-          label="指定媒体库名称（可选）"
-          placeholder="留空则刷新上方所选服务器下的全部媒体库"
-          multiple
-          chips
-          closable-chips
-          clearable
-          variant="outlined"
-          hint="直接下拉勾选媒体库，也可手动输入后回车添加；留空刷新全部媒体库"
-          persistent-hint
-        />
+
+        <div class="settings-grid">
+          <VSelect
+            v-model="draft.mediaservers"
+            :items="serverOptions"
+            item-title="title"
+            item-value="value"
+            label="目标媒体服务器"
+            placeholder="未选择时作用于全部"
+            multiple
+            chips
+            closable-chips
+            clearable
+            variant="outlined"
+            hide-details
+          />
+          <VCombobox
+            v-model="metaRefreshLibrariesModel"
+            :items="libraryOptions"
+            label="指定媒体库名称（可选）"
+            placeholder="留空则刷新上方所选服务器下的全部媒体库"
+            multiple
+            chips
+            closable-chips
+            clearable
+            variant="outlined"
+            hint="直接下拉勾选媒体库，也可手动输入后回车添加；留空刷新全部媒体库"
+            persistent-hint
+          />
+        </div>
+
         <div class="info-panel" role="note">
           <VIcon class="info-panel__icon" icon="mdi-information-outline" size="20" />
-          <div class="info-panel__content">面向 Emby / Jellyfin 调用库级元数据刷新接口（Plex 将触发根库刷新），适合定期补全缺失海报、剧集简介或重新识别 NFO。</div>
+          <div class="info-panel__content">
+            选择「仅最新入库」时，仅向 Emby / Jellyfin 查询最近 N 天入库的条目逐条补全元数据，不会遍历整个媒体库。
+          </div>
         </div>
       </div>
     </section>
 
     <footer class="page-actions">
-      <span class="save-hint"><VIcon icon="mdi-information-outline" size="18" /> 字段没有数据时会自动隐藏整行</span>
-      <div class="d-flex ga-2">
-        <VBtn variant="text" @click="$emit('close')">取消</VBtn>
-        <VBtn color="primary" variant="flat" prepend-icon="mdi-content-save-outline" @click="saveConfig">
-          {{ saved ? '已保存' : '保存设置' }}
-        </VBtn>
-      </div>
+      <VBtn variant="text" @click="$emit('close')">取消</VBtn>
+      <VBtn color="primary" variant="flat" prepend-icon="mdi-content-save-outline" @click="saveConfig">
+        {{ saved ? '已保存' : '保存设置' }}
+      </VBtn>
     </footer>
-
-    <VDialog v-model="settingsOpen" max-width="880" width="90vw" location="center" content-class="msm-settings-dialog-wrap" scrollable>
-      <VCard class="settings-dialog">
-        <VCardTitle class="dialog-header">
-          <div class="dialog-title-icon"><VIcon icon="mdi-tune-variant" /></div>
-          <div><div class="dialog-kicker">GLOBAL SETTINGS</div><div>全局与通知设置</div></div>
-          <VBtn class="ml-auto" icon="mdi-close" variant="text" @click="settingsOpen = false" />
-        </VCardTitle>
-        <VCardText class="dialog-body settings-stack">
-          <div class="settings-grid">
-            <div class="setting-row setting-row--featured">
-              <div><strong>启用插件</strong><span>开启通知、入库刷新与元数据刷新总开关</span></div>
-              <VSwitch v-model="draft.enabled" color="primary" hide-details />
-            </div>
-            <div class="setting-row">
-              <div><strong>启用 Webhook 通知</strong><span>关闭后仅保留刷新功能，不发消息</span></div>
-              <VSwitch v-model="draft.notify_enabled" color="primary" hide-details />
-            </div>
-          </div>
-
-          <div class="settings-grid">
-            <div class="setting-block">
-              <label>通知图片类型</label>
-              <VSelect
-                v-model="draft.image_type"
-                :items="[
-                  { title: '跟随默认（剧集横图 / 电影海报）', value: 'auto' },
-                  { title: '优先竖版海报 (Primary)', value: 'poster' },
-                  { title: '优先横版背景 (Backdrop)', value: 'backdrop' },
-                ]"
-                variant="outlined"
-                hide-details
-              />
-              <small>Emby / Jellyfin 播放、入库或删除通知可强制优先竖版海报。</small>
-            </div>
-
-            <div class="setting-block">
-              <label>媒体服务器</label>
-              <VSelect
-                v-model="draft.mediaservers"
-                :items="serverOptions"
-                item-title="title"
-                item-value="value"
-                placeholder="未选择时监听全部媒体服务器"
-                multiple
-                chips
-                closable-chips
-                clearable
-                variant="outlined"
-                hide-details
-              />
-              <small>选择接收通知与执行刷新的 Emby / Jellyfin / Plex 实例。</small>
-            </div>
-          </div>
-
-          <div class="info-panel webhook-guide" role="note">
-            <VIcon class="info-panel__icon" icon="mdi-information-outline" size="20" />
-            <div class="info-panel__content">
-              <strong>媒体服务器 Webhook 配置</strong>
-              <span>回调地址为：</span>
-              <code>http://localhost:3000/api/v1/webhook?token=API_TOKEN&amp;source=媒体服务器名:3001</code>
-              <span>其中 <code>API_TOKEN</code> 替换为 MoviePilot 设置中的 API Token，<code>source</code> 按“媒体服务器名:3001”填写。如果媒体服务器与 MoviePilot 不在同一台主机，请将 <code>localhost</code> 换成 MoviePilot 的实际 IP 或域名。</span>
-            </div>
-          </div>
-
-          <div class="setting-row">
-            <div><strong>聚合剧集入库</strong><span>同一剧集在窗口内只发送一条通知</span></div>
-            <VSwitch v-model="draft.aggregate_enabled" color="primary" hide-details />
-          </div>
-          <VTextField v-if="draft.aggregate_enabled" v-model.number="draft.aggregate_time" label="聚合窗口（秒）" type="number" min="1" variant="outlined" hide-details />
-
-          <div class="settings-grid">
-            <VTextField v-model.number="draft.dedupe_library" label="入库/删除去重（秒）" type="number" min="0" variant="outlined" hide-details />
-            <VTextField v-model.number="draft.dedupe_playback" label="播放事件去重（秒）" type="number" min="0" variant="outlined" hide-details />
-          </div>
-
-          <div class="setting-row"><div><strong>停止时发送待聚合消息</strong><span>插件重载或停止时不丢弃队列</span></div><VSwitch v-model="draft.flush_on_stop" color="primary" hide-details /></div>
-
-          <div class="setting-block test-block">
-            <label>测试通知</label>
-            <div class="settings-grid settings-grid--test">
-              <VSelect v-model="draft.preview_type" :items="actionOrder.map(value => ({ value, title: actionMeta(value).label }))" label="通知类型" variant="outlined" hide-details />
-              <VSwitch v-model="draft.send_test" label="保存时发送" color="primary" hide-details />
-            </div>
-          </div>
-
-          <div class="info-panel" role="note">
-            <VIcon class="info-panel__icon" icon="mdi-information-outline" size="20" />
-            <div class="info-panel__content">消息渠道遵循 MoviePilot 全局设置，通知类型固定为“媒体服务器”。</div>
-          </div>
-        </VCardText>
-        <VCardActions class="dialog-actions"><span>设置随主页面一起保存</span><VBtn color="primary" variant="flat" @click="settingsOpen = false">完成</VBtn></VCardActions>
-      </VCard>
-    </VDialog>
   </div>
 </template>
 
 <style scoped>
-.notify-config { --surface-soft: rgba(var(--v-theme-on-surface), .045); --line: rgba(var(--v-border-color), .18); padding: 8px 4px 4px; color: rgb(var(--v-theme-on-surface)); }
-.page-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 18px; flex-wrap: wrap; }
-.section-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); flex: 1; max-width: 720px; gap: 8px; padding: 6px; border: 1px solid var(--line); border-radius: 16px; background: rgb(var(--v-theme-surface)); }
-.section-tab { display: inline-flex; align-items: center; justify-content: center; gap: 9px; padding: 12px 20px; border: 0; border-radius: 12px; background: transparent; color: rgba(var(--v-theme-on-surface), .74); font-size: 16px; font-weight: 650; cursor: pointer; transition: all .15s ease; }
-.section-tab:hover { background: var(--surface-soft); color: rgb(var(--v-theme-on-surface)); }
-.section-tab--active { background: rgb(var(--v-theme-primary)); color: rgb(var(--v-theme-on-primary)); box-shadow: 0 4px 14px rgba(var(--v-theme-primary), .28); }
-.module-panel { border: 1px solid var(--line); border-radius: 16px; background: rgb(var(--v-theme-surface)); padding: 22px 24px; }
-:global(.msm-settings-dialog-wrap) { margin: 0 auto !important; }
-.eyebrow, .dialog-kicker { color: rgb(var(--v-theme-primary)); font-size: 11px; font-weight: 750; letter-spacing: .13em; }
-h1 { margin: 3px 0 4px; font-size: clamp(28px, 4vw, 38px); line-height: 1.15; letter-spacing: -.035em; }
-.page-header p { margin: 0; color: rgba(var(--v-theme-on-surface), .62); }
-.settings-button { margin-top: 0; }
-.workspace { display: grid; grid-template-columns: minmax(190px, 210px) minmax(0, 1fr); gap: 14px; align-items: start; }
-.event-sidebar, .content-editor { min-width: 0; border: 1px solid var(--line); border-radius: 16px; background: rgb(var(--v-theme-surface)); }
-.event-sidebar { padding: 14px 10px; }
-.event-group + .event-group { margin-top: 18px; }
-.event-group h2 { margin: 0 12px 8px; color: rgba(var(--v-theme-on-surface), .56); font-size: 12px; font-weight: 650; }
-.event-item { display: flex; align-items: center; gap: 2px; min-height: 58px; border-radius: 10px; transition: background-color .15s ease; }
-.event-item:hover { background: var(--surface-soft); }
-.event-item--active { background: rgba(var(--v-theme-primary), .14); }
-.event-item--active:hover { background: rgba(var(--v-theme-primary), .18); }
-.event-item__select { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; padding: 6px 4px 6px 10px; text-align: left; color: inherit; border: 0; border-radius: 9px; background: transparent; cursor: pointer; }
-.event-item__select:focus-visible { outline: 2px solid rgb(var(--v-theme-primary)); outline-offset: -2px; }
-.event-icon, .dialog-title-icon { display: grid; place-items: center; flex: none; width: 38px; height: 38px; color: rgb(var(--v-theme-primary)); background: rgba(var(--v-theme-primary), .12); border-radius: 10px; }
-.event-item__copy { min-width: 0; }
-.event-item__copy strong, .event-item__copy small { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.event-item__copy strong { font-size: 14px; font-weight: 650; }
-.event-item__copy small { margin-top: 2px; color: rgba(var(--v-theme-on-surface), .53); font-size: 11px; }
-.event-item :deep(.v-switch) { flex: none; margin-right: 4px; }
-.content-editor { padding: 20px 22px 22px; }
-.editor-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.meta-config { --line: rgba(var(--v-border-color), .18); padding: 4px 2px; color: rgb(var(--v-theme-on-surface)); }
+.module-panel { border: 1px solid var(--line); border-radius: 16px; background: rgb(var(--v-theme-surface)); padding: 20px 22px; }
 .editor-heading h2 { margin: 0; font-size: 19px; line-height: 1.3; }
 .editor-heading p { margin: 4px 0 0; color: rgba(var(--v-theme-on-surface), .58); font-size: 13px; }
-.field-count { flex: none; color: rgba(var(--v-theme-on-surface), .54); font-size: 12px; }
-.editor-workspace { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 18px; margin-top: 18px; }
-.preview-pane, .fields-pane { min-width: 0; }
-.preview-pane { display: flex; flex-direction: column; align-items: flex-start; }
-.preview-controls { margin-bottom: 10px; }
-.preview-controls strong { font-size: 14px; }
-.notification-card { overflow: hidden; border: 1px solid rgba(255, 255, 255, .06); border-radius: 11px; background: #202020; color: #f1f1f1; }
-.notification-card__banner { display: block; width: 100%; aspect-ratio: 2.35; object-fit: cover; }
-.notification-card__body { padding: 17px 18px 19px; }
-.notification-card__heading { display: flex; align-items: baseline; gap: 8px; font-size: 20px; line-height: 1.35; }
-.notification-card__heading span { flex: none; }
-.notification-card__media { margin-top: 4px; font-size: 23px; line-height: 1.35; }
-.notification-card__rows { margin-top: 14px; }
-.preview-row { display: grid; grid-template-columns: 23px minmax(0, 1fr); align-items: start; gap: 5px; color: #aaa8ac; font-size: 14px; line-height: 1.5; }
-.preview-row__icon { line-height: 1.5; }
-.preview-row__text { min-width: 0; overflow-wrap: anywhere; }
-.preview-row--block { margin-top: 3px; }
-.preview-row--block p { margin: 1px 0 0; line-height: 1.65; }
-.preview-note { margin: 9px 2px 0; color: rgba(var(--v-theme-on-surface), .5); font-size: 11px; }
-.page-actions { position: sticky; bottom: 0; z-index: 3; display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 22px; padding: 14px 0 6px; background: rgb(var(--v-theme-surface)); }
-.save-hint { display: flex; align-items: center; gap: 7px; color: rgba(var(--v-theme-on-surface), .58); font-size: 12px; }
-.settings-dialog { border-radius: 20px !important; }
-.dialog-header { display: flex; align-items: center; gap: 13px; padding: 20px 22px 16px; border-bottom: 1px solid var(--line); }
-.dialog-title-icon { width: 42px; height: 42px; border-radius: 12px; }
-.dialog-body { padding: 20px 22px 22px !important; }
-.field-list-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 32px; margin: 0 0 10px; }
-.field-list-heading strong, .field-list-heading span { display: block; }
-.field-list-heading span { margin-top: 2px; color: rgba(var(--v-theme-on-surface), .52); font-size: 12px; }
-.field-list { overflow: hidden; border: 1px solid var(--line); border-radius: 12px; }
-.field-list__header, .field-row { display: grid; grid-template-columns: 38px minmax(84px, .6fr) minmax(160px, 1.6fr) 60px 48px; align-items: center; gap: 8px; }
-.field-list__header { padding: 9px 12px; color: rgba(var(--v-theme-on-surface), .55); font-size: 11px; border-bottom: 1px solid var(--line); }
-.field-list__header span:last-child { text-align: center; }
-.field-row { min-height: 54px; padding: 5px 12px; border-bottom: 1px solid var(--line); }
-.field-row:last-child { border-bottom: 0; }
-.field-row:nth-child(even) { background: var(--surface-soft); }
-.field-row--disabled .field-key, .field-row--disabled .field-value { opacity: .58; }
-.drag-handle { width: 32px; height: 40px; color: rgba(var(--v-theme-on-surface), .46); cursor: grab; border: 0; background: transparent; border-radius: 8px; }
-.drag-handle:active { cursor: grabbing; }
-.field-key { font-size: 13px; }
-.field-value { min-width: 0; }
-.field-value :deep(.v-field) { min-height: 36px; }
-.field-value :deep(.v-field__input) { min-height: 36px; padding-top: 5px; padding-bottom: 5px; }
-.field-order-buttons { display: flex; }
-.dialog-actions { display: flex; justify-content: space-between; min-height: 66px; padding: 12px 22px !important; border-top: 1px solid var(--line); color: rgba(var(--v-theme-on-surface), .56); font-size: 12px; }
 .settings-stack { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
-.settings-stack > * { flex-shrink: 0; }
-.setting-row { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 14px; }
+.settings-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.setting-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 14px; }
 .setting-row--featured { border-color: rgba(var(--v-theme-primary), .32); background: rgba(var(--v-theme-primary), .055); }
 .setting-row strong, .setting-row span { display: block; }
 .setting-row span { margin-top: 3px; color: rgba(var(--v-theme-on-surface), .52); font-size: 12px; }
-.setting-block { display: grid; gap: 8px; padding: 15px 16px; border: 1px solid var(--line); border-radius: 14px; }
-.setting-block label { font-size: 14px; font-weight: 650; }
-.setting-block small { color: rgba(var(--v-theme-on-surface), .5); }
 .info-panel { display: flex; align-items: flex-start; gap: 12px; min-width: 0; padding: 14px 16px; border-radius: 12px; background: rgba(var(--v-theme-info), .12); color: rgb(var(--v-theme-on-surface)); line-height: 1.55; }
 .info-panel__icon { flex: none; margin-top: 2px; color: rgb(var(--v-theme-info)); }
-.info-panel__content { min-width: 0; overflow-wrap: anywhere; }
-.webhook-guide strong, .webhook-guide span, .webhook-guide code { display: block; }
-.webhook-guide span { margin-top: 5px; line-height: 1.55; }
-.webhook-guide code { margin-top: 9px; padding: 9px 10px; white-space: normal; overflow-wrap: anywhere; border-radius: 8px; background: rgba(var(--v-theme-on-surface), .07); color: rgb(var(--v-theme-info)); font-size: 12px; }
-.webhook-guide span code { display: inline; margin: 0; padding: 0; background: transparent; }
-.settings-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-.settings-grid--test { align-items: center; }
-@media (max-width: 1100px) {
-  .editor-workspace { grid-template-columns: minmax(0, 1fr); }
-  .preview-pane { position: static; max-height: none; }
-  .notification-card { max-width: 600px; }
-}
-@media (max-width: 900px) {
-  .workspace { grid-template-columns: minmax(210px, 240px) minmax(0, 1fr); }
-  .event-item__copy small { display: none; }
-  .field-list__header, .field-row { grid-template-columns: 30px minmax(70px, .55fr) minmax(120px, 1.5fr) 48px 40px; gap: 4px; }
-  .field-order-buttons :deep(.v-btn) { width: 24px; }
-}
+.info-panel__content { min-width: 0; overflow-wrap: anywhere; font-size: 13px; }
+.page-actions { display: flex; align-items: center; justify-content: flex-end; gap: 10px; margin-top: 18px; padding-top: 6px; }
 @media (max-width: 680px) {
-  .notify-config { padding-top: 0; }
-  .page-header { align-items: center; }
-  .page-header p, .eyebrow { display: none; }
-  h1 { font-size: 26px; }
-  .workspace { grid-template-columns: minmax(0, 1fr); }
-  .event-sidebar { display: flex; gap: 20px; overflow-x: auto; padding: 10px; }
-  .event-group { min-width: max-content; }
-  .event-group + .event-group { margin-top: 0; }
-  .event-group h2 { margin-left: 5px; }
-  .event-item { min-width: 170px; }
-  .event-item__copy small { display: none; }
-  .content-editor { padding: 16px 12px; }
-  .editor-heading { display: block; }
-  .field-count { display: block; margin-top: 5px; }
-  .notification-card__media { font-size: 21px; }
-  .field-list__header { display: none; }
-  .field-row { grid-template-columns: 44px minmax(0, 1fr) 36px; grid-template-areas: 'order key check' 'order value check'; gap: 2px 6px; padding: 8px; }
-  .drag-handle { display: none; }
-  .field-key { grid-area: key; }
-  .field-value { grid-area: value; }
-  .field-row > :last-child { grid-area: check; }
-  .field-order-buttons { grid-area: order; display: flex; flex-direction: column; align-items: center; }
-  .field-order-buttons :deep(.v-btn) { width: 44px; height: 44px; }
-  .page-actions { align-items: flex-end; }
-  .save-hint { max-width: 150px; }
   .settings-grid { grid-template-columns: 1fr; }
 }
 </style>

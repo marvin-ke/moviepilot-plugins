@@ -37,12 +37,12 @@ return (_ctx, _cache) => {
       color: "primary",
       size: "28"
     }),
-    _cache[0] || (_cache[0] = _createElementVNode("span", null, "正在打开媒体库通知…", -1))
+    _cache[0] || (_cache[0] = _createElementVNode("span", null, "正在打开元数据刷新…", -1))
   ]))
 }
 }
 
 };
-const Page = /*#__PURE__*/_export_sfc(_sfc_main, [['__scopeId',"data-v-522dc67c"]]);
+const Page = /*#__PURE__*/_export_sfc(_sfc_main, [['__scopeId',"data-v-aa11c3b3"]]);
 
 export { Page as default };

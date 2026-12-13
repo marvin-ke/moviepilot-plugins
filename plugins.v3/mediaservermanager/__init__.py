@@ -2,50 +2,41 @@
 
 from __future__ import annotations
 
-import threading
-import time
-from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from datetime import datetime, timedelta, timezone
+from typing import Any, Dict, List, Optional
 
 from apscheduler.triggers.interval import IntervalTrigger
-from app.schemas import MediaInfo, RefreshMediaItem, TransferInfo
-from app.schemas.types import EventType, MediaImageType, MediaSource, MediaType, MessageType
-from app.sdk.events import Event, eventmanager
 from app.sdk.logging import logger
-from app.sdk.media import MetaInfoPath, resolve_media_identity
-from app.sdk.network import WebUtils
 from app.sdk.plugin import _PluginBase
 from app.sdk.services import MediaServerHelper
 
-from .core import MediaServerNotifyCore, build_library_records, merge_ip_location
+from .core import MediaServerMetaCore, build_library_records
 
 
-class MediaServerManager(MediaServerNotifyCore, _PluginBase):
-    """支持按事件类型自定义字段的媒体服务器通知。"""
+class MediaServerManager(MediaServerMetaCore, _PluginBase):
+    """媒体库元数据定时/按需刷新插件。"""
 
-    plugin_name = "媒体库管理"
-    plugin_desc = "媒体库通知（自定义模板预览）、入库自动刷新海报墙与定时元数据刷新。"
+    plugin_name = "元数据刷新"
+    plugin_desc = "定时或立即执行 Emby / Jellyfin / Plex 媒体库元数据刷新，支持按最新入库天数仅补全缺失，不扫全库。"
     plugin_icon = "mediaplay.png"
-    plugin_version = "3.0.4"
+    plugin_version = "3.0.5"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "mediaservermanager_"
     plugin_order = 14
     auth_level = 1
 
-    _notification_type = MessageType.MediaServer
-
     def __init__(self) -> None:
         _PluginBase.__init__(self)
         self._initialize_core()
 
-    @eventmanager.register(EventType.WebhookMessage)
-    def send(self, event: Event) -> None:
-        self.handle_webhook(event)
-
     def get_service(self) -> List[Dict[str, Any]]:
         services: List[Dict[str, Any]] = []
-        if self._enabled and getattr(self, "_meta_refresh_enabled", False) and int(getattr(self, "_meta_refresh_interval", 0) or 0) > 0:
+        if (
+            self._enabled
+            and getattr(self, "_meta_refresh_enabled", False)
+            and int(getattr(self, "_meta_refresh_interval", 0) or 0) > 0
+        ):
             services.append({
                 "id": "MediaServerManagerMetaRefresh",
                 "name": "媒体库元数据定时刷新",
@@ -55,87 +46,93 @@ class MediaServerManager(MediaServerNotifyCore, _PluginBase):
             })
         return services
 
-    @eventmanager.register(EventType.TransferComplete)
-    def refresh(self, event: Event) -> None:
-        """入库完成后自动防抖刷新媒体库海报墙。"""
-        if not self._enabled or not getattr(self, "_refresh_enabled", True):
-            return
-        event_info: dict = getattr(event, "event_data", None) or {}
-        if not event_info:
-            return
-        services = self._services()
-        if not services:
-            return
-        transferinfo: TransferInfo = event_info.get("transferinfo")
-        if not transferinfo or not transferinfo.target_diritem or not transferinfo.target_diritem.path:
-            return
-        mediainfo: MediaInfo = event_info.get("mediainfo")
-        if not mediainfo:
-            return
+    @staticmethod
+    def _parse_iso_datetime(value: Any) -> Optional[datetime]:
+        text = str(value or "").strip()
+        if not text:
+            return None
+        try:
+            if text.endswith("Z"):
+                text = text[:-1] + "+00:00"
+            dt = datetime.fromisoformat(text)
+            if dt.tzinfo is None:
+                dt = dt.replace(tzinfo=timezone.utc)
+            return dt
+        except Exception:
+            try:
+                return datetime.strptime(text[:19], "%Y-%m-%dT%H:%M:%S").replace(tzinfo=timezone.utc)
+            except Exception:
+                return None
 
-        def debounce_delay(duration: float) -> bool:
-            with self._refresh_lock:
-                self._end_time = time.time() + float(duration)
-                if self._in_delay:
-                    return False
-                self._in_delay = True
+    @staticmethod
+    def _extract_json(resp: Any) -> Optional[Dict[str, Any]]:
+        if resp is None:
+            return None
+        if isinstance(resp, dict):
+            return resp
+        json_fn = getattr(resp, "json", None)
+        if callable(json_fn):
+            try:
+                data = json_fn()
+                return data if isinstance(data, dict) else None
+            except Exception:
+                return None
+        return None
 
-            def end_time() -> float:
-                with self._refresh_lock:
-                    return self._end_time
+    @staticmethod
+    def _parse_target_libs(raw_libs: Any) -> set[str]:
+        if isinstance(raw_libs, list):
+            return {str(x).strip().casefold() for x in raw_libs if str(x).strip()}
+        return {
+            x.strip().casefold()
+            for x in str(raw_libs or "").split(",")
+            if x.strip()
+        }
 
-            while time.time() < end_time():
-                time.sleep(1)
-            with self._refresh_lock:
-                self._in_delay = False
-            return True
-
-        item = RefreshMediaItem(
-            title=mediainfo.title,
-            year=mediainfo.year,
-            type=mediainfo.type,
-            category=mediainfo.category,
-            target_path=Path(transferinfo.target_diritem.path),
+    def _collect_recent_item_ids(
+        self,
+        inst: Any,
+        cutoff: datetime,
+        parent_id: Optional[str] = None,
+    ) -> List[str]:
+        url = (
+            "[HOST]Items?SortBy=DateCreated&SortOrder=Descending&Recursive=true"
+            "&IncludeItemTypes=Movie,Series,Episode&Fields=DateCreated&Limit=200&api_key=[APIKEY]"
         )
-        delay = int(getattr(self, "_refresh_delay", 0) or 0)
-        if delay > 0:
-            logger.info(f"[MediaServerManager] 延迟 {delay} 秒后刷新媒体库...")
-            with self._refresh_lock:
-                self._pending_items.append(item)
-            if not debounce_delay(delay):
-                return
-            with self._refresh_lock:
-                items = list(self._pending_items)
-                self._pending_items = []
-        else:
-            items = [item]
-
-        for name, service in services.items():
-            inst = service.instance
-            if hasattr(inst, "refresh_library_by_items"):
-                inst.refresh_library_by_items(items)
-            elif hasattr(inst, "refresh_root_library"):
-                inst.refresh_root_library()
-            else:
-                logger.warning(f"[MediaServerManager] {name} 不支持刷新")
+        if parent_id:
+            url += f"&ParentId={parent_id}"
+        data = self._extract_json(inst.get_data(url=url))
+        if not data:
+            return []
+        items = data.get("Items") or []
+        ids: List[str] = []
+        for item in items:
+            if not isinstance(item, dict):
+                continue
+            item_id = item.get("Id")
+            if not item_id:
+                continue
+            created = self._parse_iso_datetime(item.get("DateCreated"))
+            if created is not None and created < cutoff:
+                break
+            ids.append(str(item_id))
+        return ids
 
     def run_meta_refresh(self) -> None:
-        """执行媒体库元数据刷新（支持 missing/full 模式与指定媒体库名称）。"""
+        """执行媒体库元数据刷新（支持最近 N 天入库或全库、missing/full 模式与指定媒体库）。"""
         if not self._enabled:
             return
         services = self._services()
         if not services:
             return
-        raw_libs = getattr(self, "_meta_refresh_libraries", "")
-        if isinstance(raw_libs, list):
-            target_libs = {str(x).strip().casefold() for x in raw_libs if str(x).strip()}
-        else:
-            target_libs = {
-                x.strip().casefold()
-                for x in str(raw_libs or "").split(",")
-                if x.strip()
-            }
+        target_libs = self._parse_target_libs(getattr(self, "_meta_refresh_libraries", ""))
+        scope = str(getattr(self, "_meta_refresh_scope", "recent") or "recent").lower()
+        days = max(1, int(getattr(self, "_meta_refresh_days", 3) or 3))
+        cutoff = datetime.now(timezone.utc) - timedelta(days=days)
         full_mode = str(getattr(self, "_meta_refresh_mode", "missing") or "missing").lower() == "full"
+        mode_str = "FullRefresh" if full_mode else "Default"
+        rep_str = "true" if full_mode else "false"
+
         for name, service in services.items():
             inst = service.instance
             try:
@@ -149,10 +146,34 @@ class MediaServerManager(MediaServerNotifyCore, _PluginBase):
                             continue
                         if target_libs and str(lib_name).strip().casefold() not in target_libs:
                             continue
-                        matched.append((lib_id, lib_name))
+                        matched.append((str(lib_id), str(lib_name)))
+
+                    if target_libs and not matched:
+                        continue
+
+                    if scope == "recent" and hasattr(inst, "get_data"):
+                        item_ids: List[str] = []
+                        seen: set[str] = set()
+                        parent_ids = [lib_id for lib_id, _ in matched] if target_libs else [None]
+                        for pid in parent_ids:
+                            for item_id in self._collect_recent_item_ids(inst, cutoff, parent_id=pid):
+                                if item_id not in seen:
+                                    seen.add(item_id)
+                                    item_ids.append(item_id)
+                        for item_id in item_ids:
+                            url = (
+                                f"[HOST]Items/{item_id}/Refresh?Recursive=true"
+                                f"&MetadataRefreshMode={mode_str}&ImageRefreshMode={mode_str}"
+                                f"&ReplaceAllMetadata={rep_str}&ReplaceAllImages={rep_str}&api_key=[APIKEY]"
+                            )
+                            inst.post_data(url=url)
+                        logger.info(
+                            f"[MediaServerManager] 已触发 {name} 最近 {days} 天入库条目元数据刷新: "
+                            f"共 {len(item_ids)} 项 (mode={self._meta_refresh_mode})"
+                        )
+                        continue
+
                     if matched:
-                        mode_str = "FullRefresh" if full_mode else "Default"
-                        rep_str = "true" if full_mode else "false"
                         for lib_id, lib_name in matched:
                             url = (
                                 f"[HOST]Items/{lib_id}/Refresh?Recursive=true"
@@ -160,8 +181,12 @@ class MediaServerManager(MediaServerNotifyCore, _PluginBase):
                                 f"&ReplaceAllMetadata={rep_str}&ReplaceAllImages={rep_str}&api_key=[APIKEY]"
                             )
                             inst.post_data(url=url)
-                            logger.info(f"[MediaServerManager] 已触发 {name}「{lib_name}」元数据刷新 (mode={self._meta_refresh_mode})")
+                            logger.info(
+                                f"[MediaServerManager] 已触发 {name}「{lib_name}」元数据刷新 "
+                                f"(mode={self._meta_refresh_mode})"
+                            )
                         continue
+
                 if hasattr(inst, "refresh_root_library"):
                     inst.refresh_root_library()
                     logger.info(f"[MediaServerManager] 已触发 {name} 根媒体库刷新")
@@ -188,17 +213,6 @@ class MediaServerManager(MediaServerNotifyCore, _PluginBase):
             logger.debug(f"读取媒体服务器实例失败：{error}")
             return {}
 
-    def _service_allowed(self, info: Any) -> bool:
-        services = self._services(getattr(info, "channel", None))
-        server_name = getattr(info, "server_name", None)
-        return bool(services and (not server_name or server_name in services))
-
-    def _service(self, server_name: Optional[str], channel: Optional[str] = None) -> Any:
-        services = self._services(channel)
-        if server_name and server_name in services:
-            return services[server_name]
-        return next(iter(services.values()), None)
-
     def _discover_libraries(self) -> List[Dict[str, Any]]:
         records: List[Dict[str, Any]] = []
         for server_name, service_info in self._services().items():
@@ -218,113 +232,5 @@ class MediaServerManager(MediaServerNotifyCore, _PluginBase):
         return records
 
     @staticmethod
-    def _names(values: Any, limit: int = 5) -> str:
-        if not isinstance(values, list):
-            return str(values or "")
-        names = []
-        for value in values[:limit]:
-            if isinstance(value, dict):
-                name = value.get("name") or value.get("iso_3166_1")
-            else:
-                name = value
-            if name:
-                names.append(str(name))
-        return "、".join(names)
-
-    def _resolve_identity(self, info: Any) -> Tuple[Optional[MediaSource], Optional[str]]:
-        source, media_id = resolve_media_identity(media=info)
-        if source and media_id:
-            return source, str(media_id)
-        # 删除后已无法回查条目，直接使用 Webhook 保留的 ProviderIds。
-        provider_ids = self._raw_item(info).get("ProviderIds") or {}
-        if isinstance(provider_ids, dict) and provider_ids.get("Tmdb"):
-            return MediaSource.TMDB, str(provider_ids["Tmdb"])
-        item_path = getattr(info, "item_path", None)
-        if item_path:
-            source, media_id = resolve_media_identity(media=MetaInfoPath(Path(str(item_path))))
-            if source and media_id:
-                return source, str(media_id)
-        service_info = self._service(
-            getattr(info, "server_name", None), getattr(info, "channel", None)
-        )
-        item_id = getattr(info, "item_id", None)
-        if service_info and item_id:
-            try:
-                media_item = service_info.instance.get_iteminfo(item_id)
-                source, media_id = resolve_media_identity(media=media_item)
-                if source and media_id:
-                    return source, str(media_id)
-            except Exception as error:
-                logger.debug(f"从媒体服务器解析媒体身份失败：{error}")
-        return None, None
-
-    def _enrich_context(self, info: Any, context: Dict[str, Any]) -> None:
-        action = str(context.get("_action") or "")
-        if context.get("ip") and self._field_enabled(action, "ip"):
-            try:
-                location = WebUtils.get_location(str(context["ip"]))
-                if location:
-                    context["ip"] = merge_ip_location(context["ip"], location)
-            except Exception as error:
-                logger.debug(f"查询 IP 归属地失败：{error}")
-
-        if action in {"auth_success", "auth_failed", "test"}:
-            return
-
-        source, media_id = self._resolve_identity(info)
-        if not source or not media_id:
-            return
-        context["media_source"] = source.value if hasattr(source, "value") else str(source)
-        context["media_id"] = media_id
-        if source != MediaSource.TMDB:
-            return
-        kind = MediaType.MOVIE if str(getattr(info, "item_type", "")) == "MOV" else MediaType.TV
-        context["tmdb_url"] = (
-            f"https://www.themoviedb.org/movie/{media_id}"
-            if kind == MediaType.MOVIE else f"https://www.themoviedb.org/tv/{media_id}"
-        )
-        pref_img = str(getattr(self, "_image_type", "auto") or "auto").lower()
-        if pref_img == "poster":
-            tmdb_img_types = (MediaImageType.Poster, MediaImageType.Backdrop)
-        elif pref_img == "backdrop":
-            tmdb_img_types = (MediaImageType.Backdrop, MediaImageType.Poster)
-        else:
-            tmdb_img_types = (MediaImageType.Poster,) if kind == MediaType.MOVIE else (
-                MediaImageType.Backdrop, MediaImageType.Poster,
-            )
-        self._enrich_tmdb_image(
-            info, context, media_id, kind,
-            image_types=tmdb_img_types,
-        )
-        if not any(self._field_enabled(action, field) for field in (
-            "rating", "region", "actors", "overview",
-        )):
-            return
-
-        # TMDB ID 指向剧集本身，通知标题也应始终使用剧名。
-        # 不再用季详情覆盖剧集标题，否则会显示成“第 1 季”。
-        tmdb = self.chain.tmdb_info(tmdbid=media_id, mtype=kind) or {}
-        title = tmdb.get("title") or tmdb.get("name")
-        year = str(tmdb.get("release_date") or tmdb.get("first_air_date") or "")[:4]
-        context["title"] = title or context["title"]
-        context["year"] = year or context["year"]
-        context["display_name"] = (
-            f"{context['title']} ({context['year']})" if context.get("year") else context["title"]
-        )
-        context["overview"] = context.get("overview") or tmdb.get("overview") or ""
-        vote = tmdb.get("vote_average")
-        if vote not in (None, "", 0):
-            context["rating"] = f"{float(vote):.1f}/10"
-        credits = tmdb.get("credits") or {}
-        context["actors"] = self._names(credits.get("cast") if isinstance(credits, dict) else [], 5)
-        context["region"] = self._names(
-            tmdb.get("production_countries") or tmdb.get("origin_country") or [], 3
-        )
-
-    @staticmethod
     def _log_debug(message: str) -> None:
         logger.debug(message)
-
-    @staticmethod
-    def _log_error(message: str) -> None:
-        logger.error(message, exc_info=True)

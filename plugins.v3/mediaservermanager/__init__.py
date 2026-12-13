@@ -26,7 +26,7 @@ class MediaServerManager(MediaServerNotifyCore, _PluginBase):
     plugin_name = "媒体库管理"
     plugin_desc = "媒体库通知（自定义模板预览）、入库自动刷新海报墙与定时元数据刷新。"
     plugin_icon = "mediaplay.png"
-    plugin_version = "3.0.4"
+    plugin_version = "3.0.5"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "mediaservermanager_"
@@ -63,7 +63,9 @@ class MediaServerManager(MediaServerNotifyCore, _PluginBase):
         event_info: dict = getattr(event, "event_data", None) or {}
         if not event_info:
             return
-        services = self._services()
+        services = self._services(
+            name_filters=getattr(self, "_refresh_mediaservers", None) or self._mediaservers or None
+        )
         if not services:
             return
         transferinfo: TransferInfo = event_info.get("transferinfo")
@@ -123,7 +125,9 @@ class MediaServerManager(MediaServerNotifyCore, _PluginBase):
         """执行媒体库元数据刷新（支持 missing/full 模式与指定媒体库名称）。"""
         if not self._enabled:
             return
-        services = self._services()
+        services = self._services(
+            name_filters=getattr(self, "_meta_refresh_mediaservers", None) or self._mediaservers or None
+        )
         if not services:
             return
         raw_libs = getattr(self, "_meta_refresh_libraries", "")
@@ -178,11 +182,16 @@ class MediaServerManager(MediaServerNotifyCore, _PluginBase):
             logger.debug(f"读取媒体服务器配置失败：{error}")
             return []
 
-    def _services(self, channel: Optional[str] = None) -> dict:
+    def _services(self, channel: Optional[str] = None, name_filters: Optional[List[str]] = None) -> dict:
         try:
+            resolved_filters = (
+                name_filters
+                if name_filters is not None
+                else (getattr(self, "_notify_mediaservers", None) or self._mediaservers or None)
+            )
             return MediaServerHelper().get_services(
                 type_filter=channel,
-                name_filters=self._mediaservers or None,
+                name_filters=resolved_filters,
             ) or {}
         except Exception as error:
             logger.debug(f"读取媒体服务器实例失败：{error}")

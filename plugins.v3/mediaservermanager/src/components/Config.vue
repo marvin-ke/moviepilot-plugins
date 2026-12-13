@@ -59,7 +59,11 @@ const metaRefreshLibrariesModel = computed({
       : []
   },
 })
-const previewRows = computed(() => buildPreviewRows(activeFields.value, previewSample, draft.value.mediaservers?.[0]))
+const previewRows = computed(() => buildPreviewRows(
+  activeFields.value,
+  previewSample,
+  draft.value.notify_mediaservers?.[0] || draft.value.mediaservers?.[0],
+))
 const showsMedia = computed(() => !['auth_success', 'auth_failed', 'test'].includes(activeAction.value))
 const previewHeading = computed(() => activeAction.value === 'library_added'
   ? `已入库 ${previewSample.fileCount} 个文件`
@@ -226,7 +230,7 @@ function enabledFieldCount(action) {
             <div class="field-value">
               <VSelect
                 v-if="row.key === 'server'"
-                v-model="draft.mediaservers"
+                v-model="draft.notify_mediaservers"
                 :items="serverOptions"
                 item-title="title"
                 item-value="value"
@@ -277,11 +281,11 @@ function enabledFieldCount(action) {
             persistent-hint
           />
           <VSelect
-            v-model="draft.mediaservers"
+            v-model="draft.refresh_mediaservers"
             :items="serverOptions"
             item-title="title"
             item-value="value"
-            label="目标媒体服务器（与通知共用）"
+            label="目标媒体服务器"
             placeholder="未选择时作用于全部"
             multiple
             chips
@@ -337,19 +341,35 @@ function enabledFieldCount(action) {
             persistent-hint
           />
         </div>
-        <VCombobox
-          v-model="metaRefreshLibrariesModel"
-          :items="libraryOptions"
-          label="指定媒体库名称（可选）"
-          placeholder="留空则刷新上方所选服务器下的全部媒体库"
-          multiple
-          chips
-          closable-chips
-          clearable
-          variant="outlined"
-          hint="直接下拉勾选媒体库，也可手动输入后回车添加；留空刷新全部媒体库"
-          persistent-hint
-        />
+        <div class="settings-grid">
+          <VSelect
+            v-model="draft.meta_refresh_mediaservers"
+            :items="serverOptions"
+            item-title="title"
+            item-value="value"
+            label="目标媒体服务器"
+            placeholder="未选择时作用于全部"
+            multiple
+            chips
+            closable-chips
+            clearable
+            variant="outlined"
+            hide-details
+          />
+          <VCombobox
+            v-model="metaRefreshLibrariesModel"
+            :items="libraryOptions"
+            label="指定媒体库名称（可选）"
+            placeholder="留空则刷新上方所选服务器下的全部媒体库"
+            multiple
+            chips
+            closable-chips
+            clearable
+            variant="outlined"
+            hint="直接下拉勾选媒体库，也可手动输入后回车添加；留空刷新全部媒体库"
+            persistent-hint
+          />
+        </div>
         <div class="info-panel" role="note">
           <VIcon class="info-panel__icon" icon="mdi-information-outline" size="20" />
           <div class="info-panel__content">面向 Emby / Jellyfin 调用库级元数据刷新接口（Plex 将触发根库刷新），适合定期补全缺失海报、剧集简介或重新识别 NFO。</div>
@@ -403,9 +423,9 @@ function enabledFieldCount(action) {
             </div>
 
             <div class="setting-block">
-              <label>媒体服务器</label>
+              <label>通知媒体服务器</label>
               <VSelect
-                v-model="draft.mediaservers"
+                v-model="draft.notify_mediaservers"
                 :items="serverOptions"
                 item-title="title"
                 item-value="value"
@@ -417,7 +437,7 @@ function enabledFieldCount(action) {
                 variant="outlined"
                 hide-details
               />
-              <small>选择接收通知与执行刷新的 Emby / Jellyfin / Plex 实例。</small>
+              <small>仅作用于「通知」板块；入库刷新与元数据刷新请在各自标签页单独选择。</small>
             </div>
           </div>
 
@@ -498,12 +518,12 @@ h1 { margin: 3px 0 4px; font-size: clamp(28px, 4vw, 38px); line-height: 1.15; le
 .editor-heading h2 { margin: 0; font-size: 19px; line-height: 1.3; }
 .editor-heading p { margin: 4px 0 0; color: rgba(var(--v-theme-on-surface), .58); font-size: 13px; }
 .field-count { flex: none; color: rgba(var(--v-theme-on-surface), .54); font-size: 12px; }
-.editor-workspace { display: grid; grid-template-columns: minmax(320px, .85fr) minmax(440px, 1.15fr); align-items: start; gap: 18px; margin-top: 18px; }
+.editor-workspace { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 20px; margin-top: 18px; }
 .preview-pane, .fields-pane { min-width: 0; }
-.preview-pane { position: sticky; top: 12px; max-height: calc(100vh - 100px); overflow-y: auto; scrollbar-width: thin; }
+.preview-pane { display: flex; flex-direction: column; align-items: flex-start; }
 .preview-controls { margin-bottom: 10px; }
 .preview-controls strong { font-size: 14px; }
-.notification-card { overflow: hidden; border: 1px solid rgba(255, 255, 255, .06); border-radius: 11px; background: #202020; color: #f1f1f1; }
+.notification-card { width: 100%; max-width: 440px; overflow: hidden; border: 1px solid rgba(255, 255, 255, .06); border-radius: 11px; background: #202020; color: #f1f1f1; }
 .notification-card__banner { display: block; width: 100%; aspect-ratio: 2.35; object-fit: cover; }
 .notification-card__body { padding: 17px 18px 19px; }
 .notification-card__heading { display: flex; align-items: baseline; gap: 8px; font-size: 20px; line-height: 1.35; }
@@ -559,11 +579,6 @@ h1 { margin: 3px 0 4px; font-size: clamp(28px, 4vw, 38px); line-height: 1.15; le
 .webhook-guide span code { display: inline; margin: 0; padding: 0; background: transparent; }
 .settings-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .settings-grid--test { align-items: center; }
-@media (max-width: 1100px) {
-  .editor-workspace { grid-template-columns: minmax(0, 1fr); }
-  .preview-pane { position: static; max-height: none; }
-  .notification-card { max-width: 600px; }
-}
 @media (max-width: 900px) {
   .workspace { grid-template-columns: minmax(210px, 240px) minmax(0, 1fr); }
   .event-item__copy small { display: none; }

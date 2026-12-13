@@ -103,11 +103,6 @@ function enabledFieldCount(action) {
 <template>
   <div class="notify-config">
     <header class="page-header">
-      <div>
-        <div class="eyebrow">MEDIA LIBRARY MANAGER</div>
-        <h1>媒体库管理</h1>
-        <p>统一配置媒体库通知、入库自动刷新与定时元数据刷新。</p>
-      </div>
       <div class="section-tabs" role="tablist" aria-label="功能板块">
         <button
           type="button"
@@ -449,7 +444,7 @@ function enabledFieldCount(action) {
 
 <style scoped>
 .notify-config { --surface-soft: rgba(var(--v-theme-on-surface), .045); --line: rgba(var(--v-border-color), .18); padding: 8px 4px 4px; color: rgb(var(--v-theme-on-surface)); }
-.page-header { display: flex; align-items: center; justify-content: space-between; gap: 20px; margin-bottom: 24px; flex-wrap: wrap; }
+.page-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 16px; flex-wrap: wrap; }
 .section-tabs { display: inline-flex; align-items: center; gap: 8px; padding: 5px; border: 1px solid var(--line); border-radius: 14px; background: rgb(var(--v-theme-surface)); }
 .section-tab { display: inline-flex; align-items: center; gap: 7px; padding: 9px 18px; border: 0; border-radius: 10px; background: transparent; color: rgba(var(--v-theme-on-surface), .72); font-size: 14px; font-weight: 600; cursor: pointer; transition: all .15s ease; }
 .section-tab:hover { background: var(--surface-soft); color: rgb(var(--v-theme-on-surface)); }
@@ -458,7 +453,7 @@ function enabledFieldCount(action) {
 .eyebrow, .dialog-kicker { color: rgb(var(--v-theme-primary)); font-size: 11px; font-weight: 750; letter-spacing: .13em; }
 h1 { margin: 3px 0 4px; font-size: clamp(28px, 4vw, 38px); line-height: 1.15; letter-spacing: -.035em; }
 .page-header p { margin: 0; color: rgba(var(--v-theme-on-surface), .62); }
-.settings-button { margin-top: 8px; }
+.settings-button { margin-top: 0; }
 .workspace { display: grid; grid-template-columns: minmax(230px, 250px) minmax(0, 1fr); gap: 16px; align-items: start; }
 .event-sidebar, .content-editor { min-width: 0; border: 1px solid var(--line); border-radius: 16px; background: rgb(var(--v-theme-surface)); }
 .event-sidebar { padding: 14px 10px; }

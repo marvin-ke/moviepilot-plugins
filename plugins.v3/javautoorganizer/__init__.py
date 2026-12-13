@@ -100,7 +100,7 @@ class JavAutoOrganizer(_PluginBase):
     plugin_name = "番号刮削与整理"
     plugin_desc = "自动识别、多源刮削、本地/115 整理入库。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavOrganizerTGBot.png"
-    plugin_version = "3.0.79"
+    plugin_version = "3.0.80"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "javautoorganizer_"
@@ -7064,17 +7064,31 @@ class JavAutoOrganizer(_PluginBase):
             return _col(
                 {
                     "component": "div",
-                    "props": {"class": "d-flex align-center", "title": tip, "style": "cursor: help;"},
+                    "props": {"class": "d-flex align-center"},
                     "content": [
                         {"component": "VSwitch", "props": sw_props},
                         {
-                            "component": "VIcon",
-                            "props": {
-                                "icon": "mdi-help-circle-outline",
-                                "size": "16",
-                                "color": "medium-emphasis",
-                                "class": "ms-1",
-                            },
+                            "component": "span",
+                            "props": {"class": "d-inline-flex align-center ms-1", "title": tip, "style": "cursor: help;"},
+                            "content": [
+                                {
+                                    "component": "VIcon",
+                                    "props": {
+                                        "icon": "mdi-help-circle-outline",
+                                        "size": "16",
+                                        "color": "medium-emphasis",
+                                        "title": tip,
+                                    },
+                                },
+                                {
+                                    "component": "VTooltip",
+                                    "props": {
+                                        "activator": "parent",
+                                        "location": "top",
+                                        "text": tip,
+                                    },
+                                },
+                            ],
                         },
                     ],
                 },
@@ -8201,72 +8215,53 @@ class JavAutoOrganizer(_PluginBase):
                 "component": "VForm",
                 "content": [
                     {
-                        "component": "VRow",
-                        "props": {"align": "start"},
+                        "component": "VCard",
+                        "props": {"variant": "outlined", "rounded": "lg", "class": "mb-3 px-2 py-1"},
                         "content": [
                             {
-                                "component": "VCol",
-                                "props": {"cols": 12, "md": 3},
+                                "component": "VTabs",
+                                "props": {
+                                    "model": "_tabs",
+                                    "color": "primary",
+                                    "density": "compact",
+                                    "showArrows": True,
+                                    "alignTabs": "start",
+                                },
                                 "content": [
                                     {
-                                        "component": "VCard",
-                                        "props": {"variant": "outlined", "rounded": "lg", "class": "pa-3"},
-                                        "content": [
-                                            {"component": "div", "props": {"class": "text-caption text-medium-emphasis font-weight-medium px-3 pb-2"}, "text": "设置导航"},
-                                            {
-                                                "component": "VTabs",
-                                                "props": {
-                                                    "model": "_tabs",
-                                                    "direction": "vertical",
-                                                    "color": "primary",
-                                                    "density": "comfortable",
-                                                    "hideSlider": True,
-                                                },
-                                                "content": [
-                                                    {
-                                                        "component": "VTab",
-                                                        "props": {
-                                                            "value": val,
-                                                            "prependIcon": icon,
-                                                            "rounded": "lg",
-                                                            "class": "justify-start mb-1 text-none",
-                                                            "style": "letter-spacing: normal;",
-                                                        },
-                                                        "text": title,
-                                                    }
-                                                    for val, title, icon in nav_tabs
-                                                ],
-                                            },
-                                        ],
+                                        "component": "VTab",
+                                        "props": {
+                                            "value": val,
+                                            "prependIcon": icon,
+                                            "rounded": "lg",
+                                            "class": "text-none px-3",
+                                            "style": "letter-spacing: normal;",
+                                        },
+                                        "text": title,
                                     }
+                                    for val, title, icon in nav_tabs
                                 ],
-                            },
-                            {
-                                "component": "VCol",
-                                "props": {"cols": 12, "md": 9},
-                                "content": [
-                                    {
-                                        "component": "VCard",
-                                        "props": {"variant": "outlined", "rounded": "lg", "class": "pa-5"},
-                                        "content": [
-                                            {
-                                                "component": "VWindow",
-                                                "props": {"model": "_tabs"},
-                                                "content": [
-                                                    {
-                                                        "component": "VWindowItem",
-                                                        "props": {"value": val},
-                                                        "content": tab_contents[val],
-                                                    }
-                                                    for val, _, _ in nav_tabs
-                                                ],
-                                            }
-                                        ],
-                                    }
-                                ],
-                            },
+                            }
                         ],
-                    }
+                    },
+                    {
+                        "component": "VCard",
+                        "props": {"variant": "outlined", "rounded": "lg", "class": "pa-4"},
+                        "content": [
+                            {
+                                "component": "VWindow",
+                                "props": {"model": "_tabs"},
+                                "content": [
+                                    {
+                                        "component": "VWindowItem",
+                                        "props": {"value": val},
+                                        "content": tab_contents[val],
+                                    }
+                                    for val, _, _ in nav_tabs
+                                ],
+                            }
+                        ],
+                    },
                 ],
             }
         ], {

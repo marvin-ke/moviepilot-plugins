@@ -53,6 +53,7 @@ from .cloud115 import (
     is_disposable_cloud_entry,
     is_junk_ad_file,
 )
+from .dict_pack import DEFAULT_DICT_PACK_BASE_URL, TranslationDictPack
 from .models import ActorInfo, JavMetadata, ParsedFile, SubtitleResult
 from .mteam import MTeamClient, MTeamRateLimitError, MTeamStore, detect_mteam_features, is_torrent_free
 from .nfo import write_nfo
@@ -99,7 +100,7 @@ class JavAutoOrganizer(_PluginBase):
     plugin_name = "番号刮削与整理"
     plugin_desc = "自动识别、多源刮削、本地/115 整理入库。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavOrganizerTGBot.png"
-    plugin_version = "3.0.76"
+    plugin_version = "3.0.77"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "javautoorganizer_"
@@ -114,6 +115,7 @@ class JavAutoOrganizer(_PluginBase):
         self._data_dir = Path("/config/plugins/JavOrganizer")
         self._history_db = self._data_dir / "history.db"
         self._scraper: Optional[ScraperEngine] = None
+        self._dict_pack: Optional[TranslationDictPack] = None
         self._translator: Optional[Translator] = None
         self._sub_finder: Optional[SubtitleFinder] = None
         self._watcher: Optional[Cloud115Watcher] = None
@@ -129,6 +131,7 @@ class JavAutoOrganizer(_PluginBase):
         self._rescue_exec_lock = threading.Lock()
         self._stranded_rescue_lock = threading.Lock()
         self._manual_rescrape_lock = threading.Lock()
+        self._dict_pack_lock = threading.Lock()
         self._batch_retranslate_lock = threading.Lock()
         self._batch_retranslate_status: Dict[str, Any] = {"running": False}
         self._manual_rescrape_status: Dict[str, Any] = {"running": False}
@@ -178,6 +181,13 @@ class JavAutoOrganizer(_PluginBase):
             javdb_cookie=str(cfg.get("javdb_cookie", "") or "").strip(),
             enabled_sources=list(sources_raw),
         )
+        self._dict_pack = TranslationDictPack(
+            cache_dir=self._data_dir / "translations",
+            enabled=bool(cfg.get("dict_pack_enabled", False)),
+            base_url=str(cfg.get("dict_pack_url", "") or "").strip(),
+            proxy=proxy or None,
+            use_mp_proxy=use_mp_proxy,
+        )
         self._translator = Translator(
             provider=str(cfg.get("ai_provider", "gemini") or "gemini"),
             api_key=str(cfg.get("ai_api_key", "") or ""),
@@ -186,6 +196,7 @@ class JavAutoOrganizer(_PluginBase):
             proxy=proxy or None,
             use_mp_proxy=use_mp_proxy,
             plot_translate_mode=str(cfg.get("plot_translate_mode", "follow_ai") or "follow_ai"),
+            dict_pack=self._dict_pack,
         )
         self._sub_finder = SubtitleFinder(
             local_sub_dir=str(cfg.get("local_sub_dir", "") or "").strip(),
@@ -282,6 +293,14 @@ class JavAutoOrganizer(_PluginBase):
                 f"JavOrganizer 已启用 | 目标存储={self._target_storage()} | 默认目标目录={self._default_target_root()} | "
                 f"AI={self._translator.provider}:{self._translator.model}"
             )
+            if bool(cfg.get("dict_pack_sync_now", False)):
+                cfg["dict_pack_sync_now"] = False
+                self._config = cfg
+                self.update_config(cfg)
+                threading.Thread(target=self.run_sync_dict_pack, kwargs={"force": True}, daemon=True).start()
+            elif self._dict_pack and self._dict_pack.enabled and not self._dict_pack.is_ready():
+                threading.Thread(target=self.run_sync_dict_pack, kwargs={"force": False}, daemon=True).start()
+
             if bool(cfg.get("local_watch_run_once", False)):
                 cfg["local_watch_run_once"] = False
                 self._config = cfg
@@ -576,6 +595,14 @@ class JavAutoOrganizer(_PluginBase):
                 "summary": "115 批量离线任务管理（查询状态/导入/启动/暂停/重置）",
                 "description": "支持 action=status|start|pause|reset|import；支持 ed2k/磁力去重与分批防风控调度",
             },
+            {
+                "path": "/dict_pack",
+                "endpoint": self.api_dict_pack,
+                "methods": ["GET", "POST"],
+                "auth": "bear",
+                "summary": "离线翻译词典包状态、拉取更新与查询测试",
+                "description": "支持 action=status|sync|lookup；从 JavHub translations 分支增量拉取女优/分类/片商/厂牌/标题翻译包并本地 SHA-256 校验缓存",
+            },
         ]
 
     def get_service(self) -> List[Dict[str, Any]]:
@@ -648,6 +675,16 @@ class JavAutoOrganizer(_PluginBase):
                     "trigger": IntervalTrigger(minutes=15),
                     "func": self.run_stranded_rescue,
                     "kwargs": {},
+                }
+            )
+        if bool(self._config.get("dict_pack_enabled", False)) and bool(self._config.get("dict_pack_auto_update", True)):
+            services.append(
+                {
+                    "id": "JavOrganizerDictPackUpdate",
+                    "name": "离线翻译词典包定时更新",
+                    "trigger": IntervalTrigger(hours=24),
+                    "func": self.run_sync_dict_pack,
+                    "kwargs": {"force": False},
                 }
             )
         return services
@@ -1497,6 +1534,9 @@ class JavAutoOrganizer(_PluginBase):
             self._scraper.save_cache(meta)
             return meta
 
+        dp = getattr(self, "_dict_pack", None)
+        dict_changed = bool(dp and dp.enabled and dp.apply_to_metadata(meta))
+
         import re as _re
         has_kana = bool(_re.search(r"[\u3040-\u30ff]", meta.title_zh or ""))
         plot_mode = getattr(self._translator, "plot_translate_mode", "follow_ai")
@@ -1522,6 +1562,8 @@ class JavAutoOrganizer(_PluginBase):
                         meta.title_zh = self._translator.translate_text(src_title, kind="title") or meta.title_zh
                     if need_plot_zh:
                         meta.plot_zh = self._translator.translate_plot(meta.plot) or meta.plot_zh
+            self._scraper.save_cache(meta)
+        elif dict_changed:
             self._scraper.save_cache(meta)
         return meta
 
@@ -3948,6 +3990,9 @@ class JavAutoOrganizer(_PluginBase):
         old_title = meta.display_title
         src_title = meta.original_title or meta.title
         if parsed.category != "domestic":
+            dp = getattr(self, "_dict_pack", None)
+            if dp and dp.enabled:
+                dp.apply_to_metadata(meta)
             if src_title:
                 meta.title_zh = self._translator.translate_text(src_title, kind="title") or meta.title_zh
             if getattr(self._translator, "plot_translate_mode", "follow_ai") == "off":
@@ -6570,6 +6615,9 @@ class JavAutoOrganizer(_PluginBase):
                     err_reason = getattr(self._translator, "last_ai_error", "") or "AI 拦截"
                     logger.warning(f"[JavOrganizer] 批量重译降级 Google 翻译 ({u_num}): {err_reason}")
 
+                dp = getattr(self, "_dict_pack", None)
+                if parsed.category != "domestic" and dp and dp.enabled:
+                    dp.apply_to_metadata(meta)
                 meta.title_zh = title_zh
                 if getattr(self._translator, "plot_translate_mode", "follow_ai") == "off":
                     meta.plot_zh = ""
@@ -6801,6 +6849,70 @@ class JavAutoOrganizer(_PluginBase):
                 res["imported"] = imported
             return res
         return {"success": False, "message": f"未知 action: {act}"}
+
+    def run_sync_dict_pack(self, force: bool = False) -> Dict[str, Any]:
+        dp = getattr(self, "_dict_pack", None)
+        if not dp:
+            return {"ok": False, "error": "离线词典包管理器未初始化"}
+        lock = getattr(self, "_dict_pack_lock", None)
+        if lock is None:
+            lock = threading.Lock()
+            self._dict_pack_lock = lock
+        with lock:
+            res = dp.sync(force=bool(force))
+        if res.get("ok"):
+            if res.get("updated"):
+                counts = res.get("counts") or {}
+                logger.info(
+                    f"[JavOrganizer] 离线翻译词典包同步完成: 版本={res.get('version')} | "
+                    f"女优={counts.get('actresses', 0)}, 分类={counts.get('categories', 0)}, "
+                    f"片商={counts.get('makers', 0)}, 厂牌={counts.get('labels', 0)}, 标题={counts.get('titles', 0)}"
+                )
+            else:
+                logger.debug(f"[JavOrganizer] 离线翻译词典包已是最新: {res.get('version')}")
+        else:
+            logger.warning(f"[JavOrganizer] 离线翻译词典包同步失败: {res.get('error')}")
+        return res
+
+    def api_dict_pack(
+        self,
+        action: str = "status",
+        force: bool = False,
+        kind: str = "actress",
+        q: str = "",
+    ) -> Dict[str, Any]:
+        if not getattr(self, "_dict_pack", None):
+            self.init_plugin(getattr(self, "_config", {}) or {})
+        dp = getattr(self, "_dict_pack", None)
+        act = str(action or "status").strip().lower()
+        if act == "sync":
+            return self.run_sync_dict_pack(force=bool(force))
+        if act == "lookup":
+            if not dp:
+                return {"ok": False, "error": "词典包未初始化"}
+            k = str(kind or "actress").strip().lower()
+            fn_map = {
+                "actress": dp.lookup_actress,
+                "actresses": dp.lookup_actress,
+                "category": dp.lookup_category,
+                "categories": dp.lookup_category,
+                "genre": dp.lookup_category,
+                "maker": dp.lookup_maker,
+                "makers": dp.lookup_maker,
+                "studio": dp.lookup_maker,
+                "label": dp.lookup_label,
+                "labels": dp.lookup_label,
+                "title": dp.lookup_title,
+                "titles": dp.lookup_title,
+            }
+            fn = fn_map.get(k)
+            if not fn:
+                return {"ok": False, "error": f"不支持的 kind: {kind}"}
+            if not dp.enabled:
+                return {"ok": False, "error": "离线翻译词典包未启用，请先在插件设置中开启"}
+            return {"ok": True, "kind": k, "query": q, "result": fn(q)}
+        st = dp.get_status() if dp else {"enabled": False, "ready": False}
+        return {"ok": True, **st}
 
     # ------------------------------------------------------------------
     # Dynamic 115 directory options for UI form
@@ -7119,8 +7231,29 @@ class JavAutoOrganizer(_PluginBase):
             ),
         ]
 
+        dp = getattr(self, "_dict_pack", None)
+        dp_status = dp.get_status() if dp else {}
+        dp_counts = dp_status.get("counts") or {}
+        if dp_status.get("ready"):
+            dp_alert_type = "success" if dp_status.get("enabled") else "info"
+            dp_alert_title = f"离线翻译词典已就绪（{'已启用' if dp_status.get('enabled') else '未启用'}） · 版本: {dp_status.get('version') or '未知'}"
+            dp_alert_text = (
+                f"SQLite 索引 ({float(dp_status.get('db_size_mb') or 0):.2f} MB) · "
+                f"女优 {dp_counts.get('actresses', 0)} · 分类 {dp_counts.get('categories', 0)} · "
+                f"片商 {dp_counts.get('makers', 0)} · 厂牌 {dp_counts.get('labels', 0)} · 标题 {dp_counts.get('titles', 0)}"
+                f"（最近同步: {dp_status.get('synced_at') or '-'}）"
+            )
+        else:
+            dp_alert_type = "warning" if dp_status.get("last_error") else "info"
+            dp_alert_title = "离线翻译词典包（JavHub translations 分支 · 尚未缓存）"
+            dp_alert_text = (
+                f"最近同步失败：{dp_status.get('last_error')}"
+                if dp_status.get("last_error")
+                else "开启下方「启用离线翻译词典包」后会自动拉取缓存约 9.2 万条女优/分类/片商/厂牌中文词典（零 API 消耗、免 GitHub Token）。"
+            )
+
         scrape_ai_tab_panel = [
-            *_section_header("刮削与翻译", "配置 Gemini / OpenAI 中文精译标题与剧情简介，以及 JavDB 登录凭据。"),
+            *_section_header("刮削与翻译", "配置 Gemini / OpenAI 中文精译标题与剧情简介、JavDB 凭据，以及可选离线中文词典包。"),
             _row(
                 _field(
                     "VSelect",
@@ -7153,6 +7286,34 @@ class JavAutoOrganizer(_PluginBase):
             ),
             _row(
                 _field("VTextField", "javdb_cookie", "JavDB Cookie（可选）", md=12, type="password", autocomplete="new-password", placeholder="仅需登录才可见的条目使用"),
+            ),
+            {"component": "VDivider", "props": {"class": "my-3"}},
+            {
+                "component": "VAlert",
+                "props": {
+                    "type": dp_alert_type,
+                    "variant": "tonal",
+                    "density": "compact",
+                    "class": "mb-3 text-body-2",
+                    "title": dp_alert_title,
+                },
+                "text": dp_alert_text,
+            },
+            _row(
+                _switch("dict_pack_enabled", "启用离线翻译词典包", md=4),
+                _switch("dict_pack_auto_update", "每24小时自动检查更新", md=4),
+                _switch("dict_pack_sync_now", "保存后立即拉取/更新", md=4),
+            ),
+            _row(
+                _field(
+                    "VTextField",
+                    "dict_pack_url",
+                    "词典包源地址（可选）",
+                    md=12,
+                    placeholder=DEFAULT_DICT_PACK_BASE_URL,
+                    hint="默认从 JavHub 公开 translations 分支拉取（仅非商业使用），本地缓存并支持 SHA-256 校验；可在 translations/overrides.json 自定义纠偏词条",
+                    persistentHint=True,
+                ),
             ),
             {"component": "VDivider", "props": {"class": "my-4"}},
             {
@@ -8020,6 +8181,10 @@ class JavAutoOrganizer(_PluginBase):
             "ai_api_key": "",
             "ai_base_url": "",
             "plot_translate_mode": "follow_ai",
+            "dict_pack_enabled": False,
+            "dict_pack_url": "",
+            "dict_pack_auto_update": True,
+            "dict_pack_sync_now": False,
             "watermark_enabled": True,
             "watermark_style": "pill_row",
             "watermark_position": "top_left",

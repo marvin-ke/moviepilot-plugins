@@ -26,7 +26,7 @@ class MediaServerManager(MediaServerNotifyCore, _PluginBase):
     plugin_name = "媒体库管理"
     plugin_desc = "媒体库通知（自定义模板预览）、入库自动刷新海报墙与定时元数据刷新。"
     plugin_icon = "mediaplay.png"
-    plugin_version = "3.0.2"
+    plugin_version = "3.0.3"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "mediaservermanager_"

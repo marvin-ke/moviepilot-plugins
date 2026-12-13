@@ -10,7 +10,7 @@ export default defineConfig({
   plugins: [
     vue(),
     federation({
-      name: 'MediaServerNotifyPlus',
+      name: 'MediaServerManager',
       filename: 'remoteEntry.js',
       exposes: {
         './Page': './src/components/Page.vue',

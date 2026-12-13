@@ -3,7 +3,7 @@ import { onMounted } from 'vue'
 
 defineProps({
   api: { type: Object, default: () => ({}) },
-  pluginId: { type: String, default: 'MediaServerNotifyPlus' },
+  pluginId: { type: String, default: 'MediaServerManager' },
 })
 const emit = defineEmits(['action', 'switch', 'close'])
 

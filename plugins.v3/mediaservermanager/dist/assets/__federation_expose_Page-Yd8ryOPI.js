@@ -17,7 +17,7 @@ const _sfc_main = {
   __name: 'Page',
   props: {
   api: { type: Object, default: () => ({}) },
-  pluginId: { type: String, default: 'MediaServerNotifyPlus' },
+  pluginId: { type: String, default: 'MediaServerManager' },
 },
   emits: ['action', 'switch', 'close'],
   setup(__props, { emit: __emit }) {

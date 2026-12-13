@@ -7,7 +7,7 @@ import previewBanner from '../assets/preview-fantasy-banner.jpg'
 const props = defineProps({
   initialConfig: { type: Object, default: () => ({}) },
   api: { type: Object, default: () => ({}) },
-  pluginId: { type: String, default: 'MediaServerNotifyPlus' },
+  pluginId: { type: String, default: 'MediaServerManager' },
   sourcePluginId: { type: String, default: '' },
   nativeSubscribe: { type: Function, default: null },
 })
@@ -29,7 +29,7 @@ watch(() => props.initialConfig, value => { draft.value = normalizeNotificationM
 onMounted(() => {
   emit('layout', { maxWidth: '92rem' })
   try {
-    const key = `mediaservernotifyplus:edit:${props.pluginId}`
+    const key = `mediaservermanager:edit:${props.pluginId}`
     const requestedAction = window.sessionStorage.getItem(key)
     window.sessionStorage.removeItem(key)
     if (actionOrder.includes(requestedAction)) openEditor(requestedAction)

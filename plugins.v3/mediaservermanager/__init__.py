@@ -16,16 +16,16 @@ from app.sdk.services import MediaServerHelper
 from .core import MediaServerNotifyCore, build_library_records, merge_ip_location
 
 
-class MediaServerNotifyPlus(MediaServerNotifyCore, _PluginBase):
+class MediaServerManager(MediaServerNotifyCore, _PluginBase):
     """支持按事件类型自定义字段的媒体服务器通知。"""
 
-    plugin_name = "媒体库通知"
+    plugin_name = "媒体库管理"
     plugin_desc = "极简配置可自定义的媒体库通知消息"
     plugin_icon = "mediaplay.png"
-    plugin_version = "3.1.6"
-    plugin_author = "changzhanghs"
-    author_url = "https://github.com/changzhanghs"
-    plugin_config_prefix = "mediaservernotifyplus_"
+    plugin_version = "3.0.1"
+    plugin_author = "marvin"
+    author_url = "https://github.com/marvin-ke"
+    plugin_config_prefix = "mediaservermanager_"
     plugin_order = 14
     auth_level = 1
 

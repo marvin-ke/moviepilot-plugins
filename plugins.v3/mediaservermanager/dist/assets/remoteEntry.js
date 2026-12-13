@@ -47,7 +47,7 @@ const currentImports = {};
          }
          
           if (dontAppendStylesToHead) {
-            const key = 'css__MediaServerNotifyPlus__' + exposeItemName;
+            const key = 'css__MediaServerManager__' + exposeItemName;
             window[key] = window[key] || [];
             window[key].push(href);
             return;

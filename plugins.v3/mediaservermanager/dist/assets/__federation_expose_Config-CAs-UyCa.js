@@ -279,6 +279,19 @@ const activeFields = computed(() => draft.value.field_configs?.[activeAction.val
 const activeMeta = computed(() => actionMeta(activeAction.value));
 const enabledTypes = computed(() => new Set(draft.value.types || []));
 const serverOptions = computed(() => draft.value._server_options || []);
+const libraryOptions = computed(() => draft.value._library_options || []);
+const metaRefreshLibrariesModel = computed({
+  get() {
+    const val = draft.value.meta_refresh_libraries;
+    if (Array.isArray(val)) return val.map(v => String(v || '').trim()).filter(Boolean)
+    return String(val || '').split(',').map(v => v.trim()).filter(Boolean)
+  },
+  set(next) {
+    draft.value.meta_refresh_libraries = Array.isArray(next)
+      ? next.map(v => String(v || '').trim()).filter(Boolean)
+      : [];
+  },
+});
 const previewRows = computed(() => buildPreviewRows(activeFields.value, previewSample, draft.value.mediaservers?.[0]));
 const showsMedia = computed(() => !['auth_success', 'auth_failed', 'test'].includes(activeAction.value));
 const previewHeading = computed(() => activeAction.value === 'library_added'
@@ -340,6 +353,7 @@ return (_ctx, _cache) => {
   const _component_VSelect = _resolveComponent("VSelect");
   const _component_VTextField = _resolveComponent("VTextField");
   const _component_VCheckbox = _resolveComponent("VCheckbox");
+  const _component_VCombobox = _resolveComponent("VCombobox");
   const _component_VCardTitle = _resolveComponent("VCardTitle");
   const _component_VCardText = _resolveComponent("VCardText");
   const _component_VCardActions = _resolveComponent("VCardActions");
@@ -737,15 +751,20 @@ return (_ctx, _cache) => {
             "persistent-hint": ""
           }, null, 8, ["modelValue"])
         ]),
-        _createVNode(_component_VTextField, {
-          modelValue: draft.value.meta_refresh_libraries,
-          "onUpdate:modelValue": _cache[14] || (_cache[14] = $event => ((draft.value.meta_refresh_libraries) = $event)),
+        _createVNode(_component_VCombobox, {
+          modelValue: metaRefreshLibrariesModel.value,
+          "onUpdate:modelValue": _cache[14] || (_cache[14] = $event => ((metaRefreshLibrariesModel).value = $event)),
+          items: libraryOptions.value,
           label: "指定媒体库名称（可选）",
-          placeholder: "电影,电视剧（留空则刷新全部媒体库）",
+          placeholder: "留空则刷新上方所选服务器下的全部媒体库",
+          multiple: "",
+          chips: "",
+          "closable-chips": "",
+          clearable: "",
           variant: "outlined",
-          hint: "多个媒体库名称请用英文逗号分隔；留空刷新上方所选服务器下的全部媒体库",
+          hint: "直接下拉勾选媒体库，也可手动输入后回车添加；留空刷新全部媒体库",
           "persistent-hint": ""
-        }, null, 8, ["modelValue"]),
+        }, null, 8, ["modelValue", "items"]),
         _createElementVNode("div", _hoisted_42, [
           _createVNode(_component_VIcon, {
             class: "info-panel__icon",
@@ -1020,6 +1039,6 @@ return (_ctx, _cache) => {
 }
 
 };
-const Config = /*#__PURE__*/_export_sfc(_sfc_main, [['__scopeId',"data-v-72a71a18"]]);
+const Config = /*#__PURE__*/_export_sfc(_sfc_main, [['__scopeId',"data-v-4e6c51a2"]]);
 
 export { Config as default };

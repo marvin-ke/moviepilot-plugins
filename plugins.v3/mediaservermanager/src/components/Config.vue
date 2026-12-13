@@ -46,6 +46,19 @@ const activeFields = computed(() => draft.value.field_configs?.[activeAction.val
 const activeMeta = computed(() => actionMeta(activeAction.value))
 const enabledTypes = computed(() => new Set(draft.value.types || []))
 const serverOptions = computed(() => draft.value._server_options || [])
+const libraryOptions = computed(() => draft.value._library_options || [])
+const metaRefreshLibrariesModel = computed({
+  get() {
+    const val = draft.value.meta_refresh_libraries
+    if (Array.isArray(val)) return val.map(v => String(v || '').trim()).filter(Boolean)
+    return String(val || '').split(',').map(v => v.trim()).filter(Boolean)
+  },
+  set(next) {
+    draft.value.meta_refresh_libraries = Array.isArray(next)
+      ? next.map(v => String(v || '').trim()).filter(Boolean)
+      : []
+  },
+})
 const previewRows = computed(() => buildPreviewRows(activeFields.value, previewSample, draft.value.mediaservers?.[0]))
 const showsMedia = computed(() => !['auth_success', 'auth_failed', 'test'].includes(activeAction.value))
 const previewHeading = computed(() => activeAction.value === 'library_added'
@@ -324,12 +337,17 @@ function enabledFieldCount(action) {
             persistent-hint
           />
         </div>
-        <VTextField
-          v-model="draft.meta_refresh_libraries"
+        <VCombobox
+          v-model="metaRefreshLibrariesModel"
+          :items="libraryOptions"
           label="指定媒体库名称（可选）"
-          placeholder="电影,电视剧（留空则刷新全部媒体库）"
+          placeholder="留空则刷新上方所选服务器下的全部媒体库"
+          multiple
+          chips
+          closable-chips
+          clearable
           variant="outlined"
-          hint="多个媒体库名称请用英文逗号分隔；留空刷新上方所选服务器下的全部媒体库"
+          hint="直接下拉勾选媒体库，也可手动输入后回车添加；留空刷新全部媒体库"
           persistent-hint
         />
         <div class="info-panel" role="note">

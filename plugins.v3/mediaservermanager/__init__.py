@@ -26,7 +26,7 @@ class MediaServerManager(MediaServerNotifyCore, _PluginBase):
     plugin_name = "媒体库管理"
     plugin_desc = "媒体库通知（自定义模板预览）、入库自动刷新海报墙与定时元数据刷新。"
     plugin_icon = "mediaplay.png"
-    plugin_version = "3.0.3"
+    plugin_version = "3.0.4"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "mediaservermanager_"
@@ -126,11 +126,15 @@ class MediaServerManager(MediaServerNotifyCore, _PluginBase):
         services = self._services()
         if not services:
             return
-        target_libs = {
-            x.strip().casefold()
-            for x in str(getattr(self, "_meta_refresh_libraries", "") or "").split(",")
-            if x.strip()
-        }
+        raw_libs = getattr(self, "_meta_refresh_libraries", "")
+        if isinstance(raw_libs, list):
+            target_libs = {str(x).strip().casefold() for x in raw_libs if str(x).strip()}
+        else:
+            target_libs = {
+                x.strip().casefold()
+                for x in str(raw_libs or "").split(",")
+                if x.strip()
+            }
         full_mode = str(getattr(self, "_meta_refresh_mode", "missing") or "missing").lower() == "full"
         for name, service in services.items():
             inst = service.instance

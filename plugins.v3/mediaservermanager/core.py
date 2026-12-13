@@ -350,7 +350,7 @@ class MediaServerNotifyCore:
             self._meta_refresh_enabled = bool(config.get("meta_refresh_enabled", False))
             self._meta_refresh_mode = str(config.get("meta_refresh_mode") or "missing")
             self._meta_refresh_interval = max(0, int(config.get("meta_refresh_interval") or 0))
-            self._meta_refresh_libraries = str(config.get("meta_refresh_libraries") or "")
+            self._meta_refresh_libraries = config.get("meta_refresh_libraries") or ""
             if "types" in config:
                 self._types = [item for item in list(config.get("types") or []) if item in ACTION_LABELS]
             else:
@@ -427,6 +427,11 @@ class MediaServerNotifyCore:
             "preview_type": "library_added",
             "send_test": False,
             "_server_options": self._server_options(),
+            "_library_options": sorted({
+                str(r.get("name") or "").strip()
+                for r in (self._library_records or self._discover_libraries())
+                if isinstance(r, dict) and str(r.get("name") or "").strip()
+            }),
             "_action_meta": {
                 action: {
                     "label": label,

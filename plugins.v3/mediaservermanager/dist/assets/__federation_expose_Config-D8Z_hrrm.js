@@ -261,7 +261,6 @@ const actionGroups = [
 ];
 watch(() => props.initialConfig, value => { draft.value = normalizeNotificationModel(value); }, { deep: true });
 onMounted(() => {
-  emit('layout', { maxWidth: '92rem' });
   try {
     const key = `mediaservermanager:edit:${props.pluginId}`;
     const requestedAction = window.sessionStorage.getItem(key);
@@ -1039,6 +1038,6 @@ return (_ctx, _cache) => {
 }
 
 };
-const Config = /*#__PURE__*/_export_sfc(_sfc_main, [['__scopeId',"data-v-4e6c51a2"]]);
+const Config = /*#__PURE__*/_export_sfc(_sfc_main, [['__scopeId',"data-v-c030667c"]]);
 
 export { Config as default };

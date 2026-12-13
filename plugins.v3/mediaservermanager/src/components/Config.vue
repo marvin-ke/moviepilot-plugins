@@ -28,7 +28,6 @@ const actionGroups = [
 ]
 watch(() => props.initialConfig, value => { draft.value = normalizeNotificationModel(value) }, { deep: true })
 onMounted(() => {
-  emit('layout', { maxWidth: '92rem' })
   try {
     const key = `mediaservermanager:edit:${props.pluginId}`
     const requestedAction = window.sessionStorage.getItem(key)
@@ -476,7 +475,7 @@ function enabledFieldCount(action) {
 h1 { margin: 3px 0 4px; font-size: clamp(28px, 4vw, 38px); line-height: 1.15; letter-spacing: -.035em; }
 .page-header p { margin: 0; color: rgba(var(--v-theme-on-surface), .62); }
 .settings-button { margin-top: 0; }
-.workspace { display: grid; grid-template-columns: minmax(230px, 250px) minmax(0, 1fr); gap: 16px; align-items: start; }
+.workspace { display: grid; grid-template-columns: minmax(190px, 210px) minmax(0, 1fr); gap: 14px; align-items: start; }
 .event-sidebar, .content-editor { min-width: 0; border: 1px solid var(--line); border-radius: 16px; background: rgb(var(--v-theme-surface)); }
 .event-sidebar { padding: 14px 10px; }
 .event-group + .event-group { margin-top: 18px; }
@@ -498,9 +497,9 @@ h1 { margin: 3px 0 4px; font-size: clamp(28px, 4vw, 38px); line-height: 1.15; le
 .editor-heading h2 { margin: 0; font-size: 19px; line-height: 1.3; }
 .editor-heading p { margin: 4px 0 0; color: rgba(var(--v-theme-on-surface), .58); font-size: 13px; }
 .field-count { flex: none; color: rgba(var(--v-theme-on-surface), .54); font-size: 12px; }
-.editor-workspace { display: grid; grid-template-columns: minmax(320px, .85fr) minmax(440px, 1.15fr); align-items: start; gap: 18px; margin-top: 18px; }
+.editor-workspace { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 18px; margin-top: 18px; }
 .preview-pane, .fields-pane { min-width: 0; }
-.preview-pane { position: sticky; top: 12px; max-height: calc(100vh - 100px); overflow-y: auto; scrollbar-width: thin; }
+.preview-pane { display: flex; flex-direction: column; align-items: flex-start; }
 .preview-controls { margin-bottom: 10px; }
 .preview-controls strong { font-size: 14px; }
 .notification-card { overflow: hidden; border: 1px solid rgba(255, 255, 255, .06); border-radius: 11px; background: #202020; color: #f1f1f1; }

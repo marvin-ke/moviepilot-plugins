@@ -100,7 +100,7 @@ class JavAutoOrganizer(_PluginBase):
     plugin_name = "番号刮削与整理"
     plugin_desc = "自动识别、多源刮削、本地/115 整理入库。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavOrganizerTGBot.png"
-    plugin_version = "3.0.80"
+    plugin_version = "3.0.81"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "javautoorganizer_"
@@ -7069,7 +7069,7 @@ class JavAutoOrganizer(_PluginBase):
                         {"component": "VSwitch", "props": sw_props},
                         {
                             "component": "span",
-                            "props": {"class": "d-inline-flex align-center ms-1", "title": tip, "style": "cursor: help;"},
+                            "props": {"class": "d-inline-flex align-center ms-1", "style": "cursor: help;"},
                             "content": [
                                 {
                                     "component": "VIcon",
@@ -7077,7 +7077,6 @@ class JavAutoOrganizer(_PluginBase):
                                         "icon": "mdi-help-circle-outline",
                                         "size": "16",
                                         "color": "medium-emphasis",
-                                        "title": tip,
                                     },
                                 },
                                 {
@@ -7085,8 +7084,8 @@ class JavAutoOrganizer(_PluginBase):
                                     "props": {
                                         "activator": "parent",
                                         "location": "top",
-                                        "text": tip,
                                     },
+                                    "text": tip,
                                 },
                             ],
                         },
@@ -7670,18 +7669,18 @@ class JavAutoOrganizer(_PluginBase):
                                 _field("VTextField", "cloud115_upload_delay", "115 文件上传间隔（秒）", md=6, type="number", placeholder="0.5", hint="同部影片 NFO / 封面 / 剧照 / 字幕间的上传间隔（默认 0.5 秒）", persistentHint=True),
                             ),
                             {"component": "VDivider", "props": {"class": "my-3"}},
-                            {"component": "div", "props": {"class": "text-caption text-medium-emphasis mb-2"}, "text": "基础选项（鼠标悬停 ? 可查看说明）"},
+                            {"component": "div", "props": {"class": "text-caption text-medium-emphasis mb-2"}, "text": "基础选项"},
                             _row(
                                 _switch("manual_rescrape_refresh_artwork", "重下封面并重绘角标", md=4, tip="重新下载海报与横图并按当前角标样式重绘"),
-                                _switch("manual_rescrape_sync_emby", "同步刷新 Emby 与头像", md=4, tip="整理完成后触发 Emby 局部刷新并同步女优高清头像"),
+                                _switch("manual_rescrape_sync_emby", "同步刷新 Emby 与头像", md=4, tip="整理完成后触发 Emby 局部刷新并同步女优头像"),
                                 _switch("manual_rescrape_run_once", "保存后立即执行整理", md=4, tip="保存配置后立即在后台启动本次手动整理任务"),
                             ),
                             {"component": "VDivider", "props": {"class": "my-3"}},
                             {"component": "div", "props": {"class": "text-caption text-medium-emphasis mb-2"}, "text": "原地重刮 / 补缺模式（不移动原目录）"},
                             _row(
                                 _switch("manual_rescrape_in_place", "原地重刮", md=3, tip="仅更新封面、NFO 与字幕，不移动或重命名视频文件"),
-                                _switch("manual_rescrape_fill_missing", "原地重刮仅补缺", md=3, tip="已有 .nfo 与封面时跳过；若开启剧照且缺 extrafanart 也会自动补全"),
-                                _switch("manual_rescrape_in_place_mkdir", "原地按部建子目录", md=3, tip="就地一部一文件夹：在当前目录下以视频文件名新建子文件夹并移入同部文件"),
+                                _switch("manual_rescrape_fill_missing", "原地重刮仅补缺", md=3, tip="已有 .nfo 与封面时跳过（开启剧照且缺 extrafanart 会自动补全）"),
+                                _switch("manual_rescrape_in_place_mkdir", "原地按部建子目录", md=3, tip="就地一部一文件夹：以视频文件名新建子文件夹并移入同部文件"),
                                 _switch("manual_rescrape_sub_only", "仅下载字幕", md=3, tip="仅补下中文字幕，不重刮封面与 NFO，不移动或重命名视频"),
                             ),
                             {"component": "VDivider", "props": {"class": "my-3"}},
@@ -7691,13 +7690,13 @@ class JavAutoOrganizer(_PluginBase):
                                     "manual_retry_pending_uploads",
                                     f"补传失败封面/NFO ({len(self._get_pending_115_uploads())})",
                                     md=4,
-                                    tip="一键补传此前 115 上传失败的元数据、封面与剧照（括号内为当前待补传目录数）",
+                                    tip="一键补传此前 115 上传失败的元数据、封面与剧照",
                                 ),
                                 _switch(
                                     "manual_rescrape_resume_now",
                                     f"续跑中断任务 ({len(self._get_manual_resume_info().get('remaining_paths') or [])})",
                                     md=4,
-                                    tip="从上次风控或手动中断的断点继续处理剩余影片（括号内为剩余部数）",
+                                    tip="从上次风控或手动中断的断点继续处理剩余影片",
                                 ),
                                 _switch("manual_rescrape_stop_now", "立即停止当前任务", md=4, tip="安全中断当前正在运行的手动整理、原地重刮或补传任务"),
                             ),

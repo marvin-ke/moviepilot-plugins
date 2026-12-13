@@ -2,13 +2,14 @@
   "JavAutoOrganizer": {
     "name": "番号刮削与整理",
     "description": "自动识别、多源刮削、本地/115 整理入库。",
-    "version": "3.0.78",
+    "version": "3.0.79",
     "icon": "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavOrganizerTGBot.png",
     "author": "marvin",
     "level": 1,
     "v3": true,
     "system_version": ">=3.0.0",
     "history": {
+      "v3.0.79": "1) 优化「手动工具」设置页排版：将原本挤成一团的窄列输入框改为 6+6 宽列对齐，并将冗长的开关括号说明移至悬停 ? 提示（鼠标放上去即显示详细解释），按「基础选项 / 原地重刮与补缺模式 / 任务控制与补传」分组对齐，界面更整洁。",
       "v3.0.78": "1) 在「封面与字幕」新增「下载样品剧照 (extrafanart)」开关及「每部最多下载剧照张数」（默认 6 张，上限 12 张），自动下载刮削源的样品剧照并保存/上传至影片目录 extrafanart/fanart1..N.jpg，供 Emby「艺术图」展示；2) 「原地重刮仅补缺」同步兼容剧照补全，开启开关后对已有 NFO 和封面但缺少 extrafanart 目录的老影片也会自动补下剧照，已有 extrafanart 则直接跳过。",
       "v3.0.77": "1) 同步合入上游 v1.3.3~v1.3.4 更新：新增可选「离线翻译词典包」（基于 JavHub 公开 translations 分支流式构建本地 SQLite 索引），覆盖约 9.2 万条女优、分类、片商、厂牌与标题中文词典，支持 SHA-256 校验、每 24 小时增量同步、translations/overrides.json 自定义纠偏，在翻译前优先命中词典实现零 API 消耗。",
       "v3.0.76": "1) 优化 TG /logs 查看日志：优先读取 javautoorganizer.log、自动屏蔽 dispatcher.py / Emby 局部刷新等重复刷屏行并精简时间戳前缀、扩充至展示最近 100 条有效记录，且支持超长消息自动按段完整发送。",

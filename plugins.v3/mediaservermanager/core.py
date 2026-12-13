@@ -322,6 +322,7 @@ class MediaServerNotifyCore:
         self._image_type = "auto"
         self._refresh_enabled = True
         self._refresh_mediaservers: List[str] = []
+        self._refresh_libraries = ""
         self._refresh_delay = 0
         self._meta_refresh_enabled = False
         self._meta_refresh_mediaservers: List[str] = []
@@ -351,6 +352,7 @@ class MediaServerNotifyCore:
             self._image_type = str(config.get("image_type") or "auto")
             self._refresh_enabled = bool(config.get("refresh_enabled", True))
             self._refresh_mediaservers = list(config.get("refresh_mediaservers") or config.get("mediaservers") or [])
+            self._refresh_libraries = config.get("refresh_libraries") or ""
             self._refresh_delay = max(0, int(config.get("refresh_delay") or 0))
             self._meta_refresh_enabled = bool(config.get("meta_refresh_enabled", False))
             self._meta_refresh_mediaservers = list(config.get("meta_refresh_mediaservers") or config.get("mediaservers") or [])
@@ -417,6 +419,7 @@ class MediaServerNotifyCore:
             "image_type": "auto",
             "refresh_enabled": True,
             "refresh_mediaservers": [],
+            "refresh_libraries": "",
             "refresh_delay": 0,
             "meta_refresh_enabled": False,
             "meta_refresh_mediaservers": [],

@@ -47,18 +47,20 @@ const activeMeta = computed(() => actionMeta(activeAction.value))
 const enabledTypes = computed(() => new Set(draft.value.types || []))
 const serverOptions = computed(() => draft.value._server_options || [])
 const libraryOptions = computed(() => draft.value._library_options || [])
-const metaRefreshLibrariesModel = computed({
+const createLibraryListModel = key => computed({
   get() {
-    const val = draft.value.meta_refresh_libraries
+    const val = draft.value[key]
     if (Array.isArray(val)) return val.map(v => String(v || '').trim()).filter(Boolean)
     return String(val || '').split(',').map(v => v.trim()).filter(Boolean)
   },
   set(next) {
-    draft.value.meta_refresh_libraries = Array.isArray(next)
+    draft.value[key] = Array.isArray(next)
       ? next.map(v => String(v || '').trim()).filter(Boolean)
       : []
   },
 })
+const refreshLibrariesModel = createLibraryListModel('refresh_libraries')
+const metaRefreshLibrariesModel = createLibraryListModel('meta_refresh_libraries')
 const previewRows = computed(() => buildPreviewRows(
   activeFields.value,
   previewSample,
@@ -137,16 +139,7 @@ function enabledFieldCount(action) {
           @click="activeSection = 'refresh'"
         >
           <VIcon icon="mdi-refresh" size="22" />
-          <span>刷新</span>
-        </button>
-        <button
-          type="button"
-          class="section-tab"
-          :class="{ 'section-tab--active': activeSection === 'meta_refresh' }"
-          @click="activeSection = 'meta_refresh'"
-        >
-          <VIcon icon="mdi-database-refresh-outline" size="22" />
-          <span>元数据刷新</span>
+          <span>媒体库刷新</span>
         </button>
       </div>
       <VBtn class="settings-button" size="large" variant="tonal" prepend-icon="mdi-tune-variant" @click="settingsOpen = true">
@@ -258,106 +251,46 @@ function enabledFieldCount(action) {
       </section>
     </div>
 
-    <section v-show="activeSection === 'refresh'" class="module-panel" aria-label="入库刷新">
-      <div class="editor-heading">
-        <div>
-          <h2>入库自动刷新</h2>
-          <p>MoviePilot 整理入库完成后自动防抖刷新 Emby / Jellyfin / Plex 海报墙。</p>
+    <div v-show="activeSection === 'refresh'" class="refresh-stack">
+      <section class="module-panel" aria-label="入库自动刷新">
+        <div class="editor-heading">
+          <div>
+            <h2>入库自动刷新</h2>
+            <p>MoviePilot 整理入库完成后自动防抖刷新 Emby / Jellyfin / Plex 海报墙。</p>
+          </div>
         </div>
-      </div>
-      <div class="settings-stack mt-4">
-        <div class="setting-row setting-row--featured">
-          <div><strong>启用入库自动刷新</strong><span>收到 TransferComplete 入库完成事件后自动刷新海报墙</span></div>
-          <VSwitch v-model="draft.refresh_enabled" color="primary" hide-details />
-        </div>
-        <div class="settings-grid">
-          <VTextField
-            v-model.number="draft.refresh_delay"
-            label="刷新延迟时间（秒）"
-            type="number"
-            min="0"
-            variant="outlined"
-            hint="连续入库时按此秒数防抖合并后再刷新，0 为立即刷新"
-            persistent-hint
-          />
-          <VSelect
-            v-model="draft.refresh_mediaservers"
-            :items="serverOptions"
-            item-title="title"
-            item-value="value"
-            label="目标媒体服务器"
-            placeholder="未选择时作用于全部"
-            multiple
-            chips
-            closable-chips
-            clearable
-            variant="outlined"
-            hide-details
-          />
-        </div>
-        <div class="info-panel" role="note">
-          <VIcon class="info-panel__icon" icon="mdi-information-outline" size="20" />
-          <div class="info-panel__content">优先调用 Emby / Plex 单条目局部刷新接口；若 Jellyfin 无单条目接口则刷新根目录。</div>
-        </div>
-      </div>
-    </section>
-
-    <section v-show="activeSection === 'meta_refresh'" class="module-panel" aria-label="元数据刷新">
-      <div class="editor-heading">
-        <div>
-          <h2>元数据刷新</h2>
-          <p>按计划周期或手动立即对媒体库执行元数据与封面图片刷新。</p>
-        </div>
-      </div>
-      <div class="settings-stack mt-4">
-        <div class="settings-grid">
+        <div class="settings-stack mt-4">
           <div class="setting-row setting-row--featured">
-            <div><strong>启用定时元数据刷新</strong><span>按下方间隔自动刷新所选媒体库元数据</span></div>
-            <VSwitch v-model="draft.meta_refresh_enabled" color="primary" hide-details />
+            <div><strong>启用入库自动刷新</strong><span>收到 TransferComplete 入库完成事件后自动刷新海报墙</span></div>
+            <VSwitch v-model="draft.refresh_enabled" color="primary" hide-details />
           </div>
-          <div class="setting-row">
-            <div><strong>保存后立即执行一次</strong><span>点击底部「保存设置」后立即在后台触发一次刷新</span></div>
-            <VSwitch v-model="draft.meta_refresh_run_once" color="primary" hide-details />
+          <div class="settings-grid">
+            <VSelect
+              v-model="draft.refresh_mediaservers"
+              :items="serverOptions"
+              item-title="title"
+              item-value="value"
+              label="目标媒体服务器"
+              placeholder="未选择时作用于全部"
+              multiple
+              chips
+              closable-chips
+              clearable
+              variant="outlined"
+              hide-details
+            />
+            <VTextField
+              v-model.number="draft.refresh_delay"
+              label="刷新延迟时间（秒）"
+              type="number"
+              min="0"
+              variant="outlined"
+              hint="连续入库时按此秒数防抖合并后再刷新，0 为立即刷新"
+              persistent-hint
+            />
           </div>
-        </div>
-        <div class="settings-grid">
-          <VSelect
-            v-model="draft.meta_refresh_mode"
-            :items="[
-              { title: '仅补全缺失元数据与图片（推荐）', value: 'missing' },
-              { title: '强制全量覆盖元数据与图片', value: 'full' },
-            ]"
-            label="元数据刷新模式"
-            variant="outlined"
-            hide-details
-          />
-          <VTextField
-            v-model.number="draft.meta_refresh_interval"
-            label="定时刷新间隔（小时）"
-            type="number"
-            min="0"
-            variant="outlined"
-            hint="填 0 表示不开启定时，仅在需要时手动触发"
-            persistent-hint
-          />
-        </div>
-        <div class="settings-grid">
-          <VSelect
-            v-model="draft.meta_refresh_mediaservers"
-            :items="serverOptions"
-            item-title="title"
-            item-value="value"
-            label="目标媒体服务器"
-            placeholder="未选择时作用于全部"
-            multiple
-            chips
-            closable-chips
-            clearable
-            variant="outlined"
-            hide-details
-          />
           <VCombobox
-            v-model="metaRefreshLibrariesModel"
+            v-model="refreshLibrariesModel"
             :items="libraryOptions"
             label="指定媒体库名称（可选）"
             placeholder="留空则刷新上方所选服务器下的全部媒体库"
@@ -366,16 +299,91 @@ function enabledFieldCount(action) {
             closable-chips
             clearable
             variant="outlined"
-            hint="直接下拉勾选媒体库，也可手动输入后回车添加；留空刷新全部媒体库"
+            hint="直接下拉勾选媒体库，也可手动输入后回车添加；留空不限制媒体库"
             persistent-hint
           />
+          <div class="info-panel" role="note">
+            <VIcon class="info-panel__icon" icon="mdi-information-outline" size="20" />
+            <div class="info-panel__content">优先调用 Emby / Plex 单条目局部刷新接口；若 Jellyfin 无单条目接口则刷新根目录。</div>
+          </div>
         </div>
-        <div class="info-panel" role="note">
-          <VIcon class="info-panel__icon" icon="mdi-information-outline" size="20" />
-          <div class="info-panel__content">面向 Emby / Jellyfin 调用库级元数据刷新接口（Plex 将触发根库刷新），适合定期补全缺失海报、剧集简介或重新识别 NFO。</div>
+      </section>
+
+      <section class="module-panel" aria-label="元数据刷新">
+        <div class="editor-heading">
+          <div>
+            <h2>元数据刷新</h2>
+            <p>按计划周期或手动立即对媒体库执行元数据与封面图片刷新。</p>
+          </div>
         </div>
-      </div>
-    </section>
+        <div class="settings-stack mt-4">
+          <div class="settings-grid">
+            <div class="setting-row setting-row--featured">
+              <div><strong>启用定时元数据刷新</strong><span>按下方间隔自动刷新所选媒体库元数据</span></div>
+              <VSwitch v-model="draft.meta_refresh_enabled" color="primary" hide-details />
+            </div>
+            <div class="setting-row">
+              <div><strong>保存后立即执行一次</strong><span>点击底部「保存设置」后立即在后台触发一次刷新</span></div>
+              <VSwitch v-model="draft.meta_refresh_run_once" color="primary" hide-details />
+            </div>
+          </div>
+          <div class="settings-grid">
+            <VSelect
+              v-model="draft.meta_refresh_mediaservers"
+              :items="serverOptions"
+              item-title="title"
+              item-value="value"
+              label="目标媒体服务器"
+              placeholder="未选择时作用于全部"
+              multiple
+              chips
+              closable-chips
+              clearable
+              variant="outlined"
+              hide-details
+            />
+            <VCombobox
+              v-model="metaRefreshLibrariesModel"
+              :items="libraryOptions"
+              label="指定媒体库名称（可选）"
+              placeholder="留空则刷新上方所选服务器下的全部媒体库"
+              multiple
+              chips
+              closable-chips
+              clearable
+              variant="outlined"
+              hint="直接下拉勾选媒体库，也可手动输入后回车添加；留空刷新全部媒体库"
+              persistent-hint
+            />
+          </div>
+          <div class="settings-grid">
+            <VSelect
+              v-model="draft.meta_refresh_mode"
+              :items="[
+                { title: '仅补全缺失元数据与图片（推荐）', value: 'missing' },
+                { title: '强制全量覆盖元数据与图片', value: 'full' },
+              ]"
+              label="元数据刷新模式"
+              variant="outlined"
+              hide-details
+            />
+            <VTextField
+              v-model.number="draft.meta_refresh_interval"
+              label="定时刷新间隔（小时）"
+              type="number"
+              min="0"
+              variant="outlined"
+              hint="填 0 表示不开启定时，仅在需要时手动触发"
+              persistent-hint
+            />
+          </div>
+          <div class="info-panel" role="note">
+            <VIcon class="info-panel__icon" icon="mdi-information-outline" size="20" />
+            <div class="info-panel__content">面向 Emby / Jellyfin 调用库级元数据刷新接口（Plex 将触发根库刷新），适合定期补全缺失海报、剧集简介或重新识别 NFO。</div>
+          </div>
+        </div>
+      </section>
+    </div>
 
     <footer class="page-actions">
       <span class="save-hint"><VIcon icon="mdi-information-outline" size="18" /> 字段没有数据时会自动隐藏整行</span>
@@ -486,10 +494,11 @@ function enabledFieldCount(action) {
 <style scoped>
 .notify-config { --surface-soft: rgba(var(--v-theme-on-surface), .045); --line: rgba(var(--v-border-color), .18); padding: 8px 4px 4px; color: rgb(var(--v-theme-on-surface)); }
 .page-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 18px; flex-wrap: wrap; }
-.section-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); flex: 1; max-width: 720px; gap: 8px; padding: 6px; border: 1px solid var(--line); border-radius: 16px; background: rgb(var(--v-theme-surface)); }
+.section-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); flex: 1; max-width: 520px; gap: 8px; padding: 6px; border: 1px solid var(--line); border-radius: 16px; background: rgb(var(--v-theme-surface)); }
 .section-tab { display: inline-flex; align-items: center; justify-content: center; gap: 9px; padding: 12px 20px; border: 0; border-radius: 12px; background: transparent; color: rgba(var(--v-theme-on-surface), .74); font-size: 16px; font-weight: 650; cursor: pointer; transition: all .15s ease; }
 .section-tab:hover { background: var(--surface-soft); color: rgb(var(--v-theme-on-surface)); }
 .section-tab--active { background: rgb(var(--v-theme-primary)); color: rgb(var(--v-theme-on-primary)); box-shadow: 0 4px 14px rgba(var(--v-theme-primary), .28); }
+.refresh-stack { display: flex; flex-direction: column; gap: 18px; }
 .module-panel { border: 1px solid var(--line); border-radius: 16px; background: rgb(var(--v-theme-surface)); padding: 22px 24px; }
 :global(.msm-settings-dialog-wrap) { margin: 0 auto !important; }
 .eyebrow, .dialog-kicker { color: rgb(var(--v-theme-primary)); font-size: 11px; font-weight: 750; letter-spacing: .13em; }

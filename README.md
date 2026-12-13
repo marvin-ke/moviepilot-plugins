@@ -20,4 +20,4 @@ https://github.com/marvin-ke/moviepilot-plugins/
 | 2 | [下载器分类与标签](plugins.v3/downloaderclassifier) | 3.0.14 |
 | 3 | [订阅追剧日历](plugins.v3/subscribecalendar) | 3.0.1 |
 | 4 | [媒体库通知与刷新](plugins.v3/mediaserversuite) | 3.0.2 |
-| 5 | [媒体库管理](plugins.v3/mediaservermanager) | 3.0.5 |
+| 5 | [媒体库管理](plugins.v3/mediaservermanager) | 3.0.6 |

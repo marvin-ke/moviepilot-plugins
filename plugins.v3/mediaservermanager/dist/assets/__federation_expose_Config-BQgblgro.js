@@ -208,20 +208,22 @@ const _hoisted_43 = { class: "page-actions" };
 const _hoisted_44 = { class: "save-hint" };
 const _hoisted_45 = { class: "d-flex ga-2" };
 const _hoisted_46 = { class: "dialog-title-icon" };
-const _hoisted_47 = { class: "setting-row setting-row--featured" };
-const _hoisted_48 = { class: "setting-row" };
-const _hoisted_49 = { class: "setting-block" };
-const _hoisted_50 = { class: "setting-block" };
-const _hoisted_51 = {
+const _hoisted_47 = { class: "settings-grid" };
+const _hoisted_48 = { class: "setting-row setting-row--featured" };
+const _hoisted_49 = { class: "setting-row" };
+const _hoisted_50 = { class: "settings-grid" };
+const _hoisted_51 = { class: "setting-block" };
+const _hoisted_52 = { class: "setting-block" };
+const _hoisted_53 = {
   class: "info-panel webhook-guide",
   role: "note"
 };
-const _hoisted_52 = { class: "setting-row" };
-const _hoisted_53 = { class: "settings-grid" };
 const _hoisted_54 = { class: "setting-row" };
-const _hoisted_55 = { class: "setting-block test-block" };
-const _hoisted_56 = { class: "settings-grid settings-grid--test" };
-const _hoisted_57 = {
+const _hoisted_55 = { class: "settings-grid" };
+const _hoisted_56 = { class: "setting-row" };
+const _hoisted_57 = { class: "setting-block test-block" };
+const _hoisted_58 = { class: "settings-grid settings-grid--test" };
+const _hoisted_59 = {
   class: "info-panel",
   role: "note"
 };
@@ -354,7 +356,7 @@ return (_ctx, _cache) => {
         }, [
           _createVNode(_component_VIcon, {
             icon: "mdi-bell-outline",
-            size: "18"
+            size: "22"
           }),
           _cache[30] || (_cache[30] = _createElementVNode("span", null, "通知", -1))
         ], 2),
@@ -365,7 +367,7 @@ return (_ctx, _cache) => {
         }, [
           _createVNode(_component_VIcon, {
             icon: "mdi-refresh",
-            size: "18"
+            size: "22"
           }),
           _cache[31] || (_cache[31] = _createElementVNode("span", null, "刷新", -1))
         ], 2),
@@ -376,19 +378,20 @@ return (_ctx, _cache) => {
         }, [
           _createVNode(_component_VIcon, {
             icon: "mdi-database-refresh-outline",
-            size: "18"
+            size: "22"
           }),
           _cache[32] || (_cache[32] = _createElementVNode("span", null, "元数据刷新", -1))
         ], 2)
       ]),
       _createVNode(_component_VBtn, {
         class: "settings-button",
+        size: "large",
         variant: "tonal",
         "prepend-icon": "mdi-tune-variant",
         onClick: _cache[3] || (_cache[3] = $event => (settingsOpen.value = true))
       }, {
         default: _withCtx(() => [...(_cache[33] || (_cache[33] = [
-          _createTextVNode(" 设置 ", -1)
+          _createTextVNode(" 全局设置 ", -1)
         ]))]),
         _: 1
       })
@@ -789,7 +792,10 @@ return (_ctx, _cache) => {
     _createVNode(_component_VDialog, {
       modelValue: settingsOpen.value,
       "onUpdate:modelValue": _cache[29] || (_cache[29] = $event => ((settingsOpen).value = $event)),
-      "max-width": "720",
+      "max-width": "880",
+      width: "90vw",
+      location: "center",
+      "content-class": "msm-settings-dialog-wrap",
       scrollable: ""
     }, {
       default: _withCtx(() => [
@@ -802,7 +808,7 @@ return (_ctx, _cache) => {
                 ]),
                 _cache[50] || (_cache[50] = _createElementVNode("div", null, [
                   _createElementVNode("div", { class: "dialog-kicker" }, "GLOBAL SETTINGS"),
-                  _createElementVNode("div", null, "通知设置")
+                  _createElementVNode("div", null, "全局与通知设置")
                 ], -1)),
                 _createVNode(_component_VBtn, {
                   class: "ml-auto",
@@ -816,70 +822,73 @@ return (_ctx, _cache) => {
             _createVNode(_component_VCardText, { class: "dialog-body settings-stack" }, {
               default: _withCtx(() => [
                 _createElementVNode("div", _hoisted_47, [
-                  _cache[51] || (_cache[51] = _createElementVNode("div", null, [
-                    _createElementVNode("strong", null, "启用插件"),
-                    _createElementVNode("span", null, "开启媒体库通知、入库刷新与元数据刷新总开关")
-                  ], -1)),
-                  _createVNode(_component_VSwitch, {
-                    modelValue: draft.value.enabled,
-                    "onUpdate:modelValue": _cache[17] || (_cache[17] = $event => ((draft.value.enabled) = $event)),
-                    color: "primary",
-                    "hide-details": ""
-                  }, null, 8, ["modelValue"])
-                ]),
-                _createElementVNode("div", _hoisted_48, [
-                  _cache[52] || (_cache[52] = _createElementVNode("div", null, [
-                    _createElementVNode("strong", null, "启用 Webhook 通知"),
-                    _createElementVNode("span", null, "关闭后仅保留刷新功能，不发送播放/入库/删除通知")
-                  ], -1)),
-                  _createVNode(_component_VSwitch, {
-                    modelValue: draft.value.notify_enabled,
-                    "onUpdate:modelValue": _cache[18] || (_cache[18] = $event => ((draft.value.notify_enabled) = $event)),
-                    color: "primary",
-                    "hide-details": ""
-                  }, null, 8, ["modelValue"])
-                ]),
-                _createElementVNode("div", _hoisted_49, [
-                  _cache[53] || (_cache[53] = _createElementVNode("label", null, "通知图片类型", -1)),
-                  _createVNode(_component_VSelect, {
-                    modelValue: draft.value.image_type,
-                    "onUpdate:modelValue": _cache[19] || (_cache[19] = $event => ((draft.value.image_type) = $event)),
-                    items: [
-                { title: '跟随默认（剧集横图 / 电影海报）', value: 'auto' },
-                { title: '优先竖版海报 (Primary)', value: 'poster' },
-                { title: '优先横版背景 (Backdrop)', value: 'backdrop' },
-              ],
-                    variant: "outlined",
-                    "hide-details": ""
-                  }, null, 8, ["modelValue"]),
-                  _cache[54] || (_cache[54] = _createElementVNode("small", null, "Emby / Jellyfin 播放、入库或删除通知时可强制优先使用竖版海报或横版背景图。", -1))
+                  _createElementVNode("div", _hoisted_48, [
+                    _cache[51] || (_cache[51] = _createElementVNode("div", null, [
+                      _createElementVNode("strong", null, "启用插件"),
+                      _createElementVNode("span", null, "开启通知、入库刷新与元数据刷新总开关")
+                    ], -1)),
+                    _createVNode(_component_VSwitch, {
+                      modelValue: draft.value.enabled,
+                      "onUpdate:modelValue": _cache[17] || (_cache[17] = $event => ((draft.value.enabled) = $event)),
+                      color: "primary",
+                      "hide-details": ""
+                    }, null, 8, ["modelValue"])
+                  ]),
+                  _createElementVNode("div", _hoisted_49, [
+                    _cache[52] || (_cache[52] = _createElementVNode("div", null, [
+                      _createElementVNode("strong", null, "启用 Webhook 通知"),
+                      _createElementVNode("span", null, "关闭后仅保留刷新功能，不发消息")
+                    ], -1)),
+                    _createVNode(_component_VSwitch, {
+                      modelValue: draft.value.notify_enabled,
+                      "onUpdate:modelValue": _cache[18] || (_cache[18] = $event => ((draft.value.notify_enabled) = $event)),
+                      color: "primary",
+                      "hide-details": ""
+                    }, null, 8, ["modelValue"])
+                  ])
                 ]),
                 _createElementVNode("div", _hoisted_50, [
-                  _cache[55] || (_cache[55] = _createElementVNode("label", null, "媒体服务器", -1)),
-                  _createVNode(_component_VSelect, {
-                    modelValue: draft.value.mediaservers,
-                    "onUpdate:modelValue": _cache[20] || (_cache[20] = $event => ((draft.value.mediaservers) = $event)),
-                    items: serverOptions.value,
-                    "item-title": "title",
-                    "item-value": "value",
-                    placeholder: "未选择时监听全部媒体服务器",
-                    multiple: "",
-                    chips: "",
-                    "closable-chips": "",
-                    clearable: "",
-                    variant: "outlined",
-                    "hide-details": ""
-                  }, null, 8, ["modelValue", "items"]),
-                  _cache[56] || (_cache[56] = _createElementVNode("small", null, "选择需要接收通知的 Emby、Jellyfin 或 Plex 实例。", -1)),
-                  _cache[57] || (_cache[57] = _createElementVNode("small", null, "需在所选媒体服务器中设置 Webhooks，并勾选对应的通知项。", -1))
+                  _createElementVNode("div", _hoisted_51, [
+                    _cache[53] || (_cache[53] = _createElementVNode("label", null, "通知图片类型", -1)),
+                    _createVNode(_component_VSelect, {
+                      modelValue: draft.value.image_type,
+                      "onUpdate:modelValue": _cache[19] || (_cache[19] = $event => ((draft.value.image_type) = $event)),
+                      items: [
+                  { title: '跟随默认（剧集横图 / 电影海报）', value: 'auto' },
+                  { title: '优先竖版海报 (Primary)', value: 'poster' },
+                  { title: '优先横版背景 (Backdrop)', value: 'backdrop' },
+                ],
+                      variant: "outlined",
+                      "hide-details": ""
+                    }, null, 8, ["modelValue"]),
+                    _cache[54] || (_cache[54] = _createElementVNode("small", null, "Emby / Jellyfin 播放、入库或删除通知可强制优先竖版海报。", -1))
+                  ]),
+                  _createElementVNode("div", _hoisted_52, [
+                    _cache[55] || (_cache[55] = _createElementVNode("label", null, "媒体服务器", -1)),
+                    _createVNode(_component_VSelect, {
+                      modelValue: draft.value.mediaservers,
+                      "onUpdate:modelValue": _cache[20] || (_cache[20] = $event => ((draft.value.mediaservers) = $event)),
+                      items: serverOptions.value,
+                      "item-title": "title",
+                      "item-value": "value",
+                      placeholder: "未选择时监听全部媒体服务器",
+                      multiple: "",
+                      chips: "",
+                      "closable-chips": "",
+                      clearable: "",
+                      variant: "outlined",
+                      "hide-details": ""
+                    }, null, 8, ["modelValue", "items"]),
+                    _cache[56] || (_cache[56] = _createElementVNode("small", null, "选择接收通知与执行刷新的 Emby / Jellyfin / Plex 实例。", -1))
+                  ])
                 ]),
-                _createElementVNode("div", _hoisted_51, [
+                _createElementVNode("div", _hoisted_53, [
                   _createVNode(_component_VIcon, {
                     class: "info-panel__icon",
                     icon: "mdi-information-outline",
                     size: "20"
                   }),
-                  _cache[58] || (_cache[58] = _createElementVNode("div", { class: "info-panel__content" }, [
+                  _cache[57] || (_cache[57] = _createElementVNode("div", { class: "info-panel__content" }, [
                     _createElementVNode("strong", null, "媒体服务器 Webhook 配置"),
                     _createElementVNode("span", null, "回调地址为："),
                     _createElementVNode("code", null, "http://localhost:3000/api/v1/webhook?token=API_TOKEN&source=媒体服务器名:3001"),
@@ -894,8 +903,8 @@ return (_ctx, _cache) => {
                     ])
                   ], -1))
                 ]),
-                _createElementVNode("div", _hoisted_52, [
-                  _cache[59] || (_cache[59] = _createElementVNode("div", null, [
+                _createElementVNode("div", _hoisted_54, [
+                  _cache[58] || (_cache[58] = _createElementVNode("div", null, [
                     _createElementVNode("strong", null, "聚合剧集入库"),
                     _createElementVNode("span", null, "同一剧集在窗口内只发送一条通知")
                   ], -1)),
@@ -919,7 +928,7 @@ return (_ctx, _cache) => {
                       "hide-details": ""
                     }, null, 8, ["modelValue"]))
                   : _createCommentVNode("", true),
-                _createElementVNode("div", _hoisted_53, [
+                _createElementVNode("div", _hoisted_55, [
                   _createVNode(_component_VTextField, {
                     modelValue: draft.value.dedupe_library,
                     "onUpdate:modelValue": _cache[23] || (_cache[23] = $event => ((draft.value.dedupe_library) = $event)),
@@ -941,8 +950,8 @@ return (_ctx, _cache) => {
                     "hide-details": ""
                   }, null, 8, ["modelValue"])
                 ]),
-                _createElementVNode("div", _hoisted_54, [
-                  _cache[60] || (_cache[60] = _createElementVNode("div", null, [
+                _createElementVNode("div", _hoisted_56, [
+                  _cache[59] || (_cache[59] = _createElementVNode("div", null, [
                     _createElementVNode("strong", null, "停止时发送待聚合消息"),
                     _createElementVNode("span", null, "插件重载或停止时不丢弃队列")
                   ], -1)),
@@ -953,9 +962,9 @@ return (_ctx, _cache) => {
                     "hide-details": ""
                   }, null, 8, ["modelValue"])
                 ]),
-                _createElementVNode("div", _hoisted_55, [
-                  _cache[61] || (_cache[61] = _createElementVNode("label", null, "测试通知", -1)),
-                  _createElementVNode("div", _hoisted_56, [
+                _createElementVNode("div", _hoisted_57, [
+                  _cache[60] || (_cache[60] = _createElementVNode("label", null, "测试通知", -1)),
+                  _createElementVNode("div", _hoisted_58, [
                     _createVNode(_component_VSelect, {
                       modelValue: draft.value.preview_type,
                       "onUpdate:modelValue": _cache[26] || (_cache[26] = $event => ((draft.value.preview_type) = $event)),
@@ -973,26 +982,26 @@ return (_ctx, _cache) => {
                     }, null, 8, ["modelValue"])
                   ])
                 ]),
-                _createElementVNode("div", _hoisted_57, [
+                _createElementVNode("div", _hoisted_59, [
                   _createVNode(_component_VIcon, {
                     class: "info-panel__icon",
                     icon: "mdi-information-outline",
                     size: "20"
                   }),
-                  _cache[62] || (_cache[62] = _createElementVNode("div", { class: "info-panel__content" }, "消息渠道遵循 MoviePilot 全局设置，通知类型固定为“媒体服务器”。", -1))
+                  _cache[61] || (_cache[61] = _createElementVNode("div", { class: "info-panel__content" }, "消息渠道遵循 MoviePilot 全局设置，通知类型固定为“媒体服务器”。", -1))
                 ])
               ]),
               _: 1
             }),
             _createVNode(_component_VCardActions, { class: "dialog-actions" }, {
               default: _withCtx(() => [
-                _cache[64] || (_cache[64] = _createElementVNode("span", null, "设置随主页面一起保存", -1)),
+                _cache[63] || (_cache[63] = _createElementVNode("span", null, "设置随主页面一起保存", -1)),
                 _createVNode(_component_VBtn, {
                   color: "primary",
                   variant: "flat",
                   onClick: _cache[28] || (_cache[28] = $event => (settingsOpen.value = false))
                 }, {
-                  default: _withCtx(() => [...(_cache[63] || (_cache[63] = [
+                  default: _withCtx(() => [...(_cache[62] || (_cache[62] = [
                     _createTextVNode("完成", -1)
                   ]))]),
                   _: 1
@@ -1011,6 +1020,6 @@ return (_ctx, _cache) => {
 }
 
 };
-const Config = /*#__PURE__*/_export_sfc(_sfc_main, [['__scopeId',"data-v-cf457e67"]]);
+const Config = /*#__PURE__*/_export_sfc(_sfc_main, [['__scopeId',"data-v-72a71a18"]]);
 
 export { Config as default };

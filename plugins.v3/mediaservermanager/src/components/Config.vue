@@ -110,7 +110,7 @@ function enabledFieldCount(action) {
           :class="{ 'section-tab--active': activeSection === 'notify' }"
           @click="activeSection = 'notify'"
         >
-          <VIcon icon="mdi-bell-outline" size="18" />
+          <VIcon icon="mdi-bell-outline" size="22" />
           <span>通知</span>
         </button>
         <button
@@ -119,7 +119,7 @@ function enabledFieldCount(action) {
           :class="{ 'section-tab--active': activeSection === 'refresh' }"
           @click="activeSection = 'refresh'"
         >
-          <VIcon icon="mdi-refresh" size="18" />
+          <VIcon icon="mdi-refresh" size="22" />
           <span>刷新</span>
         </button>
         <button
@@ -128,12 +128,12 @@ function enabledFieldCount(action) {
           :class="{ 'section-tab--active': activeSection === 'meta_refresh' }"
           @click="activeSection = 'meta_refresh'"
         >
-          <VIcon icon="mdi-database-refresh-outline" size="18" />
+          <VIcon icon="mdi-database-refresh-outline" size="22" />
           <span>元数据刷新</span>
         </button>
       </div>
-      <VBtn class="settings-button" variant="tonal" prepend-icon="mdi-tune-variant" @click="settingsOpen = true">
-        设置
+      <VBtn class="settings-button" size="large" variant="tonal" prepend-icon="mdi-tune-variant" @click="settingsOpen = true">
+        全局设置
       </VBtn>
     </header>
 
@@ -349,55 +349,58 @@ function enabledFieldCount(action) {
       </div>
     </footer>
 
-    <VDialog v-model="settingsOpen" max-width="720" scrollable>
+    <VDialog v-model="settingsOpen" max-width="880" width="90vw" location="center" content-class="msm-settings-dialog-wrap" scrollable>
       <VCard class="settings-dialog">
         <VCardTitle class="dialog-header">
           <div class="dialog-title-icon"><VIcon icon="mdi-tune-variant" /></div>
-          <div><div class="dialog-kicker">GLOBAL SETTINGS</div><div>通知设置</div></div>
+          <div><div class="dialog-kicker">GLOBAL SETTINGS</div><div>全局与通知设置</div></div>
           <VBtn class="ml-auto" icon="mdi-close" variant="text" @click="settingsOpen = false" />
         </VCardTitle>
         <VCardText class="dialog-body settings-stack">
-          <div class="setting-row setting-row--featured">
-            <div><strong>启用插件</strong><span>开启媒体库通知、入库刷新与元数据刷新总开关</span></div>
-            <VSwitch v-model="draft.enabled" color="primary" hide-details />
-          </div>
-          <div class="setting-row">
-            <div><strong>启用 Webhook 通知</strong><span>关闭后仅保留刷新功能，不发送播放/入库/删除通知</span></div>
-            <VSwitch v-model="draft.notify_enabled" color="primary" hide-details />
-          </div>
-
-          <div class="setting-block">
-            <label>通知图片类型</label>
-            <VSelect
-              v-model="draft.image_type"
-              :items="[
-                { title: '跟随默认（剧集横图 / 电影海报）', value: 'auto' },
-                { title: '优先竖版海报 (Primary)', value: 'poster' },
-                { title: '优先横版背景 (Backdrop)', value: 'backdrop' },
-              ]"
-              variant="outlined"
-              hide-details
-            />
-            <small>Emby / Jellyfin 播放、入库或删除通知时可强制优先使用竖版海报或横版背景图。</small>
+          <div class="settings-grid">
+            <div class="setting-row setting-row--featured">
+              <div><strong>启用插件</strong><span>开启通知、入库刷新与元数据刷新总开关</span></div>
+              <VSwitch v-model="draft.enabled" color="primary" hide-details />
+            </div>
+            <div class="setting-row">
+              <div><strong>启用 Webhook 通知</strong><span>关闭后仅保留刷新功能，不发消息</span></div>
+              <VSwitch v-model="draft.notify_enabled" color="primary" hide-details />
+            </div>
           </div>
 
-          <div class="setting-block">
-            <label>媒体服务器</label>
-            <VSelect
-              v-model="draft.mediaservers"
-              :items="serverOptions"
-              item-title="title"
-              item-value="value"
-              placeholder="未选择时监听全部媒体服务器"
-              multiple
-              chips
-              closable-chips
-              clearable
-              variant="outlined"
-              hide-details
-            />
-            <small>选择需要接收通知的 Emby、Jellyfin 或 Plex 实例。</small>
-            <small>需在所选媒体服务器中设置 Webhooks，并勾选对应的通知项。</small>
+          <div class="settings-grid">
+            <div class="setting-block">
+              <label>通知图片类型</label>
+              <VSelect
+                v-model="draft.image_type"
+                :items="[
+                  { title: '跟随默认（剧集横图 / 电影海报）', value: 'auto' },
+                  { title: '优先竖版海报 (Primary)', value: 'poster' },
+                  { title: '优先横版背景 (Backdrop)', value: 'backdrop' },
+                ]"
+                variant="outlined"
+                hide-details
+              />
+              <small>Emby / Jellyfin 播放、入库或删除通知可强制优先竖版海报。</small>
+            </div>
+
+            <div class="setting-block">
+              <label>媒体服务器</label>
+              <VSelect
+                v-model="draft.mediaservers"
+                :items="serverOptions"
+                item-title="title"
+                item-value="value"
+                placeholder="未选择时监听全部媒体服务器"
+                multiple
+                chips
+                closable-chips
+                clearable
+                variant="outlined"
+                hide-details
+              />
+              <small>选择接收通知与执行刷新的 Emby / Jellyfin / Plex 实例。</small>
+            </div>
           </div>
 
           <div class="info-panel webhook-guide" role="note">
@@ -444,12 +447,13 @@ function enabledFieldCount(action) {
 
 <style scoped>
 .notify-config { --surface-soft: rgba(var(--v-theme-on-surface), .045); --line: rgba(var(--v-border-color), .18); padding: 8px 4px 4px; color: rgb(var(--v-theme-on-surface)); }
-.page-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 16px; flex-wrap: wrap; }
-.section-tabs { display: inline-flex; align-items: center; gap: 8px; padding: 5px; border: 1px solid var(--line); border-radius: 14px; background: rgb(var(--v-theme-surface)); }
-.section-tab { display: inline-flex; align-items: center; gap: 7px; padding: 9px 18px; border: 0; border-radius: 10px; background: transparent; color: rgba(var(--v-theme-on-surface), .72); font-size: 14px; font-weight: 600; cursor: pointer; transition: all .15s ease; }
+.page-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 18px; flex-wrap: wrap; }
+.section-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); flex: 1; max-width: 720px; gap: 8px; padding: 6px; border: 1px solid var(--line); border-radius: 16px; background: rgb(var(--v-theme-surface)); }
+.section-tab { display: inline-flex; align-items: center; justify-content: center; gap: 9px; padding: 12px 20px; border: 0; border-radius: 12px; background: transparent; color: rgba(var(--v-theme-on-surface), .74); font-size: 16px; font-weight: 650; cursor: pointer; transition: all .15s ease; }
 .section-tab:hover { background: var(--surface-soft); color: rgb(var(--v-theme-on-surface)); }
-.section-tab--active { background: rgb(var(--v-theme-primary)); color: rgb(var(--v-theme-on-primary)); }
+.section-tab--active { background: rgb(var(--v-theme-primary)); color: rgb(var(--v-theme-on-primary)); box-shadow: 0 4px 14px rgba(var(--v-theme-primary), .28); }
 .module-panel { border: 1px solid var(--line); border-radius: 16px; background: rgb(var(--v-theme-surface)); padding: 22px 24px; }
+:global(.msm-settings-dialog-wrap) { margin: 0 auto !important; }
 .eyebrow, .dialog-kicker { color: rgb(var(--v-theme-primary)); font-size: 11px; font-weight: 750; letter-spacing: .13em; }
 h1 { margin: 3px 0 4px; font-size: clamp(28px, 4vw, 38px); line-height: 1.15; letter-spacing: -.035em; }
 .page-header p { margin: 0; color: rgba(var(--v-theme-on-surface), .62); }

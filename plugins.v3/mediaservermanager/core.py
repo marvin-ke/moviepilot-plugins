@@ -318,14 +318,10 @@ class MediaServerNotifyCore:
         self._dedupe_cache: Dict[str, float] = {}
         self._enabled = False
         self._notify_enabled = True
-        self._notify_mediaservers: List[str] = []
         self._image_type = "auto"
         self._refresh_enabled = True
-        self._refresh_mediaservers: List[str] = []
-        self._refresh_libraries = ""
         self._refresh_delay = 0
         self._meta_refresh_enabled = False
-        self._meta_refresh_mediaservers: List[str] = []
         self._meta_refresh_mode = "missing"
         self._meta_refresh_interval = 24
         self._meta_refresh_libraries = ""
@@ -348,14 +344,10 @@ class MediaServerNotifyCore:
         with self._condition:
             self._enabled = bool(config.get("enabled"))
             self._notify_enabled = bool(config.get("notify_enabled", True))
-            self._notify_mediaservers = list(config.get("notify_mediaservers") or config.get("mediaservers") or [])
             self._image_type = str(config.get("image_type") or "auto")
             self._refresh_enabled = bool(config.get("refresh_enabled", True))
-            self._refresh_mediaservers = list(config.get("refresh_mediaservers") or config.get("mediaservers") or [])
-            self._refresh_libraries = config.get("refresh_libraries") or ""
             self._refresh_delay = max(0, int(config.get("refresh_delay") or 0))
             self._meta_refresh_enabled = bool(config.get("meta_refresh_enabled", False))
-            self._meta_refresh_mediaservers = list(config.get("meta_refresh_mediaservers") or config.get("mediaservers") or [])
             self._meta_refresh_mode = str(config.get("meta_refresh_mode") or "missing")
             self._meta_refresh_interval = max(0, int(config.get("meta_refresh_interval") or 0))
             self._meta_refresh_libraries = config.get("meta_refresh_libraries") or ""
@@ -415,14 +407,10 @@ class MediaServerNotifyCore:
         defaults: Dict[str, Any] = {
             "enabled": False,
             "notify_enabled": True,
-            "notify_mediaservers": [],
             "image_type": "auto",
             "refresh_enabled": True,
-            "refresh_mediaservers": [],
-            "refresh_libraries": "",
             "refresh_delay": 0,
             "meta_refresh_enabled": False,
-            "meta_refresh_mediaservers": [],
             "meta_refresh_mode": "missing",
             "meta_refresh_interval": 24,
             "meta_refresh_libraries": "",

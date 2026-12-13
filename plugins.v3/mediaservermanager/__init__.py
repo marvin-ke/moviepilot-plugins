@@ -26,7 +26,7 @@ class MediaServerManager(MediaServerNotifyCore, _PluginBase):
     plugin_name = "媒体库管理"
     plugin_desc = "媒体库通知（自定义模板预览）、入库自动刷新海报墙与定时元数据刷新。"
     plugin_icon = "mediaplay.png"
-    plugin_version = "3.0.6"
+    plugin_version = "3.0.4"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "mediaservermanager_"
@@ -63,9 +63,7 @@ class MediaServerManager(MediaServerNotifyCore, _PluginBase):
         event_info: dict = getattr(event, "event_data", None) or {}
         if not event_info:
             return
-        services = self._services(
-            name_filters=getattr(self, "_refresh_mediaservers", None) or self._mediaservers or None
-        )
+        services = self._services()
         if not services:
             return
         transferinfo: TransferInfo = event_info.get("transferinfo")
@@ -112,40 +110,10 @@ class MediaServerManager(MediaServerNotifyCore, _PluginBase):
         else:
             items = [item]
 
-        target_libs = self._parse_target_libs(getattr(self, "_refresh_libraries", ""))
         for name, service in services.items():
             inst = service.instance
-            service_items = items
-            if target_libs and hasattr(inst, "get_librarys"):
-                try:
-                    libs = inst.get_librarys() or []
-                    matched_libs = [
-                        lib for lib in libs
-                        if str(getattr(lib, "name", None) or (lib.get("name") if isinstance(lib, dict) else "")).strip().casefold() in target_libs
-                    ]
-                    if not matched_libs:
-                        continue
-                    lib_paths: List[str] = []
-                    for lib in matched_libs:
-                        raw_path = getattr(lib, "path", None) or (lib.get("path") if isinstance(lib, dict) else None)
-                        raw_paths = getattr(lib, "paths", None) or (lib.get("paths") if isinstance(lib, dict) else None)
-                        if isinstance(raw_path, str) and raw_path.strip():
-                            lib_paths.append(raw_path.rstrip("/"))
-                        elif isinstance(raw_path, list):
-                            lib_paths.extend(str(p).rstrip("/") for p in raw_path if str(p).strip())
-                        if isinstance(raw_paths, list):
-                            lib_paths.extend(str(p).rstrip("/") for p in raw_paths if str(p).strip())
-                    if lib_paths:
-                        service_items = [
-                            it for it in items
-                            if any(str(it.target_path).startswith(lp) for lp in lib_paths)
-                        ]
-                        if not service_items:
-                            continue
-                except Exception as err:
-                    logger.debug(f"[MediaServerManager] 过滤 {name} 媒体库失败，回退为直接刷新：{err}")
             if hasattr(inst, "refresh_library_by_items"):
-                inst.refresh_library_by_items(service_items)
+                inst.refresh_library_by_items(items)
             elif hasattr(inst, "refresh_root_library"):
                 inst.refresh_root_library()
             else:
@@ -155,12 +123,18 @@ class MediaServerManager(MediaServerNotifyCore, _PluginBase):
         """执行媒体库元数据刷新（支持 missing/full 模式与指定媒体库名称）。"""
         if not self._enabled:
             return
-        services = self._services(
-            name_filters=getattr(self, "_meta_refresh_mediaservers", None) or self._mediaservers or None
-        )
+        services = self._services()
         if not services:
             return
-        target_libs = self._parse_target_libs(getattr(self, "_meta_refresh_libraries", ""))
+        raw_libs = getattr(self, "_meta_refresh_libraries", "")
+        if isinstance(raw_libs, list):
+            target_libs = {str(x).strip().casefold() for x in raw_libs if str(x).strip()}
+        else:
+            target_libs = {
+                x.strip().casefold()
+                for x in str(raw_libs or "").split(",")
+                if x.strip()
+            }
         full_mode = str(getattr(self, "_meta_refresh_mode", "missing") or "missing").lower() == "full"
         for name, service in services.items():
             inst = service.instance
@@ -194,16 +168,6 @@ class MediaServerManager(MediaServerNotifyCore, _PluginBase):
             except Exception as err:
                 logger.warning(f"[MediaServerManager] 触发 {name} 元数据刷新失败：{err}")
 
-    @staticmethod
-    def _parse_target_libs(raw_libs: Any) -> set[str]:
-        if isinstance(raw_libs, list):
-            return {str(x).strip().casefold() for x in raw_libs if str(x).strip()}
-        return {
-            x.strip().casefold()
-            for x in str(raw_libs or "").split(",")
-            if x.strip()
-        }
-
     def _server_options(self) -> List[Dict[str, str]]:
         try:
             return [
@@ -214,16 +178,11 @@ class MediaServerManager(MediaServerNotifyCore, _PluginBase):
             logger.debug(f"读取媒体服务器配置失败：{error}")
             return []
 
-    def _services(self, channel: Optional[str] = None, name_filters: Optional[List[str]] = None) -> dict:
+    def _services(self, channel: Optional[str] = None) -> dict:
         try:
-            resolved_filters = (
-                name_filters
-                if name_filters is not None
-                else (getattr(self, "_notify_mediaservers", None) or self._mediaservers or None)
-            )
             return MediaServerHelper().get_services(
                 type_filter=channel,
-                name_filters=resolved_filters,
+                name_filters=self._mediaservers or None,
             ) or {}
         except Exception as error:
             logger.debug(f"读取媒体服务器实例失败：{error}")

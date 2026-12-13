@@ -141,9 +141,9 @@
   },
   "MediaServerSuite": {
     "name": "媒体库通知与刷新",
-    "description": "发送 Emby/Jellyfin/Plex 服务器的播放、入库通知，并在入库后自动刷新海报墙。",
+    "description": "发送 Emby/Jellyfin/Plex 服务器的播放、入库、删除通知，并支持入库自动刷新与定时元数据刷新。",
     "labels": "消息通知,媒体库",
-    "version": "3.0.1",
+    "version": "3.0.2",
     "release": true,
     "icon": "mediaplay.png",
     "author": "marvin",
@@ -151,6 +151,7 @@
     "v3": true,
     "system_version": ">=3.0.0",
     "history": {
+      "v3.0.2": "1) 合并 cyt-666/moviepilot-plugins 的「删除媒体通知 (library.deleted / ItemDeleted)」支持；2) 新增「元数据刷新」模块（支持定时/立即刷新、补全缺失或全量覆盖模式及指定媒体库）；3) 将设置页划分为「通知设置 / 入库刷新 / 元数据刷新」三大板块。",
       "v3.0.1": "1) 整合官方 MediaServerMsg (v2.1.4) 与 MediaServerRefresh (v1.3.3) 为一体插件（基于 MoviePilot V3 SDK），支持统一配置媒体服务器、Webhook 播放/入库/标记通知（含 TV 剧集聚合与用户忽略）、入库防抖延迟自动刷新海报墙，并新增「通知图片类型」选项（跟随默认 / 优先竖版海报 Primary / 优先横版背景 Backdrop）。"
     }
   },

@@ -4,6 +4,8 @@ import time
 from pathlib import Path
 from typing import Any, List, Dict, Tuple, Optional
 
+from apscheduler.triggers.interval import IntervalTrigger
+
 from app.sdk.cache import cached
 from app.sdk.classification import classify_media
 from app.sdk.config import settings
@@ -40,7 +42,7 @@ class MediaServerSuite(_PluginBase):
     # 插件图标
     plugin_icon = "mediaplay.png"
     # 插件版本
-    plugin_version = "3.0.1"
+    plugin_version = "3.0.2"
     # 插件作者
     plugin_author = "marvin"
     # 作者主页
@@ -57,6 +59,10 @@ class MediaServerSuite(_PluginBase):
     _notify_enabled = True                     # 是否启用 Webhook 通知
     _refresh_enabled = True                    # 是否启用入库自动刷新
     _refresh_delay = 0                         # 刷新延迟（秒）
+    _meta_refresh_enabled = False              # 是否启用定时元数据刷新
+    _meta_refresh_mode = "missing"             # 元数据刷新模式：missing/full
+    _meta_refresh_interval = 24                # 元数据定时刷新间隔（小时）
+    _meta_refresh_libraries = ""               # 指定刷新媒体库（逗号分隔）
     _image_type = "auto"                       # 通知图片类型：auto/poster/backdrop
     _add_play_link = False                     # 是否添加播放链接
     _mediaservers = None                       # 媒体服务器列表
@@ -74,6 +80,8 @@ class MediaServerSuite(_PluginBase):
     _webhook_actions = {
         "library.new": "新入库",
         "ItemAdded": "新入库",
+        "library.deleted": "已删除",
+        "ItemDeleted": "已删除",
         "system.notificationtest": "测试",
         "playback.start": "开始播放",
         "playback.stop": "停止播放",
@@ -86,9 +94,10 @@ class MediaServerSuite(_PluginBase):
         "item.rate": "标记了"
     }
 
-    # Jellyfin Webhook 新增媒体事件使用 ItemAdded，与通用入库事件按同一类型处理。
+    # Jellyfin Webhook 新增/删除媒体事件映射
     _webhook_event_aliases = {
-        "ItemAdded": "library.new"
+        "ItemAdded": "library.new",
+        "ItemDeleted": "library.deleted",
     }
 
     # 媒体服务器默认图标
@@ -135,6 +144,10 @@ class MediaServerSuite(_PluginBase):
                 self._notify_enabled = config.get("notify_enabled", True)
                 self._refresh_enabled = config.get("refresh_enabled", True)
                 self._refresh_delay = config.get("refresh_delay") or 0
+                self._meta_refresh_enabled = bool(config.get("meta_refresh_enabled", False))
+                self._meta_refresh_mode = str(config.get("meta_refresh_mode") or "missing")
+                self._meta_refresh_interval = int(config.get("meta_refresh_interval") or 0)
+                self._meta_refresh_libraries = str(config.get("meta_refresh_libraries") or "")
                 self._image_type = str(config.get("image_type") or "auto")
                 self._types = config.get("types") or []
                 self._mediaservers = config.get("mediaservers") or []
@@ -146,6 +159,11 @@ class MediaServerSuite(_PluginBase):
                 ] if isinstance(usernames, list) else []
                 self._aggregate_time = int(config.get(
                     "aggregate_time", self.DEFAULT_AGGREGATE_TIME))
+                if self._enabled and bool(config.get("meta_refresh_run_once", False)):
+                    cfg_copy = dict(config)
+                    cfg_copy["meta_refresh_run_once"] = False
+                    self.update_config(cfg_copy)
+                    threading.Thread(target=self.run_meta_refresh, daemon=True).start()
             self._pending_messages = {}
             self._aggregate_timers = {}
             self._owned_timers = set()
@@ -240,6 +258,18 @@ class MediaServerSuite(_PluginBase):
         """
         pass
 
+    def get_service(self) -> List[Dict[str, Any]]:
+        services: List[Dict[str, Any]] = []
+        if self._enabled and self._meta_refresh_enabled and self._meta_refresh_interval > 0:
+            services.append({
+                "id": "MediaServerSuiteMetaRefresh",
+                "name": "媒体库元数据定时刷新",
+                "trigger": IntervalTrigger(hours=max(1, int(self._meta_refresh_interval))),
+                "func": self.run_meta_refresh,
+                "kwargs": {},
+            })
+        return services
+
     def get_api(self) -> List[Dict[str, Any]]:
         """
         获取插件API
@@ -295,6 +325,7 @@ class MediaServerSuite(_PluginBase):
         """
         types_options = [
             {"title": "新入库", "value": "library.new|ItemAdded"},
+            {"title": "删除媒体", "value": "library.deleted|ItemDeleted"},
             {"title": "开始播放", "value": "playback.start|media.play|PlaybackStart"},
             {"title": "停止播放", "value": "playback.stop|media.stop|PlaybackStop"},
             {"title": "用户标记", "value": "item.rate"},
@@ -302,6 +333,300 @@ class MediaServerSuite(_PluginBase):
             {"title": "登录成功", "value": "user.authenticated"},
             {"title": "登录失败", "value": "user.authenticationfailed"},
         ]
+        server_items = [{"title": config.name, "value": config.name}
+                        for config in MediaServerHelper().get_configs().values()]
+
+        notify_tab = [
+            {
+                'component': 'VRow',
+                'content': [
+                    {
+                        'component': 'VCol',
+                        'props': {'cols': 12, 'md': 4},
+                        'content': [{'component': 'VSwitch', 'props': {'model': 'notify_enabled', 'label': '启用服务器通知', 'color': 'primary'}}]
+                    },
+                    {
+                        'component': 'VCol',
+                        'props': {'cols': 12, 'md': 4},
+                        'content': [{'component': 'VSwitch', 'props': {'model': 'add_play_link', 'label': '添加播放链接', 'color': 'primary'}}]
+                    },
+                    {
+                        'component': 'VCol',
+                        'props': {'cols': 12, 'md': 4},
+                        'content': [{'component': 'VSwitch', 'props': {'model': 'aggregate_enabled', 'label': '启用TV剧集入库聚合', 'color': 'primary'}}]
+                    },
+                ]
+            },
+            {
+                'component': 'VRow',
+                'content': [
+                    {
+                        'component': 'VCol',
+                        'props': {'cols': 12, 'md': 6},
+                        'content': [
+                            {
+                                'component': 'VSelect',
+                                'props': {
+                                    'model': 'image_type',
+                                    'label': '通知图片类型',
+                                    'items': [
+                                        {'title': '跟随默认（剧集横图/电影海报）', 'value': 'auto'},
+                                        {'title': '优先竖版海报 (Primary)', 'value': 'poster'},
+                                        {'title': '优先横版背景 (Backdrop)', 'value': 'backdrop'},
+                                    ],
+                                    'hint': 'Emby/Jellyfin 播放、入库或删除通知可强制优先使用竖版海报或横版背景图',
+                                    'persistent-hint': True
+                                }
+                            }
+                        ]
+                    },
+                    {
+                        'component': 'VCol',
+                        'props': {'cols': 12, 'md': 6},
+                        'show': '{{aggregate_enabled}}',
+                        'content': [
+                            {
+                                'component': 'VTextField',
+                                'props': {
+                                    'model': 'aggregate_time',
+                                    'label': 'TV剧集入库聚合时间（秒）',
+                                    'placeholder': '15'
+                                }
+                            }
+                        ]
+                    },
+                ]
+            },
+            {
+                'component': 'VRow',
+                'content': [
+                    {
+                        'component': 'VCol',
+                        'props': {'cols': 12},
+                        'content': [
+                            {
+                                'component': 'VSelect',
+                                'props': {
+                                    'chips': True,
+                                    'multiple': True,
+                                    'model': 'types',
+                                    'label': '消息类型（支持播放、入库、删除媒体等）',
+                                    'items': types_options
+                                }
+                            }
+                        ]
+                    }
+                ]
+            },
+            {
+                'component': 'VRow',
+                'content': [
+                    {
+                        'component': 'VCol',
+                        'props': {'cols': 12},
+                        'content': [
+                            {
+                                'component': 'VSelect',
+                                'props': {
+                                    'model': 'ignore_usernames',
+                                    'label': '忽略通知的用户',
+                                    'multiple': True,
+                                    'chips': True,
+                                    'clearable': True,
+                                    'items': self._get_user_options(),
+                                    'hint': '勾选的用户不会发送通知',
+                                    'persistent-hint': True
+                                }
+                            }
+                        ]
+                    }
+                ]
+            },
+            {
+                'component': 'VRow',
+                'props': {'show': '{{aggregate_enabled}}'},
+                'content': [
+                    {
+                        'component': 'VCol',
+                        'props': {'cols': 12},
+                        'content': [
+                            {
+                                'component': 'VAlert',
+                                'props': {
+                                    'type': 'warning',
+                                    'variant': 'tonal',
+                                    'text': '请在整理刮削设置中写入媒体数据源（media_source）和媒体ID（media_id），以保证聚合准确性。'
+                                }
+                            }
+                        ]
+                    }
+                ]
+            },
+            {
+                'component': 'VRow',
+                'content': [
+                    {
+                        'component': 'VCol',
+                        'props': {'cols': 12},
+                        'content': [
+                            {
+                                'component': 'VAlert',
+                                'props': {
+                                    'type': 'info',
+                                    'variant': 'tonal',
+                                    'text': '需要设置媒体服务器Webhook，回调相对路径为 /api/v1/webhook?token=API_TOKEN&source=媒体服务器名（3001端口），其中 API_TOKEN 为设置的 API_TOKEN。'
+                                }
+                            }
+                        ]
+                    }
+                ]
+            },
+        ]
+
+        refresh_tab = [
+            {
+                'component': 'VRow',
+                'content': [
+                    {
+                        'component': 'VCol',
+                        'props': {'cols': 12, 'md': 6},
+                        'content': [{'component': 'VSwitch', 'props': {'model': 'refresh_enabled', 'label': '启用入库自动刷新海报墙', 'color': 'primary'}}]
+                    },
+                    {
+                        'component': 'VCol',
+                        'props': {'cols': 12, 'md': 6},
+                        'content': [
+                            {
+                                'component': 'VTextField',
+                                'props': {
+                                    'model': 'refresh_delay',
+                                    'label': '刷新延迟时间（秒）',
+                                    'placeholder': '0',
+                                    'hint': '连续入库时按此秒数防抖合并后再刷新，0 为立即刷新',
+                                    'persistent-hint': True
+                                }
+                            }
+                        ]
+                    },
+                ]
+            },
+            {
+                'component': 'VRow',
+                'content': [
+                    {
+                        'component': 'VCol',
+                        'props': {'cols': 12},
+                        'content': [
+                            {
+                                'component': 'VAlert',
+                                'props': {
+                                    'type': 'info',
+                                    'variant': 'tonal',
+                                    'text': '当 MoviePilot 整理入库完成时（TransferComplete），自动对上方所选媒体服务器执行局部海报墙刷新（Jellyfin 若无单条接口将刷新根目录）。'
+                                }
+                            }
+                        ]
+                    }
+                ]
+            },
+        ]
+
+        meta_refresh_tab = [
+            {
+                'component': 'VRow',
+                'content': [
+                    {
+                        'component': 'VCol',
+                        'props': {'cols': 12, 'md': 6},
+                        'content': [{'component': 'VSwitch', 'props': {'model': 'meta_refresh_enabled', 'label': '启用定时元数据刷新', 'color': 'primary'}}]
+                    },
+                    {
+                        'component': 'VCol',
+                        'props': {'cols': 12, 'md': 6},
+                        'content': [{'component': 'VSwitch', 'props': {'model': 'meta_refresh_run_once', 'label': '保存后立即执行一次元数据刷新', 'color': 'primary'}}]
+                    },
+                ]
+            },
+            {
+                'component': 'VRow',
+                'content': [
+                    {
+                        'component': 'VCol',
+                        'props': {'cols': 12, 'md': 6},
+                        'content': [
+                            {
+                                'component': 'VSelect',
+                                'props': {
+                                    'model': 'meta_refresh_mode',
+                                    'label': '元数据刷新模式',
+                                    'items': [
+                                        {'title': '仅补全缺失元数据与图片（推荐）', 'value': 'missing'},
+                                        {'title': '强制全量覆盖元数据与图片', 'value': 'full'},
+                                    ]
+                                }
+                            }
+                        ]
+                    },
+                    {
+                        'component': 'VCol',
+                        'props': {'cols': 12, 'md': 6},
+                        'content': [
+                            {
+                                'component': 'VTextField',
+                                'props': {
+                                    'model': 'meta_refresh_interval',
+                                    'label': '定时刷新间隔（小时）',
+                                    'placeholder': '24',
+                                    'hint': '填 0 表示不开启定时，仅在需要时手动触发',
+                                    'persistent-hint': True
+                                }
+                            }
+                        ]
+                    },
+                ]
+            },
+            {
+                'component': 'VRow',
+                'content': [
+                    {
+                        'component': 'VCol',
+                        'props': {'cols': 12},
+                        'content': [
+                            {
+                                'component': 'VTextField',
+                                'props': {
+                                    'model': 'meta_refresh_libraries',
+                                    'label': '指定媒体库名称（可选）',
+                                    'placeholder': '电影,电视剧（留空则刷新全部媒体库）',
+                                    'hint': '多个媒体库名称请用英文逗号分隔；留空刷新所选服务器下的全部媒体库',
+                                    'persistent-hint': True
+                                }
+                            }
+                        ]
+                    }
+                ]
+            },
+            {
+                'component': 'VRow',
+                'content': [
+                    {
+                        'component': 'VCol',
+                        'props': {'cols': 12},
+                        'content': [
+                            {
+                                'component': 'VAlert',
+                                'props': {
+                                    'type': 'info',
+                                    'variant': 'tonal',
+                                    'text': '面向 Emby / Jellyfin 调用库级元数据刷新接口（Plex 将触发根库刷新），适合定期补全缺失海报、剧集简介或重新识别 NFO。'
+                                }
+                            }
+                        ]
+                    }
+                ]
+            },
+        ]
+
         return [
             {
                 'component': 'VForm',
@@ -311,124 +636,12 @@ class MediaServerSuite(_PluginBase):
                         'content': [
                             {
                                 'component': 'VCol',
-                                'props': {
-                                    'cols': 12,
-                                    'md': 3
-                                },
-                                'content': [
-                                    {
-                                        'component': 'VSwitch',
-                                        'props': {
-                                            'model': 'enabled',
-                                            'label': '启用插件',
-                                        }
-                                    }
-                                ]
+                                'props': {'cols': 12, 'md': 4},
+                                'content': [{'component': 'VSwitch', 'props': {'model': 'enabled', 'label': '启用插件', 'color': 'primary'}}]
                             },
                             {
                                 'component': 'VCol',
-                                'props': {
-                                    'cols': 12,
-                                    'md': 3
-                                },
-                                'content': [
-                                    {
-                                        'component': 'VSwitch',
-                                        'props': {
-                                            'model': 'notify_enabled',
-                                            'label': '启用服务器通知',
-                                        }
-                                    }
-                                ]
-                            },
-                            {
-                                'component': 'VCol',
-                                'props': {
-                                    'cols': 12,
-                                    'md': 3
-                                },
-                                'content': [
-                                    {
-                                        'component': 'VSwitch',
-                                        'props': {
-                                            'model': 'refresh_enabled',
-                                            'label': '启用入库自动刷新',
-                                        }
-                                    }
-                                ]
-                            },
-                            {
-                                'component': 'VCol',
-                                'props': {
-                                    'cols': 12,
-                                    'md': 3
-                                },
-                                'content': [
-                                    {
-                                        'component': 'VSwitch',
-                                        'props': {
-                                            'model': 'add_play_link',
-                                            'label': '添加播放链接',
-                                        }
-                                    }
-                                ]
-                            }
-                        ]
-                    },
-                    {
-                        'component': 'VRow',
-                        'content': [
-                            {
-                                'component': 'VCol',
-                                'props': {
-                                    'cols': 12,
-                                    'md': 6
-                                },
-                                'content': [
-                                    {
-                                        'component': 'VSelect',
-                                        'props': {
-                                            'model': 'image_type',
-                                            'label': '通知图片类型',
-                                            'items': [
-                                                {'title': '跟随默认（剧集横图/电影海报）', 'value': 'auto'},
-                                                {'title': '优先竖版海报 (Primary)', 'value': 'poster'},
-                                                {'title': '优先横版背景 (Backdrop)', 'value': 'backdrop'},
-                                            ],
-                                            'hint': 'Emby/Jellyfin 播放或入库通知时可强制优先使用竖版海报或横版背景图',
-                                            'persistent-hint': True
-                                        }
-                                    }
-                                ]
-                            },
-                            {
-                                'component': 'VCol',
-                                'props': {
-                                    'cols': 12,
-                                    'md': 6
-                                },
-                                'show': '{{refresh_enabled}}',
-                                'content': [
-                                    {
-                                        'component': 'VTextField',
-                                        'props': {
-                                            'model': 'refresh_delay',
-                                            'label': '刷新延迟时间（秒）',
-                                            'placeholder': '0'
-                                        }
-                                    }
-                                ]
-                            }
-                        ]
-                    },
-                    {
-                        'component': 'VRow',
-                        'content': [
-                            {
-                                'component': 'VCol',
-                                'props': {
-                                    'cols': 12
-                                },
+                                'props': {'cols': 12, 'md': 8},
                                 'content': [
                                     {
                                         'component': 'VSelect',
@@ -437,152 +650,44 @@ class MediaServerSuite(_PluginBase):
                                             'chips': True,
                                             'clearable': True,
                                             'model': 'mediaservers',
-                                            'label': '媒体服务器',
-                                            'items': [{"title": config.name, "value": config.name}
-                                                      for config in MediaServerHelper().get_configs().values()]
+                                            'label': '媒体服务器（通知与刷新共用）',
+                                            'items': server_items
                                         }
                                     }
+                                ]
+                            },
+                        ]
+                    },
+                    {
+                        'component': 'VCard',
+                        'props': {'variant': 'outlined', 'rounded': 'lg', 'class': 'mb-3 px-2 py-1'},
+                        'content': [
+                            {
+                                'component': 'VTabs',
+                                'props': {'model': '_tabs', 'color': 'primary', 'density': 'compact'},
+                                'content': [
+                                    {'component': 'VTab', 'props': {'value': 'notify', 'prependIcon': 'mdi-bell-outline'}, 'text': '通知设置'},
+                                    {'component': 'VTab', 'props': {'value': 'refresh', 'prependIcon': 'mdi-refresh'}, 'text': '入库刷新'},
+                                    {'component': 'VTab', 'props': {'value': 'meta_refresh', 'prependIcon': 'mdi-database-refresh-outline'}, 'text': '元数据刷新'},
                                 ]
                             }
                         ]
                     },
                     {
-                        'component': 'VRow',
+                        'component': 'VCard',
+                        'props': {'variant': 'outlined', 'rounded': 'lg', 'class': 'pa-4'},
                         'content': [
                             {
-                                'component': 'VCol',
-                                'props': {
-                                    'cols': 12,
-                                },
+                                'component': 'VWindow',
+                                'props': {'model': '_tabs'},
                                 'content': [
-                                    {
-                                        'component': 'VSelect',
-                                        'props': {
-                                            'chips': True,
-                                            'multiple': True,
-                                            'model': 'types',
-                                            'label': '消息类型',
-                                            'items': types_options
-                                        }
-                                    }
+                                    {'component': 'VWindowItem', 'props': {'value': 'notify'}, 'content': notify_tab},
+                                    {'component': 'VWindowItem', 'props': {'value': 'refresh'}, 'content': refresh_tab},
+                                    {'component': 'VWindowItem', 'props': {'value': 'meta_refresh'}, 'content': meta_refresh_tab},
                                 ]
                             }
                         ]
                     },
-                    {
-                        'component': 'VRow',
-                        'content': [
-                            {
-                                'component': 'VCol',
-                                'props': {
-                                    'cols': 12,
-                                    'md': 6
-                                },
-                                'content': [
-                                    {
-                                        'component': 'VSwitch',
-                                        'props': {
-                                            'model': 'aggregate_enabled',
-                                            'label': '启用TV剧集结入库聚合',
-                                        }
-                                    }
-                                ]
-                            }
-                        ]
-                    },
-                    {
-                        'component': 'VRow',
-                        'props': {'show': '{{aggregate_enabled}}'},
-                        'content': [
-                            {
-                                'component': 'VCol',
-                                'props': {
-                                    'cols': 12,
-                                    'md': 6
-                                },
-                                'content': [
-                                    {
-                                        'component': 'VTextField',
-                                        'props': {
-                                            'model': 'aggregate_time',
-                                            'label': 'TV剧集结入库聚合时间（秒）',
-                                            'placeholder': '15'
-                                        }
-                                    }
-                                ]
-                            }
-                        ]
-                    },
-                    {
-                        'component': 'VRow',
-                        'content': [
-                            {
-                                'component': 'VCol',
-                                'props': {
-                                    'cols': 12,
-                                    'md': 12
-                                },
-                                'content': [
-                                    {
-                                        'component': 'VSelect',
-                                        'props': {
-                                            'model': 'ignore_usernames',
-                                            'label': '忽略通知的用户',
-                                            'multiple': True,
-                                            'chips': True,
-                                            'clearable': True,
-                                            'items': self._get_user_options(),
-                                            'hint': '勾选的用户不会发送通知',
-                                            'persistent-hint': True
-                                        }
-                                    }
-                                ]
-                            }
-                        ]
-                    },
-                    {
-                        'component': 'VRow',
-                        'props': {'show': '{{aggregate_enabled}}'},
-                        'content': [
-                            {
-                                'component': 'VCol',
-                                'props': {
-                                    'cols': 12,
-                                },
-                                'content': [
-                                    {
-                                        'component': 'VAlert',
-                                        'props': {
-                                            'type': 'warning',
-                                            'variant': 'tonal',
-                                            'text': '请在整理刮削设置中写入媒体数据源（media_source）和媒体ID（media_id），以保证聚合准确性。'
-                                        }
-                                    }
-                                ]
-                            }
-                        ]
-                    },
-                    {
-                        'component': 'VRow',
-                        'content': [
-                            {
-                                'component': 'VCol',
-                                'props': {
-                                    'cols': 12,
-                                },
-                                'content': [
-                                    {
-                                        'component': 'VAlert',
-                                        'props': {
-                                            'type': 'info',
-                                            'variant': 'tonal',
-                                            'text': '需要设置媒体服务器Webhook，回调相对路径为 /api/v1/webhook?token=API_TOKEN&source=媒体服务器名（3001端口），其中 API_TOKEN 为设置的 API_TOKEN。'
-                                        }
-                                    }
-                                ]
-                            }
-                        ]
-                    }
                 ]
             }
         ], {
@@ -590,6 +695,11 @@ class MediaServerSuite(_PluginBase):
             "notify_enabled": True,
             "refresh_enabled": True,
             "refresh_delay": 0,
+            "meta_refresh_enabled": False,
+            "meta_refresh_mode": "missing",
+            "meta_refresh_interval": 24,
+            "meta_refresh_libraries": "",
+            "meta_refresh_run_once": False,
             "image_type": "auto",
             "types": [],
             "aggregate_enabled": False,
@@ -606,6 +716,51 @@ class MediaServerSuite(_PluginBase):
             List[dict]: 空列表
         """
         pass
+
+    def run_meta_refresh(self):
+        """执行媒体库元数据刷新（支持指定库名与 missing/full 模式）。"""
+        if not self._enabled:
+            return
+        services = self.service_infos()
+        if not services:
+            return
+        target_libs = {
+            x.strip().lower()
+            for x in str(self._meta_refresh_libraries or "").split(",")
+            if x.strip()
+        }
+        full_mode = str(self._meta_refresh_mode or "missing").lower() == "full"
+        for name, service in services.items():
+            inst = service.instance
+            try:
+                if service.type in ("emby", "jellyfin") and hasattr(inst, "post_data"):
+                    libs = inst.get_librarys() or []
+                    matched = []
+                    for lib in libs:
+                        lib_id = getattr(lib, "id", None) or (lib.get("id") if isinstance(lib, dict) else None)
+                        lib_name = getattr(lib, "name", None) or (lib.get("name") if isinstance(lib, dict) else "")
+                        if not lib_id:
+                            continue
+                        if target_libs and str(lib_name).strip().lower() not in target_libs:
+                            continue
+                        matched.append((lib_id, lib_name))
+                    if matched:
+                        mode_str = "FullRefresh" if full_mode else "Default"
+                        rep_str = "true" if full_mode else "false"
+                        for lib_id, lib_name in matched:
+                            url = (
+                                f"[HOST]Items/{lib_id}/Refresh?Recursive=true"
+                                f"&MetadataRefreshMode={mode_str}&ImageRefreshMode={mode_str}"
+                                f"&ReplaceAllMetadata={rep_str}&ReplaceAllImages={rep_str}&api_key=[APIKEY]"
+                            )
+                            inst.post_data(url=url)
+                            logger.info(f"[MediaServerSuite] 已触发 {name} 媒体库「{lib_name}」元数据刷新 (mode={self._meta_refresh_mode})")
+                        continue
+                if hasattr(inst, "refresh_root_library"):
+                    inst.refresh_root_library()
+                    logger.info(f"[MediaServerSuite] 已触发 {name} 根媒体库刷新")
+            except Exception as err:
+                logger.warning(f"[MediaServerSuite] 触发 {name} 元数据刷新失败: {err}")
 
     @eventmanager.register(EventType.TransferComplete)
     def refresh(self, event: Event):
@@ -898,6 +1053,8 @@ class MediaServerSuite(_PluginBase):
                     logger.debug(f"获取剧集图片时出错: {str(e)}")
 
             image_url = self._apply_image_type_preference(image_url)
+            if event_action == "已删除" and image_url and "/items/" in str(image_url).lower():
+                image_url = None
 
             # 使用默认图片
             if not image_url:
@@ -906,7 +1063,7 @@ class MediaServerSuite(_PluginBase):
 
             # 处理播放链接
             play_link = None
-            if self._add_play_link:
+            if self._add_play_link and event_action != "已删除":
                 play_link = self._get_play_link(event_info)
 
             # 更新播放状态缓存

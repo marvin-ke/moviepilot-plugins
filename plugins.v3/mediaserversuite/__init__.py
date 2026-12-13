@@ -40,7 +40,7 @@ class MediaServerSuite(_PluginBase):
     # 插件图标
     plugin_icon = "mediaplay.png"
     # 插件版本
-    plugin_version = "1.0.0"
+    plugin_version = "1.0.1"
     # 插件作者
     plugin_author = "marvin"
     # 作者主页
@@ -57,6 +57,7 @@ class MediaServerSuite(_PluginBase):
     _notify_enabled = True                     # 是否启用 Webhook 通知
     _refresh_enabled = True                    # 是否启用入库自动刷新
     _refresh_delay = 0                         # 刷新延迟（秒）
+    _image_type = "auto"                       # 通知图片类型：auto/poster/backdrop
     _add_play_link = False                     # 是否添加播放链接
     _mediaservers = None                       # 媒体服务器列表
     _types = []                                # 启用的消息类型
@@ -134,6 +135,7 @@ class MediaServerSuite(_PluginBase):
                 self._notify_enabled = config.get("notify_enabled", True)
                 self._refresh_enabled = config.get("refresh_enabled", True)
                 self._refresh_delay = config.get("refresh_delay") or 0
+                self._image_type = str(config.get("image_type") or "auto")
                 self._types = config.get("types") or []
                 self._mediaservers = config.get("mediaservers") or []
                 self._add_play_link = config.get("add_play_link", False)
@@ -375,7 +377,6 @@ class MediaServerSuite(_PluginBase):
                     },
                     {
                         'component': 'VRow',
-                        'props': {'show': '{{refresh_enabled}}'},
                         'content': [
                             {
                                 'component': 'VCol',
@@ -383,6 +384,30 @@ class MediaServerSuite(_PluginBase):
                                     'cols': 12,
                                     'md': 6
                                 },
+                                'content': [
+                                    {
+                                        'component': 'VSelect',
+                                        'props': {
+                                            'model': 'image_type',
+                                            'label': '通知图片类型',
+                                            'items': [
+                                                {'title': '跟随默认（剧集横图/电影海报）', 'value': 'auto'},
+                                                {'title': '优先竖版海报 (Primary)', 'value': 'poster'},
+                                                {'title': '优先横版背景 (Backdrop)', 'value': 'backdrop'},
+                                            ],
+                                            'hint': 'Emby/Jellyfin 播放或入库通知时可强制优先使用竖版海报或横版背景图',
+                                            'persistent-hint': True
+                                        }
+                                    }
+                                ]
+                            },
+                            {
+                                'component': 'VCol',
+                                'props': {
+                                    'cols': 12,
+                                    'md': 6
+                                },
+                                'show': '{{refresh_enabled}}',
                                 'content': [
                                     {
                                         'component': 'VTextField',
@@ -565,6 +590,7 @@ class MediaServerSuite(_PluginBase):
             "notify_enabled": True,
             "refresh_enabled": True,
             "refresh_delay": 0,
+            "image_type": "auto",
             "types": [],
             "aggregate_enabled": False,
             "ignore_usernames": [],
@@ -846,10 +872,11 @@ class MediaServerSuite(_PluginBase):
             # 查询电影图片
             if item_type == "MOV" and media_source == MediaSource.TMDB and media_id:
                 try:
+                    pref_mov_type = MediaImageType.Backdrop if self._image_type == "backdrop" else MediaImageType.Poster
                     image_url = self.chain.obtain_specific_image(
                         mediaid=media_id,
                         mtype=MediaType.MOVIE,
-                        image_type=MediaImageType.Poster
+                        image_type=pref_mov_type
                     )
                 except Exception as e:
                     logger.debug(f"获取电影图片时出错: {str(e)}")
@@ -857,10 +884,11 @@ class MediaServerSuite(_PluginBase):
             # 查询剧集图片
             elif media_source == MediaSource.TMDB and media_id:
                 try:
+                    pref_tv_type = MediaImageType.Poster if self._image_type == "poster" else MediaImageType.Backdrop
                     specific_image = self.chain.obtain_specific_image(
                         mediaid=media_id,
                         mtype=MediaType.TV,
-                        image_type=MediaImageType.Backdrop,
+                        image_type=pref_tv_type,
                         season=season_id,
                         episode=episode_id
                     )
@@ -868,6 +896,8 @@ class MediaServerSuite(_PluginBase):
                         image_url = specific_image
                 except Exception as e:
                     logger.debug(f"获取剧集图片时出错: {str(e)}")
+
+            image_url = self._apply_image_type_preference(image_url)
 
             # 使用默认图片
             if not image_url:
@@ -1299,6 +1329,7 @@ class MediaServerSuite(_PluginBase):
                     logger.debug(f"处理图片URL时出错: {str(e)}")
 
             # 使用默认图片
+            image_url = self._apply_image_type_preference(image_url)
             if not image_url:
                 channel = getattr(first_event, 'channel', '')
                 image_url = self._webhook_images.get(channel)
@@ -1533,6 +1564,27 @@ class MediaServerSuite(_PluginBase):
         获取事件对应的消息动作文案。
         """
         return self._webhook_actions.get(self._get_event_action_type(event_type))
+
+    def _apply_image_type_preference(self, image_url: Optional[str]) -> Optional[str]:
+        """根据配置的图片类型偏好（竖版 Primary / 横版 Backdrop）转换 Emby/Jellyfin 图片 URL。"""
+        if not image_url:
+            return image_url
+        pref = str(getattr(self, "_image_type", "auto") or "auto").lower()
+        if pref not in ("poster", "backdrop"):
+            return image_url
+        url = str(image_url)
+        if "/images/" in url.lower():
+            target = "Primary" if pref == "poster" else "Backdrop"
+            new_url = re.sub(
+                r"(/Images/)(?:Primary|Backdrop|Thumb)(?:/\d+)?",
+                rf"\1{target}",
+                url,
+                flags=re.IGNORECASE,
+            )
+            if new_url != url:
+                new_url = re.sub(r"([?&])tag=[^&]*&?", r"\1", new_url).rstrip("?&")
+                return new_url
+        return url
 
     @staticmethod
     def _clean_metadata_text(value: Any) -> str:

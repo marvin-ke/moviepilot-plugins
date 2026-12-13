@@ -143,7 +143,7 @@
     "name": "媒体库通知与刷新",
     "description": "发送 Emby/Jellyfin/Plex 服务器的播放、入库通知，并在入库后自动刷新海报墙。",
     "labels": "消息通知,媒体库",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "release": true,
     "icon": "mediaplay.png",
     "author": "marvin",
@@ -151,6 +151,7 @@
     "v3": true,
     "system_version": ">=3.0.0",
     "history": {
+      "v1.0.1": "1) 新增「通知图片类型」选项（跟随默认 / 优先竖版海报 Primary / 优先横版背景 Backdrop），支持将 Emby/Jellyfin 播放与入库通知图切换为竖版海报。",
       "v1.0.0": "1) 整合官方 MediaServerMsg (v2.1.4) 与 MediaServerRefresh (v1.3.3) 为一体插件，支持统一配置媒体服务器、Webhook 播放/入库/标记通知（含 TV 剧集聚合与用户忽略），以及入库完成后防抖延迟自动刷新海报墙。"
     }
   },

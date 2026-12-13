@@ -153,5 +153,20 @@
     "history": {
       "v1.0.0": "1) 整合官方 MediaServerMsg (v2.1.4) 与 MediaServerRefresh (v1.3.3) 为一体插件，支持统一配置媒体服务器、Webhook 播放/入库/标记通知（含 TV 剧集聚合与用户忽略），以及入库完成后防抖延迟自动刷新海报墙。"
     }
+  },
+  "MediaServerNotifyPlus": {
+    "name": "媒体库通知",
+    "description": "极简配置可自定义的媒体库通知消息",
+    "labels": "消息通知,媒体库,自定义模板",
+    "version": "3.1.6",
+    "icon": "mediaplay.png",
+    "author": "changzhanghs",
+    "level": 1,
+    "release": true,
+    "v3": true,
+    "system_version": ">=3.0.0",
+    "history": {
+      "v3.1.6": "从 changzhanghs/moviepilot-plugins 提取（含自定义 Vue 通知预览与字段排序界面）。"
+    }
   }
 }

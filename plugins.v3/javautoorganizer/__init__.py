@@ -100,7 +100,7 @@ class JavAutoOrganizer(_PluginBase):
     plugin_name = "番号刮削与整理"
     plugin_desc = "自动识别、多源刮削、本地/115 整理入库。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavOrganizerTGBot.png"
-    plugin_version = "3.0.77"
+    plugin_version = "3.0.78"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "javautoorganizer_"
@@ -2224,6 +2224,9 @@ class JavAutoOrganizer(_PluginBase):
                         watermark_custom_font=str(self._config.get("watermark_custom_font", "") or "").strip(),
                         proxy=str(self._config.get("proxy", "") or "").strip() or None,
                         use_mp_proxy=bool(self._config.get("use_mp_proxy", True)),
+                        sample_urls=list(meta.sample_images or []),
+                        download_extrafanart=bool(self._config.get("extrafanart_enabled", False)),
+                        extrafanart_max=int(self._config.get("extrafanart_max", 6) or 6),
                     )
                     if refresh_artwork
                     else {}
@@ -2244,7 +2247,12 @@ class JavAutoOrganizer(_PluginBase):
                 local_target_dir.mkdir(parents=True, exist_ok=True)
                 for gf in generated_files:
                     try:
-                        shutil.copy2(gf, local_target_dir / gf.name)
+                        if gf.parent.name == "extrafanart":
+                            ef_local = local_target_dir / "extrafanart"
+                            ef_local.mkdir(parents=True, exist_ok=True)
+                            shutil.copy2(gf, ef_local / gf.name)
+                        else:
+                            shutil.copy2(gf, local_target_dir / gf.name)
                     except Exception as le:
                         logger.warn(f"[JavOrganizer] 写入本地文件 {gf.name} 失败: {le}")
                 logger.info(f"[JavOrganizer] 已写入本地元数据/封面/字幕: {local_target_dir}")
@@ -2268,25 +2276,48 @@ class JavAutoOrganizer(_PluginBase):
                         raw_up_delay = (self._config or {}).get("cloud115_upload_delay")
                         upload_delay = 0.5 if raw_up_delay is None or raw_up_delay == "" else max(0.0, float(raw_up_delay))
                         upload_failed_files: List[str] = []
+                        ef_diritem = None
+                        ef_existing_115: Dict[str, Any] = {}
+                        ef_inited = False
                         for idx, gf in enumerate(generated_files):
                             if idx > 0 and upload_delay > 0:
                                 if _MANUAL_STOP_EVENT.is_set():
                                     break
                                 time.sleep(upload_delay)
+                            is_ef = gf.parent.name == "extrafanart"
+                            cur_diritem = target_diritem
+                            cur_existing = existing_115
+                            if is_ef:
+                                if not ef_inited:
+                                    ef_inited = True
+                                    ef_diritem = Cloud115Watcher.ensure_u115_folder(
+                                        storagechain,
+                                        f"{target_folder.rstrip('/')}/extrafanart",
+                                        self._cloud_storage_name(),
+                                    )
+                                    if ef_diritem and replace_existing_115_meta:
+                                        ef_existing_115 = {
+                                            it.name: it
+                                            for it in (storagechain.list_files(ef_diritem, recursion=False) or [])
+                                        }
+                                if not ef_diritem:
+                                    continue
+                                cur_diritem = ef_diritem
+                                cur_existing = ef_existing_115
                             try:
                                 if (
                                     replace_existing_115_meta
-                                    and gf.name in existing_115
-                                    and existing_115[gf.name].type == "file"
+                                    and gf.name in cur_existing
+                                    and cur_existing[gf.name].type == "file"
                                     and not is_video_file(gf.name)
                                     and u115_oper
                                 ):
                                     try:
-                                        if u115_oper.delete(existing_115[gf.name]):
+                                        if u115_oper.delete(cur_existing[gf.name]):
                                             time.sleep(1.5)
                                     except Exception:
                                         pass
-                                up_res = storagechain.upload_file(target_diritem, gf, gf.name)
+                                up_res = storagechain.upload_file(cur_diritem, gf, gf.name)
                                 if not up_res:
                                     upload_failed_files.append(gf.name)
                                     logger.warn(f"[JavOrganizer] 上传 {gf.name} 到 115 失败（返回空，可能受 403 风控拦截），已加入待补传队列: {target_folder}")
@@ -2304,7 +2335,12 @@ class JavAutoOrganizer(_PluginBase):
                     try:
                         local_mirror_dir.mkdir(parents=True, exist_ok=True)
                         for gf in generated_files:
-                            shutil.copy2(gf, local_mirror_dir / gf.name)
+                            if gf.parent.name == "extrafanart":
+                                ef_mirror = local_mirror_dir / "extrafanart"
+                                ef_mirror.mkdir(parents=True, exist_ok=True)
+                                shutil.copy2(gf, ef_mirror / gf.name)
+                            else:
+                                shutil.copy2(gf, local_mirror_dir / gf.name)
                         logger.info(f"[JavOrganizer] 已镜像写入本地元数据/字幕: {local_mirror_dir}")
                     except Exception as me:
                         logger.warn(f"[JavOrganizer] 本地镜像写入失败: {me}")
@@ -4029,25 +4065,53 @@ class JavAutoOrganizer(_PluginBase):
                     watermark_custom_font=str(self._config.get("watermark_custom_font", "") or "").strip(),
                     proxy=str(self._config.get("proxy", "") or "").strip() or None,
                     use_mp_proxy=bool(self._config.get("use_mp_proxy", True)),
+                    sample_urls=list(meta.sample_images or []),
+                    download_extrafanart=bool(self._config.get("extrafanart_enabled", False)),
+                    extrafanart_max=int(self._config.get("extrafanart_max", 6) or 6),
                 )
                 files_to_upload.extend(art_files.values())
 
             with _U115_LOCK:
                 if dir_item:
                     existing = {it.name: it for it in (sc.list_files(dir_item, recursion=False) or [])}
+                    ef_dir_item = None
+                    ef_existing: Dict[str, Any] = {}
+                    ef_ready = False
                     for gf in files_to_upload:
-                        if gf.name in existing and u115_oper:
-                            try:
-                                u115_oper.delete(existing[gf.name])
-                            except Exception:
-                                pass
-                        sc.upload_file(dir_item, gf, gf.name)
+                        if gf.parent.name == "extrafanart":
+                            if not ef_ready:
+                                ef_ready = True
+                                ef_dir_item = Cloud115Watcher.ensure_u115_folder(
+                                    sc, f"{folder_clean}/extrafanart", self._cloud_storage_name()
+                                )
+                                if ef_dir_item:
+                                    ef_existing = {it.name: it for it in (sc.list_files(ef_dir_item, recursion=False) or [])}
+                            if not ef_dir_item:
+                                continue
+                            if gf.name in ef_existing and u115_oper:
+                                try:
+                                    u115_oper.delete(ef_existing[gf.name])
+                                except Exception:
+                                    pass
+                            sc.upload_file(ef_dir_item, gf, gf.name)
+                        else:
+                            if gf.name in existing and u115_oper:
+                                try:
+                                    u115_oper.delete(existing[gf.name])
+                                except Exception:
+                                    pass
+                            sc.upload_file(dir_item, gf, gf.name)
 
             if bool(self._config.get("mirror_local_media", True)) and folder_clean.startswith("/媒体库"):
                 local_dir = Path(folder_clean)
                 local_dir.mkdir(parents=True, exist_ok=True)
                 for gf in files_to_upload:
-                    shutil.copy2(gf, local_dir / gf.name)
+                    if gf.parent.name == "extrafanart":
+                        ef_local = local_dir / "extrafanart"
+                        ef_local.mkdir(parents=True, exist_ok=True)
+                        shutil.copy2(gf, ef_local / gf.name)
+                    else:
+                        shutil.copy2(gf, local_dir / gf.name)
 
         # Update latest history row title
         try:
@@ -5544,10 +5608,23 @@ class JavAutoOrganizer(_PluginBase):
                                         if pf_p and pf_p.number.upper() == cur_num:
                                             has_poster_f = True
                         if has_nfo_f and has_poster_f:
-                            self._record_manual_outcome(
-                                results, "跳过", cur_num or cur_stem, "", video_item.path, video_item.path, src_folder, "fill_missing_skip", "已有 NFO 与封面，补缺跳过"
-                            )
-                            continue
+                            need_ef_fill = False
+                            if bool((self._config or {}).get("extrafanart_enabled", False)):
+                                if is_local_source:
+                                    need_ef_fill = not (Path(src_folder) / "extrafanart").is_dir()
+                                elif src_diritem and sc is not None:
+                                    with _U115_LOCK:
+                                        sub_dirs = [
+                                            str(getattr(cf, "name", "") or "").lower()
+                                            for cf in (sc.list_files(src_diritem, recursion=False) or [])
+                                            if getattr(cf, "type", "") == "dir"
+                                        ]
+                                    need_ef_fill = "extrafanart" not in sub_dirs
+                            if not need_ef_fill:
+                                self._record_manual_outcome(
+                                    results, "跳过", cur_num or cur_stem, "", video_item.path, video_item.path, src_folder, "fill_missing_skip", "已有 NFO 与封面，补缺跳过"
+                                )
+                                continue
 
                     if idx > 0:
                         wait_s = manual_delay if manual_delay > 0 else (0.5 if not is_local_source else 0.0)
@@ -7358,6 +7435,18 @@ class JavAutoOrganizer(_PluginBase):
                                 _switch("watermark_crack_model", "区分破解模型(LTX等)", md=4),
                             ),
                             _row(
+                                _switch("extrafanart_enabled", "下载样品剧照 (extrafanart)", md=6),
+                                _field(
+                                    "VTextField",
+                                    "extrafanart_max",
+                                    "每部最多下载剧照张数",
+                                    md=6,
+                                    type="number",
+                                    hint="保存到 extrafanart/fanart1..N.jpg 供 Emby 艺术图展示（建议 4~6 张，115 模式会增加对应上传请求）",
+                                    persistentHint=True,
+                                ),
+                            ),
+                            _row(
                                 _field("VSelect", "watermark_style", "水印风格", md=6, items=[{"title": s["title"], "value": s["id"]} for s in WATERMARK_STYLES]),
                                 _field(
                                     "VSelect",
@@ -8192,6 +8281,8 @@ class JavAutoOrganizer(_PluginBase):
             "watermark_crack_model": True,
             "watermark_font": "pmzd",
             "watermark_custom_font": "",
+            "extrafanart_enabled": False,
+            "extrafanart_max": 6,
             "src_r18dev": True,
             "src_dmm": True,
             "src_javbus": True,

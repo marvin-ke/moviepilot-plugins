@@ -317,6 +317,18 @@ class MediaServerNotifyCore:
         self._pending_messages: Dict[str, List[Dict[str, Any]]] = {}
         self._dedupe_cache: Dict[str, float] = {}
         self._enabled = False
+        self._notify_enabled = True
+        self._image_type = "auto"
+        self._refresh_enabled = True
+        self._refresh_delay = 0
+        self._meta_refresh_enabled = False
+        self._meta_refresh_mode = "missing"
+        self._meta_refresh_interval = 24
+        self._meta_refresh_libraries = ""
+        self._in_delay = False
+        self._pending_items: List[Any] = []
+        self._end_time = 0.0
+        self._refresh_lock = threading.Lock()
         self._types: List[str] = []
         self._mediaservers: List[str] = []
         self._library_records: List[Dict[str, Any]] = []
@@ -331,6 +343,14 @@ class MediaServerNotifyCore:
         field_configs = normalize_field_configs(config.get("field_configs"))
         with self._condition:
             self._enabled = bool(config.get("enabled"))
+            self._notify_enabled = bool(config.get("notify_enabled", True))
+            self._image_type = str(config.get("image_type") or "auto")
+            self._refresh_enabled = bool(config.get("refresh_enabled", True))
+            self._refresh_delay = max(0, int(config.get("refresh_delay") or 0))
+            self._meta_refresh_enabled = bool(config.get("meta_refresh_enabled", False))
+            self._meta_refresh_mode = str(config.get("meta_refresh_mode") or "missing")
+            self._meta_refresh_interval = max(0, int(config.get("meta_refresh_interval") or 0))
+            self._meta_refresh_libraries = str(config.get("meta_refresh_libraries") or "")
             if "types" in config:
                 self._types = [item for item in list(config.get("types") or []) if item in ACTION_LABELS]
             else:
@@ -357,6 +377,11 @@ class MediaServerNotifyCore:
             saved_config = dict(config)
             saved_config["send_test"] = False
             self.update_config(saved_config)
+        if self._enabled and config.get("meta_refresh_run_once"):
+            saved_config = dict(config)
+            saved_config["meta_refresh_run_once"] = False
+            self.update_config(saved_config)
+            threading.Thread(target=self.run_meta_refresh, daemon=True).start()
 
     def get_state(self) -> bool:
         return self._enabled
@@ -381,6 +406,15 @@ class MediaServerNotifyCore:
         """Vue 配置组件读取默认值、字段元数据和媒体服务器列表。"""
         defaults: Dict[str, Any] = {
             "enabled": False,
+            "notify_enabled": True,
+            "image_type": "auto",
+            "refresh_enabled": True,
+            "refresh_delay": 0,
+            "meta_refresh_enabled": False,
+            "meta_refresh_mode": "missing",
+            "meta_refresh_interval": 24,
+            "meta_refresh_libraries": "",
+            "meta_refresh_run_once": False,
             "mediaservers": [],
             "types": list(ACTION_LABELS),
             "field_configs": default_field_configs(),
@@ -499,7 +533,7 @@ class MediaServerNotifyCore:
         if generation is None:
             return
         try:
-            if not self._enabled:
+            if not self._enabled or not getattr(self, "_notify_enabled", True):
                 return
             info = getattr(event, "event_data", None)
             raw_event = str(getattr(info, "event", "") or "")
@@ -866,11 +900,12 @@ class MediaServerNotifyCore:
             if not allow_stopped and not self._context_is_current(context):
                 return
             # 校验和提交在同一临界区，停止不能插入两者之间。
+            img_url = self._apply_image_type_preference(str(context.get("_image") or "").strip())
             self.post_message(
                 mtype=self._notification_type,
                 title=title,
                 text=body,
-                image=str(context.get("_image") or "").strip() or DEFAULT_NOTIFICATION_IMAGE,
+                image=img_url or DEFAULT_NOTIFICATION_IMAGE,
                 link=context.get("_link"),
             )
 
@@ -937,10 +972,36 @@ class MediaServerNotifyCore:
             self._owned_timers.clear()
         return True
 
+    def _apply_image_type_preference(self, image_url: Optional[str]) -> Optional[str]:
+        if not image_url:
+            return image_url
+        pref = str(getattr(self, "_image_type", "auto") or "auto").lower()
+        if pref not in ("poster", "backdrop"):
+            return image_url
+        url = str(image_url)
+        if "/images/" in url.lower():
+            target = "Primary" if pref == "poster" else "Backdrop"
+            new_url = re.sub(
+                r"(/Images/)(?:Primary|Backdrop|Thumb)(?:/\d+)?",
+                rf"\1{target}",
+                url,
+                flags=re.IGNORECASE,
+            )
+            if new_url != url:
+                return re.sub(r"([?&])tag=[^&]*&?", r"\1", new_url).rstrip("?&")
+        return url
+
+    def run_meta_refresh(self) -> None:
+        return None
+
     def close(self) -> bool:
+        with self._refresh_lock:
+            self._end_time = 0.0
         return self._quiesce()
 
     def stop_service(self) -> bool:
+        with self._refresh_lock:
+            self._end_time = 0.0
         return self._quiesce()
 
     # 以下方法由 V2/V3 适配入口实现。

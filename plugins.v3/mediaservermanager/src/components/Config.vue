@@ -15,6 +15,7 @@ const emit = defineEmits(['layout', 'save', 'close', 'switch'])
 
 const clone = value => JSON.parse(JSON.stringify(value || {}))
 const draft = ref(normalizeNotificationModel(props.initialConfig))
+const activeSection = ref('notify')
 const settingsOpen = ref(false)
 const activeAction = ref('playback_started')
 const draggingIndex = ref(-1)
@@ -103,9 +104,38 @@ function enabledFieldCount(action) {
   <div class="notify-config">
     <header class="page-header">
       <div>
-        <div class="eyebrow">MEDIA LIBRARY NOTIFICATIONS</div>
-        <h1>媒体库通知</h1>
-        <p>选择通知类型并调整展示内容。</p>
+        <div class="eyebrow">MEDIA LIBRARY MANAGER</div>
+        <h1>媒体库管理</h1>
+        <p>统一配置媒体库通知、入库自动刷新与定时元数据刷新。</p>
+      </div>
+      <div class="section-tabs" role="tablist" aria-label="功能板块">
+        <button
+          type="button"
+          class="section-tab"
+          :class="{ 'section-tab--active': activeSection === 'notify' }"
+          @click="activeSection = 'notify'"
+        >
+          <VIcon icon="mdi-bell-outline" size="18" />
+          <span>通知</span>
+        </button>
+        <button
+          type="button"
+          class="section-tab"
+          :class="{ 'section-tab--active': activeSection === 'refresh' }"
+          @click="activeSection = 'refresh'"
+        >
+          <VIcon icon="mdi-refresh" size="18" />
+          <span>刷新</span>
+        </button>
+        <button
+          type="button"
+          class="section-tab"
+          :class="{ 'section-tab--active': activeSection === 'meta_refresh' }"
+          @click="activeSection = 'meta_refresh'"
+        >
+          <VIcon icon="mdi-database-refresh-outline" size="18" />
+          <span>元数据刷新</span>
+        </button>
       </div>
       <VBtn class="settings-button" variant="tonal" prepend-icon="mdi-tune-variant" @click="settingsOpen = true">
         设置
@@ -113,10 +143,10 @@ function enabledFieldCount(action) {
     </header>
 
     <VAlert v-if="!draft.enabled" class="mb-5" type="warning" variant="tonal" icon="mdi-bell-off-outline">
-      插件当前未启用。你仍可编辑通知字段，启用后才会发送通知。
+      插件当前未启用。你仍可编辑配置，启用后才会执行通知与刷新。
     </VAlert>
 
-    <div class="workspace">
+    <div v-show="activeSection === 'notify'" class="workspace">
       <nav class="event-sidebar" aria-label="通知类型">
         <section v-for="group in actionGroups" :key="group.label" class="event-group">
           <h2>{{ group.label }}</h2>
@@ -216,6 +246,104 @@ function enabledFieldCount(action) {
       </section>
     </div>
 
+    <section v-show="activeSection === 'refresh'" class="module-panel" aria-label="入库刷新">
+      <div class="editor-heading">
+        <div>
+          <h2>入库自动刷新</h2>
+          <p>MoviePilot 整理入库完成后自动防抖刷新 Emby / Jellyfin / Plex 海报墙。</p>
+        </div>
+      </div>
+      <div class="settings-stack mt-4">
+        <div class="setting-row setting-row--featured">
+          <div><strong>启用入库自动刷新</strong><span>收到 TransferComplete 入库完成事件后自动刷新海报墙</span></div>
+          <VSwitch v-model="draft.refresh_enabled" color="primary" hide-details />
+        </div>
+        <div class="settings-grid">
+          <VTextField
+            v-model.number="draft.refresh_delay"
+            label="刷新延迟时间（秒）"
+            type="number"
+            min="0"
+            variant="outlined"
+            hint="连续入库时按此秒数防抖合并后再刷新，0 为立即刷新"
+            persistent-hint
+          />
+          <VSelect
+            v-model="draft.mediaservers"
+            :items="serverOptions"
+            item-title="title"
+            item-value="value"
+            label="目标媒体服务器（与通知共用）"
+            placeholder="未选择时作用于全部"
+            multiple
+            chips
+            closable-chips
+            clearable
+            variant="outlined"
+            hide-details
+          />
+        </div>
+        <div class="info-panel" role="note">
+          <VIcon class="info-panel__icon" icon="mdi-information-outline" size="20" />
+          <div class="info-panel__content">优先调用 Emby / Plex 单条目局部刷新接口；若 Jellyfin 无单条目接口则刷新根目录。</div>
+        </div>
+      </div>
+    </section>
+
+    <section v-show="activeSection === 'meta_refresh'" class="module-panel" aria-label="元数据刷新">
+      <div class="editor-heading">
+        <div>
+          <h2>元数据刷新</h2>
+          <p>按计划周期或手动立即对媒体库执行元数据与封面图片刷新。</p>
+        </div>
+      </div>
+      <div class="settings-stack mt-4">
+        <div class="settings-grid">
+          <div class="setting-row setting-row--featured">
+            <div><strong>启用定时元数据刷新</strong><span>按下方间隔自动刷新所选媒体库元数据</span></div>
+            <VSwitch v-model="draft.meta_refresh_enabled" color="primary" hide-details />
+          </div>
+          <div class="setting-row">
+            <div><strong>保存后立即执行一次</strong><span>点击底部「保存设置」后立即在后台触发一次刷新</span></div>
+            <VSwitch v-model="draft.meta_refresh_run_once" color="primary" hide-details />
+          </div>
+        </div>
+        <div class="settings-grid">
+          <VSelect
+            v-model="draft.meta_refresh_mode"
+            :items="[
+              { title: '仅补全缺失元数据与图片（推荐）', value: 'missing' },
+              { title: '强制全量覆盖元数据与图片', value: 'full' },
+            ]"
+            label="元数据刷新模式"
+            variant="outlined"
+            hide-details
+          />
+          <VTextField
+            v-model.number="draft.meta_refresh_interval"
+            label="定时刷新间隔（小时）"
+            type="number"
+            min="0"
+            variant="outlined"
+            hint="填 0 表示不开启定时，仅在需要时手动触发"
+            persistent-hint
+          />
+        </div>
+        <VTextField
+          v-model="draft.meta_refresh_libraries"
+          label="指定媒体库名称（可选）"
+          placeholder="电影,电视剧（留空则刷新全部媒体库）"
+          variant="outlined"
+          hint="多个媒体库名称请用英文逗号分隔；留空刷新上方所选服务器下的全部媒体库"
+          persistent-hint
+        />
+        <div class="info-panel" role="note">
+          <VIcon class="info-panel__icon" icon="mdi-information-outline" size="20" />
+          <div class="info-panel__content">面向 Emby / Jellyfin 调用库级元数据刷新接口（Plex 将触发根库刷新），适合定期补全缺失海报、剧集简介或重新识别 NFO。</div>
+        </div>
+      </div>
+    </section>
+
     <footer class="page-actions">
       <span class="save-hint"><VIcon icon="mdi-information-outline" size="18" /> 字段没有数据时会自动隐藏整行</span>
       <div class="d-flex ga-2">
@@ -235,8 +363,27 @@ function enabledFieldCount(action) {
         </VCardTitle>
         <VCardText class="dialog-body settings-stack">
           <div class="setting-row setting-row--featured">
-            <div><strong>启用插件</strong><span>接收媒体服务器事件并发送通知</span></div>
+            <div><strong>启用插件</strong><span>开启媒体库通知、入库刷新与元数据刷新总开关</span></div>
             <VSwitch v-model="draft.enabled" color="primary" hide-details />
+          </div>
+          <div class="setting-row">
+            <div><strong>启用 Webhook 通知</strong><span>关闭后仅保留刷新功能，不发送播放/入库/删除通知</span></div>
+            <VSwitch v-model="draft.notify_enabled" color="primary" hide-details />
+          </div>
+
+          <div class="setting-block">
+            <label>通知图片类型</label>
+            <VSelect
+              v-model="draft.image_type"
+              :items="[
+                { title: '跟随默认（剧集横图 / 电影海报）', value: 'auto' },
+                { title: '优先竖版海报 (Primary)', value: 'poster' },
+                { title: '优先横版背景 (Backdrop)', value: 'backdrop' },
+              ]"
+              variant="outlined"
+              hide-details
+            />
+            <small>Emby / Jellyfin 播放、入库或删除通知时可强制优先使用竖版海报或横版背景图。</small>
           </div>
 
           <div class="setting-block">
@@ -302,7 +449,12 @@ function enabledFieldCount(action) {
 
 <style scoped>
 .notify-config { --surface-soft: rgba(var(--v-theme-on-surface), .045); --line: rgba(var(--v-border-color), .18); padding: 8px 4px 4px; color: rgb(var(--v-theme-on-surface)); }
-.page-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 24px; margin-bottom: 24px; }
+.page-header { display: flex; align-items: center; justify-content: space-between; gap: 20px; margin-bottom: 24px; flex-wrap: wrap; }
+.section-tabs { display: inline-flex; align-items: center; gap: 8px; padding: 5px; border: 1px solid var(--line); border-radius: 14px; background: rgb(var(--v-theme-surface)); }
+.section-tab { display: inline-flex; align-items: center; gap: 7px; padding: 9px 18px; border: 0; border-radius: 10px; background: transparent; color: rgba(var(--v-theme-on-surface), .72); font-size: 14px; font-weight: 600; cursor: pointer; transition: all .15s ease; }
+.section-tab:hover { background: var(--surface-soft); color: rgb(var(--v-theme-on-surface)); }
+.section-tab--active { background: rgb(var(--v-theme-primary)); color: rgb(var(--v-theme-on-primary)); }
+.module-panel { border: 1px solid var(--line); border-radius: 16px; background: rgb(var(--v-theme-surface)); padding: 22px 24px; }
 .eyebrow, .dialog-kicker { color: rgb(var(--v-theme-primary)); font-size: 11px; font-weight: 750; letter-spacing: .13em; }
 h1 { margin: 3px 0 4px; font-size: clamp(28px, 4vw, 38px); line-height: 1.15; letter-spacing: -.035em; }
 .page-header p { margin: 0; color: rgba(var(--v-theme-on-surface), .62); }

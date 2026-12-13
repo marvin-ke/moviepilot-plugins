@@ -18,8 +18,8 @@ class MediaServerManager(MediaServerMetaCore, _PluginBase):
 
     plugin_name = "元数据刷新"
     plugin_desc = "定时或立即执行 Emby / Jellyfin / Plex 媒体库元数据刷新，支持按最新入库天数仅补全缺失，不扫全库。"
-    plugin_icon = "mediaplay.png"
-    plugin_version = "3.0.5"
+    plugin_icon = "Emby.png"
+    plugin_version = "3.0.6"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "mediaservermanager_"

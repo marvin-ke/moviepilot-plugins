@@ -48,6 +48,11 @@ const retrySummary = computed(() => {
 function submit(event: Event): void {
   event.preventDefault();
   if (!props.canSave || props.saving) return;
+  const randomDelay = Number(draft.value.random_delay ?? 30);
+  if (!Number.isInteger(randomDelay) || randomDelay < 0 || randomDelay > 360) {
+    localError.value = '随机延迟区间必须是 0 到 360 分钟之间的整数。';
+    return;
+  }
   const retry = Number(draft.value.retry);
   if (!Number.isInteger(retry) || retry < 0 || retry > 5) {
     localError.value = '失败重试次数必须是 0 到 5 之间的整数。';
@@ -68,9 +73,10 @@ function submit(event: Event): void {
     ...cloneConfig(props.initialConfig),
     ...draft.value,
     extra_accounts: '',
+    random_delay: randomDelay,
     retry,
     retry_interval: interval,
-    cron: cron || '30 9 * * *',
+    cron: cron || '0 9 * * *',
   });
 }
 function reset(): void {
@@ -88,9 +94,8 @@ function reset(): void {
           <div>
             <span class="section-kicker">01 · GENERAL</span>
             <h2>全局设置</h2>
-            <p>总开关、重试策略与一次性操作</p>
+            <p>总开关、定时随机区间、重试策略、代理与 TG 通知</p>
           </div>
-          <span class="config-section-count">08 项配置</span>
         </div>
         <div class="config-grid">
           <label class="setting-row"
@@ -105,12 +110,15 @@ function reset(): void {
             ><input v-model="draft.notify" name="notify" type="checkbox" role="switch" /><i
               class="switch"
           /></label>
-          <label class="setting-row config-wide"
+          <label class="setting-row"
             ><span
-              ><strong>签到后最大抽奖（消耗积分）</strong
-              ><small
-                >定时任务及保存“立即运行一次”时，签到成功或今日已签到后按剩余额度逐次抽奖，至少保留
-                5 积分。请关闭独立转盘定时任务，避免双重执行。</small
+              ><strong
+                >签到后最大抽奖（消耗积分）<span
+                  class="help-tip"
+                  title="定时任务及保存“立即运行一次”时，签到成功或今日已签到后会按剩余额度逐次抽奖，至少保留 5 积分。请关闭独立转盘定时任务，避免双重执行。"
+                  @click.prevent
+                  >?</span
+                ></strong
               ></span
             ><input
               v-model="draft.maximum_wheel"
@@ -118,30 +126,42 @@ function reset(): void {
               type="checkbox"
               role="switch" /><i class="switch"
           /></label>
-          <label class="setting-row config-wide"
+          <label class="setting-row"
             ><span
               ><strong>保存后立即签到一次</strong
               ><small>仅勾选并保存时触发；执行后由后端自动复位。</small></span
             ><input v-model="draft.onlyonce" name="onlyonce" type="checkbox" role="switch" /><i
               class="switch"
           /></label>
-          <div class="form-field config-field config-wide">
-            <label for="dian-cron">定时表达式</label
+          <div class="form-field config-field">
+            <label for="dian-cron">定时表达式（起始时间）</label
             ><input
               id="dian-cron"
               v-model="draft.cron"
               name="cron"
               type="text"
               spellcheck="false"
-              placeholder="30 9 * * *"
-            /><small>五段 Cron；默认每天 09:30，时间以 MoviePilot 宿主时区为准。</small>
+              placeholder="0 9 * * *"
+            /><small>五段 Cron（如 <code>0 9 * * *</code> 表示从 09:00 开始）。</small>
             <div class="field-inline">
-              <button type="button" class="text-link" @click="draft.cron = '30 9 * * *'">
-                每天 09:30</button
+              <button type="button" class="text-link" @click="draft.cron = '0 9 * * *'">
+                每天 09:00</button
               ><button type="button" class="text-link" @click="draft.cron = '5 0 * * *'">
                 每天 00:05
               </button>
             </div>
+          </div>
+          <div class="form-field config-field">
+            <label for="dian-random-delay">随机延迟区间（分钟）</label
+            ><input
+              id="dian-random-delay"
+              v-model.number="draft.random_delay"
+              name="random_delay"
+              type="number"
+              min="0"
+              max="360"
+              step="1"
+            /><small>0~360 分钟；如 09:00 设 30 分钟则 09:00~09:30 随机签到，0 为准点。</small>
           </div>
           <div class="form-field config-field">
             <label for="dian-retry">失败重试次数</label
@@ -167,13 +187,64 @@ function reset(): void {
               step="1"
             /><small>失败后等待 1–240 分钟再重试。{{ retrySummary }}</small>
           </div>
-          <label class="setting-row"
+          <label class="setting-row config-wide"
             ><span
               ><strong>运气签模式</strong
               ><small>49% 得 3~10 倍、10% 平手、20% 空签、21% 扣分。</small></span
             ><input v-model="draft.lucky_mode" name="lucky_mode" type="checkbox" role="switch" /><i
               class="switch"
           /></label>
+          <div class="form-field config-field">
+            <label for="dian-proxy">自定义代理（可选）</label
+            ><input
+              id="dian-proxy"
+              v-model="draft.proxy"
+              name="proxy"
+              type="text"
+              spellcheck="false"
+              placeholder="http://10.0.0.2:7890"
+            /><small>用于签到与 TG 机器人通知；开启右侧「使用系统代理」时忽略此项。</small>
+          </div>
+          <label class="setting-row"
+            ><span
+              ><strong>使用系统代理</strong
+              ><small>使用 MoviePilot 系统设置中的代理服务器。</small></span
+            ><input
+              v-model="draft.use_system_proxy"
+              name="use_system_proxy"
+              type="checkbox"
+              role="switch" /><i class="switch"
+          /></label>
+          <div class="form-field config-field">
+            <label for="dian-tg-token">TG 机器人 Token（可选）</label>
+            <div class="password-control">
+              <input
+                id="dian-tg-token"
+                v-model="draft.tg_bot_token"
+                name="tg_bot_token"
+                :type="revealed.tg_bot_token ? 'text' : 'password'"
+                autocomplete="new-password"
+                placeholder="123456:ABC-DEF..."
+              /><button
+                class="button button-secondary"
+                type="button"
+                @click="revealed.tg_bot_token = !revealed.tg_bot_token"
+              >
+                {{ revealed.tg_bot_token ? '隐藏' : '显示' }}
+              </button>
+            </div>
+            <small>同时填写 Token 与 Chat ID 时使用 TG 机器人发送；留空默认用 MP 通知。</small>
+          </div>
+          <div class="form-field config-field">
+            <label for="dian-tg-chat-id">TG Chat ID（可选）</label
+            ><input
+              id="dian-tg-chat-id"
+              v-model="draft.tg_chat_id"
+              name="tg_chat_id"
+              type="text"
+              placeholder="例如：123456789 或 -100..."
+            /><small>接收通知的个人或群组 Chat ID。</small>
+          </div>
         </div>
       </section>
 
@@ -181,7 +252,7 @@ function reset(): void {
         <div class="section-heading">
           <div>
             <span class="section-kicker">M.DIAN115.COM</span>
-            <h2>癫影账号与网络</h2>
+            <h2>癫影账号配置</h2>
             <p>凭据只保存在插件配置中，工作台接口不会返回。</p>
           </div>
           <span class="badge badge-forum">站点任务</span>
@@ -308,27 +379,6 @@ function reset(): void {
             </div>
             <small>有邮箱与密码时可留空；手动粘贴仍可用。</small>
           </div>
-          <div class="form-field config-field">
-            <label for="dian-proxy">自定义代理（可选）</label
-            ><input
-              id="dian-proxy"
-              v-model="draft.proxy"
-              name="proxy"
-              type="text"
-              spellcheck="false"
-              placeholder="http://10.0.0.2:7890"
-            /><small>被 WAF 拦截时换个出口 IP；使用系统代理时忽略此项。</small>
-          </div>
-          <label class="setting-row"
-            ><span
-              ><strong>使用系统代理</strong
-              ><small>使用 MoviePilot 系统设置中的代理服务器。</small></span
-            ><input
-              v-model="draft.use_system_proxy"
-              name="use_system_proxy"
-              type="checkbox"
-              role="switch" /><i class="switch"
-          /></label>
         </div>
       </section>
 

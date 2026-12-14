@@ -54,7 +54,7 @@ class YingdianSign(_PluginBase):
     plugin_name = "影颠签到"
     plugin_desc = "影颠每日自动签到 · 支持多账号 · 普通签/运气签 · 失败按间隔自动重试 · 签到后可选最大抽奖 · 两页工作台"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/YingdianSign.png"
-    plugin_version = "3.0.0"
+    plugin_version = "3.0.1"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "yingdiansign_"
@@ -114,7 +114,10 @@ class YingdianSign(_PluginBase):
         self._remark2 = ""
         self._lucky_mode = False
         self._cron = "30 9 * * *"
+        self._random_delay = 30
         self._notify = False
+        self._tg_bot_token = ""
+        self._tg_chat_id = ""
         self._retry = 2
         self._retry_interval = 10
         self._proxy = ""
@@ -184,8 +187,11 @@ class YingdianSign(_PluginBase):
             if note:
                 logger.info(f"癫影 {note}")
             self._cron = config.get("cron") or "30 9 * * *"
+            self._random_delay = self._clamp_int(config.get("random_delay"), 30, 0, 360)
             self._notify = config.get("notify")
             self._notify = False if self._notify is None else self._notify
+            self._tg_bot_token = str(config.get("tg_bot_token") or "").strip()
+            self._tg_chat_id = str(config.get("tg_chat_id") or "").strip()
             self._retry = self._clamp_int(config.get("retry"), 2, 0, self.RETRY_MAX)
             self._retry_interval = self._clamp_int(
                 config.get("retry_interval"), 10, self.RETRY_INTERVAL_MIN, self.RETRY_INTERVAL_MAX)
@@ -221,7 +227,10 @@ class YingdianSign(_PluginBase):
             "lucky_mode": self._lucky_mode,
             "maximum_wheel": getattr(self, "_maximum_wheel", False),
             "cron": self._cron,
+            "random_delay": getattr(self, "_random_delay", 30),
             "notify": self._notify,
+            "tg_bot_token": getattr(self, "_tg_bot_token", ""),
+            "tg_chat_id": getattr(self, "_tg_chat_id", ""),
             "retry": self._retry,
             "retry_interval": self._retry_interval,
             "proxy": getattr(self, "_proxy", ""),
@@ -1605,6 +1614,15 @@ class YingdianSign(_PluginBase):
         # 手动测试不要求「启用插件」开关
         if not manual and not self._enabled:
             return
+        if not manual and not retrying and getattr(self, "_random_delay", 0) > 0:
+            delay_sec = random.randint(0, self._random_delay * 60)
+            if delay_sec > 0:
+                logger.info(
+                    f"癫影定时签到进入随机延迟：将在 {delay_sec // 60} 分 {delay_sec % 60} 秒后执行"
+                    f"（随机区间 0~{self._random_delay} 分钟）"
+                )
+                if self._wheel_stop.wait(delay_sec) or self._stopped:
+                    return
         if not self._sign_lock.acquire(blocking=False):
             logger.info("癫影签到：已有签到任务在执行，跳过本次触发")
             return
@@ -1794,6 +1812,24 @@ class YingdianSign(_PluginBase):
         title = f"🎬 影颠签到汇总（{today}）"
         blocks = ["\n".join(self._format_account_notify_block(r)) for r in valid]
         text = "\n\n".join(blocks) + f"\n\n⏱ {now}"
+        tg_tok = str(getattr(self, "_tg_bot_token", "") or "").strip()
+        tg_cid = str(getattr(self, "_tg_chat_id", "") or "").strip()
+        if tg_tok and tg_cid:
+            try:
+                import requests as _std_requests
+                proxy = self._system_proxy() if getattr(self, "_use_system_proxy", True) else (getattr(self, "_proxy", "") or "").strip()
+                proxies = {"http": proxy, "https": proxy} if proxy else None
+                resp = _std_requests.post(
+                    f"https://api.telegram.org/bot{tg_tok}/sendMessage",
+                    json={"chat_id": tg_cid, "text": f"{title}\n{text}"},
+                    proxies=proxies,
+                    timeout=20,
+                )
+                if resp.status_code == 200 and resp.json().get("ok"):
+                    return
+                logger.warning(f"癫影 TG 机器人通知返回异常（{resp.status_code}），回退到 MP 通知")
+            except Exception as e:
+                logger.warning(f"癫影 TG 机器人通知发送失败（{e}），回退到 MP 通知")
         try:
             self.post_message(mtype=NotificationType.Plugin, title=title, text=text)
         except Exception as e:

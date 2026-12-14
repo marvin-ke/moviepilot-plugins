@@ -12,9 +12,12 @@ export type PluginConfig = Record<string, unknown> & {
   lucky_mode?: boolean;
   maximum_wheel?: boolean;
   cron?: string;
+  random_delay?: number;
   retry?: number;
   retry_interval?: number;
   notify?: boolean;
+  tg_bot_token?: string;
+  tg_chat_id?: string;
   proxy?: string;
   use_system_proxy?: boolean;
   onlyonce?: boolean;

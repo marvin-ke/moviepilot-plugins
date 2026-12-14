@@ -229,7 +229,7 @@
     "name": "影颠签到",
     "description": "影颠每日自动签到：支持多账号、Vue 两页工作台（状态 / 设置）、普通签与运气签、失败按间隔自动重试、签到后可选最大抽奖、积分统计与结果通知。",
     "labels": "签到,自动化,积分,转盘,多账号",
-    "version": "3.0.0",
+    "version": "3.0.1",
     "icon": "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/YingdianSign.png",
     "author": "marvin",
     "level": 2,

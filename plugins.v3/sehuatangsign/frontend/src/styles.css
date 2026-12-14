@@ -57,15 +57,15 @@
   --warning-soft: rgb(251 191 36 / 14%);
   --error: #f87171;
   --error-soft: rgb(248 113 113 / 14%);
-  --surface-raised: #24171e;
-  --surface-soft: #2e1d26;
+  --surface-raised: #140d11;
+  --surface-soft: #1a1116;
   --text: #faeef3;
   --text-strong: #fff7fa;
   --muted: #b795a4;
-  --line: rgb(244 114 182 / 15%);
-  --glass-bg: rgb(32 20 27 / 66%);
-  --glass-bg-strong: rgb(24 14 20 / 90%);
-  --glass-border: rgb(244 114 182 / 16%);
+  --line: rgb(244 114 182 / 14%);
+  --glass-bg: rgb(16 10 14 / 78%);
+  --glass-bg-strong: rgb(11 6 9 / 94%);
+  --glass-border: rgb(244 114 182 / 14%);
   --glass-blur: blur(22px) saturate(150%);
   --glass-shadow: 0 1px 0 rgb(255 255 255 / 4%) inset, 0 18px 44px -24px rgb(0 0 0 / 85%);
 }
@@ -128,11 +128,11 @@
     linear-gradient(165deg, #fff9fb, #fdf1f5 48%, #fcebf0);
 }
 .shtsign-root[data-theme='dark'] .app-shell {
-  background: radial-gradient(820px 560px at 4% -6%, rgb(244 114 182 / 14%), transparent 60%),
-    radial-gradient(760px 580px at 104% 0%, rgb(251 113 133 / 12%), transparent 62%),
-    radial-gradient(820px 620px at 46% 112%, rgb(236 72 153 / 10%), transparent 60%),
-    radial-gradient(560px 420px at 78% 46%, rgb(249 168 212 / 8%), transparent 66%),
-    linear-gradient(165deg, #1b1117, #1f141b 48%, #160d12);
+  background: radial-gradient(820px 560px at 4% -6%, rgb(244 114 182 / 8%), transparent 60%),
+    radial-gradient(760px 580px at 104% 0%, rgb(251 113 133 / 6%), transparent 62%),
+    radial-gradient(820px 620px at 46% 112%, rgb(236 72 153 / 5%), transparent 60%),
+    radial-gradient(560px 420px at 78% 46%, rgb(249 168 212 / 4%), transparent 66%),
+    linear-gradient(165deg, #0b0609, #0e080c 48%, #080406);
 }
 /* 提高插件容器的特异性，以适配宿主 plain 主题的全局滤镜禁用。 */
 .shtsign-root.shtsign-root :is(.panel, .topbar) {

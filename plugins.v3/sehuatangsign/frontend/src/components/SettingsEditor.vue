@@ -222,12 +222,19 @@ function reset(): void {
               placeholder="例如：123456789 或 -100..."
             /><small>接收通知的个人或群组 Chat ID。</small>
           </div>
-          <label class="toggle-field switch-row span-2"
+          <label class="setting-row"
             ><span
-              ><strong>启用 TG 机器人命令遥控（单 Bot 总控）</strong
-              ><small
-                >开启后可直接在上方 Bot 聊天框发送 /sign_all（一键全签）、/98_sign、/yd_sign、/chh_sign 或 /sign_help 遥控全部三个签到插件（多插件共用同一 Bot 时仅需在本插件开启此开关）。</small
-              ></span
+              ><span class="label-with-tip"
+                ><strong>TG 机器人命令遥控</strong
+                ><span
+                  class="help-tip"
+                  tabindex="0"
+                  role="button"
+                  aria-label="TG 机器人命令遥控说明"
+                  data-tip="开启后可直接在上方 Bot 聊天框发送 /sign_all（一键全签）、/98_sign、/yd_sign、/chh_sign 或 /sign_help 遥控全部三个签到插件（多插件共用同一 Bot 时仅需在本插件开启此开关）。"
+                  >?</span
+                ></span
+              ><small>单 Bot 总控，发送 /sign_all 等命令远程签到。</small></span
             ><input
               v-model="draft.tg_bot_cmd_enabled"
               name="tg_bot_cmd_enabled"

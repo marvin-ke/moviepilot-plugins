@@ -112,10 +112,30 @@ function reset(): void {
           /></label>
           <label class="setting-row"
             ><span
+              ><strong>普通签模式</strong
+              ><small>固定领取每日基础签到积分，稳定不扣分。</small></span
+            ><input
+              :checked="!draft.lucky_mode"
+              name="normal_mode"
+              type="checkbox"
+              role="switch"
+              @change="draft.lucky_mode = !($event.target as HTMLInputElement).checked" /><i
+              class="switch"
+          /></label>
+          <label class="setting-row"
+            ><span
+              ><strong>运气签模式</strong
+              ><small>49% 得 3~10 倍、10% 平手、20% 空签、21% 扣分。</small></span
+            ><input v-model="draft.lucky_mode" name="lucky_mode" type="checkbox" role="switch" /><i
+              class="switch"
+          /></label>
+          <label class="setting-row"
+            ><span
               ><strong
                 >签到后最大抽奖（消耗积分）<span
                   class="help-tip"
-                  title="定时任务及保存“立即运行一次”时，签到成功或今日已签到后会按剩余额度逐次抽奖，至少保留 5 积分。请关闭独立转盘定时任务，避免双重执行。"
+                  tabindex="0"
+                  data-tip="定时任务及保存“立即运行一次”时，签到成功或今日已签到后会按剩余额度逐次抽奖，至少保留 5 积分。请关闭独立转盘定时任务，避免双重执行。"
                   @click.prevent
                   >?</span
                 ></strong
@@ -187,13 +207,6 @@ function reset(): void {
               step="1"
             /><small>失败后等待 1–240 分钟再重试。{{ retrySummary }}</small>
           </div>
-          <label class="setting-row config-wide"
-            ><span
-              ><strong>运气签模式</strong
-              ><small>49% 得 3~10 倍、10% 平手、20% 空签、21% 扣分。</small></span
-            ><input v-model="draft.lucky_mode" name="lucky_mode" type="checkbox" role="switch" /><i
-              class="switch"
-          /></label>
           <div class="form-field config-field">
             <label for="dian-proxy">自定义代理（可选）</label
             ><input

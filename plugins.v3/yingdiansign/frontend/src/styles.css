@@ -1064,6 +1064,7 @@
 }
 
 .dian115sign-root .help-tip {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1079,4 +1080,36 @@
   background: var(--primary-soft);
   border: 1px solid rgb(96 165 250 / 35%);
   cursor: help;
+}
+.dian115sign-root .help-tip::after {
+  content: attr(data-tip);
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 8px);
+  transform: translateX(-50%) translateY(4px);
+  width: 280px;
+  padding: 9px 11px;
+  border-radius: 10px;
+  background: #0f172a;
+  color: #f8fafc;
+  border: 1px solid rgb(96 165 250 / 35%);
+  box-shadow: 0 12px 28px rgb(0 0 0 / 45%);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.5;
+  white-space: normal;
+  text-align: left;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 0.15s ease,
+    transform 0.15s ease;
+  z-index: 50;
+}
+.dian115sign-root .help-tip:hover::after,
+.dian115sign-root .help-tip:focus-visible::after {
+  opacity: 1;
+  visibility: visible;
+  transform: translateX(-50%) translateY(0);
 }

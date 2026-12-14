@@ -20,7 +20,7 @@ class MediaServerManager(MediaServerMetaCore, _PluginBase):
     plugin_name = "元数据刷新"
     plugin_desc = "定时或立即执行 Emby / Jellyfin / Plex 媒体库元数据刷新，支持按最新入库天数仅补全缺失，不扫全库。"
     plugin_icon = "Emby.png"
-    plugin_version = "3.0.7"
+    plugin_version = "3.0.8"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "mediaservermanager_"
@@ -91,6 +91,36 @@ class MediaServerManager(MediaServerMetaCore, _PluginBase):
         }
 
     @staticmethod
+    def _group_item_summary(items: List[Tuple[str, str]], limit: int = 8) -> List[str]:
+        """将同部剧集的多集聚合展示，避免刷屏重复。"""
+        from collections import OrderedDict
+        grouped: "OrderedDict[str, List[str]]" = OrderedDict()
+        for _, label in items:
+            lbl = str(label or "").strip()
+            if not lbl:
+                continue
+            parts = lbl.rsplit(" ", 1)
+            if len(parts) == 2 and parts[1].startswith("S") and "E" in parts[1]:
+                title, ep = parts[0], parts[1]
+                grouped.setdefault(title, []).append(ep)
+            else:
+                grouped.setdefault(lbl, [])
+
+        lines: List[str] = []
+        for idx, (title, eps) in enumerate(grouped.items()):
+            if idx >= limit:
+                remain = len(grouped) - limit
+                lines.append(f"  └ 等其余 {remain} 部作品")
+                break
+            if not eps:
+                lines.append(f"  • {title}")
+            elif len(eps) == 1:
+                lines.append(f"  • {title}（{eps[0]}）")
+            else:
+                lines.append(f"  • {title}（{eps[0]} 等 {len(eps)} 集）")
+        return lines
+
+    @staticmethod
     def _format_item_label(item: Dict[str, Any]) -> str:
         name = str(item.get("Name") or "").strip()
         series = str(item.get("SeriesName") or "").strip()
@@ -147,7 +177,7 @@ class MediaServerManager(MediaServerMetaCore, _PluginBase):
         mode_str = "FullRefresh" if full_mode else "Default"
         rep_str = "true" if full_mode else "false"
         mode_label = "强制全量覆盖" if full_mode else "仅补全缺失"
-        notify_lines: List[str] = []
+        notify_sections: List[str] = []
 
         for name, service in services.items():
             inst = service.instance
@@ -188,11 +218,17 @@ class MediaServerManager(MediaServerMetaCore, _PluginBase):
                             f"共 {len(recent_items)} 项 (mode={self._meta_refresh_mode})"
                         )
                         if recent_items:
-                            preview_names = [lbl for _, lbl in recent_items[:8]]
-                            suffix = f" 等共 {len(recent_items)} 项" if len(recent_items) > 8 else f"（共 {len(recent_items)} 项）"
-                            notify_lines.append(
-                                f"• {name}（最近 {days} 天 · {mode_label}）：{', '.join(preview_names)}{suffix}"
-                            )
+                            lib_text = "、".join(ln for _, ln in matched) if target_libs and matched else "全部媒体库"
+                            detail_lines = self._group_item_summary(recent_items, limit=8)
+                            section = "\n".join([
+                                f"🖥 服务器：{name}",
+                                f"📚 媒体库：{lib_text}",
+                                f"⚙️ 模式：最近 {days} 天 · {mode_label}",
+                                f"📊 共刷新：{len(recent_items)} 项",
+                                "🎬 刷新明细：",
+                                *detail_lines,
+                            ])
+                            notify_sections.append(section)
                         continue
 
                     if matched:
@@ -209,24 +245,29 @@ class MediaServerManager(MediaServerMetaCore, _PluginBase):
                                 f"[MediaServerManager] 已触发 {name}「{lib_name}」元数据刷新 "
                                 f"(mode={self._meta_refresh_mode})"
                             )
-                        notify_lines.append(
-                            f"• {name}（全库 · {mode_label}）：{', '.join(lib_names)}"
-                        )
+                        notify_sections.append("\n".join([
+                            f"🖥 服务器：{name}",
+                            f"📚 媒体库：{'、'.join(lib_names)}",
+                            f"⚙️ 模式：全部媒体库 · {mode_label}",
+                        ]))
                         continue
 
                 if hasattr(inst, "refresh_root_library"):
                     inst.refresh_root_library()
                     logger.info(f"[MediaServerManager] 已触发 {name} 根媒体库刷新")
-                    notify_lines.append(f"• {name}：已触发根媒体库刷新")
+                    notify_sections.append(f"🖥 服务器：{name}\n⚙️ 模式：根媒体库刷新")
             except Exception as err:
                 logger.warning(f"[MediaServerManager] 触发 {name} 元数据刷新失败：{err}")
 
-        if notify_lines and getattr(self, "_meta_refresh_notify", True):
+        if notify_sections and getattr(self, "_meta_refresh_notify", True):
             try:
+                now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+                divider = "━━━━━━━━━━━━━━"
+                body = f"{divider}\n" + f"\n{divider}\n".join(notify_sections) + f"\n{divider}\n⏱ {now_str}"
                 self.post_message(
                     mtype=MessageType.MediaServer,
                     title="🔄 元数据刷新完成",
-                    text="\n".join(notify_lines),
+                    text=body,
                 )
             except Exception as err:
                 logger.warning(f"[MediaServerManager] 发送元数据刷新通知失败：{err}")

@@ -403,7 +403,7 @@ onBeforeUnmount(() => {
           <span class="brand-mark">
             <img
               class="brand-mark-logo"
-              src="https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/SehuatangSign.png"
+              src="https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/SehuatangSignV2.png"
               alt=""
               style="width: 100%; height: 100%; border-radius: 10px; object-fit: cover"
             />

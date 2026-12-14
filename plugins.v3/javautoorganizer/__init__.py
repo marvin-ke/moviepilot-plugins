@@ -100,7 +100,7 @@ class JavAutoOrganizer(_PluginBase):
     plugin_name = "番号刮削与整理"
     plugin_desc = "自动识别、多源刮削、本地/115 整理入库。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavAutoOrganizerV3.png"
-    plugin_version = "3.0.94"
+    plugin_version = "3.0.95"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "javautoorganizer_"
@@ -7012,12 +7012,15 @@ class JavAutoOrganizer(_PluginBase):
     # ------------------------------------------------------------------
     def _fetch_u115_dir_options(self) -> List[str]:
         global _U115_DIR_CACHE
+        cloud_name = str(self._cloud_storage_name() or "u115").strip()
         now = time.time()
-        cached_ts, cached_opts = _U115_DIR_CACHE
-        if cached_opts and (now - cached_ts) < 600:
-            return list(cached_opts)
+        if isinstance(_U115_DIR_CACHE, dict):
+            entry = _U115_DIR_CACHE.get(cloud_name)
+            if entry and (now - entry[0]) < 120 and entry[1]:
+                return list(entry[1])
 
-        opts = [
+        fallback_opts = [
+            "/云下载",
             "/媒体库/小姐姐/岛国AV/有码",
             "/媒体库/小姐姐/岛国AV/有码中字",
             "/媒体库/小姐姐/岛国AV/无码",
@@ -7025,27 +7028,52 @@ class JavAutoOrganizer(_PluginBase):
             "/媒体库/小姐姐/岛国AV/无码流出",
             "/媒体库/小姐姐/国产传媒",
             "/媒体库/小姐姐",
-            "/云下载",
         ]
+        real_opts: List[str] = []
         if not _U115_LOCK.acquire(blocking=False):
-            return list(cached_opts) if cached_opts else opts
+            if isinstance(_U115_DIR_CACHE, dict) and _U115_DIR_CACHE.get(cloud_name):
+                return list(_U115_DIR_CACHE[cloud_name][1])
+            return fallback_opts
         try:
             sc = StorageChain()
-            for base in ("/媒体库", "/媒体库/小姐姐", "/媒体库/小姐姐/岛国AV"):
-                it = sc.get_item(FileItem(storage=self._cloud_storage_name(), path=base))
-                if not it:
-                    continue
-                for sub in sc.list_files(it, recursion=False) or []:
-                    if sub.type == "dir":
-                        p = "/" + sub.path.strip("/")
-                        if p not in opts:
-                            opts.append(p)
-            _U115_DIR_CACHE = (time.time(), list(opts))
+            root_item = sc.get_item(FileItem(storage=cloud_name, path="/")) or FileItem(
+                storage=cloud_name, path="/", type="dir"
+            )
+            root_dirs: List[str] = []
+            for sub in sc.list_files(root_item, recursion=False) or []:
+                if sub.type == "dir":
+                    p = "/" + str(sub.path or sub.name or "").strip("/")
+                    if p != "/" and p not in root_dirs:
+                        root_dirs.append(p)
+            real_opts.extend(root_dirs)
+
+            # 若根目录存在媒体库相关文件夹，顺便补扫一层子目录方便选择
+            for rd in root_dirs:
+                if any(k in rd for k in ("媒体库", "AV", "小姐姐", "影视", "LTX")):
+                    try:
+                        sub_it = sc.get_item(FileItem(storage=cloud_name, path=rd)) or FileItem(
+                            storage=cloud_name, path=rd + "/", type="dir"
+                        )
+                        for sub2 in sc.list_files(sub_it, recursion=False) or []:
+                            if sub2.type == "dir":
+                                p2 = "/" + str(sub2.path or "").strip("/")
+                                if p2 != "/" and p2 not in real_opts:
+                                    real_opts.append(p2)
+                    except Exception:
+                        pass
+
+            if real_opts:
+                if not isinstance(_U115_DIR_CACHE, dict):
+                    _U115_DIR_CACHE = {}
+                _U115_DIR_CACHE[cloud_name] = (time.time(), list(real_opts))
         except Exception:
             pass
         finally:
             _U115_LOCK.release()
-        return opts
+
+        if real_opts:
+            return real_opts
+        return fallback_opts
 
     # ------------------------------------------------------------------
     # Vue Federation / Vuetify UI Form & Detail Page

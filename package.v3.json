@@ -2,13 +2,14 @@
   "JavAutoOrganizer": {
     "name": "番号刮削与整理",
     "description": "自动识别、多源刮削、本地/115 整理入库。",
-    "version": "3.0.94",
+    "version": "3.0.95",
     "icon": "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavAutoOrganizerV3.png",
     "author": "marvin",
     "level": 1,
     "v3": true,
     "system_version": ">=3.0.0",
     "history": {
+      "v3.0.95": "1) 修复网盘目录下拉框只读固定示例路径、不显示真实网盘根目录文件夹的问题：改为优先实时读取当前所选云存储（如 115网盘Plus）根目录下的全部文件夹及常见媒体库一级子目录。",
       "v3.0.94": "1) 在「特征自动分流规则」下方新增双列语法与可用变量说明卡片（涵盖 domestic、leak、cracked、uncensored、ltx、chinese、fc2、amateur、4k、studio:/tag: 及路径变量），排版清晰易查。",
       "v3.0.93": "1) 优化「TG 机器人」页底部斜杠命令说明排版：将原本挤成一段的文字改为整齐双列布局 + 命令高亮胶囊标签，一目了然。",
       "v3.0.92": "1) 修复「封面与字幕」中 6 张角标预览卡片图片高度塌陷不显示与点击卡片切换风格无效的问题（支持字符串 onClick 回调绑定及 VImg 2/3 比例撑开）。",

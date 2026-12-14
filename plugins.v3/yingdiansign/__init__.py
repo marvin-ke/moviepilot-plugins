@@ -54,7 +54,7 @@ class YingdianSign(_PluginBase):
     plugin_name = "影颠签到"
     plugin_desc = "影颠每日自动签到，支持多账号、运气签与转盘抽奖。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/YingdianSignV2.png"
-    plugin_version = "3.0.15"
+    plugin_version = "3.0.16"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "yingdiansign_"
@@ -2155,6 +2155,23 @@ class YingdianSign(_PluginBase):
                     logger.warning(f"癫影账号 2 Token 写回配置失败：{e}")
         return extra_results
 
+    @staticmethod
+    def _merge_daily_record(prev: Optional[dict], record: dict) -> dict:
+        """当天已有首次签到奖励记录时，后续「今日已签到」不覆盖原有的奖励数与等级。"""
+        if (
+            isinstance(prev, dict)
+            and prev.get("ok")
+            and not prev.get("already")
+            and record.get("ok")
+            and record.get("already")
+        ):
+            merged = dict(prev)
+            for k in ("balance", "streak", "time"):
+                if record.get(k) is not None:
+                    merged[k] = record[k]
+            return merged
+        return dict(record)
+
     def _append_record(self, record: dict):
         if getattr(self, "_in_extra_account", False):
             key = str(getattr(self, "_current_extra_key", "") or "")
@@ -2162,17 +2179,26 @@ class YingdianSign(_PluginBase):
                 return
             try:
                 recs = list(self.get_data("dian115_extra_records") or [])
+                prev = next(
+                    (
+                        r for r in recs
+                        if str(r.get("account_key") or "") == key and str(r.get("date") or "") == str(record.get("date") or "")
+                    ),
+                    None,
+                )
                 recs = [
                     r for r in recs
                     if not (str(r.get("account_key") or "") == key and str(r.get("date") or "") == str(record.get("date") or ""))
                 ]
-                recs.append({"account_key": key, **record})
+                merged = self._merge_daily_record(prev, record)
+                recs.append({"account_key": key, **merged})
                 self.save_data("dian115_extra_records", recs[-500:])
             except Exception as e:
                 logger.warning(f"癫影额外账号保存记录失败：{e}")
             return
+        prev = next((r for r in self._records if str(r.get("date")) == str(record.get("date"))), None)
         records = [r for r in self._records if str(r.get("date")) != str(record.get("date"))]
-        records.append(record)
+        records.append(self._merge_daily_record(prev, record))
         self._save_records(records)
 
     # ======================== 页面渲染 ========================

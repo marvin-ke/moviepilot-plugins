@@ -229,7 +229,7 @@
     "name": "影颠签到",
     "description": "影颠每日自动签到，支持多账号、运气签与转盘抽奖。",
     "labels": "签到,自动化,积分,转盘,多账号",
-    "version": "3.0.9",
+    "version": "3.0.10",
     "icon": "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/YingdianSignV2.png",
     "author": "marvin",
     "level": 2,
@@ -237,6 +237,7 @@
     "v3": true,
     "system_version": ">=3.0.0",
     "history": {
+      "v3.0.10": "1) 精简 TG 汇总通知文字，去掉行内刺眼的绿色对勾与黄色感叹号图标。",
       "v3.0.9": "1) 优化「定时表达式」与「随机延迟区间」下方说明，补充固定准点签到写法示例。",
       "v3.0.8": "1) 切换全新图标链接（YingdianSignV2.png），解决 MoviePilot 缓存旧图标不刷新的问题。",
       "v3.0.7": "1) 将 TG 汇总通知排版统一为与「98堂签到」一致的横线分隔 + 缩进圆点格式，消除行首 Emoji 重叠。",
@@ -252,7 +253,7 @@
     "name": "98堂签到",
     "description": "98堂每日自动签到，支持多账号与点选验证码识别。",
     "labels": "签到,自动化,98堂,多账号",
-    "version": "3.0.16",
+    "version": "3.0.17",
     "icon": "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/SehuatangSignV3.png",
     "author": "marvin",
     "level": 2,
@@ -260,6 +261,7 @@
     "v3": true,
     "system_version": ">=3.0.0",
     "history": {
+      "v3.0.17": "1) 精简 TG 汇总通知文字，去掉行内刺眼的绿色对勾图标并避免重复显示 UID。",
       "v3.0.16": "1) 调整图标深蓝底色占比（SehuatangSignV3.png），使插件市场卡片底色与「影颠签到」「CHH签到」保持一致。",
       "v3.0.15": "1) 优化「定时表达式」与「随机延迟区间」下方说明，补充固定准点签到写法示例。",
       "v3.0.14": "1) 切换全新图标链接（SehuatangSignV2.png），解决 MoviePilot 缓存旧图标不刷新的问题。",
@@ -282,7 +284,7 @@
     "name": "CHH签到",
     "description": "CHH每日自动签到，支持多账号与邪恶指数核验。",
     "labels": "签到,自动化,CHH,多账号",
-    "version": "3.0.0",
+    "version": "3.0.1",
     "icon": "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/CHHSign.png",
     "author": "marvin",
     "level": 2,
@@ -290,6 +292,7 @@
     "v3": true,
     "system_version": ">=3.0.0",
     "history": {
+      "v3.0.1": "1) 精简 TG 汇总通知文字，去掉行内刺眼的绿色对勾图标并修复未填备注时 UID 重复显示的问题。",
       "v3.0.0": "1) 独立 CHH签到插件（CHHSign），支持双账号 Cookie/UID、每日登录 +1 邪恶指数核验、定时随机区间、失败重试、TG 机器人汇总通知与深海午夜蓝两页工作台。"
     }
   }

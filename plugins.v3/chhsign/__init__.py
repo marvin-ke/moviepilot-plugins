@@ -39,7 +39,7 @@ class CHHSign(_PluginBase):
     plugin_name = "CHH签到"
     plugin_desc = "CHH每日自动签到，支持多账号与邪恶指数核验。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/CHHSign.png"
-    plugin_version = "3.0.0"
+    plugin_version = "3.0.1"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "chhsign_"
@@ -672,14 +672,14 @@ class CHHSign(_PluginBase):
         for r in results:
             label = str(r.get("label") or "").strip() or "账号"
             uid = str(r.get("uid") or "").strip()
-            head = f"👤 {label}" + (f"（UID {uid}）" if uid else "")
+            head = f"👤 {label}" + (f"（UID {uid}）" if uid and uid not in label else "")
             if r.get("ok") and r.get("already"):
-                line2 = "  · 状态：✅ 今日已签到"
+                line2 = "  · 状态：今日已签到"
             elif r.get("ok"):
                 award = r.get("award")
-                line2 = f"  · 状态：✅ 签到成功（+{award} 邪恶）" if award is not None else f"  · 状态：✅ {r.get('msg') or '已登录'}"
+                line2 = f"  · 状态：签到成功（+{award} 邪恶）" if award is not None else f"  · 状态：{r.get('msg') or '已登录'}"
             else:
-                line2 = f"  · 状态：❌ 签到失败：{r.get('msg') or '未知'}"
+                line2 = f"  · 状态：失败（{r.get('msg') or '未知'}）"
             evil = r.get("balance")
             total = r.get("total")
             evil_str = str(evil) if evil is not None else "—"

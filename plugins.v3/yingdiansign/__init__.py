@@ -54,7 +54,7 @@ class YingdianSign(_PluginBase):
     plugin_name = "影颠签到"
     plugin_desc = "影颠每日自动签到，支持多账号、运气签与转盘抽奖。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/YingdianSignV2.png"
-    plugin_version = "3.0.9"
+    plugin_version = "3.0.10"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "yingdiansign_"
@@ -1769,11 +1769,11 @@ class YingdianSign(_PluginBase):
                 if result.get("mode") == self.SIGN_MODE_LUCKY and tier_label
                 else mode_label
             )
-            lines.append(f"  · 状态：✅ {mode_text}（{'+' if award >= 0 else ''}{award} 积分）")
+            lines.append(f"  · 状态：{mode_text}（{'+' if award >= 0 else ''}{award} 积分）")
         elif result.get("ok") and result.get("already"):
-            lines.append("  · 状态：✅ 今日已签到")
+            lines.append("  · 状态：今日已签到")
         else:
-            lines.append(f"  · 状态：❌ 签到失败：{result.get('msg') or '未知'}")
+            lines.append(f"  · 状态：失败（{result.get('msg') or '未知'}）")
 
         if result.get("wheel") is not None:
             wheel = result["wheel"]
@@ -1785,10 +1785,10 @@ class YingdianSign(_PluginBase):
                 net = won - cost
                 wline = f"  · 转盘：抽奖 {plays} 次 · 消耗 {cost} · 得 {won} · 净 {'+' if net >= 0 else ''}{net}"
                 if wheel.get("error"):
-                    wline += f"（⚠️ {wheel['error']}）"
+                    wline += f"（{wheel['error']}）"
                 lines.append(wline)
             elif wheel.get("error"):
-                lines.append(f"  · 转盘：⚠️ {wheel['error']}")
+                lines.append(f"  · 转盘：{wheel['error']}")
             else:
                 used = wheel.get("used_today")
                 maximum = wheel.get("max_plays")

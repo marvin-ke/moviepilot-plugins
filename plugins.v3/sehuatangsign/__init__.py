@@ -41,7 +41,7 @@ class SehuatangSign(_PluginBase):
     plugin_name = "98堂签到"
     plugin_desc = "98堂每日自动签到，支持多账号与点选验证码识别。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/SehuatangSignV4.png"
-    plugin_version = "3.0.25"
+    plugin_version = "3.0.26"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "sehuatangsign_"
@@ -531,8 +531,11 @@ class SehuatangSign(_PluginBase):
         if not any_failed:
             self._reset_attempts()
 
-        if self._notify and results:
-            self._send_combined_notify(results, retry_hint=retry_hint)
+        if results:
+            if self._notify:
+                self._send_combined_notify(results, retry_hint=retry_hint)
+            else:
+                logger.info("98堂已关闭通知开关，跳过发送汇总通知")
 
     def _run_single_account(self, acct: Dict[str, str], proxy: Optional[str]) -> Dict[str, Any]:
         now = _now_tz()
@@ -814,11 +817,13 @@ class SehuatangSign(_PluginBase):
                     timeout=20,
                 )
                 if resp.status_code == 200 and resp.json().get("ok"):
+                    logger.info("98堂 TG 机器人汇总通知发送成功")
                     return
                 logger.warning(f"98堂 TG 机器人通知返回异常（{resp.status_code}），回退到 MP 通知")
             except Exception as e:
                 logger.warning(f"98堂 TG 机器人通知发送失败（{e}），回退到 MP 通知")
         try:
             self.post_message(mtype=NotificationType.Plugin, title=title, text=text)
+            logger.info("98堂 MP 默认汇总通知已投递")
         except Exception as e:
             logger.error(f"98堂汇总通知发送失败：{e}")

@@ -54,7 +54,7 @@ class YingdianSign(_PluginBase):
     plugin_name = "影颠签到"
     plugin_desc = "影颠每日自动签到，支持多账号、运气签与转盘抽奖。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/YingdianSignV2.png"
-    plugin_version = "3.0.16"
+    plugin_version = "3.0.17"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "yingdiansign_"
@@ -1891,12 +1891,14 @@ class YingdianSign(_PluginBase):
                     timeout=20,
                 )
                 if resp.status_code == 200 and resp.json().get("ok"):
+                    logger.info("癫影 TG 机器人汇总通知发送成功")
                     return
                 logger.warning(f"癫影 TG 机器人通知返回异常（{resp.status_code}），回退到 MP 通知")
             except Exception as e:
                 logger.warning(f"癫影 TG 机器人通知发送失败（{e}），回退到 MP 通知")
         try:
             self.post_message(mtype=NotificationType.Plugin, title=title, text=text)
+            logger.info("癫影 MP 默认汇总通知已投递")
         except Exception as e:
             logger.error(f"癫影合并通知发送失败：{e}")
 

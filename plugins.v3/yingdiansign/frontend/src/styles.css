@@ -1,27 +1,26 @@
 .dian115sign-root {
-  /* 站点黑金：令牌取自 m.dian115.com 的样式变量。站点本身只有深色，
-     浅色是同一色阶的象牙纸 + 深金变体，默认仍走下方的 dark。 */
-  --primary: #80613b;
-  --primary-strong: #433627;
-  --primary-soft: rgb(205 179 139 / 20%);
-  --on-primary: #f8f1e5;
-  --gold: #d8bd96;
-  --gold-strong: #e2cba8;
-  --gold-soft: rgb(216 189 150 / 18%);
+  /* 深海午夜蓝 + 电光青紫主题 */
+  --primary: #4f6ef7;
+  --primary-strong: #3730a3;
+  --primary-soft: rgb(79 110 247 / 16%);
+  --on-primary: #f5f7ff;
+  --gold: #60a5fa;
+  --gold-strong: #93c5fd;
+  --gold-soft: rgb(96 165 250 / 16%);
   --success: #1f7a4d;
   --success-soft: rgb(31 122 77 / 12%);
   --warning: #a8701f;
   --warning-soft: rgb(168 112 31 / 13%);
   --error: #c0392b;
   --error-soft: rgb(192 57 43 / 12%);
-  --surface-raised: #fdfaf4;
-  --surface-soft: #f3ecdf;
-  --text: #26231e;
-  --text-strong: #1a1815;
-  --muted: #6c665c;
-  --line: #e3dac8;
-  --glass-bg: rgb(255 252 246 / 52%);
-  --glass-bg-strong: rgb(251 247 240 / 80%);
+  --surface-raised: #f8faff;
+  --surface-soft: #eef2ff;
+  --text: #1e293b;
+  --text-strong: #0f172a;
+  --muted: #64748b;
+  --line: #dbe2f0;
+  --glass-bg: rgb(248 250 255 / 62%);
+  --glass-bg-strong: rgb(243 246 255 / 84%);
   --glass-border: rgb(255 255 255 / 88%);
   --glass-blur: blur(22px) saturate(150%);
   --glass-shadow: 0 1px 0 rgb(255 255 255 / 70%) inset, 0 14px 34px -22px rgb(67 54 39 / 38%);
@@ -44,29 +43,29 @@
 }
 .dian115sign-root[data-theme='dark'] {
   color-scheme: dark;
-  /* 站点黑金（默认主题）：surface-0/1/2、brand-400/300 与低饱和语义色，均取自站点。 */
-  --primary: #d8bd96;
-  --primary-strong: #e2cba8;
-  --primary-soft: rgb(216 189 150 / 12%);
-  --on-primary: #201c16;
-  --gold: #d8bd96;
-  --gold-strong: #e2cba8;
-  --gold-soft: rgb(216 189 150 / 12%);
-  --success: #5fc08d;
-  --success-soft: rgb(95 192 141 / 14%);
-  --warning: #d8bd95;
-  --warning-soft: rgb(216 189 149 / 12%);
-  --error: #f08a8a;
-  --error-soft: rgb(240 138 138 / 14%);
-  --surface-raised: #1a1b1e;
-  --surface-soft: #242528;
-  --text: #f1ede5;
-  --text-strong: #f8f1e5;
-  --muted: #aaa9a5;
-  --line: rgb(244 244 242 / 11%);
-  --glass-bg: rgb(26 27 30 / 52%);
-  --glass-bg-strong: rgb(16 17 19 / 84%);
-  --glass-border: rgb(244 244 242 / 11%);
+  /* 深海午夜蓝 + 电光青紫（默认主题） */
+  --primary: #60a5fa;
+  --primary-strong: #93c5fd;
+  --primary-soft: rgb(96 165 250 / 14%);
+  --on-primary: #0b1120;
+  --gold: #60a5fa;
+  --gold-strong: #93c5fd;
+  --gold-soft: rgb(96 165 250 / 14%);
+  --success: #4ade80;
+  --success-soft: rgb(74 222 128 / 14%);
+  --warning: #fbbf24;
+  --warning-soft: rgb(251 191 36 / 14%);
+  --error: #f87171;
+  --error-soft: rgb(248 113 113 / 14%);
+  --surface-raised: #161c2a;
+  --surface-soft: #1d2536;
+  --text: #e8eefc;
+  --text-strong: #f8fafc;
+  --muted: #94a3b8;
+  --line: rgb(148 163 184 / 14%);
+  --glass-bg: rgb(20 26 40 / 62%);
+  --glass-bg-strong: rgb(14 19 30 / 88%);
+  --glass-border: rgb(148 163 184 / 15%);
   --glass-blur: blur(22px) saturate(150%);
   --glass-shadow: 0 1px 0 rgb(255 255 255 / 4%) inset, 0 18px 44px -24px rgb(0 0 0 / 85%);
 }
@@ -122,18 +121,18 @@
   display: flex;
   flex-direction: column;
   border-radius: inherit;
-  background: radial-gradient(820px 560px at 4% -6%, rgb(216 189 150 / 38%), transparent 60%),
-    radial-gradient(760px 580px at 104% 0%, rgb(238 224 200 / 55%), transparent 62%),
-    radial-gradient(820px 620px at 46% 112%, rgb(205 179 139 / 22%), transparent 60%),
-    radial-gradient(560px 420px at 78% 46%, rgb(170 105 45 / 10%), transparent 66%),
-    linear-gradient(165deg, #fbf7f0, #f5eee1 46%, #f9f3e8);
+  background: radial-gradient(820px 560px at 4% -6%, rgb(96 165 250 / 26%), transparent 60%),
+    radial-gradient(760px 580px at 104% 0%, rgb(139 92 246 / 20%), transparent 62%),
+    radial-gradient(820px 620px at 46% 112%, rgb(56 189 248 / 18%), transparent 60%),
+    radial-gradient(560px 420px at 78% 46%, rgb(99 102 241 / 10%), transparent 66%),
+    linear-gradient(165deg, #f8faff, #f1f5ff 46%, #f4f7ff);
 }
 .dian115sign-root[data-theme='dark'] .app-shell {
-  background: radial-gradient(820px 560px at 4% -6%, rgb(216 189 150 / 16%), transparent 60%),
-    radial-gradient(760px 580px at 104% 0%, rgb(170 105 45 / 12%), transparent 62%),
-    radial-gradient(820px 620px at 46% 112%, rgb(205 179 139 / 9%), transparent 60%),
-    radial-gradient(560px 420px at 78% 46%, rgb(216 189 150 / 7%), transparent 66%),
-    linear-gradient(165deg, #121214, #101113 48%, #0d0e10);
+  background: radial-gradient(820px 560px at 4% -6%, rgb(56 189 248 / 14%), transparent 60%),
+    radial-gradient(760px 580px at 104% 0%, rgb(139 92 246 / 14%), transparent 62%),
+    radial-gradient(820px 620px at 46% 112%, rgb(96 165 250 / 10%), transparent 60%),
+    radial-gradient(560px 420px at 78% 46%, rgb(99 102 241 / 8%), transparent 66%),
+    linear-gradient(165deg, #0d121d, #0f1522 48%, #0b0f19);
 }
 /* 提高插件容器的特异性，以适配宿主 plain 主题的全局滤镜禁用。 */
 .dian115sign-root.dian115sign-root :is(.panel, .topbar) {

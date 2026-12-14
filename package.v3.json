@@ -229,14 +229,15 @@
     "name": "影颠签到",
     "description": "影颠每日自动签到：支持多账号、Vue 两页工作台（状态 / 设置）、普通签与运气签、失败按间隔自动重试、签到后可选最大抽奖、积分统计与结果通知。",
     "labels": "签到,自动化,积分,转盘,多账号",
-    "version": "3.0.3",
-    "icon": "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/dian115sign.png",
+    "version": "3.0.4",
+    "icon": "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/YingdianSign.png",
     "author": "marvin",
     "level": 2,
     "release": true,
     "v3": true,
     "system_version": ">=3.0.0",
     "history": {
+      "v3.0.4": "1) 启用全新设计的深海午夜蓝+电光青紫专属 Logo（YingdianSign.png）；2) 工作台与设置页全面切换为深海午夜蓝+电光青紫毛玻璃配色主题。",
       "v3.0.3": "1) 修复状态页仅渲染 1 张卡片的问题，现在账号 1 与账号 2 卡片并排完整显示；2) 校验 JWT Token 邮箱与当前配置邮箱是否一致（更换邮箱后自动重登获取新 Token）；3) 账号 2 登录成功后自动将 Token 写回设置页输入框，并清理旧版残留 extra_accounts。",
       "v3.0.2": "1) 设置页「账号 1」与「账号 2」采用完全一致的对称表单布局（各带账号备注、登录邮箱、登录密码、登录 Token）；2) 状态页同时展示账号 1 与账号 2 各自独立卡片、积分/连续签到及合并签到记录，通知标题带账号备注。",
       "v3.0.1": "独立插件 ID（YingdianSign / 影颠签到），专属适配 marvin-ke/moviepilot-plugins 仓库，支持多账号签到与抽奖。"

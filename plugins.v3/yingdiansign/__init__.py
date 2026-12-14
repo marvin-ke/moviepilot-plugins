@@ -54,7 +54,7 @@ class YingdianSign(_PluginBase):
     plugin_name = "影颠签到"
     plugin_desc = "影颠每日自动签到 · 支持多账号 · 普通签/运气签 · 失败按间隔自动重试 · 签到后可选最大抽奖 · 两页工作台"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/YingdianSign.png"
-    plugin_version = "3.0.4"
+    plugin_version = "3.0.5"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "yingdiansign_"
@@ -454,6 +454,10 @@ class YingdianSign(_PluginBase):
         extra_cache_map = read("dian115_extra_accounts_cache")
         if not isinstance(extra_cache_map, dict):
             extra_cache_map = {}
+        extra_wheel_map = read("dian115_extra_wheel_records")
+        if not isinstance(extra_wheel_map, dict):
+            extra_wheel_map = {}
+        today_str = datetime.now().strftime("%Y-%m-%d")
         extra_recs_all = rows(read("dian115_extra_records"), (
             "account_key", "date", "time", "success", "already", "award", "balance", "streak", "mode", "tier", "multiplier"))
         extra_accounts_snap: List[Dict[str, Any]] = []
@@ -464,32 +468,36 @@ class YingdianSign(_PluginBase):
                 "nickname", "email", "points", "consecutive", "last_signin_date")) if isinstance(ac_raw, dict) else None
             ac_recs = [r for r in extra_recs_all if str(r.get("account_key") or "") == akey]
             ac_recs.sort(key=lambda row: (str(row.get("date") or ""), str(row.get("time") or "")), reverse=True)
+            ac_wheel_rows = rows(extra_wheel_map.get(akey), ("date", "cost", "label", "points", "vip_days"))
             extra_accounts_snap.append({
                 "key": akey,
                 "label": acct["label"],
                 "configured": True,
                 "account": ac_clean,
                 "records": ac_recs,
+                "wheel_today": self._calc_wheel_today(ac_wheel_rows, today_str),
             })
         marker_fields = ("date", "status", "error", "uncertain", "blocked", "rejected", "used_before",
                          "points_before", "reserved_used", "budget_before", "cost")
         last = read("dian115_wheel_last")
+        main_wheel_rows = rows(read("dian115_wheel_records"), ("date", "cost", "label", "points", "vip_days"))
         snapshot = {
             "records": records,
             "account": account,
             "remark": getattr(self, "_remark", ""),
             "extra_accounts": extra_accounts_snap,
+            "wheel_today": self._calc_wheel_today(main_wheel_rows, today_str),
             "enabled": bool(self._enabled),
             "lucky_mode": bool(self._lucky_mode),
             "maximum_wheel": bool(self._maximum_wheel),
             "cron": self._cron,
-            "today": datetime.now().strftime("%Y-%m-%d"),
+            "today": today_str,
             "configured": bool(self._token or self._has_password()),
             "running": self._sign_lock.locked(),
             "updated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
             "retry": self._retry_snapshot(),
             "wheel": {
-                "records": rows(read("dian115_wheel_records"), ("date", "cost", "label", "points", "vip_days")),
+                "records": main_wheel_rows,
                 "last": fields(last, marker_fields) if last is not None else None,
                 "pending_history": rows(read("dian115_wheel_pending_history"), marker_fields),
             },
@@ -1099,9 +1107,36 @@ class YingdianSign(_PluginBase):
                                (f"，代码 {code}" if code in safe_codes else ""))
         return data
 
+    @staticmethod
+    def _calc_wheel_today(rows_list: list, today: str) -> Dict[str, int]:
+        today_rows = [r for r in rows_list if isinstance(r, dict) and str(r.get("date") or "") == today]
+        cost = sum(int(r.get("cost") or 0) for r in today_rows)
+        won = sum(int(r.get("points") or 0) for r in today_rows)
+        return {"plays": len(today_rows), "cost": cost, "won": won, "net": won - cost}
+
     def _wheel_records(self) -> list:
+        if getattr(self, "_in_extra_account", False):
+            ekey = str(getattr(self, "_current_extra_key", "") or "")
+            if not ekey:
+                return []
+            extra_map = self.get_data("dian115_extra_wheel_records")
+            rows = extra_map.get(ekey) if isinstance(extra_map, dict) else []
+            return rows if isinstance(rows, list) else []
         rows = self.get_data("dian115_wheel_records") or []
         return rows if isinstance(rows, list) else []
+
+    def _save_wheel_records(self, records: list) -> None:
+        records = records[-500:]
+        if getattr(self, "_in_extra_account", False):
+            ekey = str(getattr(self, "_current_extra_key", "") or "")
+            if not ekey:
+                return
+            extra_map = self.get_data("dian115_extra_wheel_records")
+            extra_map = dict(extra_map) if isinstance(extra_map, dict) else {}
+            extra_map[ekey] = records
+            self.save_data("dian115_extra_wheel_records", extra_map)
+            return
+        self.save_data("dian115_wheel_records", records)
 
     def _wheel_wait(self, seconds):
         event = getattr(self, "_active_wheel_stop", None) or self._wheel_stop
@@ -1381,7 +1416,7 @@ class YingdianSign(_PluginBase):
                 paid_result_received = True
                 throttles = 0
                 records = (self._wheel_records() + [row])[-500:]
-                self.save_data("dian115_wheel_records", records)
+                self._save_wheel_records(records)
                 if self._wheel_records() != records:
                     raise RuntimeError("抽奖记录保存失败，停止自动抽奖")
                 if progress is None:
@@ -1629,8 +1664,14 @@ class YingdianSign(_PluginBase):
                                          "已设为不重试" if self._retry <= 0 else "今日重试次数已用尽")
                 logger.error(f"癫影签到最终失败（{result['stop_reason']}）：{msg}")
             result["attempts"] = attempt
+            result["account_label"] = (
+                (getattr(self, "_remark", "") or "").strip()
+                or (self._email or "").strip()
+                or ("账号 1" if getattr(self, "_extra_accounts", None) else "主账号")
+            )
+            extra_results = self._run_extra_accounts(manual=manual)
             if self._notify:
-                self._send_notify(result)
+                self._send_combined_notify([result, *extra_results])
             return
 
         logger.info(f"癫影签到完成：{result.get('msg')}")
@@ -1679,16 +1720,84 @@ class YingdianSign(_PluginBase):
                     self.save_data("dian115_wheel_last_check", snapshot)
                 except Exception:
                     logger.warning("转盘结束核对快照保存失败")
+        result["account_label"] = (
+            (getattr(self, "_remark", "") or "").strip()
+            or (self._email or "").strip()
+            or ("账号 1" if getattr(self, "_extra_accounts", None) else "主账号")
+        )
+        extra_results = self._run_extra_accounts(manual=manual)
         if self._notify:
-            self._send_notify(result)
-        self._run_extra_accounts(manual=manual)
+            self._send_combined_notify([result, *extra_results])
 
     def _send_notify(self, result: dict):
         # 汇总/奖品分类是派生展示；确认流水已保存，计算失败不传播至调度。
         try:
-            self._send_notify_content(result)
+            self._send_combined_notify([result] if result else [])
         except Exception:
             logger.warning("癫影通知汇总暂不可用，已确认流水保留，可稍后重新查看")
+
+    def _format_account_notify_block(self, result: dict) -> List[str]:
+        """格式化单个账号的通知区块：账号名、签到模式与增减积分、转盘盈亏、余额与连续天数。"""
+        label = str(result.get("account_label") or "").strip() or "主账号"
+        lines = [f"👤 {label}"]
+
+        if result.get("ok") and not result.get("already"):
+            mode_label = "运气签" if result.get("mode") == self.SIGN_MODE_LUCKY else "普通签"
+            tier_label = self.LUCKY_TIERS.get(result.get("tier") or "", "")
+            award = int(result.get("award") or 0)
+            mode_text = (
+                f"{mode_label} · {tier_label}"
+                if result.get("mode") == self.SIGN_MODE_LUCKY and tier_label
+                else mode_label
+            )
+            lines.append(f"✅ 签到：{mode_text}（{'+' if award >= 0 else ''}{award} 积分）")
+        elif result.get("ok") and result.get("already"):
+            lines.append("✅ 签到：今日已签到")
+        else:
+            lines.append(f"❌ 签到失败：{result.get('msg') or '未知'}")
+
+        if result.get("wheel") is not None:
+            wheel = result["wheel"]
+            wrows = wheel.get("results") or []
+            plays = len(wrows)
+            if plays > 0:
+                cost = sum(int(r.get("cost") or 0) for r in wrows)
+                won = sum(int(r.get("points") or 0) for r in wrows)
+                net = won - cost
+                wline = f"🎡 转盘：抽奖 {plays} 次 · 消耗 {cost} · 获得 {won} · 净盈亏 {'+' if net >= 0 else ''}{net}"
+                if wheel.get("error"):
+                    wline += f"（⚠️ {wheel['error']}）"
+                lines.append(wline)
+            elif wheel.get("error"):
+                lines.append(f"🎡 转盘：⚠️ {wheel['error']}")
+            else:
+                used = wheel.get("used_today")
+                maximum = wheel.get("max_plays")
+                quota = f"{used}/{maximum}" if used is not None and maximum is not None else "—"
+                lines.append(f"🎡 转盘：今日已用 {quota}")
+
+        if result.get("ok") or result.get("balance") is not None:
+            pts = result.get("wheel_points") if result.get("wheel_points") is not None else result.get("balance", "—")
+            lines.append(f"💰 余额：{pts}（连续 {result.get('streak', '—')} 天）")
+        elif result.get("stop_reason"):
+            lines.append(f"🔁 {result['stop_reason']}")
+
+        return lines
+
+    def _send_combined_notify(self, results: List[dict]):
+        """合并发送多账号签到与转盘盈亏汇总通知（纯文本，无图片）。"""
+        valid = [r for r in (results or []) if isinstance(r, dict) and r]
+        if not valid:
+            return
+        today = next((r.get("date") for r in valid if r.get("date")), None) or datetime.now().strftime("%Y-%m-%d")
+        now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        title = f"🎬 影颠签到汇总（{today}）"
+        blocks = ["\n".join(self._format_account_notify_block(r)) for r in valid]
+        text = "\n\n".join(blocks) + f"\n\n⏱ {now}"
+        try:
+            self.post_message(mtype=NotificationType.Plugin, title=title, text=text)
+        except Exception as e:
+            logger.error(f"癫影合并通知发送失败：{e}")
 
     def _send_notify_content(self, result: dict):
         """发送签到结果通知"""
@@ -1845,10 +1954,11 @@ class YingdianSign(_PluginBase):
                 })
         return rows
 
-    def _run_extra_accounts(self, manual: bool = False) -> None:
+    def _run_extra_accounts(self, manual: bool = False) -> List[dict]:
         extras = list(getattr(self, "_extra_accounts", []) or [])
         if not extras or self._stopped:
-            return
+            return []
+        extra_results: List[dict] = []
         extra_tokens = dict(self.get_data("dian115_extra_tokens") or {})
         saved = (
             self._email,
@@ -1916,10 +2026,15 @@ class YingdianSign(_PluginBase):
                             pass
                     res["account_label"] = label
                     logger.info(f"癫影额外账号 [{label}]：{res.get('msg') or ('成功' if res.get('ok') else '失败')}")
-                    if self._notify:
-                        self._send_notify(res)
+                    extra_results.append(res)
                 except Exception as exc:
                     logger.warning(f"癫影额外账号 [{label}] 执行异常：{exc}")
+                    extra_results.append({
+                        "ok": False,
+                        "msg": str(exc) or type(exc).__name__,
+                        "account_label": label,
+                        "date": datetime.now().strftime("%Y-%m-%d"),
+                    })
         finally:
             self._in_extra_account = False
             self._current_extra_key = ""
@@ -1937,6 +2052,7 @@ class YingdianSign(_PluginBase):
                     self.__update_config()
                 except Exception as e:
                     logger.warning(f"癫影账号 2 Token 写回配置失败：{e}")
+        return extra_results
 
     def _append_record(self, record: dict):
         if getattr(self, "_in_extra_account", False):

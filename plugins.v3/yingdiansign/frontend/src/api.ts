@@ -249,6 +249,7 @@ export function workbenchFromResponse(value: unknown): Workbench {
     configured: boolean,
     acct: Account | null,
     acctRows: StoredRecord[],
+    wheelTodayRaw?: unknown,
   ) {
     const todayRows = acctRows.filter((row) => row.date === today);
     const signedToday = todayRows.some((row) => row.success);
@@ -281,6 +282,14 @@ export function workbenchFromResponse(value: unknown): Workbench {
         label: '最近奖励',
         value: lastSuccess ? display(lastSuccess.award) : EMPTY_TEXT,
       },
+      ...(isRecord(wheelTodayRaw) && numberOrNull(wheelTodayRaw.plays) !== null && (numberOrNull(wheelTodayRaw.plays) ?? 0) > 0
+        ? [
+            {
+              label: '转盘盈亏',
+              value: `${numberOrNull(wheelTodayRaw.plays)} 次 · 净 ${(numberOrNull(wheelTodayRaw.net) ?? 0) >= 0 ? '+' : ''}${numberOrNull(wheelTodayRaw.net) ?? 0}`,
+            },
+          ]
+        : []),
       {
         label: '失败重试',
         value:
@@ -348,6 +357,7 @@ export function workbenchFromResponse(value: unknown): Workbench {
     value.configured === true,
     account,
     rows,
+    value.wheel_today,
   );
   const forums = [primary.site];
   const allRecords = [...primary.siteRecords];
@@ -363,6 +373,7 @@ export function workbenchFromResponse(value: unknown): Workbench {
       item.configured === true,
       acct,
       acctRows,
+      item.wheel_today,
     );
     forums.push(built.site);
     allRecords.push(...built.siteRecords);

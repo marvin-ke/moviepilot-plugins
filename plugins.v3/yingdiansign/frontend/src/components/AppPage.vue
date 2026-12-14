@@ -87,6 +87,7 @@ const workbenchLoading = ref(false);
 const workbenchLoaded = ref(false);
 const workbenchError = ref('');
 const notice = ref('');
+const recordTab = ref<'signin' | 'wheel'>('signin');
 const recordForum = ref('all');
 const recordStatusFilter = ref('all');
 const visibleRecords = ref(RECORD_PAGE_SIZE);
@@ -115,7 +116,15 @@ const filteredRecords = computed(() =>
   ),
 );
 const shownRecords = computed(() => filteredRecords.value.slice(0, visibleRecords.value));
-watch([recordForum, recordStatusFilter], () => {
+const filteredWheelRecords = computed(() =>
+  (workbench.value.wheelRecords ?? []).filter(
+    (row) => recordForum.value === 'all' || row.forum === recordForum.value,
+  ),
+);
+const shownWheelRecords = computed(() =>
+  filteredWheelRecords.value.slice(0, visibleRecords.value),
+);
+watch([recordTab, recordForum, recordStatusFilter], () => {
   visibleRecords.value = RECORD_PAGE_SIZE;
 });
 
@@ -630,20 +639,37 @@ onBeforeUnmount(() => {
           <section class="records-block">
             <div class="section-heading">
               <div>
-                <span class="section-kicker">SIGN-IN HISTORY</span>
-                <h2>签到记录</h2>
+                <span class="section-kicker">SIGN-IN & WHEEL HISTORY</span>
+                <h2>{{ recordTab === 'wheel' ? '转盘抽奖记录' : '签到记录' }}</h2>
                 <p>
-                  {{ workbench.records.length ? `共 ${workbench.records.length} 条` : '暂无记录' }}
+                  {{
+                    recordTab === 'wheel'
+                      ? filteredWheelRecords.length
+                        ? `共 ${filteredWheelRecords.length} 条`
+                        : '暂无转盘记录'
+                      : workbench.records.length
+                        ? `共 ${workbench.records.length} 条`
+                        : '暂无记录'
+                  }}
                 </p>
               </div>
               <div class="records-filters">
+                <select v-model="recordTab" class="record-filter" aria-label="记录类型">
+                  <option value="signin">签到记录</option>
+                  <option value="wheel">转盘抽奖</option>
+                </select>
                 <select v-model="recordForum" class="record-filter" aria-label="按站点筛选">
                   <option value="all">全部站点</option>
                   <option v-for="item in sites" :key="item.key" :value="item.title">
                     {{ item.title }}
                   </option>
                 </select>
-                <select v-model="recordStatusFilter" class="record-filter" aria-label="按状态筛选">
+                <select
+                  v-if="recordTab === 'signin'"
+                  v-model="recordStatusFilter"
+                  class="record-filter"
+                  aria-label="按状态筛选"
+                >
                   <option value="all">全部状态</option>
                   <option value="success">签到成功</option>
                   <option value="already">已签到</option>
@@ -652,7 +678,55 @@ onBeforeUnmount(() => {
               </div>
             </div>
             <article class="panel records-card">
-              <div v-if="shownRecords.length" class="table-scroll">
+              <div v-if="recordTab === 'wheel' && shownWheelRecords.length" class="table-scroll">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>站点</th>
+                      <th>盈亏</th>
+                      <th>日期</th>
+                      <th>奖项</th>
+                      <th>消耗</th>
+                      <th>获得</th>
+                      <th>净盈亏</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr
+                      v-for="(wrow, idx) in shownWheelRecords"
+                      :key="`${wrow.date}-${wrow.forum}-${idx}`"
+                    >
+                      <td>{{ wrow.forum || '—' }}</td>
+                      <td>
+                        <span
+                          class="badge"
+                          :class="
+                            wrow.net > 0
+                              ? 'badge-success'
+                              : wrow.net < 0
+                                ? 'badge-error'
+                                : 'badge-grey'
+                          "
+                          >{{ wrow.net > 0 ? '盈利' : wrow.net < 0 ? '亏损' : '持平' }}</span
+                        >
+                      </td>
+                      <td class="cell-time">{{ wrow.date || '—' }}</td>
+                      <td>{{ wrow.label || '—' }}</td>
+                      <td data-label="消耗">{{ wrow.cost }}</td>
+                      <td data-label="获得" :class="wrow.points > 0 ? 'is-positive' : ''">
+                        {{ wrow.points > 0 ? `+${wrow.points}` : wrow.points }}
+                      </td>
+                      <td
+                        data-label="净盈亏"
+                        :class="wrow.net > 0 ? 'is-positive' : wrow.net < 0 ? 'is-negative' : ''"
+                      >
+                        {{ wrow.net > 0 ? `+${wrow.net}` : wrow.net }}
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+              <div v-else-if="recordTab === 'signin' && shownRecords.length" class="table-scroll">
                 <table>
                   <thead>
                     <tr>
@@ -699,8 +773,18 @@ onBeforeUnmount(() => {
                     : '暂无签到记录。定时任务执行后，或保存设置时勾选「立即签到一次」，记录会显示在这里。'
                 }}
               </div>
-              <div v-if="filteredRecords.length > shownRecords.length" class="records-more">
-                <span>已显示 {{ shownRecords.length }} / {{ filteredRecords.length }} 条</span>
+              <div
+                v-if="
+                  (recordTab === 'wheel' && filteredWheelRecords.length > shownWheelRecords.length) ||
+                  (recordTab === 'signin' && filteredRecords.length > shownRecords.length)
+                "
+                class="records-more"
+              >
+                <span>{{
+                  recordTab === 'wheel'
+                    ? `已显示 ${shownWheelRecords.length} / ${filteredWheelRecords.length} 条`
+                    : `已显示 ${shownRecords.length} / ${filteredRecords.length} 条`
+                }}</span>
                 <button
                   class="button button-secondary"
                   type="button"

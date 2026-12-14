@@ -86,6 +86,15 @@ export interface SigninRecord {
   streak: string;
 }
 
+export interface WheelRecord {
+  forum: string;
+  date: string;
+  label: string;
+  cost: number;
+  points: number;
+  net: number;
+}
+
 export interface RetryState {
   count: number;
   interval: number;
@@ -99,5 +108,6 @@ export interface Workbench {
   updated_at: string;
   forums: SiteSnapshot[];
   records: SigninRecord[];
+  wheelRecords?: WheelRecord[];
   retry?: RetryState;
 }

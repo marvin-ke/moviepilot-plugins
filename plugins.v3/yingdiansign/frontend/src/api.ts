@@ -6,6 +6,7 @@ import type {
   RecordStatus,
   RetryState,
   SigninRecord,
+  WheelRecord,
   Workbench,
 } from './types';
 
@@ -365,14 +366,39 @@ export function workbenchFromResponse(value: unknown): Workbench {
   const forums = [primary.site];
   const allRecords = [...primary.siteRecords];
 
+  function parseWheelRows(forum: string, raw: unknown): WheelRecord[] {
+    if (!Array.isArray(raw)) return [];
+    const list: WheelRecord[] = [];
+    for (const row of raw) {
+      if (!isRecord(row)) continue;
+      const cost = numberOrNull(row.cost) ?? 0;
+      const points = numberOrNull(row.points) ?? 0;
+      list.push({
+        forum,
+        date: String(row.date ?? ''),
+        label: String(row.label ?? '转盘抽奖'),
+        cost,
+        points,
+        net: points - cost,
+      });
+    }
+    return list.reverse();
+  }
+
+  const allWheelRecords: WheelRecord[] = parseWheelRows(
+    primaryTitle,
+    isRecord(value.wheel) ? value.wheel.records : [],
+  );
+
   for (const item of extraRaw) {
     const key = String(item.key ?? 'extra');
     const lbl = String(item.label ?? '账号 2').trim() || '账号 2';
     const acct = isRecord(item.account) ? accountFromResponse(item.account) : null;
     const acctRows = storedRecords(item.records);
+    const title = `影颠 · ${lbl}`;
     const built = buildSiteAndRecords(
       `dian_${key}`,
-      `影颠 · ${lbl}`,
+      title,
       item.configured === true,
       acct,
       acctRows,
@@ -380,14 +406,17 @@ export function workbenchFromResponse(value: unknown): Workbench {
     );
     forums.push(built.site);
     allRecords.push(...built.siteRecords);
+    allWheelRecords.push(...parseWheelRows(title, item.wheel_records));
   }
   allRecords.sort((a, b) => b.time.localeCompare(a.time));
+  allWheelRecords.sort((a, b) => b.date.localeCompare(a.date));
 
   return {
     enabled: value.enabled === true,
     updated_at: typeof value.updated_at === 'string' ? value.updated_at : '',
     forums,
     records: allRecords,
+    wheelRecords: allWheelRecords,
     retry,
   };
 }

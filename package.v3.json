@@ -2,13 +2,14 @@
   "JavAutoOrganizer": {
     "name": "番号刮削与整理",
     "description": "自动识别、多源刮削、本地/115 整理入库。",
-    "version": "3.0.92",
+    "version": "3.0.93",
     "icon": "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavAutoOrganizerV3.png",
     "author": "marvin",
     "level": 1,
     "v3": true,
     "system_version": ">=3.0.0",
     "history": {
+      "v3.0.93": "1) 优化「TG 机器人」页底部斜杠命令说明排版：将原本挤成一段的文字改为整齐双列布局 + 命令高亮胶囊标签，一目了然。",
       "v3.0.92": "1) 修复「封面与字幕」中 6 张角标预览卡片图片高度塌陷不显示与点击卡片切换风格无效的问题（支持字符串 onClick 回调绑定及 VImg 2/3 比例撑开）。",
       "v3.0.91": "1) 修复 Vue 模式下「实时命名预览」与「封面角标实时预览」中的动态模板表达式（{{ ... }}）直接显示为原始代码的问题，现已支持实时计算并随表单改动即时刷新。",
       "v3.0.90": "1) 修复下拉选择框（VSelect / VCombobox）与悬停提示（VTooltip）弹层跑到配置弹窗底层被遮挡的问题：改为优先复用宿主全局 Vuetify 组件实例并强制设置弹层 zIndex=9999。",

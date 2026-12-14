@@ -100,7 +100,7 @@ class JavAutoOrganizer(_PluginBase):
     plugin_name = "番号刮削与整理"
     plugin_desc = "自动识别、多源刮削、本地/115 整理入库。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavAutoOrganizerV3.png"
-    plugin_version = "3.0.92"
+    plugin_version = "3.0.93"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "javautoorganizer_"
@@ -8006,8 +8006,39 @@ class JavAutoOrganizer(_PluginBase):
             ),
             {
                 "component": "VAlert",
-                "props": {"type": "info", "variant": "tonal", "class": "mt-2 text-body-2", "title": "TG 机器人斜杠菜单与常用命令说明"},
-                "text": "• /lx <链接>（或直接发送 ed2k/magnet 链接 / .txt / .zip 文件）：自动去重加入 115 离线队列并回复任务状态与完成通知\n• /status（离线进度）：查看 115 批量离线进度  |  • /scrape（刮削进度）：查看刮削入库进度\n• /rescrape（手动刮削）：立即触发一次刮削整理  |  • /logs（日志）：查看插件最近运行日志\n• /version（版本号）：查看当前与最新版本  |  • /update（更新）：检查并一键更新插件\n• /pause（暂停）  |  • /resume（继续）  |  • /menu（底部快捷按钮）  |  • /help（帮助）",
+                "props": {"type": "info", "variant": "tonal", "class": "mt-2", "title": "TG 机器人斜杠菜单与常用命令"},
+                "content": [
+                    {
+                        "component": "VRow",
+                        "props": {"dense": True, "class": "mt-2"},
+                        "content": [
+                            {
+                                "component": "VCol",
+                                "props": {"cols": 12, "md": 6, "class": "py-1"},
+                                "content": [
+                                    {
+                                        "component": "div",
+                                        "props": {"class": "d-flex align-center ga-2 text-body-2"},
+                                        "content": [
+                                            {"component": "VChip", "props": {"size": "x-small", "color": "info", "variant": "flat", "label": True, "class": "font-weight-bold"}, "text": cmd},
+                                            {"component": "span", "text": desc},
+                                        ],
+                                    }
+                                ],
+                            }
+                            for cmd, desc in [
+                                ("/lx 或直接发文件", "发送磁力/ed2k 或 .txt/.zip，自动去重加入 115 离线"),
+                                ("/status", "查看 115 批量离线任务进度"),
+                                ("/scrape", "查看当前刮削入库进度"),
+                                ("/rescrape", "立即手动触发一次刮削整理"),
+                                ("/pause · /resume", "暂停或继续当前批量离线任务"),
+                                ("/logs", "查看插件最近运行日志"),
+                                ("/version · /update", "查看当前/最新版本并一键更新插件"),
+                                ("/menu · /help", "弹出底部快捷按钮菜单与命令帮助"),
+                            ]
+                        ],
+                    }
+                ],
             },
         ]
 

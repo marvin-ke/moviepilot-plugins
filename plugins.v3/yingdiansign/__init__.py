@@ -54,7 +54,7 @@ class YingdianSign(_PluginBase):
     plugin_name = "影颠签到"
     plugin_desc = "影颠每日自动签到，支持多账号、运气签与转盘抽奖。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/YingdianSignV2.png"
-    plugin_version = "3.0.10"
+    plugin_version = "3.0.11"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "yingdiansign_"
@@ -203,14 +203,21 @@ class YingdianSign(_PluginBase):
             if resume_at and self._enabled and self._retry > 0:
                 self._arm_retry(max(5.0, resume_at - time.time()), "配置已更新，恢复待执行的重试")
 
-            # 手动立即运行一次
+            # 手动立即运行一次（后台线程执行，避免转盘抽奖冷却等耗时阻塞 init_plugin 导致宿主插件变更锁卡死）
             if self._onlyonce:
                 self._onlyonce = False
                 self.__update_config()
-                try:
-                    self._sign_job(manual=True)
-                except Exception as e:
-                    logger.error(f"癫影手动签到失败：{e}")
+                threading.Thread(
+                    target=self._run_onlyonce_bg,
+                    name="YingdianSign-OnlyOnce",
+                    daemon=True,
+                ).start()
+
+    def _run_onlyonce_bg(self):
+        try:
+            self._sign_job(manual=True)
+        except Exception as e:
+            logger.error(f"癫影手动签到失败：{e}")
 
     def __update_config(self):
         self.update_config({

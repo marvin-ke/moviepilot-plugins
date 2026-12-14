@@ -239,7 +239,7 @@
     "name": "影颠签到",
     "description": "影颠每日自动签到，支持多账号、运气签与转盘抽奖。",
     "labels": "签到,自动化,积分,转盘,多账号",
-    "version": "3.0.10",
+    "version": "3.0.11",
     "icon": "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/YingdianSignV2.png",
     "author": "marvin",
     "level": 2,
@@ -247,6 +247,7 @@
     "v3": true,
     "system_version": ">=3.0.0",
     "history": {
+      "v3.0.11": "1) 修复手动「立即签到一次」在 init_plugin 主线程同步执行导致转盘抽奖冷却等待期间阻塞宿主插件变更锁（提示「插件变更正忙，拒绝更新配置」）的问题，改为后台异步线程执行。",
       "v3.0.10": "1) 精简 TG 汇总通知文字，去掉行内刺眼的绿色对勾与黄色感叹号图标。",
       "v3.0.9": "1) 优化「定时表达式」与「随机延迟区间」下方说明，补充固定准点签到写法示例。",
       "v3.0.8": "1) 切换全新图标链接（YingdianSignV2.png），解决 MoviePilot 缓存旧图标不刷新的问题。",

@@ -98,7 +98,7 @@
     "name": "下载器分类与标签",
     "description": "自动标签、自动做种、自动删种。",
     "labels": "下载管理,仪表板",
-    "version": "3.0.14",
+    "version": "3.0.15",
     "release": true,
     "icon": "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/DownloaderClassifier.png",
     "author": "marvin",
@@ -106,6 +106,7 @@
     "v3": true,
     "system_version": ">=3.0.0",
     "history": {
+      "v3.0.15": "1) 更换全新深色磨砂玻璃下载托盘与标签主题图标（DownloaderClassifier.png）。",
       "v3.0.14": "1) 将「已订阅影片下载历史」拆分为独立插件「订阅追剧日历」，本插件聚焦下载器打标、做种与删种。",
       "v3.0.13": "1) 新增「自动打 HR 标签」开关，识别 H&R 种子自动打上 HR 标签（非 HR 跳过）；2) 新增「HR 做种超时删种(分钟)」配置，HR 种子优先按专属保种时长到期后删种及文件。",
       "v3.0.12": "1) 在「查看数据」面板新增「已订阅影片下载历史」表格，自动关联订阅中/已完成影片的下载种子、站点、下载器、时间与整理状态。",

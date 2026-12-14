@@ -166,9 +166,9 @@
   },
   "CustomSiteLogin": {
     "name": "自定义网站自动登录",
-    "description": "CookieCloud 与手动 Cookie 登录管理，支持色花堂多账号签到、Chiphell 每日奖励、颠影签到及转盘补跑。",
+    "description": "CookieCloud 与手动 Cookie 登录管理，支持色花堂多账号签到、Chiphell 每日奖励、颠影多账号签到及转盘补跑。",
     "labels": "站点,签到,CookieCloud,多账号",
-    "version": "1.8.3",
+    "version": "1.8.4",
     "icon": "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/plugins.v3/customsitelogin/icon.png",
     "author": "Sunytshine",
     "plugin_readme": "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/plugins.v3/customsitelogin/README.md",
@@ -177,6 +177,7 @@
     "v3": true,
     "system_version": ">=3.2.6,<4",
     "history": {
+      "v1.8.4": "颠影 MADREEL 新增「额外账号（可选，支持多账号）」配置，可在保留 MP CookieCloud 主账号的同时每行填一个额外账号 Cookie（支持「备注|Cookie」格式），一起执行签到/转盘并单独发送通知。",
       "v1.8.3": "Chiphell 将登录与当天奖励分开核对，支持积分表列顺序和时间精度变化；修复颠影远程 CookieCloud 模式，验证 Cookie 作用域并跳过重复失效凭据。",
       "v1.8.2": "Chiphell 新增从个人主页读取 UID，支持使用已保存的 CookieCloud 或手动 Cookie，只读核验，不覆盖凭据或绑定。",
       "v1.8.1": "Chiphell 默认读取 MP CookieCloud，使用站点返回的 UID 校验登录态，同账号的新 Cookie 验证成功后才替换旧凭据，执行记录显示失败原因。",

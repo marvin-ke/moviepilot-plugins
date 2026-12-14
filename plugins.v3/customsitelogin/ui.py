@@ -219,7 +219,8 @@ def form(plugin):
                 'sehuatang_manual_uid': '', 'sehuatang_manual_cookie': '',
                 'chiphell_source_mode': 'mp', 'chiphell_manual_uid': '',
                 'chiphell_manual_cookie': '', 'dian115_source_mode': 'mp',
-                'dian115_manual_uid': '', 'dian115_manual_cookie': ''}
+                'dian115_manual_uid': '', 'dian115_manual_cookie': '',
+                'dian115_extra_accounts': ''}
     uids = getattr(plugin, '_uids', {})
     sehuatang_accounts = getattr(plugin, '_sehuatang_accounts', [])
     manual_status = plugin.get_data('manual_account_update_status_v1') or {}
@@ -348,6 +349,17 @@ def form(plugin):
              variant='tonal', size='small', style='margin-bottom:16px;'),
         site_credential_panel('dian115', '从浏览器请求头复制；手动模式必须包含 portal_token。选择 MP 来源时 Cookie 可留空。'),
         note('默认从 MP CookieCloud 读取；UID 可留空，首次访问 /api/portal/me 登录成功后自动识别并绑定。缺少 Cookie 或登录态失效时会即时同步一次 CookieCloud 后重试。也可切换为手动 Cookie。'),
+        node('VExpansionPanels', variant='accordion', style='margin:12px 0 18px;', content=[
+            node('VExpansionPanel', title='额外账号（可选，支持多账号）', content=[
+                node('VExpansionPanelText', content=[
+                    node('VTextarea', model='dian115_extra_accounts', rows=3, autoGrow=True,
+                         label='额外账号 Cookie（每行一个，可选）',
+                         placeholder='portal_token=xxx; ... 或 小号|portal_token=xxx; ...',
+                         hint='保留上方主账号不变，这里每行填一个额外账号的完整 Cookie（需含 portal_token），执行签到与转盘时会依次一起处理并单独通知',
+                         variant='outlined', density='comfortable', persistentHint=True),
+                ]),
+            ]),
+        ]),
         node('VSelect', model='dian115_signin_mode', label='签到模式',
              items=[{'title':'普通签到','value':'normal'},{'title':'幸运签到','value':'lucky'}],
              variant='outlined', density='comfortable', **{'hide-details':True},

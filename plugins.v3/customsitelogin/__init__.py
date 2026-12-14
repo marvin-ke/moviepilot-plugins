@@ -25,7 +25,7 @@ _STATE_LOCK = threading.RLock()
 class CustomSiteLogin(_PluginBase):
     plugin_name = '自定义网站自动登录'
     plugin_desc = '集中管理自定义网站登录、每日奖励与分站点日志，支持 CookieCloud 和手动账号 Cookie。'
-    plugin_version = '1.8.3'
+    plugin_version = '1.8.4'
     plugin_author = 'Sunytshine'
     author_url = 'https://github.com/Sunytshine'
     plugin_icon = 'mdi-web-check'
@@ -139,6 +139,8 @@ class CustomSiteLogin(_PluginBase):
             self._checkin_enabled = bool(config.get('sehuatang_checkin', False))
             self._dian_wheel = bool(config.get('dian115_wheel', False))
             self._dian_signin_mode = config.get('dian115_signin_mode', 'normal')
+            self._dian_extra_accounts = self._parse_dian_extra_accounts(
+                config.get('dian115_extra_accounts', ''))
             if self._dian_signin_mode not in ('normal', 'lucky'):
                 raise ValueError('颠影签到模式必须为普通或幸运')
             self._source_modes = {
@@ -1057,6 +1059,7 @@ class CustomSiteLogin(_PluginBase):
                     self._now(), uid)
                 self.save_data('dian115_retry_v1', state)
                 self._notify_dian115(dict(old, read_only=False))
+                self._run_dian115_extra_accounts(cancelled, verify_only=verify_only)
                 return {'success': True, 'data': {'site_id':'dian115', 'skipped':True,
                                                 'message':'今日签到与所选任务已完成'}}
             candidates, errors = self._load_site_candidates('dian115', specs, self._now())
@@ -1117,6 +1120,7 @@ class CustomSiteLogin(_PluginBase):
                     self._notify_dian115(result)
             logger.info('自定义网站自动登录 [颠影]：' + self._result_text(result) +
                 '；转盘=' + str(result.get('wheel_used','未知')) + '/20；积分=' + str(result.get('points','未知')))
+            self._run_dian115_extra_accounts(cancelled, verify_only=verify_only)
             return {'success':bool(result.get('reward_confirmed')), 'data':core.normalise(result)}
         except Exception as exc:
             with _STATE_LOCK:
@@ -1201,6 +1205,99 @@ class CustomSiteLogin(_PluginBase):
             logger.info('颠影签到抽奖汇总：已提交所选 MP 通知渠道')
         except Exception as exc:
             logger.warning('颠影通知提交失败，任务结果已保留：' + type(exc).__name__)
+
+    @staticmethod
+    def _parse_dian_extra_accounts(raw):
+        rows = []
+        for idx, line in enumerate(str(raw or '').splitlines(), 1):
+            text = line.strip()
+            if not text or text.startswith('#'):
+                continue
+            if '|' in text and text.index('|') < text.index('=') if '=' in text else '|' in text:
+                label, cookie = text.split('|', 1)
+                label = label.strip() or f'额外账号 {idx}'
+                cookie = cookie.strip()
+            else:
+                label = f'额外账号 {idx}'
+                cookie = text
+            if cookie:
+                rows.append({'id': f'extra_{idx}', 'label': label, 'cookie': cookie})
+        return rows
+
+    def _run_dian115_extra_accounts(self, cancelled, verify_only=False):
+        extras = list(getattr(self, '_dian_extra_accounts', []) or [])
+        if not extras:
+            return
+        proxy = get_runtime_setting('PROXY_HOST') if self._proxies.get('dian115') else None
+        extra_success = dict(self.get_data('dian115_extra_success_v1') or {})
+        extra_notified = dict(self.get_data('dian115_extra_notified_v1') or {})
+        now = self._now()
+        today = now.date().isoformat()
+
+        for acct in extras:
+            if cancelled():
+                break
+            aid = acct['id']
+            label = acct['label']
+            prev = extra_success.get(aid) or {}
+            already_done = (
+                prev.get('day') == today
+                and prev.get('signin_confirmed')
+                and (not self._dian_wheel or prev.get('wheel_used', 0) >= 20)
+            )
+            if already_done and not verify_only:
+                continue
+            try:
+                candidate = accounts.manual_candidate(
+                    {'label': label, 'manual_cookie': acct['cookie']},
+                    now,
+                    'dian115',
+                )
+                res = dian115.run_worker(
+                    candidate, '', proxy, should_stop=cancelled,
+                    read_only=verify_only, wheel=self._dian_wheel,
+                    signin_mode=self._dian_signin_mode,
+                )
+                res_uid = str(res.get('uid') or '')
+                tag = f"{label}" + (f" (UID {res_uid})" if res_uid else "")
+                logger.info(
+                    f"自定义网站自动登录 [颠影·{tag}]：{self._result_text(res)}"
+                    f"；转盘={res.get('wheel_used', '未知')}/20；积分={res.get('points', '未知')}"
+                )
+                if res.get('logged_in') and not verify_only:
+                    extra_success[aid] = dict(res, day=today)
+                    self.save_data('dian115_extra_success_v1', extra_success)
+                    complete = bool(res.get('reward_confirmed'))
+                    old_n = extra_notified.get(aid) or {}
+                    fp = [bool(res.get('signin_confirmed')), res.get('wheel_used'), complete, res.get('dian_error')]
+                    if (
+                        self._enabled and self._notify and complete
+                        and not (old_n.get('day') == today and (old_n.get('complete') or old_n.get('fingerprint') == fp))
+                    ):
+                        sign = '已确认' + (
+                            f"，本轮 +{res.get('signin_reward_amount')} 积分"
+                            if isinstance(res.get('signin_reward_amount'), int)
+                            else '，今日已完成'
+                        )
+                        lines = [
+                            f"账号：{tag}",
+                            f"签到：{sign}",
+                            f"检查时间：{core.display_time(res.get('checked_at')) or '未知'}",
+                        ]
+                        if res.get('wheel_enabled'):
+                            lines.append(
+                                f"今日抽奖：{res.get('wheel_used', '未知')}/{res.get('wheel_limit', 20)} 次；"
+                                f"本轮完成 {res.get('wheel_completed_this_run', 0)} 次"
+                            )
+                        lines.append(
+                            f"积分余额：{res.get('points_before', '未知')} → {res.get('points', '未知')}"
+                        )
+                        event_key = f"customsitelogin:dian115:{aid}:{today}:complete"
+                        if self._send_checkin_chat(f"【颠影 · {tag}】签到与抽奖完成", "\n".join(lines), event_key=event_key):
+                            extra_notified[aid] = {'day': today, 'complete': True, 'fingerprint': fp}
+                            self.save_data('dian115_extra_notified_v1', extra_notified)
+            except Exception as exc:
+                logger.warning(f"颠影额外账号 [{label}] 执行失败：{exc}")
 
     def verify_dian115(self):
         return self.run_site('dian115', verify_only=True)

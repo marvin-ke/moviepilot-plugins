@@ -119,6 +119,7 @@ function reset(): void {
             ><input v-model="draft.run_once" name="run_once" type="checkbox" role="switch" /><i
               class="switch"
           /></label>
+          <div aria-hidden="true" />
           <div class="form-field config-field">
             <label for="sht-cron">定时表达式（起始时间）</label
             ><input

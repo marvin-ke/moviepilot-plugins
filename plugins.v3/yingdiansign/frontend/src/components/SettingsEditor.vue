@@ -67,6 +67,7 @@ function submit(event: Event): void {
   emit('save', {
     ...cloneConfig(props.initialConfig),
     ...draft.value,
+    extra_accounts: '',
     retry,
     retry_interval: interval,
     cron: cron || '30 9 * * *',

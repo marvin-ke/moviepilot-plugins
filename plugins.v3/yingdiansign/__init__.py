@@ -54,7 +54,7 @@ class YingdianSign(_PluginBase):
     plugin_name = "影颠签到"
     plugin_desc = "影颠每日自动签到 · 支持多账号 · 普通签/运气签 · 失败按间隔自动重试 · 签到后可选最大抽奖 · 两页工作台"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/dian115sign.png"
-    plugin_version = "3.0.2"
+    plugin_version = "3.0.3"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "yingdiansign_"
@@ -164,11 +164,19 @@ class YingdianSign(_PluginBase):
             self._email = (config.get("email") or "").strip()
             self._password = config.get("password") or ""
             self._remark = (config.get("remark") or "").strip()
+            if self._email and self._token:
+                tok_email = str(self._jwt_claims(self._token).get("email") or "").strip().lower()
+                if tok_email and tok_email != self._email.lower():
+                    self._token = ""
             self._token2 = self._extract_token((config.get("token2") or "").strip())
             self._email2 = (config.get("email2") or "").strip()
             self._password2 = config.get("password2") or ""
             self._remark2 = (config.get("remark2") or "").strip()
-            self._extra_accounts_raw = str(config.get("extra_accounts") or "")
+            if self._email2 and self._token2:
+                tok2_email = str(self._jwt_claims(self._token2).get("email") or "").strip().lower()
+                if tok2_email and tok2_email != self._email2.lower():
+                    self._token2 = ""
+            self._extra_accounts_raw = ""
             self._extra_accounts = self._build_extra_accounts()
             self._lucky_mode = bool(config.get("lucky_mode"))
             self._maximum_wheel = bool(config.get("maximum_wheel", False))
@@ -821,7 +829,13 @@ class YingdianSign(_PluginBase):
         return True
 
     def _ensure_token(self, force: bool = False) -> bool:
-        """Token 缺失/过期/即将过期时，用账号密码续期。"""
+        """Token 缺失/过期/即将过期/与当前邮箱不匹配时，用账号密码续期。"""
+        if self._email and self._token:
+            tok_email = str(self._jwt_claims(self._token).get("email") or "").strip().lower()
+            if tok_email and tok_email != self._email.lower():
+                logger.info(f"癫影 Token 邮箱（{tok_email}）与当前配置（{self._email}）不一致，重新登录获取")
+                self._token = ""
+                force = True
         remain = self._token_remaining()
         alive = bool(self._token) and (remain is None or remain > 0)
         soon = remain is not None and remain <= self.TOKEN_REFRESH_MARGIN
@@ -1844,6 +1858,7 @@ class YingdianSign(_PluginBase):
             self._session,
             self._last_error,
         )
+        new_token2 = None
         try:
             self._in_extra_account = True
             for acct in extras:
@@ -1856,7 +1871,11 @@ class YingdianSign(_PluginBase):
                 self._password = acct["password"]
                 cached_tok = self._extract_token(str(extra_tokens.get(key) or ""))
                 init_tok = self._extract_token(acct["token"]) if acct["token"] else ""
-                self._token = cached_tok or init_tok
+                self._token = init_tok or cached_tok
+                if self._email and self._token:
+                    tok_email = str(self._jwt_claims(self._token).get("email") or "").strip().lower()
+                    if tok_email and tok_email != self._email.lower():
+                        self._token = ""
                 self._account_cache = None
                 self._session = None
                 self._last_error = ""
@@ -1876,9 +1895,12 @@ class YingdianSign(_PluginBase):
                         if not res.get("ok") and auth_dead and self._has_password():
                             if self._ensure_token(force=True):
                                 res = self._do_sign(manual=manual)
-                    if self._token and self._token != extra_tokens.get(key):
-                        extra_tokens[key] = self._token
-                        self.save_data("dian115_extra_tokens", extra_tokens)
+                    if self._token:
+                        if self._token != extra_tokens.get(key):
+                            extra_tokens[key] = self._token
+                            self.save_data("dian115_extra_tokens", extra_tokens)
+                        if key == "account_2" and self._token != self._token2:
+                            new_token2 = self._token
                     if self._account_cache is not None:
                         cache_map = dict(self.get_data("dian115_extra_accounts_cache") or {})
                         cache_map[key] = dict(self._account_cache)
@@ -1909,6 +1931,12 @@ class YingdianSign(_PluginBase):
                 self._session,
                 self._last_error,
             ) = saved
+            if new_token2:
+                self._token2 = new_token2
+                try:
+                    self.__update_config()
+                except Exception as e:
+                    logger.warning(f"癫影账号 2 Token 写回配置失败：{e}")
 
     def _append_record(self, record: dict):
         if getattr(self, "_in_extra_account", False):

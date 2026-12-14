@@ -101,6 +101,9 @@ const controllers = new Set<AbortController>();
 const numberFormat = new Intl.NumberFormat('zh-CN');
 const sites = computed(() => workbench.value.forums);
 const site = computed<SiteSnapshot | undefined>(() => sites.value[0]);
+const expandedSite = computed<SiteSnapshot | undefined>(() =>
+  sites.value.find((item) => item.key === expandedForum.value),
+);
 const readyCount = computed(() => sites.value.filter((item) => item.ready).length);
 const signedToday = computed(() => sites.value.filter((item) => item.today === '已签到').length);
 const retry = computed(() => workbench.value.retry);
@@ -150,8 +153,9 @@ function statusTone(tone: string, status: string): string {
       ? 'tone-success'
       : 'tone-muted';
 }
-function toggleRecent(): void {
-  expandedForum.value = expandedForum.value ? '' : (site.value?.key ?? '');
+function toggleRecent(key?: string): void {
+  const target = key || site.value?.key || '';
+  expandedForum.value = expandedForum.value === target ? '' : target;
 }
 // 宿主弹窗的滚动容器不是 window，向上找到真正可滚动的祖先再回到顶部。
 function scrollPageTop(): void {
@@ -529,50 +533,60 @@ onBeforeUnmount(() => {
           <div v-if="workbenchLoading && !workbenchLoaded" class="empty-state panel">
             正在读取签到状态…
           </div>
-          <div v-else-if="!site" class="empty-state panel">
+          <div v-else-if="!sites.length" class="empty-state panel">
             暂无站点数据。请先在设置中配置账号与凭证。
           </div>
           <div v-else class="forum-grid">
-            <article :key="site.key" class="panel forum-card" :class="`forum-${site.key}`">
+            <article
+              v-for="itemSite in sites"
+              :key="itemSite.key"
+              class="panel forum-card"
+              :class="`forum-${itemSite.key}`"
+            >
               <div class="forum-card-head">
-                <span class="forum-icon">{{ site.icon || '◉' }}</span>
+                <span class="forum-icon">{{ itemSite.icon || '◉' }}</span>
                 <div class="forum-card-title">
-                  <strong>{{ site.title }}</strong>
-                  <small>{{ site.domain }}</small>
+                  <strong>{{ itemSite.title }}</strong>
+                  <small>{{ itemSite.domain }}</small>
                 </div>
                 <span
                   class="badge"
-                  :class="site.running ? 'badge-running' : statusTone(site.tone, site.status)"
-                  >{{ site.running ? '执行中…' : site.status || '暂无状态' }}</span
+                  :class="
+                    itemSite.running ? 'badge-running' : statusTone(itemSite.tone, itemSite.status)
+                  "
+                  >{{ itemSite.running ? '执行中…' : itemSite.status || '暂无状态' }}</span
                 >
               </div>
-              <dl v-if="hasOverview(site)" class="forum-rows">
-                <template v-for="(item, index) in site.overview" :key="`${item.label}-${index}`">
+              <dl v-if="hasOverview(itemSite)" class="forum-rows">
+                <template
+                  v-for="(item, index) in itemSite.overview"
+                  :key="`${item.label}-${index}`"
+                >
                   <dt>{{ item.label }}</dt>
                   <dd>{{ display(item.value) }}</dd>
                 </template>
               </dl>
               <p v-else class="forum-rows-empty">暂无缓存数据，签到后显示。</p>
               <div class="forum-card-foot">
-                <span :class="{ 'state-warning': !site.ready }"
-                  >{{ site.ready ? '账号就绪' : '未配置凭证'
-                  }}<template v-if="site.cron"> · {{ site.cron }}</template></span
+                <span :class="{ 'state-warning': !itemSite.ready }"
+                  >{{ itemSite.ready ? '账号就绪' : '未配置凭证'
+                  }}<template v-if="itemSite.cron"> · {{ itemSite.cron }}</template></span
                 >
                 <span class="forum-card-actions">
                   <button
-                    v-if="site.recent.rows.length"
+                    v-if="itemSite.recent.rows.length"
                     class="text-link"
                     type="button"
-                    :aria-expanded="expandedForum === site.key"
-                    @click="toggleRecent"
+                    :aria-expanded="expandedForum === itemSite.key"
+                    @click="toggleRecent(itemSite.key)"
                   >
-                    {{ expandedForum === site.key ? '收起记录' : '近期记录' }}
+                    {{ expandedForum === itemSite.key ? '收起记录' : '近期记录' }}
                   </button>
                   <button
-                    v-if="!site.ready"
+                    v-if="!itemSite.ready"
                     class="text-link"
                     type="button"
-                    @click="openSettings(site.key)"
+                    @click="openSettings(itemSite.key)"
                   >
                     去配置
                   </button>
@@ -581,12 +595,12 @@ onBeforeUnmount(() => {
             </article>
           </div>
 
-          <article v-if="site && expandedForum === site.key" class="panel recent-panel">
+          <article v-if="expandedSite" class="panel recent-panel">
             <div class="section-heading">
               <div>
                 <span class="section-kicker">RECENT SITE DATA</span>
-                <h2>{{ site.title }} · 近期站点记录</h2>
-                <p>来自本地只读缓存，最多 10 条；更新于 {{ displayDate(site.updated_at) }}。</p>
+                <h2>{{ expandedSite.title }} · 近期站点记录</h2>
+                <p>来自本地只读缓存，最多 10 条；更新于 {{ displayDate(expandedSite.updated_at) }}。</p>
               </div>
               <button class="text-link" type="button" @click="expandedForum = ''">收起</button>
             </div>
@@ -594,13 +608,16 @@ onBeforeUnmount(() => {
               <table>
                 <thead>
                   <tr>
-                    <th v-for="(header, index) in site.recent.headers" :key="`${header}-${index}`">
+                    <th
+                      v-for="(header, index) in expandedSite.recent.headers"
+                      :key="`${header}-${index}`"
+                    >
                       {{ header }}
                     </th>
                   </tr>
                 </thead>
                 <tbody>
-                  <tr v-for="(row, index) in site.recent.rows" :key="index">
+                  <tr v-for="(row, index) in expandedSite.recent.rows" :key="index">
                     <td v-for="(cell, cellIndex) in row" :key="cellIndex">
                       {{ cell || '—' }}
                     </td>

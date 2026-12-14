@@ -170,7 +170,7 @@ onBeforeUnmount(() => {
 }
 
 .jav-page-body {
-  max-height: 66vh;
+  height: min(660px, 68vh);
   overflow-y: auto;
   padding-right: 4px;
 }

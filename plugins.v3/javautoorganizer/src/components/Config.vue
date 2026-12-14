@@ -234,7 +234,7 @@ onBeforeUnmount(() => {
   display: flex;
   gap: 14px;
   align-items: stretch;
-  min-height: 480px;
+  height: min(660px, 68vh);
 }
 
 .jav-side-nav {
@@ -247,7 +247,7 @@ onBeforeUnmount(() => {
   border-radius: 12px;
   border: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
   background: rgba(var(--v-theme-surface-variant), 0.16);
-  max-height: 66vh;
+  height: 100%;
   overflow-y: auto;
 }
 
@@ -298,7 +298,7 @@ onBeforeUnmount(() => {
   border: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
   background: rgba(var(--v-theme-surface), 0.65);
   padding: 16px;
-  max-height: 66vh;
+  height: 100%;
   overflow-y: auto;
 }
 

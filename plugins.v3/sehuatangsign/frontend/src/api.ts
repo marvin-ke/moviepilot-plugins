@@ -215,9 +215,10 @@ function statusText(record: StoredRecord): string {
 export function workbenchFromResponse(value: unknown): Workbench {
   if (!isRecord(value) || !Array.isArray(value.records) || typeof value.today !== 'string')
     throw new Error('工作台数据格式无效，请确认后端已更新。');
-  const today = value.today;
-  const retry = retryFrom(value.retry);
-  const rawAccounts = Array.isArray(value.accounts) ? value.accounts.filter(isRecord) : [];
+  const root = value;
+  const today = root.today as string;
+  const retry = retryFrom(root.retry);
+  const rawAccounts = Array.isArray(root.accounts) ? root.accounts.filter(isRecord) : [];
 
   function buildSiteAndRecords(
     key: string,
@@ -296,14 +297,14 @@ export function workbenchFromResponse(value: unknown): Workbench {
         title,
         icon: '堂',
         domain: 'sehuatang.org',
-        enabled: value.enabled === true,
+        enabled: root.enabled === true,
         ready: configured,
-        running: value.running === true,
-        cron: String(value.cron ?? DEFAULT_CONFIG.cron),
+        running: root.running === true,
+        cron: String(root.cron ?? DEFAULT_CONFIG.cron),
         today: signedToday ? '已签到' : failedToday ? '未知（签到失败）' : '未签到',
         status,
         tone: signedToday ? 'success' : failedToday ? 'error' : 'grey',
-        updated_at: typeof value.updated_at === 'string' ? value.updated_at : '',
+        updated_at: typeof root.updated_at === 'string' ? root.updated_at : '',
         overview,
         recent: {
           headers: ['日期', '时间', '说明', '金钱变化', '金钱', '状态'],

@@ -42,7 +42,7 @@ class SehuatangSign(_PluginBase):
     plugin_name = "98堂签到"
     plugin_desc = "98堂每日自动签到，支持多账号与点选验证码识别。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/SehuatangSignV4.png"
-    plugin_version = "3.0.28"
+    plugin_version = "3.0.29"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "sehuatangsign_"
@@ -87,7 +87,7 @@ class SehuatangSign(_PluginBase):
         self._notify = True
         self._tg_bot_token = ""
         self._tg_chat_id = ""
-        self._tg_bot_cmd_enabled = False
+        self._tg_bot_cmd_enabled = True
         self._cron = "0 12 * * *"
         self._random_delay = 300
         self._retry = 3
@@ -107,7 +107,7 @@ class SehuatangSign(_PluginBase):
             self._notify = bool(config.get("notify", True))
             self._tg_bot_token = str(config.get("tg_bot_token") or "").strip()
             self._tg_chat_id = str(config.get("tg_chat_id") or "").strip()
-            self._tg_bot_cmd_enabled = bool(config.get("tg_bot_cmd_enabled", False))
+            self._tg_bot_cmd_enabled = bool(config.get("tg_bot_cmd_enabled", True))
             self._cron = str(config.get("cron") or "0 12 * * *").strip() or "0 12 * * *"
             self._random_delay = self._clamp_int(config.get("random_delay"), 300, 0, 360)
             self._retry = self._clamp_int(config.get("retry"), 3, 0, 5)
@@ -252,7 +252,7 @@ class SehuatangSign(_PluginBase):
             "notify": bool(getattr(self, "_notify", True)),
             "tg_bot_token": str(getattr(self, "_tg_bot_token", "") or ""),
             "tg_chat_id": str(getattr(self, "_tg_chat_id", "") or ""),
-            "tg_bot_cmd_enabled": bool(getattr(self, "_tg_bot_cmd_enabled", False)),
+            "tg_bot_cmd_enabled": bool(getattr(self, "_tg_bot_cmd_enabled", True)),
             "cron": str(getattr(self, "_cron", "0 12 * * *") or "0 12 * * *"),
             "random_delay": int(getattr(self, "_random_delay", 300)),
             "retry": int(getattr(self, "_retry", 3)),
@@ -980,6 +980,10 @@ class SehuatangSign(_PluginBase):
             {"command": "chh_sign", "description": "立即执行 CHH签到"},
             {"command": "sign_help", "description": "查看签到命令与快捷按钮"},
         ]
+        try:
+            self._tg_api(token, "deleteWebhook", {"drop_pending_updates": False}, timeout=10)
+        except Exception:
+            pass
         try:
             self._tg_api(token, "setMyCommands", {"commands": commands}, timeout=15)
             logger.info("98堂 TG 机器人命令总控已启动（/sign_all, /98_sign, /yd_sign, /chh_sign）")

@@ -271,7 +271,7 @@
     "name": "98堂签到",
     "description": "98堂每日自动签到，支持多账号与点选验证码识别。",
     "labels": "签到,自动化,98堂,多账号",
-    "version": "3.0.28",
+    "version": "3.0.29",
     "icon": "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/SehuatangSignV4.png",
     "author": "marvin",
     "level": 2,
@@ -279,6 +279,7 @@
     "v3": true,
     "system_version": ">=3.0.0",
     "history": {
+      "v3.0.29": "1) 默认开启「TG 机器人命令遥控（单 Bot 总控）」开关，填写 Bot Token 后无需手动二次开启即可直接响应 /start、/sign_help、/sign_all 等命令；2) 启动轮询前自动清理旧 Webhook，避免 409 冲突。",
       "v3.0.28": "1) 新增「启用 TG 机器人命令遥控（单 Bot 总控）」开关，可直接在插件填的 TG Bot 聊天框发送 /sign_all（一键全签）、/98_sign、/yd_sign、/chh_sign 或 /sign_help（带内联快捷按钮）统一遥控全部三个签到插件，零 409 冲突。",
       "v3.0.27": "1) 新增 /98_sign（98堂立即签到）TG 交互命令及事件响应，可在 MoviePilot TG 机器人中直接下发命令触发签到。",
       "v3.0.26": "1) 补充 TG 机器人与 MP 默认汇总通知发送成功/跳过状态日志，便于直接在插件日志中确认通知投递结果。",

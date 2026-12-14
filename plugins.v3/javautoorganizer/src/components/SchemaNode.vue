@@ -18,67 +18,9 @@
 
 <script setup>
 import { computed, resolveDynamicComponent } from 'vue'
-import {
-  VAlert,
-  VBtn,
-  VCard,
-  VCardText,
-  VCardTitle,
-  VChip,
-  VCol,
-  VCombobox,
-  VDivider,
-  VExpansionPanel,
-  VExpansionPanelText,
-  VExpansionPanelTitle,
-  VExpansionPanels,
-  VForm,
-  VIcon,
-  VImg,
-  VProgressLinear,
-  VRow,
-  VSelect,
-  VSwitch,
-  VTable,
-  VTab,
-  VTabs,
-  VTextarea,
-  VTextField,
-  VTooltip,
-  VWindow,
-  VWindowItem,
-} from 'vuetify/components'
+import { VTextField } from 'vuetify/components'
 
-const COMPONENT_MAP = {
-  VAlert,
-  VBtn,
-  VCard,
-  VCardText,
-  VCardTitle,
-  VChip,
-  VCol,
-  VCombobox,
-  VDivider,
-  VExpansionPanel,
-  VExpansionPanelText,
-  VExpansionPanelTitle,
-  VExpansionPanels,
-  VForm,
-  VIcon,
-  VImg,
-  VProgressLinear,
-  VRow,
-  VSelect,
-  VSwitch,
-  VTable,
-  VTab,
-  VTabs,
-  VTextarea,
-  VTextField,
-  VTooltip,
-  VWindow,
-  VWindowItem,
-}
+const HTML_TAGS = new Set(['div', 'span', 'p', 'a', 'table', 'thead', 'tbody', 'tr', 'th', 'td', 'ul', 'li', 'strong', 'small', 'code', 'br', 'hr', 'img'])
 
 const props = defineProps({
   node: {
@@ -96,12 +38,10 @@ const isTooltipComponent = computed(() => compName.value === 'VTooltip')
 
 const resolvedComponent = computed(() => {
   const name = compName.value
-  if (COMPONENT_MAP[name]) return COMPONENT_MAP[name]
-  if (name === 'VPathField') {
-    const hostComp = resolveDynamicComponent('VPathField')
-    if (hostComp && typeof hostComp !== 'string') return hostComp
-    return VTextField
-  }
+  if (HTML_TAGS.has(name)) return name
+  const hostComp = resolveDynamicComponent(name)
+  if (hostComp && typeof hostComp !== 'string') return hostComp
+  if (name === 'VPathField') return VTextField
   return name
 })
 
@@ -120,8 +60,15 @@ const boundProps = computed(() => {
     }
   }
 
-  if (isTooltipComponent.value && props.node?.text && raw.text === undefined) {
-    raw.text = props.node.text
+  if (compName.value === 'VSelect' || compName.value === 'VCombobox') {
+    raw.menuProps = { zIndex: 9999, ...(raw.menuProps || {}) }
+  }
+
+  if (isTooltipComponent.value) {
+    if (raw.zIndex === undefined) raw.zIndex = 9999
+    if (props.node?.text && raw.text === undefined) {
+      raw.text = props.node.text
+    }
   }
 
   if (modelKey.value) {

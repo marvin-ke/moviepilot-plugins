@@ -63,7 +63,7 @@ const SUPPORTS_INTERSECTION = IN_BROWSER && 'IntersectionObserver' in window;
 const SUPPORTS_TOUCH = IN_BROWSER && ('ontouchstart' in window || window.navigator.maxTouchPoints > 0);
 
 // Utilities
-const {capitalize,Comment,computed: computed$7,Fragment,isVNode,reactive: reactive$1,readonly,shallowRef: shallowRef$3,toRefs: toRefs$1,unref: unref$2,watchEffect: watchEffect$3} = await importShared('vue');
+const {capitalize,Comment,computed: computed$5,Fragment,isVNode,reactive,readonly,shallowRef: shallowRef$2,toRefs,unref: unref$2,watchEffect: watchEffect$2} = await importShared('vue');
 function getNestedValue(obj, path, fallback) {
   const last = path.length - 1;
   if (last < 0) return obj === undefined ? fallback : obj;
@@ -76,23 +76,6 @@ function getNestedValue(obj, path, fallback) {
   if (obj == null) return fallback;
   return obj[path[last]] === undefined ? fallback : obj[path[last]];
 }
-function deepEqual(a, b) {
-  if (a === b) return true;
-  if (a instanceof Date && b instanceof Date && a.getTime() !== b.getTime()) {
-    // If the values are Date, compare them as timestamps
-    return false;
-  }
-  if (a !== Object(a) || b !== Object(b)) {
-    // If the values aren't objects, they were already checked for equality
-    return false;
-  }
-  const props = Object.keys(a);
-  if (props.length !== Object.keys(b).length) {
-    // Different number of props, don't bother to check
-    return false;
-  }
-  return props.every(p => deepEqual(a[p], b[p]));
-}
 function getObjectValueByPath(obj, path, fallback) {
   // credit: http://stackoverflow.com/questions/6491463/accessing-nested-javascript-objects-with-string-key#comment55278413_6491621
   if (obj == null || !path || typeof path !== 'string') return fallback;
@@ -100,20 +83,6 @@ function getObjectValueByPath(obj, path, fallback) {
   path = path.replace(/\[(\w+)\]/g, '.$1'); // convert indexes to properties
   path = path.replace(/^\./, ''); // strip a leading dot
   return getNestedValue(obj, path.split('.'), fallback);
-}
-function getPropertyFromItem(item, property, fallback) {
-  if (property === true) return item === undefined ? fallback : item;
-  if (property == null || typeof property === 'boolean') return fallback;
-  if (item !== Object(item)) {
-    if (typeof property !== 'function') return fallback;
-    const value = property(item, fallback);
-    return typeof value === 'undefined' ? fallback : value;
-  }
-  if (typeof property === 'string') return getObjectValueByPath(item, property, fallback);
-  if (Array.isArray(property)) return getNestedValue(item, property, fallback);
-  if (typeof property !== 'function') return fallback;
-  const value = property(item, fallback);
-  return typeof value === 'undefined' ? fallback : value;
 }
 function createRange(length) {
   let start = arguments.length > 1 && arguments[1] !== undefined ? arguments[1] : 0;
@@ -133,9 +102,6 @@ function convertToUnit(str) {
     return `${Number(str)}${unit}`;
   }
 }
-function isObject(obj) {
-  return obj !== null && typeof obj === 'object' && !Array.isArray(obj);
-}
 function isPlainObject(obj) {
   let proto;
   return obj !== null && typeof obj === 'object' && ((proto = Object.getPrototypeOf(obj)) === Object.prototype || proto === null);
@@ -150,30 +116,6 @@ function refElement(obj) {
     return el;
   }
   return obj;
-}
-
-// KeyboardEvent.keyCode aliases
-const keyCodes = Object.freeze({
-  enter: 13,
-  tab: 9,
-  delete: 46,
-  esc: 27,
-  space: 32,
-  up: 38,
-  down: 40,
-  left: 37,
-  right: 39,
-  end: 35,
-  home: 36,
-  del: 46,
-  backspace: 8,
-  insert: 45,
-  pageup: 33,
-  pagedown: 34,
-  shift: 16
-});
-function keys(o) {
-  return Object.keys(o);
 }
 function has(obj, key) {
   return key.every(k => obj.hasOwnProperty(k));
@@ -221,10 +163,6 @@ function only(obj, include) {
 const onRE = /^on[^a-z]/;
 const isOn = key => onRE.test(key);
 const bubblingEvents = ['onAfterscriptexecute', 'onAnimationcancel', 'onAnimationend', 'onAnimationiteration', 'onAnimationstart', 'onAuxclick', 'onBeforeinput', 'onBeforescriptexecute', 'onChange', 'onClick', 'onCompositionend', 'onCompositionstart', 'onCompositionupdate', 'onContextmenu', 'onCopy', 'onCut', 'onDblclick', 'onFocusin', 'onFocusout', 'onFullscreenchange', 'onFullscreenerror', 'onGesturechange', 'onGestureend', 'onGesturestart', 'onGotpointercapture', 'onInput', 'onKeydown', 'onKeypress', 'onKeyup', 'onLostpointercapture', 'onMousedown', 'onMousemove', 'onMouseout', 'onMouseover', 'onMouseup', 'onMousewheel', 'onPaste', 'onPointercancel', 'onPointerdown', 'onPointerenter', 'onPointerleave', 'onPointermove', 'onPointerout', 'onPointerover', 'onPointerup', 'onReset', 'onSelect', 'onSubmit', 'onTouchcancel', 'onTouchend', 'onTouchmove', 'onTouchstart', 'onTransitioncancel', 'onTransitionend', 'onTransitionrun', 'onTransitionstart', 'onWheel'];
-const compositionIgnoreKeys = ['ArrowUp', 'ArrowDown', 'ArrowRight', 'ArrowLeft', 'Enter', 'Escape', 'Tab', ' '];
-function isComposingIgnoreKey(e) {
-  return e.isComposing && compositionIgnoreKeys.includes(e.key);
-}
 
 /**
  * Filter attributes that should be applied to
@@ -241,21 +179,6 @@ function filterInputAttrs(attrs) {
 }
 function wrapInArray(v) {
   return v == null ? [] : Array.isArray(v) ? v : [v];
-}
-function debounce(fn, delay) {
-  let timeoutId = 0;
-  const wrap = function () {
-    for (var _len = arguments.length, args = new Array(_len), _key = 0; _key < _len; _key++) {
-      args[_key] = arguments[_key];
-    }
-    clearTimeout(timeoutId);
-    timeoutId = setTimeout(() => fn(...args), unref$2(delay));
-  };
-  wrap.clear = () => {
-    clearTimeout(timeoutId);
-  };
-  wrap.immediate = fn;
-  return wrap;
 }
 function clamp(value) {
   let min = arguments.length > 1 && arguments[1] !== undefined ? arguments[1] : 0;
@@ -323,23 +246,6 @@ function toKebabCase() {
   return kebab;
 }
 toKebabCase.cache = new Map();
-function findChildrenWithProvide(key, vnode) {
-  if (!vnode || typeof vnode !== 'object') return [];
-  if (Array.isArray(vnode)) {
-    return vnode.map(child => findChildrenWithProvide(key, child)).flat(1);
-  } else if (vnode.suspense) {
-    return findChildrenWithProvide(key, vnode.ssContent);
-  } else if (Array.isArray(vnode.children)) {
-    return vnode.children.map(child => findChildrenWithProvide(key, child)).flat(1);
-  } else if (vnode.component) {
-    if (Object.getOwnPropertySymbols(vnode.component.provides).includes(key)) {
-      return [vnode.component];
-    } else if (vnode.component.subTree) {
-      return findChildrenWithProvide(key, vnode.component.subTree).flat(1);
-    }
-  }
-  return [];
-}
 
 // Only allow a single return type
 
@@ -349,30 +255,23 @@ function findChildrenWithProvide(key, vnode) {
  */
 
 function destructComputed(getter) {
-  const refs = reactive$1({});
-  const base = computed$7(getter);
-  watchEffect$3(() => {
+  const refs = reactive({});
+  const base = computed$5(getter);
+  watchEffect$2(() => {
     for (const key in base.value) {
       refs[key] = base.value[key];
     }
   }, {
     flush: 'sync'
   });
-  return toRefs$1(refs);
+  return toRefs(refs);
 }
 
 /** Array.includes but value can be any type */
 function includes(arr, val) {
   return arr.includes(val);
 }
-function eventName(propName) {
-  return propName[2].toLowerCase() + propName.slice(3);
-}
 const EventProp = () => [Function, Array];
-function hasEvent(props, name) {
-  name = 'on' + capitalize(name);
-  return !!(props[name] || props[`${name}Once`] || props[`${name}Capture`] || props[`${name}OnceCapture`] || props[`${name}CaptureOnce`]);
-}
 function callEvent(handler) {
   for (var _len2 = arguments.length, args = new Array(_len2 > 1 ? _len2 - 1 : 0), _key2 = 1; _key2 < _len2; _key2++) {
     args[_key2 - 1] = arguments[_key2];
@@ -384,96 +283,6 @@ function callEvent(handler) {
   } else if (typeof handler === 'function') {
     handler(...args);
   }
-}
-function focusableChildren(el) {
-  let filterByTabIndex = arguments.length > 1 && arguments[1] !== undefined ? arguments[1] : true;
-  const targets = ['button', '[href]', 'input:not([type="hidden"])', 'select', 'textarea', '[tabindex]'].map(s => `${s}${filterByTabIndex ? ':not([tabindex="-1"])' : ''}:not([disabled])`).join(', ');
-  return [...el.querySelectorAll(targets)];
-}
-function getNextElement(elements, location, condition) {
-  let _el;
-  let idx = elements.indexOf(document.activeElement);
-  const inc = location === 'next' ? 1 : -1;
-  do {
-    idx += inc;
-    _el = elements[idx];
-  } while ((!_el || _el.offsetParent == null || !(condition?.(_el) ?? true)) && idx < elements.length && idx >= 0);
-  return _el;
-}
-function focusChild(el, location) {
-  const focusable = focusableChildren(el);
-  if (!location) {
-    if (el === document.activeElement || !el.contains(document.activeElement)) {
-      focusable[0]?.focus();
-    }
-  } else if (location === 'first') {
-    focusable[0]?.focus();
-  } else if (location === 'last') {
-    focusable.at(-1)?.focus();
-  } else if (typeof location === 'number') {
-    focusable[location]?.focus();
-  } else {
-    const _el = getNextElement(focusable, location);
-    if (_el) _el.focus();else focusChild(el, location === 'next' ? 'first' : 'last');
-  }
-}
-function noop() {}
-
-/** Returns null if the selector is not supported or we can't check */
-function matchesSelector(el, selector) {
-  const supportsSelector = IN_BROWSER && typeof CSS !== 'undefined' && typeof CSS.supports !== 'undefined' && CSS.supports(`selector(${selector})`);
-  if (!supportsSelector) return null;
-  try {
-    return !!el && el.matches(selector);
-  } catch (err) {
-    return null;
-  }
-}
-function ensureValidVNode(vnodes) {
-  return vnodes.some(child => {
-    if (!isVNode(child)) return true;
-    if (child.type === Comment) return false;
-    return child.type !== Fragment || ensureValidVNode(child.children);
-  }) ? vnodes : null;
-}
-function defer(timeout, cb) {
-  if (!IN_BROWSER || timeout === 0) {
-    cb();
-    return () => {};
-  }
-  const timeoutId = window.setTimeout(cb, timeout);
-  return () => window.clearTimeout(timeoutId);
-}
-function isClickInsideElement(event, targetDiv) {
-  const mouseX = event.clientX;
-  const mouseY = event.clientY;
-  const divRect = targetDiv.getBoundingClientRect();
-  const divLeft = divRect.left;
-  const divTop = divRect.top;
-  const divRight = divRect.right;
-  const divBottom = divRect.bottom;
-  return mouseX >= divLeft && mouseX <= divRight && mouseY >= divTop && mouseY <= divBottom;
-}
-function templateRef() {
-  const el = shallowRef$3();
-  const fn = target => {
-    el.value = target;
-  };
-  Object.defineProperty(fn, 'value', {
-    enumerable: true,
-    get: () => el.value,
-    set: val => el.value = val
-  });
-  Object.defineProperty(fn, 'el', {
-    enumerable: true,
-    get: () => refElement(el.value)
-  });
-  return fn;
-}
-function checkPrintable(e) {
-  const isPrintableChar = e.key.length === 1;
-  const noModifier = !e.ctrlKey && !e.metaKey && !e.altKey;
-  return isPrintableChar && noModifier;
 }
 
 /**
@@ -574,10 +383,6 @@ function consoleWarn(message) {
 }
 function consoleError(message) {
   warn(`Vuetify error: ${message}`);
-}
-function deprecate(original, replacement) {
-  replacement = Array.isArray(replacement) ? replacement.slice(0, -1).map(s => `'${s}'`).join(', ') + ` or '${replacement.at(-1)}'` : `'${replacement}'`;
-  warn(`[Vuetify UPGRADE] '${original}' is deprecated, use ${replacement} instead.`);
 }
 
 // Types
@@ -899,20 +704,20 @@ function injectSelf(key) {
 }
 
 // Utilities
-const {computed: computed$6,inject: inject$5,provide: provide$2,ref: ref$4,shallowRef: shallowRef$2,unref: unref$1,watchEffect: watchEffect$2} = await importShared('vue');
+const {computed: computed$4,inject: inject$3,provide: provide$2,ref: ref$4,shallowRef: shallowRef$1,unref: unref$1,watchEffect: watchEffect$1} = await importShared('vue');
 const DefaultsSymbol = Symbol.for('vuetify:defaults');
 function createDefaults(options) {
   return ref$4(options);
 }
 function injectDefaults() {
-  const defaults = inject$5(DefaultsSymbol);
+  const defaults = inject$3(DefaultsSymbol);
   if (!defaults) throw new Error('[Vuetify] Could not find defaults instance');
   return defaults;
 }
 function provideDefaults(defaults, options) {
   const injectedDefaults = injectDefaults();
   const providedDefaults = ref$4(defaults);
-  const newDefaults = computed$6(() => {
+  const newDefaults = computed$4(() => {
     const disabled = unref$1(options?.disabled);
     if (disabled) return injectedDefaults.value;
     const scoped = unref$1(options?.scoped);
@@ -955,7 +760,7 @@ function internalUseDefaults() {
   if (!name) {
     throw new Error('[Vuetify] Could not determine component name');
   }
-  const componentDefaults = computed$6(() => defaults.value?.[props._as ?? name]);
+  const componentDefaults = computed$4(() => defaults.value?.[props._as ?? name]);
   const _props = new Proxy(props, {
     get(target, prop) {
       const propValue = Reflect.get(target, prop);
@@ -967,8 +772,8 @@ function internalUseDefaults() {
       return propValue;
     }
   });
-  const _subcomponentDefaults = shallowRef$2();
-  watchEffect$2(() => {
+  const _subcomponentDefaults = shallowRef$1();
+  watchEffect$1(() => {
     if (componentDefaults.value) {
       const subComponents = Object.entries(componentDefaults.value).filter(_ref => {
         let [key] = _ref;
@@ -981,7 +786,7 @@ function internalUseDefaults() {
   });
   function provideSubDefaults() {
     const injected = injectSelf(DefaultsSymbol, vm);
-    provide$2(DefaultsSymbol, computed$6(() => {
+    provide$2(DefaultsSymbol, computed$4(() => {
       return _subcomponentDefaults.value ? mergeDeep(injected?.value ?? {}, _subcomponentDefaults.value) : injected?.value;
     }));
   }
@@ -1083,7 +888,7 @@ function useToggleScope(source, fn) {
   });
 }
 
-const {computed: computed$5,ref: ref$3,toRaw,watch: watch$2} = await importShared('vue');
+const {computed: computed$3,ref: ref$3,toRaw,watch: watch$2} = await importShared('vue');
 // Composables
 function useProxiedModel(props, prop, defaultValue) {
   let transformIn = arguments.length > 3 && arguments[3] !== undefined ? arguments[3] : v => v;
@@ -1092,10 +897,10 @@ function useProxiedModel(props, prop, defaultValue) {
   const internal = ref$3(props[prop] !== undefined ? props[prop] : defaultValue);
   const kebabProp = toKebabCase(prop);
   const checkKebab = kebabProp !== prop;
-  const isControlled = checkKebab ? computed$5(() => {
+  const isControlled = checkKebab ? computed$3(() => {
     void props[prop];
     return !!((vm.vnode.props?.hasOwnProperty(prop) || vm.vnode.props?.hasOwnProperty(kebabProp)) && (vm.vnode.props?.hasOwnProperty(`onUpdate:${prop}`) || vm.vnode.props?.hasOwnProperty(`onUpdate:${kebabProp}`)));
-  }) : computed$5(() => {
+  }) : computed$3(() => {
     void props[prop];
     return !!(vm.vnode.props?.hasOwnProperty(prop) && vm.vnode.props?.hasOwnProperty(`onUpdate:${prop}`));
   });
@@ -1104,7 +909,7 @@ function useProxiedModel(props, prop, defaultValue) {
       internal.value = val;
     });
   });
-  const model = computed$5({
+  const model = computed$3({
     get() {
       const externalValue = props[prop];
       return transformIn(isControlled.value ? externalValue : internal.value);
@@ -1228,7 +1033,7 @@ const en = {
   }
 };
 
-const {ref: ref$2,shallowRef: shallowRef$1,watch: watch$1} = await importShared('vue');
+const {ref: ref$2,shallowRef,watch: watch$1} = await importShared('vue');
 const LANG_PREFIX = '$vuetify.';
 const replace = (str, params) => {
   return str.replace(/\{(\d+)\}/g, (match, index) => {
@@ -1301,8 +1106,8 @@ function createProvideFunction(state) {
   };
 }
 function createVuetifyAdapter(options) {
-  const current = shallowRef$1(options?.locale ?? 'en');
-  const fallback = shallowRef$1(options?.fallback ?? 'en');
+  const current = shallowRef(options?.locale ?? 'en');
+  const fallback = shallowRef(options?.fallback ?? 'en');
   const messages = ref$2({
     en,
     ...options?.messages
@@ -1323,7 +1128,7 @@ function createVuetifyAdapter(options) {
 }
 
 // Utilities
-const {computed: computed$4,inject: inject$4,provide: provide$1,ref: ref$1} = await importShared('vue');
+const {computed: computed$2,inject: inject$2,provide: provide$1,ref: ref$1} = await importShared('vue');
 const LocaleSymbol = Symbol.for('vuetify:locale');
 function isLocaleInstance(obj) {
   return obj.name != null;
@@ -1337,11 +1142,11 @@ function createLocale(options) {
   };
 }
 function useLocale() {
-  const locale = inject$4(LocaleSymbol);
+  const locale = inject$2(LocaleSymbol);
   if (!locale) throw new Error('[Vuetify] Could not find injected locale instance');
   return locale;
 }
-function genDefaults$3() {
+function genDefaults$2() {
   return {
     af: false,
     ar: true,
@@ -1388,16 +1193,16 @@ function genDefaults$3() {
   };
 }
 function createRtl(i18n, options) {
-  const rtl = ref$1(options?.rtl ?? genDefaults$3());
-  const isRtl = computed$4(() => rtl.value[i18n.current.value] ?? false);
+  const rtl = ref$1(options?.rtl ?? genDefaults$2());
+  const isRtl = computed$2(() => rtl.value[i18n.current.value] ?? false);
   return {
     isRtl,
     rtl,
-    rtlClasses: computed$4(() => `v-locale--is-${isRtl.value ? 'rtl' : 'ltr'}`)
+    rtlClasses: computed$2(() => `v-locale--is-${isRtl.value ? 'rtl' : 'ltr'}`)
   };
 }
 function useRtl() {
-  const locale = inject$4(LocaleSymbol);
+  const locale = inject$2(LocaleSymbol);
   if (!locale) throw new Error('[Vuetify] Could not find injected rtl instance');
   return {
     isRtl: locale.isRtl,
@@ -1406,12 +1211,12 @@ function useRtl() {
 }
 
 // Utilities
-const {computed: computed$3,inject: inject$3,provide,ref,watch,watchEffect: watchEffect$1} = await importShared('vue');
+const {computed: computed$1,inject: inject$1,provide,ref,watch,watchEffect} = await importShared('vue');
 const ThemeSymbol = Symbol.for('vuetify:theme');
 const makeThemeProps = propsFactory({
   theme: String
 }, 'theme');
-function genDefaults$2() {
+function genDefaults$1() {
   return {
     defaultTheme: 'light',
     variations: {
@@ -1498,8 +1303,8 @@ function genDefaults$2() {
   };
 }
 function parseThemeOptions() {
-  let options = arguments.length > 0 && arguments[0] !== undefined ? arguments[0] : genDefaults$2();
-  const defaults = genDefaults$2();
+  let options = arguments.length > 0 && arguments[0] !== undefined ? arguments[0] : genDefaults$1();
+  const defaults = genDefaults$1();
   if (!options) return {
     ...defaults,
     isDisabled: true
@@ -1520,7 +1325,7 @@ function createTheme(options) {
   const parsedOptions = parseThemeOptions(options);
   const name = ref(parsedOptions.defaultTheme);
   const themes = ref(parsedOptions.themes);
-  const computedThemes = computed$3(() => {
+  const computedThemes = computed$1(() => {
     const acc = {};
     for (const [name, original] of Object.entries(themes.value)) {
       const theme = acc[name] = {
@@ -1550,8 +1355,8 @@ function createTheme(options) {
     }
     return acc;
   });
-  const current = computed$3(() => computedThemes.value[name.value]);
-  const styles = computed$3(() => {
+  const current = computed$1(() => computedThemes.value[name.value]);
+  const styles = computed$1(() => {
     const lines = [];
     if (current.value?.dark) {
       createCssClass(lines, ':root', ['color-scheme: dark']);
@@ -1597,8 +1402,8 @@ function createTheme(options) {
         }
       } else {
         if (IN_BROWSER) {
-          head.addHeadObjs(computed$3(getHead));
-          watchEffect$1(() => head.updateDOM());
+          head.addHeadObjs(computed$1(getHead));
+          watchEffect(() => head.updateDOM());
         } else {
           head.addHeadObjs(getHead());
         }
@@ -1625,7 +1430,7 @@ function createTheme(options) {
       }
     }
   }
-  const themeClasses = computed$3(() => parsedOptions.isDisabled ? undefined : `v-theme--${name.value}`);
+  const themeClasses = computed$1(() => parsedOptions.isDisabled ? undefined : `v-theme--${name.value}`);
   return {
     install,
     isDisabled: parsedOptions.isDisabled,
@@ -1643,13 +1448,13 @@ function createTheme(options) {
 }
 function provideTheme(props) {
   getCurrentInstance('provideTheme');
-  const theme = inject$3(ThemeSymbol, null);
+  const theme = inject$1(ThemeSymbol, null);
   if (!theme) throw new Error('Could not find Vuetify theme injection');
-  const name = computed$3(() => {
+  const name = computed$1(() => {
     return props.theme ?? theme.name.value;
   });
-  const current = computed$3(() => theme.themes.value[name.value]);
-  const themeClasses = computed$3(() => theme.isDisabled ? undefined : `v-theme--${name.value}`);
+  const current = computed$1(() => theme.themes.value[name.value]);
+  const themeClasses = computed$1(() => theme.isDisabled ? undefined : `v-theme--${name.value}`);
   const newTheme = {
     ...theme,
     name,
@@ -1661,7 +1466,7 @@ function provideTheme(props) {
 }
 function useTheme() {
   getCurrentInstance('useTheme');
-  const theme = inject$3(ThemeSymbol, null);
+  const theme = inject$1(ThemeSymbol, null);
   if (!theme) throw new Error('Could not find Vuetify theme injection');
   return theme;
 }
@@ -1744,7 +1549,7 @@ const mdi = {
 };
 
 const {mergeProps:_mergeProps,createVNode:_createVNode} = await importShared('vue');
-const {computed: computed$2,inject: inject$2,unref} = await importShared('vue');
+const {computed,inject,unref} = await importShared('vue');
 const IconValue = [String, Function, Object, Array];
 const IconSymbol = Symbol.for('vuetify:icons');
 const makeIconProps = propsFactory({
@@ -1824,7 +1629,7 @@ const VClassIcon = defineComponent({
     };
   }
 });
-function genDefaults$1() {
+function genDefaults() {
   return {
     svg: {
       component: VSvgIcon
@@ -1837,7 +1642,7 @@ function genDefaults$1() {
 
 // Composables
 function createIcons(options) {
-  const sets = genDefaults$1();
+  const sets = genDefaults();
   const defaultSet = options?.defaultSet ?? 'mdi';
   if (defaultSet === 'mdi' && !sets.mdi) {
     sets.mdi = mdi;
@@ -1856,9 +1661,9 @@ function createIcons(options) {
   }, options);
 }
 const useIcon = props => {
-  const icons = inject$2(IconSymbol);
+  const icons = inject(IconSymbol);
   if (!icons) throw new Error('Missing Vuetify Icons provide!');
-  const iconData = computed$2(() => {
+  const iconData = computed(() => {
     const iconAlias = unref(props);
     if (!iconAlias) return {
       component: VComponentIcon
@@ -1895,293 +1700,4 @@ const useIcon = props => {
   };
 };
 
-// Utilities
-const {computed: computed$1,inject: inject$1,reactive,shallowRef,toRefs,watchEffect} = await importShared('vue');
-const breakpoints = ['sm', 'md', 'lg', 'xl', 'xxl']; // no xs
-
-const DisplaySymbol = Symbol.for('vuetify:display');
-const defaultDisplayOptions = {
-  mobileBreakpoint: 'lg',
-  thresholds: {
-    xs: 0,
-    sm: 600,
-    md: 960,
-    lg: 1280,
-    xl: 1920,
-    xxl: 2560
-  }
-};
-const parseDisplayOptions = function () {
-  let options = arguments.length > 0 && arguments[0] !== undefined ? arguments[0] : defaultDisplayOptions;
-  return mergeDeep(defaultDisplayOptions, options);
-};
-function getClientWidth(ssr) {
-  return IN_BROWSER && !ssr ? window.innerWidth : typeof ssr === 'object' && ssr.clientWidth || 0;
-}
-function getClientHeight(ssr) {
-  return IN_BROWSER && !ssr ? window.innerHeight : typeof ssr === 'object' && ssr.clientHeight || 0;
-}
-function getPlatform(ssr) {
-  const userAgent = IN_BROWSER && !ssr ? window.navigator.userAgent : 'ssr';
-  function match(regexp) {
-    return Boolean(userAgent.match(regexp));
-  }
-  const android = match(/android/i);
-  const ios = match(/iphone|ipad|ipod/i);
-  const cordova = match(/cordova/i);
-  const electron = match(/electron/i);
-  const chrome = match(/chrome/i);
-  const edge = match(/edge/i);
-  const firefox = match(/firefox/i);
-  const opera = match(/opera/i);
-  const win = match(/win/i);
-  const mac = match(/mac/i);
-  const linux = match(/linux/i);
-  return {
-    android,
-    ios,
-    cordova,
-    electron,
-    chrome,
-    edge,
-    firefox,
-    opera,
-    win,
-    mac,
-    linux,
-    touch: SUPPORTS_TOUCH,
-    ssr: userAgent === 'ssr'
-  };
-}
-function createDisplay(options, ssr) {
-  const {
-    thresholds,
-    mobileBreakpoint
-  } = parseDisplayOptions(options);
-  const height = shallowRef(getClientHeight(ssr));
-  const platform = shallowRef(getPlatform(ssr));
-  const state = reactive({});
-  const width = shallowRef(getClientWidth(ssr));
-  function updateSize() {
-    height.value = getClientHeight();
-    width.value = getClientWidth();
-  }
-  function update() {
-    updateSize();
-    platform.value = getPlatform();
-  }
-
-  // eslint-disable-next-line max-statements
-  watchEffect(() => {
-    const xs = width.value < thresholds.sm;
-    const sm = width.value < thresholds.md && !xs;
-    const md = width.value < thresholds.lg && !(sm || xs);
-    const lg = width.value < thresholds.xl && !(md || sm || xs);
-    const xl = width.value < thresholds.xxl && !(lg || md || sm || xs);
-    const xxl = width.value >= thresholds.xxl;
-    const name = xs ? 'xs' : sm ? 'sm' : md ? 'md' : lg ? 'lg' : xl ? 'xl' : 'xxl';
-    const breakpointValue = typeof mobileBreakpoint === 'number' ? mobileBreakpoint : thresholds[mobileBreakpoint];
-    const mobile = width.value < breakpointValue;
-    state.xs = xs;
-    state.sm = sm;
-    state.md = md;
-    state.lg = lg;
-    state.xl = xl;
-    state.xxl = xxl;
-    state.smAndUp = !xs;
-    state.mdAndUp = !(xs || sm);
-    state.lgAndUp = !(xs || sm || md);
-    state.xlAndUp = !(xs || sm || md || lg);
-    state.smAndDown = !(md || lg || xl || xxl);
-    state.mdAndDown = !(lg || xl || xxl);
-    state.lgAndDown = !(xl || xxl);
-    state.xlAndDown = !xxl;
-    state.name = name;
-    state.height = height.value;
-    state.width = width.value;
-    state.mobile = mobile;
-    state.mobileBreakpoint = mobileBreakpoint;
-    state.platform = platform.value;
-    state.thresholds = thresholds;
-  });
-  if (IN_BROWSER) {
-    window.addEventListener('resize', updateSize, {
-      passive: true
-    });
-  }
-  return {
-    ...toRefs(state),
-    update,
-    ssr: !!ssr
-  };
-}
-const makeDisplayProps = propsFactory({
-  mobile: {
-    type: Boolean,
-    default: false
-  },
-  mobileBreakpoint: [Number, String]
-}, 'display');
-function useDisplay() {
-  let props = arguments.length > 0 && arguments[0] !== undefined ? arguments[0] : {};
-  let name = arguments.length > 1 && arguments[1] !== undefined ? arguments[1] : getCurrentInstanceName();
-  const display = inject$1(DisplaySymbol);
-  if (!display) throw new Error('Could not find Vuetify display injection');
-  const mobile = computed$1(() => {
-    if (props.mobile != null) return props.mobile;
-    if (!props.mobileBreakpoint) return display.mobile.value;
-    const breakpointValue = typeof props.mobileBreakpoint === 'number' ? props.mobileBreakpoint : display.thresholds.value[props.mobileBreakpoint];
-    return display.width.value < breakpointValue;
-  });
-  const displayClasses = computed$1(() => {
-    if (!name) return {};
-    return {
-      [`${name}--mobile`]: mobile.value
-    };
-  });
-  return {
-    ...display,
-    displayClasses,
-    mobile
-  };
-}
-
-// Utilities
-const {computed,inject} = await importShared('vue');
-const GoToSymbol = Symbol.for('vuetify:goto');
-function genDefaults() {
-  return {
-    container: undefined,
-    duration: 300,
-    layout: false,
-    offset: 0,
-    easing: 'easeInOutCubic',
-    patterns: {
-      linear: t => t,
-      easeInQuad: t => t ** 2,
-      easeOutQuad: t => t * (2 - t),
-      easeInOutQuad: t => t < 0.5 ? 2 * t ** 2 : -1 + (4 - 2 * t) * t,
-      easeInCubic: t => t ** 3,
-      easeOutCubic: t => --t ** 3 + 1,
-      easeInOutCubic: t => t < 0.5 ? 4 * t ** 3 : (t - 1) * (2 * t - 2) * (2 * t - 2) + 1,
-      easeInQuart: t => t ** 4,
-      easeOutQuart: t => 1 - --t ** 4,
-      easeInOutQuart: t => t < 0.5 ? 8 * t ** 4 : 1 - 8 * --t ** 4,
-      easeInQuint: t => t ** 5,
-      easeOutQuint: t => 1 + --t ** 5,
-      easeInOutQuint: t => t < 0.5 ? 16 * t ** 5 : 1 + 16 * --t ** 5
-    }
-  };
-}
-function getContainer(el) {
-  return getTarget(el) ?? (document.scrollingElement || document.body);
-}
-function getTarget(el) {
-  return typeof el === 'string' ? document.querySelector(el) : refElement(el);
-}
-function getOffset(target, horizontal, rtl) {
-  if (typeof target === 'number') return horizontal && rtl ? -target : target;
-  let el = getTarget(target);
-  let totalOffset = 0;
-  while (el) {
-    totalOffset += horizontal ? el.offsetLeft : el.offsetTop;
-    el = el.offsetParent;
-  }
-  return totalOffset;
-}
-function createGoTo(options, locale) {
-  return {
-    rtl: locale.isRtl,
-    options: mergeDeep(genDefaults(), options)
-  };
-}
-async function scrollTo(_target, _options, horizontal, goTo) {
-  const property = horizontal ? 'scrollLeft' : 'scrollTop';
-  const options = mergeDeep(goTo?.options ?? genDefaults(), _options);
-  const rtl = goTo?.rtl.value;
-  const target = (typeof _target === 'number' ? _target : getTarget(_target)) ?? 0;
-  const container = options.container === 'parent' && target instanceof HTMLElement ? target.parentElement : getContainer(options.container);
-  const ease = typeof options.easing === 'function' ? options.easing : options.patterns[options.easing];
-  if (!ease) throw new TypeError(`Easing function "${options.easing}" not found.`);
-  let targetLocation;
-  if (typeof target === 'number') {
-    targetLocation = getOffset(target, horizontal, rtl);
-  } else {
-    targetLocation = getOffset(target, horizontal, rtl) - getOffset(container, horizontal, rtl);
-    if (options.layout) {
-      const styles = window.getComputedStyle(target);
-      const layoutOffset = styles.getPropertyValue('--v-layout-top');
-      if (layoutOffset) targetLocation -= parseInt(layoutOffset, 10);
-    }
-  }
-  targetLocation += options.offset;
-  targetLocation = clampTarget(container, targetLocation, !!rtl, !!horizontal);
-  const startLocation = container[property] ?? 0;
-  if (targetLocation === startLocation) return Promise.resolve(targetLocation);
-  const startTime = performance.now();
-  return new Promise(resolve => requestAnimationFrame(function step(currentTime) {
-    const timeElapsed = currentTime - startTime;
-    const progress = timeElapsed / options.duration;
-    const location = Math.floor(startLocation + (targetLocation - startLocation) * ease(clamp(progress, 0, 1)));
-    container[property] = location;
-
-    // Allow for some jitter if target time has elapsed
-    if (progress >= 1 && Math.abs(location - container[property]) < 10) {
-      return resolve(targetLocation);
-    } else if (progress > 2) {
-      // The target might not be reachable
-      consoleWarn('Scroll target is not reachable');
-      return resolve(container[property]);
-    }
-    requestAnimationFrame(step);
-  }));
-}
-function useGoTo() {
-  let _options = arguments.length > 0 && arguments[0] !== undefined ? arguments[0] : {};
-  const goToInstance = inject(GoToSymbol);
-  const {
-    isRtl
-  } = useRtl();
-  if (!goToInstance) throw new Error('[Vuetify] Could not find injected goto instance');
-  const goTo = {
-    ...goToInstance,
-    // can be set via VLocaleProvider
-    rtl: computed(() => goToInstance.rtl.value || isRtl.value)
-  };
-  async function go(target, options) {
-    return scrollTo(target, mergeDeep(_options, options), false, goTo);
-  }
-  go.horizontal = async (target, options) => {
-    return scrollTo(target, mergeDeep(_options, options), true, goTo);
-  };
-  return go;
-}
-
-/**
- * Clamp target value to achieve a smooth scroll animation
- * when the value goes outside the scroll container size
- */
-function clampTarget(container, value, rtl, horizontal) {
-  const {
-    scrollWidth,
-    scrollHeight
-  } = container;
-  const [containerWidth, containerHeight] = container === document.scrollingElement ? [window.innerWidth, window.innerHeight] : [container.offsetWidth, container.offsetHeight];
-  let min;
-  let max;
-  if (horizontal) {
-    if (rtl) {
-      min = -(scrollWidth - containerWidth);
-      max = 0;
-    } else {
-      min = 0;
-      max = scrollWidth - containerWidth;
-    }
-  } else {
-    min = 0;
-    max = scrollHeight + -containerHeight;
-  }
-  return Math.max(Math.min(value, max), min);
-}
-
-export { keyCodes as $, provideDefaults as A, convertToUnit as B, destructComputed as C, DefaultsSymbol as D, isCssColor as E, isParsableColor as F, GoToSymbol as G, parseColor as H, IconSymbol as I, getForeground as J, getCurrentInstanceName as K, LocaleSymbol as L, makeThemeProps as M, provideTheme as N, useProxiedModel as O, deepEqual as P, wrapInArray as Q, findChildrenWithProvide as R, SUPPORTS_INTERSECTION as S, ThemeSymbol as T, consoleWarn as U, IconValue as V, useIcon as W, flattenFragments as X, clamp as Y, hasEvent as Z, isObject as _, createDefaults as a, EventProp as a0, filterInputAttrs as a1, matchesSelector as a2, omit as a3, useToggleScope as a4, only as a5, makeDisplayProps as a6, focusableChildren as a7, consoleError as a8, deprecate as a9, getPropertyFromItem as aa, focusChild as ab, defer as ac, isClickInsideElement as ad, getNextElement as ae, pick as af, callEvent as ag, debounce as ah, ensureValidVNode as ai, checkPrintable as aj, keys as ak, noop as al, isComposingIgnoreKey as am, breakpoints as an, createDisplay as b, createRange as c, createTheme as d, createIcons as e, createLocale as f, createGoTo as g, defineComponent as h, DisplaySymbol as i, IN_BROWSER as j, getUid as k, useDefaults as l, mergeDeep as m, useDisplay as n, useGoTo as o, padStart as p, useRtl as q, useTheme as r, propsFactory as s, includes as t, useLocale as u, isOn as v, eventName as w, genericComponent as x, getCurrentInstance as y, templateRef as z };
+export { isParsableColor as A, parseColor as B, getForeground as C, DefaultsSymbol as D, SUPPORTS_INTERSECTION as E, provideTheme as F, useIcon as G, flattenFragments as H, IN_BROWSER as I, IconValue as J, makeThemeProps as K, LocaleSymbol as L, useProxiedModel as M, EventProp as N, wrapInArray as O, useToggleScope as P, only as Q, isOn as R, SUPPORTS_TOUCH as S, ThemeSymbol as T, pick as U, filterInputAttrs as V, callEvent as W, consoleWarn as a, createRange as b, clamp as c, useLocale as d, createDefaults as e, createTheme as f, getCurrentInstanceName as g, createIcons as h, createLocale as i, defineComponent as j, IconSymbol as k, getUid as l, mergeDeep as m, useDefaults as n, useTheme as o, padStart as p, propsFactory as q, refElement as r, includes as s, getCurrentInstance as t, useRtl as u, genericComponent as v, provideDefaults as w, convertToUnit as x, destructComputed as y, isCssColor as z };

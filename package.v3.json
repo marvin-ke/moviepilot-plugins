@@ -2,13 +2,14 @@
   "JavAutoOrganizer": {
     "name": "番号刮削与整理",
     "description": "自动识别、多源刮削、本地/115 整理入库。",
-    "version": "3.0.89",
+    "version": "3.0.90",
     "icon": "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavAutoOrganizerV3.png",
     "author": "marvin",
     "level": 1,
     "v3": true,
     "system_version": ">=3.0.0",
     "history": {
+      "v3.0.90": "1) 修复下拉选择框（VSelect / VCombobox）与悬停提示（VTooltip）弹层跑到配置弹窗底层被遮挡的问题：改为优先复用宿主全局 Vuetify 组件实例并强制设置弹层 zIndex=9999。",
       "v3.0.89": "1) 启用带版本号新图标文件名（JavAutoOrganizerV3.png），彻底刷新 MoviePilot 图标缓存。",
       "v3.0.88": "1) 放大并加粗左侧竖向菜单文字（14.5px / 600~700 字重）与图标，左侧导航栏同步微调至 176px（弹窗 1120px），保持右侧内容区宽敞不挤压且视觉更醒目清晰。",
       "v3.0.87": "1) 精简顶部与底部重复按钮：顶部仅保留标题与右上角关闭图标，底部左侧保留「查看数据 / 刷新」（info 高亮）、右侧保留「取消/关闭」与醒目实心高亮主按钮「保存 / 设置」。",

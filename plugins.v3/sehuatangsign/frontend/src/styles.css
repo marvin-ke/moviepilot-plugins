@@ -1063,6 +1063,21 @@
   }
 }
 
+.shtsign-root .setting-row .label-with-tip {
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
+}
+
+.shtsign-root .help-tip.tip-right::after {
+  left: 0;
+  transform: translateX(0) translateY(4px);
+}
+.shtsign-root .help-tip.tip-right:hover::after,
+.shtsign-root .help-tip.tip-right:focus-visible::after {
+  transform: translateX(0) translateY(0);
+}
+
 .shtsign-root .help-tip {
   position: relative;
   display: inline-flex;

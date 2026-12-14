@@ -54,7 +54,7 @@ class YingdianSign(_PluginBase):
     plugin_name = "影颠签到"
     plugin_desc = "影颠每日自动签到，支持多账号、运气签与转盘抽奖。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/YingdianSignV2.png"
-    plugin_version = "3.0.14"
+    plugin_version = "3.0.15"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "yingdiansign_"
@@ -1722,12 +1722,13 @@ class YingdianSign(_PluginBase):
 
         if not result.get("ok"):
             msg = str(result.get("msg") or "")
+            retry_hint = ""
             if self._failure_is_final(msg):
                 result["stop_reason"] = "登录态或凭据问题，重试也无法解决"
                 logger.error(f"癫影签到最终失败（{result['stop_reason']}）：{msg}")
             elif self._schedule_retry(attempt, msg):
-                # 等延迟重试出最终结果再通知，避免同一次签到连发多条。
-                return
+                retry_hint = f"将在 {self._retry_interval} 分钟后第 {attempt + 1}/{self._retry + 1} 次重试"
+                result["stop_reason"] = retry_hint
             else:
                 result["stop_reason"] = ("插件已停止" if self._stopped else
                                          "已设为不重试" if self._retry <= 0 else "今日重试次数已用尽")
@@ -1740,7 +1741,7 @@ class YingdianSign(_PluginBase):
             )
             extra_results = self._run_extra_accounts(manual=manual)
             if self._notify:
-                self._send_combined_notify([result, *extra_results])
+                self._send_combined_notify([result, *extra_results], retry_hint=retry_hint)
             return
 
         logger.info(f"癫影签到完成：{result.get('msg')}")
@@ -1863,7 +1864,7 @@ class YingdianSign(_PluginBase):
 
         return lines
 
-    def _send_combined_notify(self, results: List[dict]):
+    def _send_combined_notify(self, results: List[dict], retry_hint: str = ""):
         """合并发送多账号签到与转盘盈亏汇总通知（纯文本，无图片）。"""
         valid = [r for r in (results or []) if isinstance(r, dict) and r]
         if not valid:
@@ -1874,6 +1875,8 @@ class YingdianSign(_PluginBase):
         blocks = ["\n".join(self._format_account_notify_block(r)) for r in valid]
         sep = "────────────────"
         text = f"{sep}\n" + f"\n{sep}\n".join(blocks) + f"\n\n⏱ {now}"
+        if retry_hint:
+            text += f"\n⏳ {retry_hint}"
         tg_tok = str(getattr(self, "_tg_bot_token", "") or "").strip()
         tg_cid = str(getattr(self, "_tg_chat_id", "") or "").strip()
         if tg_tok and tg_cid:

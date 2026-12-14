@@ -2112,7 +2112,7 @@ const _export_sfc = (sfc, props) => {
 const {resolveComponent:_resolveComponent$1,createVNode:_createVNode,toDisplayString:_toDisplayString$1,createElementVNode:_createElementVNode,openBlock:_openBlock$1,createElementBlock:_createElementBlock$1,createCommentVNode:_createCommentVNode$1,normalizeClass:_normalizeClass,renderList:_renderList$1,Fragment:_Fragment$1,vModelText:_vModelText,withDirectives:_withDirectives,createTextVNode:_createTextVNode$1,withCtx:_withCtx$1,withModifiers:_withModifiers,Teleport:_Teleport,createBlock:_createBlock$1} = await importShared('vue');
 
 
-const _hoisted_1 = ["aria-label"];
+const _hoisted_1$1 = ["aria-label"];
 const _hoisted_2 = { class: "jav-dir-header" };
 const _hoisted_3 = { class: "jav-dir-title" };
 const _hoisted_4 = {
@@ -2451,7 +2451,7 @@ return (_ctx, _cache) => {
                 })
               ])
             ])
-          ], 8, _hoisted_1)
+          ], 8, _hoisted_1$1)
         ]))
       : _createCommentVNode$1("", true)
   ]))
@@ -2461,8 +2461,14 @@ return (_ctx, _cache) => {
 };
 const CloudDirPicker = /*#__PURE__*/_export_sfc(_sfc_main$1, [['__scopeId',"data-v-fe06c9ae"]]);
 
-const {toDisplayString:_toDisplayString,createTextVNode:_createTextVNode,Fragment:_Fragment,openBlock:_openBlock,createElementBlock:_createElementBlock,createCommentVNode:_createCommentVNode,renderList:_renderList,resolveComponent:_resolveComponent,createBlock:_createBlock,resolveDynamicComponent:_resolveDynamicComponent,toHandlers:_toHandlers,mergeProps:_mergeProps,withCtx:_withCtx} = await importShared('vue');
+const {openBlock:_openBlock,createElementBlock:_createElementBlock,createCommentVNode:_createCommentVNode,toDisplayString:_toDisplayString,createTextVNode:_createTextVNode,Fragment:_Fragment,renderList:_renderList,resolveComponent:_resolveComponent,createBlock:_createBlock,resolveDynamicComponent:_resolveDynamicComponent,toHandlers:_toHandlers,mergeProps:_mergeProps,withCtx:_withCtx} = await importShared('vue');
 
+
+const _hoisted_1 = {
+  key: 0,
+  class: "jav-help-badge",
+  "aria-label": "说明"
+};
 
 const {computed,ref,resolveDynamicComponent} = await importShared('vue');
 
@@ -2524,6 +2530,9 @@ const props = __props;
 const dirPickerOpen = ref(false);
 const compName = computed(() => String(props.node?.component || 'div'));
 const isTooltipComponent = computed(() => compName.value === 'VTooltip');
+const isHelpIcon = computed(
+  () => compName.value === 'VIcon' && props.node?.props?.icon === 'mdi-help-circle-outline',
+);
 const resolvedText = computed(() => evalTemplate(props.node?.text, props.form));
 const modelKey = computed(() => props.node?.props?.model || '');
 const isCloudDirField = computed(() => Boolean(props.api && CLOUD_DIR_MODELS.has(modelKey.value)));
@@ -2559,6 +2568,10 @@ const boundProps = computed(() => {
     }
   }
 
+  if (compName.value === 'VSwitch') {
+    raw.color = '#3b82f6';
+  }
+
   if (compName.value === 'VImg') {
     if (raw.aspectRatio === '2/3') raw.aspectRatio = 2 / 3;
     if (!raw.width) raw.width = '100%';
@@ -2584,6 +2597,7 @@ const boundProps = computed(() => {
 
   if (isTooltipComponent.value) {
     if (raw.zIndex === undefined) raw.zIndex = 9999;
+    raw.contentClass = 'jav-help-tooltip';
     delete raw.text;
   }
 
@@ -2631,29 +2645,31 @@ return (_ctx, _cache) => {
   const _component_SchemaNode = _resolveComponent("SchemaNode", true);
 
   return (_openBlock(), _createElementBlock(_Fragment, null, [
-    (_openBlock(), _createBlock(_resolveDynamicComponent(resolvedComponent.value), _mergeProps(boundProps.value, _toHandlers(modelEvents.value)), {
-      default: _withCtx(() => [
-        (resolvedText.value)
-          ? (_openBlock(), _createElementBlock(_Fragment, { key: 0 }, [
-              _createTextVNode(_toDisplayString(resolvedText.value), 1)
-            ], 64))
-          : _createCommentVNode("", true),
-        (Array.isArray(__props.node.content))
-          ? (_openBlock(true), _createElementBlock(_Fragment, { key: 1 }, _renderList(__props.node.content, (child, idx) => {
-              return (_openBlock(), _createBlock(_component_SchemaNode, {
-                key: idx,
-                node: child,
-                form: __props.form,
-                api: __props.api
-              }, null, 8, ["node", "form", "api"]))
-            }), 128))
-          : _createCommentVNode("", true)
-      ]),
-      _: 1
-    }, 16)),
+    (isHelpIcon.value)
+      ? (_openBlock(), _createElementBlock("span", _hoisted_1, "?"))
+      : (_openBlock(), _createBlock(_resolveDynamicComponent(resolvedComponent.value), _mergeProps({ key: 1 }, boundProps.value, _toHandlers(modelEvents.value)), {
+          default: _withCtx(() => [
+            (resolvedText.value)
+              ? (_openBlock(), _createElementBlock(_Fragment, { key: 0 }, [
+                  _createTextVNode(_toDisplayString(resolvedText.value), 1)
+                ], 64))
+              : _createCommentVNode("", true),
+            (Array.isArray(__props.node.content))
+              ? (_openBlock(true), _createElementBlock(_Fragment, { key: 1 }, _renderList(__props.node.content, (child, idx) => {
+                  return (_openBlock(), _createBlock(_component_SchemaNode, {
+                    key: idx,
+                    node: child,
+                    form: __props.form,
+                    api: __props.api
+                  }, null, 8, ["node", "form", "api"]))
+                }), 128))
+              : _createCommentVNode("", true)
+          ]),
+          _: 1
+        }, 16)),
     (isCloudDirField.value && __props.api)
       ? (_openBlock(), _createBlock(CloudDirPicker, {
-          key: 0,
+          key: 2,
           modelValue: dirPickerOpen.value,
           "onUpdate:modelValue": _cache[0] || (_cache[0] = $event => ((dirPickerOpen).value = $event)),
           api: __props.api,

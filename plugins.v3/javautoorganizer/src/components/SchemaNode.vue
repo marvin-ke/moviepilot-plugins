@@ -1,6 +1,12 @@
 <template>
+  <span
+    v-if="isHelpIcon"
+    class="jav-help-badge"
+    aria-label="说明"
+  >?</span>
   <component
     :is="resolvedComponent"
+    v-else
     v-bind="boundProps"
     v-on="modelEvents"
   >
@@ -84,6 +90,9 @@ const props = defineProps({
 const dirPickerOpen = ref(false)
 const compName = computed(() => String(props.node?.component || 'div'))
 const isTooltipComponent = computed(() => compName.value === 'VTooltip')
+const isHelpIcon = computed(
+  () => compName.value === 'VIcon' && props.node?.props?.icon === 'mdi-help-circle-outline',
+)
 const resolvedText = computed(() => evalTemplate(props.node?.text, props.form))
 const modelKey = computed(() => props.node?.props?.model || '')
 const isCloudDirField = computed(() => Boolean(props.api && CLOUD_DIR_MODELS.has(modelKey.value)))
@@ -119,6 +128,10 @@ const boundProps = computed(() => {
     }
   }
 
+  if (compName.value === 'VSwitch') {
+    raw.color = '#3b82f6'
+  }
+
   if (compName.value === 'VImg') {
     if (raw.aspectRatio === '2/3') raw.aspectRatio = 2 / 3
     if (!raw.width) raw.width = '100%'
@@ -144,6 +157,7 @@ const boundProps = computed(() => {
 
   if (isTooltipComponent.value) {
     if (raw.zIndex === undefined) raw.zIndex = 9999
+    raw.contentClass = 'jav-help-tooltip'
     delete raw.text
   }
 
@@ -187,3 +201,33 @@ function onDirSelected(path) {
   props.form[key] = path
 }
 </script>
+
+<style>
+.jav-help-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  color: #60a5fa;
+  background: rgba(96, 165, 250, 0.14);
+  border: 1px solid rgba(96, 165, 250, 0.35);
+  cursor: help;
+}
+
+.jav-help-tooltip {
+  background: #0f172a !important;
+  color: #f8fafc !important;
+  border: 1px solid rgba(96, 165, 250, 0.35) !important;
+  border-radius: 10px !important;
+  padding: 9px 12px !important;
+  font-size: 12.5px !important;
+  font-weight: 400 !important;
+  line-height: 1.5 !important;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45) !important;
+}
+</style>

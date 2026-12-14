@@ -1,5 +1,5 @@
 import { importShared } from './__federation_fn_import-JrT3xvdd.js';
-import { _ as _export_sfc, a as _sfc_main$1 } from './SchemaNode-TaxZuvDD.js';
+import { _ as _export_sfc, a as _sfc_main$1 } from './SchemaNode-BOO8A6WT.js';
 
 const {resolveComponent:_resolveComponent,createVNode:_createVNode,createElementVNode:_createElementVNode,openBlock:_openBlock,createElementBlock:_createElementBlock,createCommentVNode:_createCommentVNode,toDisplayString:_toDisplayString,createTextVNode:_createTextVNode,withCtx:_withCtx,createBlock:_createBlock,renderList:_renderList,Fragment:_Fragment,normalizeClass:_normalizeClass} = await importShared('vue');
 
@@ -21,9 +21,11 @@ const _hoisted_8 = { class: "jav-main-pane" };
 const _hoisted_9 = { class: "jav-main-scroll" };
 const _hoisted_10 = { class: "jav-footer-bar" };
 const _hoisted_11 = { class: "d-flex align-center ga-3" };
+const _hoisted_12 = { class: "d-flex align-center ga-3" };
 
 const {computed,onBeforeUnmount,onMounted,reactive,ref,watch} = await importShared('vue');
 
+const TAB_STORAGE_KEY = 'jav_organizer_active_tab';
 
 const _sfc_main = {
   __name: 'Config',
@@ -44,14 +46,35 @@ const props = __props;
 
 const emit = __emit;
 
+const ONE_SHOT_KEYS = [
+  'local_watch_run_once',
+  'cloud115_run_once',
+  'manual_rescrape_run_once',
+  'manual_rescrape_stop_now',
+  'batch_retranslate_run_once',
+  'batch_retranslate_reset_checkpoint',
+  'mteam_run_once',
+];
+
+function readSavedTab() {
+  try {
+    return localStorage.getItem(TAB_STORAGE_KEY) || 'base_tab'
+  } catch {
+    return 'base_tab'
+  }
+}
+
 const rootRef = ref(null);
 const loading = ref(true);
 const saving = ref(false);
 const loadError = ref('');
+const saveNotice = ref('');
+const saveNoticeError = ref(false);
 const navTabs = ref([]);
 const tabsMap = ref({});
-const activeTab = ref('base_tab');
+const activeTab = ref(readSavedTab());
 const form = reactive({});
+let noticeTimer = null;
 
 let dialogContentEl = null;
 let prevMaxWidth = '';
@@ -96,7 +119,10 @@ async function fetchSchema() {
     }
     navTabs.value = Array.isArray(res.nav_tabs) ? res.nav_tabs : [];
     tabsMap.value = res.tabs || {};
-    if (navTabs.value.length && !tabsMap.value[activeTab.value]) {
+    const savedTab = readSavedTab();
+    if (savedTab && tabsMap.value[savedTab]) {
+      activeTab.value = savedTab;
+    } else if (navTabs.value.length && !tabsMap.value[activeTab.value]) {
       activeTab.value = navTabs.value[0].value;
     }
     applyMergedConfig(res.defaults, res.config, props.initialConfig);
@@ -119,11 +145,40 @@ watch(
   { deep: true },
 );
 
-function saveConfig() {
+watch(activeTab, (val) => {
+  try {
+    if (val) localStorage.setItem(TAB_STORAGE_KEY, val);
+  } catch {
+    // ignore
+  }
+});
+
+function showSaveNotice(msg, isError = false) {
+  saveNotice.value = msg;
+  saveNoticeError.value = isError;
+  if (noticeTimer) window.clearTimeout(noticeTimer);
+  noticeTimer = window.setTimeout(() => {
+    saveNotice.value = '';
+  }, 3500);
+}
+
+async function saveConfig() {
   saving.value = true;
   try {
     const payload = { ...form };
+    if (typeof props.api?.put === 'function') {
+      await props.api.put('plugin/config/JavAutoOrganizer', payload);
+      for (const k of ONE_SHOT_KEYS) {
+        if (k in form) form[k] = false;
+      }
+      if ('batch_offline_action' in form) form.batch_offline_action = 'none';
+      if ('clean_junk_action' in form) form.clean_junk_action = 'none';
+      showSaveNotice('✓ 已保存设置（留在当前页面）');
+      return
+    }
     emit('save', payload);
+  } catch (err) {
+    showSaveNotice(err?.message || '保存失败，请检查日志', true);
   } finally {
     saving.value = false;
   }
@@ -135,6 +190,7 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+  if (noticeTimer) window.clearTimeout(noticeTimer);
   restoreHostDialog();
 });
 
@@ -220,24 +276,32 @@ return (_ctx, _cache) => {
             ])
           ])),
     _createElementVNode("div", _hoisted_10, [
-      _createVNode(_component_v_btn, {
-        color: "info",
-        variant: "tonal",
-        "prepend-icon": "mdi-database-eye-outline",
-        onClick: _cache[1] || (_cache[1] = $event => (emit('switch')))
-      }, {
-        default: _withCtx(() => [...(_cache[5] || (_cache[5] = [
-          _createTextVNode(" 查看数据 ", -1)
-        ]))]),
-        _: 1
-      }),
       _createElementVNode("div", _hoisted_11, [
+        _createVNode(_component_v_btn, {
+          color: "info",
+          variant: "tonal",
+          "prepend-icon": "mdi-database-eye-outline",
+          onClick: _cache[1] || (_cache[1] = $event => (emit('switch')))
+        }, {
+          default: _withCtx(() => [...(_cache[5] || (_cache[5] = [
+            _createTextVNode(" 查看数据 ", -1)
+          ]))]),
+          _: 1
+        }),
+        (saveNotice.value)
+          ? (_openBlock(), _createElementBlock("span", {
+              key: 0,
+              class: _normalizeClass(["jav-save-notice", { 'is-error': saveNoticeError.value }])
+            }, _toDisplayString(saveNotice.value), 3))
+          : _createCommentVNode("", true)
+      ]),
+      _createElementVNode("div", _hoisted_12, [
         _createVNode(_component_v_btn, {
           variant: "text",
           onClick: _cache[2] || (_cache[2] = $event => (emit('close')))
         }, {
           default: _withCtx(() => [...(_cache[6] || (_cache[6] = [
-            _createTextVNode(" 取消 ", -1)
+            _createTextVNode(" 关闭 ", -1)
           ]))]),
           _: 1
         }),
@@ -261,6 +325,6 @@ return (_ctx, _cache) => {
 }
 
 };
-const Config = /*#__PURE__*/_export_sfc(_sfc_main, [['__scopeId',"data-v-6d0eaddd"]]);
+const Config = /*#__PURE__*/_export_sfc(_sfc_main, [['__scopeId',"data-v-4ef7289e"]]);
 
 export { Config as default };

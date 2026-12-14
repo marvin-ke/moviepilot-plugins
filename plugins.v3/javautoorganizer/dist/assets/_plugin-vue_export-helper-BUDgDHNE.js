@@ -2169,9 +2169,27 @@ const boundProps = computed(() => {
   delete raw.model;
 
   for (const [k, v] of Object.entries(raw)) {
+    if (k === 'onClick' && typeof v === 'string' && v.trim()) {
+      const expr = v.trim();
+      raw.onClick = () => {
+        try {
+          const fn = new Function('model', `const _cb = (${expr}); return typeof _cb === 'function' ? _cb() : undefined;`);
+          fn(props.form);
+        } catch {
+          // ignore
+        }
+      };
+      continue
+    }
     if (typeof v === 'string' && v.includes('{{')) {
       raw[k] = evalTemplate(v, props.form);
     }
+  }
+
+  if (compName.value === 'VImg') {
+    if (raw.aspectRatio === '2/3') raw.aspectRatio = 2 / 3;
+    if (!raw.width) raw.width = '100%';
+    if (!raw.minHeight) raw.minHeight = 120;
   }
 
   if (compName.value === 'VPathField') {

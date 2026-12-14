@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from apscheduler.triggers.interval import IntervalTrigger
+from app.schemas.types import MessageType
 from app.sdk.logging import logger
 from app.sdk.plugin import _PluginBase
 from app.sdk.services import MediaServerHelper
@@ -19,7 +20,7 @@ class MediaServerManager(MediaServerMetaCore, _PluginBase):
     plugin_name = "元数据刷新"
     plugin_desc = "定时或立即执行 Emby / Jellyfin / Plex 媒体库元数据刷新，支持按最新入库天数仅补全缺失，不扫全库。"
     plugin_icon = "Emby.png"
-    plugin_version = "3.0.6"
+    plugin_version = "3.0.7"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "mediaservermanager_"
@@ -89,15 +90,28 @@ class MediaServerManager(MediaServerMetaCore, _PluginBase):
             if x.strip()
         }
 
-    def _collect_recent_item_ids(
+    @staticmethod
+    def _format_item_label(item: Dict[str, Any]) -> str:
+        name = str(item.get("Name") or "").strip()
+        series = str(item.get("SeriesName") or "").strip()
+        s_num = item.get("ParentIndexNumber")
+        e_num = item.get("IndexNumber")
+        if series:
+            if s_num is not None and e_num is not None:
+                return f"{series} S{int(s_num):02d}E{int(e_num):02d}"
+            return f"{series} {name}".strip()
+        return name or str(item.get("Id") or "")
+
+    def _collect_recent_items(
         self,
         inst: Any,
         cutoff: datetime,
         parent_id: Optional[str] = None,
-    ) -> List[str]:
+    ) -> List[Tuple[str, str]]:
         url = (
             "[HOST]Items?SortBy=DateCreated&SortOrder=Descending&Recursive=true"
-            "&IncludeItemTypes=Movie,Series,Episode&Fields=DateCreated&Limit=200&api_key=[APIKEY]"
+            "&IncludeItemTypes=Movie,Series,Episode"
+            "&Fields=DateCreated,SeriesName,ParentIndexNumber,IndexNumber&Limit=200&api_key=[APIKEY]"
         )
         if parent_id:
             url += f"&ParentId={parent_id}"
@@ -105,7 +119,7 @@ class MediaServerManager(MediaServerMetaCore, _PluginBase):
         if not data:
             return []
         items = data.get("Items") or []
-        ids: List[str] = []
+        results: List[Tuple[str, str]] = []
         for item in items:
             if not isinstance(item, dict):
                 continue
@@ -115,8 +129,8 @@ class MediaServerManager(MediaServerMetaCore, _PluginBase):
             created = self._parse_iso_datetime(item.get("DateCreated"))
             if created is not None and created < cutoff:
                 break
-            ids.append(str(item_id))
-        return ids
+            results.append((str(item_id), self._format_item_label(item)))
+        return results
 
     def run_meta_refresh(self) -> None:
         """执行媒体库元数据刷新（支持最近 N 天入库或全库、missing/full 模式与指定媒体库）。"""
@@ -132,6 +146,8 @@ class MediaServerManager(MediaServerMetaCore, _PluginBase):
         full_mode = str(getattr(self, "_meta_refresh_mode", "missing") or "missing").lower() == "full"
         mode_str = "FullRefresh" if full_mode else "Default"
         rep_str = "true" if full_mode else "false"
+        mode_label = "强制全量覆盖" if full_mode else "仅补全缺失"
+        notify_lines: List[str] = []
 
         for name, service in services.items():
             inst = service.instance
@@ -152,15 +168,15 @@ class MediaServerManager(MediaServerMetaCore, _PluginBase):
                         continue
 
                     if scope == "recent" and hasattr(inst, "get_data"):
-                        item_ids: List[str] = []
+                        recent_items: List[Tuple[str, str]] = []
                         seen: set[str] = set()
                         parent_ids = [lib_id for lib_id, _ in matched] if target_libs else [None]
                         for pid in parent_ids:
-                            for item_id in self._collect_recent_item_ids(inst, cutoff, parent_id=pid):
+                            for item_id, item_label in self._collect_recent_items(inst, cutoff, parent_id=pid):
                                 if item_id not in seen:
                                     seen.add(item_id)
-                                    item_ids.append(item_id)
-                        for item_id in item_ids:
+                                    recent_items.append((item_id, item_label))
+                        for item_id, _ in recent_items:
                             url = (
                                 f"[HOST]Items/{item_id}/Refresh?Recursive=true"
                                 f"&MetadataRefreshMode={mode_str}&ImageRefreshMode={mode_str}"
@@ -169,11 +185,18 @@ class MediaServerManager(MediaServerMetaCore, _PluginBase):
                             inst.post_data(url=url)
                         logger.info(
                             f"[MediaServerManager] 已触发 {name} 最近 {days} 天入库条目元数据刷新: "
-                            f"共 {len(item_ids)} 项 (mode={self._meta_refresh_mode})"
+                            f"共 {len(recent_items)} 项 (mode={self._meta_refresh_mode})"
                         )
+                        if recent_items:
+                            preview_names = [lbl for _, lbl in recent_items[:8]]
+                            suffix = f" 等共 {len(recent_items)} 项" if len(recent_items) > 8 else f"（共 {len(recent_items)} 项）"
+                            notify_lines.append(
+                                f"• {name}（最近 {days} 天 · {mode_label}）：{', '.join(preview_names)}{suffix}"
+                            )
                         continue
 
                     if matched:
+                        lib_names: List[str] = []
                         for lib_id, lib_name in matched:
                             url = (
                                 f"[HOST]Items/{lib_id}/Refresh?Recursive=true"
@@ -181,17 +204,32 @@ class MediaServerManager(MediaServerMetaCore, _PluginBase):
                                 f"&ReplaceAllMetadata={rep_str}&ReplaceAllImages={rep_str}&api_key=[APIKEY]"
                             )
                             inst.post_data(url=url)
+                            lib_names.append(lib_name)
                             logger.info(
                                 f"[MediaServerManager] 已触发 {name}「{lib_name}」元数据刷新 "
                                 f"(mode={self._meta_refresh_mode})"
                             )
+                        notify_lines.append(
+                            f"• {name}（全库 · {mode_label}）：{', '.join(lib_names)}"
+                        )
                         continue
 
                 if hasattr(inst, "refresh_root_library"):
                     inst.refresh_root_library()
                     logger.info(f"[MediaServerManager] 已触发 {name} 根媒体库刷新")
+                    notify_lines.append(f"• {name}：已触发根媒体库刷新")
             except Exception as err:
                 logger.warning(f"[MediaServerManager] 触发 {name} 元数据刷新失败：{err}")
+
+        if notify_lines and getattr(self, "_meta_refresh_notify", True):
+            try:
+                self.post_message(
+                    mtype=MessageType.MediaServer,
+                    title="🔄 元数据刷新完成",
+                    text="\n".join(notify_lines),
+                )
+            except Exception as err:
+                logger.warning(f"[MediaServerManager] 发送元数据刷新通知失败：{err}")
 
     def _server_options(self) -> List[Dict[str, str]]:
         try:

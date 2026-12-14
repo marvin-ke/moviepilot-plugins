@@ -174,6 +174,14 @@ function saveConfig() {
           />
         </div>
 
+        <div class="setting-row">
+          <div>
+            <strong>刷新完成发送通知</strong>
+            <span>仅在有条目被刷新时通过 MoviePilot 全局通知渠道发送汇总（避免空跑刷屏）</span>
+          </div>
+          <VSwitch v-model="draft.meta_refresh_notify" color="primary" hide-details />
+        </div>
+
         <div class="info-panel" role="note">
           <VIcon class="info-panel__icon" icon="mdi-information-outline" size="20" />
           <div class="info-panel__content">

@@ -17,11 +17,12 @@ const _hoisted_7 = { class: "setting-row" };
 const _hoisted_8 = { class: "settings-grid" };
 const _hoisted_9 = { class: "settings-grid" };
 const _hoisted_10 = { class: "settings-grid" };
-const _hoisted_11 = {
+const _hoisted_11 = { class: "setting-row" };
+const _hoisted_12 = {
   class: "info-panel",
   role: "note"
 };
-const _hoisted_12 = { class: "page-actions" };
+const _hoisted_13 = { class: "page-actions" };
 
 const {computed,ref,watch} = await importShared('vue');
 
@@ -97,14 +98,14 @@ return (_ctx, _cache) => {
           variant: "tonal",
           icon: "mdi-database-off-outline"
         }, {
-          default: _withCtx(() => [...(_cache[11] || (_cache[11] = [
+          default: _withCtx(() => [...(_cache[12] || (_cache[12] = [
             _createTextVNode(" 插件当前未启用。你仍可编辑配置，启用后才会执行元数据刷新。 ", -1)
           ]))]),
           _: 1
         }))
       : _createCommentVNode("", true),
     _createElementVNode("section", _hoisted_2, [
-      _cache[16] || (_cache[16] = _createElementVNode("div", { class: "editor-heading" }, [
+      _cache[18] || (_cache[18] = _createElementVNode("div", { class: "editor-heading" }, [
         _createElementVNode("div", null, [
           _createElementVNode("h2", null, "元数据刷新"),
           _createElementVNode("p", null, "支持按最新入库天数仅刷新新入库条目的缺失元数据与图片，避免每次全库扫描。")
@@ -112,7 +113,7 @@ return (_ctx, _cache) => {
       ], -1)),
       _createElementVNode("div", _hoisted_3, [
         _createElementVNode("div", _hoisted_4, [
-          _cache[12] || (_cache[12] = _createElementVNode("div", null, [
+          _cache[13] || (_cache[13] = _createElementVNode("div", null, [
             _createElementVNode("strong", null, "启用插件"),
             _createElementVNode("span", null, "开启媒体库元数据定时与立即刷新总开关")
           ], -1)),
@@ -125,7 +126,7 @@ return (_ctx, _cache) => {
         ]),
         _createElementVNode("div", _hoisted_5, [
           _createElementVNode("div", _hoisted_6, [
-            _cache[13] || (_cache[13] = _createElementVNode("div", null, [
+            _cache[14] || (_cache[14] = _createElementVNode("div", null, [
               _createElementVNode("strong", null, "启用定时元数据刷新"),
               _createElementVNode("span", null, "按下方间隔自动触发元数据补缺/刷新")
             ], -1)),
@@ -137,7 +138,7 @@ return (_ctx, _cache) => {
             }, null, 8, ["modelValue"])
           ]),
           _createElementVNode("div", _hoisted_7, [
-            _cache[14] || (_cache[14] = _createElementVNode("div", null, [
+            _cache[15] || (_cache[15] = _createElementVNode("div", null, [
               _createElementVNode("strong", null, "保存后立即执行一次"),
               _createElementVNode("span", null, "点击底部「保存设置」后立即在后台执行一次")
             ], -1)),
@@ -246,21 +247,33 @@ return (_ctx, _cache) => {
           }, null, 8, ["modelValue", "items"])
         ]),
         _createElementVNode("div", _hoisted_11, [
+          _cache[16] || (_cache[16] = _createElementVNode("div", null, [
+            _createElementVNode("strong", null, "刷新完成发送通知"),
+            _createElementVNode("span", null, "仅在有条目被刷新时通过 MoviePilot 全局通知渠道发送汇总（避免空跑刷屏）")
+          ], -1)),
+          _createVNode(_component_VSwitch, {
+            modelValue: draft.value.meta_refresh_notify,
+            "onUpdate:modelValue": _cache[10] || (_cache[10] = $event => ((draft.value.meta_refresh_notify) = $event)),
+            color: "primary",
+            "hide-details": ""
+          }, null, 8, ["modelValue"])
+        ]),
+        _createElementVNode("div", _hoisted_12, [
           _createVNode(_component_VIcon, {
             class: "info-panel__icon",
             icon: "mdi-information-outline",
             size: "20"
           }),
-          _cache[15] || (_cache[15] = _createElementVNode("div", { class: "info-panel__content" }, " 选择「仅最新入库」时，仅向 Emby / Jellyfin 查询最近 N 天入库的条目逐条补全元数据，不会遍历整个媒体库。 ", -1))
+          _cache[17] || (_cache[17] = _createElementVNode("div", { class: "info-panel__content" }, " 选择「仅最新入库」时，仅向 Emby / Jellyfin 查询最近 N 天入库的条目逐条补全元数据，不会遍历整个媒体库。 ", -1))
         ])
       ])
     ]),
-    _createElementVNode("footer", _hoisted_12, [
+    _createElementVNode("footer", _hoisted_13, [
       _createVNode(_component_VBtn, {
         variant: "text",
-        onClick: _cache[10] || (_cache[10] = $event => (_ctx.$emit('close')))
+        onClick: _cache[11] || (_cache[11] = $event => (_ctx.$emit('close')))
       }, {
-        default: _withCtx(() => [...(_cache[17] || (_cache[17] = [
+        default: _withCtx(() => [...(_cache[19] || (_cache[19] = [
           _createTextVNode("取消", -1)
         ]))]),
         _: 1
@@ -282,6 +295,6 @@ return (_ctx, _cache) => {
 }
 
 };
-const Config = /*#__PURE__*/_export_sfc(_sfc_main, [['__scopeId',"data-v-b3dfeeab"]]);
+const Config = /*#__PURE__*/_export_sfc(_sfc_main, [['__scopeId',"data-v-858f42b3"]]);
 
 export { Config as default };

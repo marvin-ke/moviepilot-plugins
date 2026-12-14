@@ -9,9 +9,10 @@ from zoneinfo import ZoneInfo
 
 import requests
 
+from app.core.event import Event, eventmanager
 from app.sdk.logging import logger
 from app.sdk.plugin import _PluginBase
-from app.schemas.types import MessageType as NotificationType
+from app.schemas.types import EventType, MessageType as NotificationType
 
 try:
     from app.runtime.settings import get_runtime_setting
@@ -39,7 +40,7 @@ class CHHSign(_PluginBase):
     plugin_name = "CHH签到"
     plugin_desc = "CHH每日自动签到，支持多账号与邪恶指数核验。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/CHHSign.png"
-    plugin_version = "3.0.4"
+    plugin_version = "3.0.5"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "chhsign_"
@@ -134,7 +135,29 @@ class CHHSign(_PluginBase):
 
     @staticmethod
     def get_command() -> List[Dict[str, Any]]:
-        return []
+        return [
+            {
+                "cmd": "/chh_sign",
+                "event": EventType.PluginAction,
+                "desc": "CHH立即签到",
+                "category": "",
+                "data": {"action": "chh_sign"},
+            }
+        ]
+
+    @eventmanager.register(EventType.PluginAction)
+    def handle_command(self, event: Event):
+        if not self._enabled or not event or not event.event_data:
+            return
+        if event.event_data.get("action") != "chh_sign":
+            return
+        logger.info("收到命令 /chh_sign，立即触发 CHH签到...")
+        threading.Thread(
+            target=self._sign_job,
+            kwargs={"manual": True},
+            name="CHHSign-Cmd",
+            daemon=True,
+        ).start()
 
     def get_api(self) -> List[Dict[str, Any]]:
         return [

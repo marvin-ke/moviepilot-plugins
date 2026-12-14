@@ -20,6 +20,7 @@ from collections import Counter
 from datetime import datetime
 from typing import Any, Dict, List, Optional, Tuple
 
+from app.core.event import Event, eventmanager
 from app.sdk.config import settings
 from app.sdk.logging import logger
 from app.schemas.types import EventType, MessageType as NotificationType
@@ -54,7 +55,7 @@ class YingdianSign(_PluginBase):
     plugin_name = "影颠签到"
     plugin_desc = "影颠每日自动签到，支持多账号、运气签与转盘抽奖。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/YingdianSignV2.png"
-    plugin_version = "3.0.17"
+    plugin_version = "3.0.18"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "yingdiansign_"
@@ -336,11 +337,24 @@ class YingdianSign(_PluginBase):
             {
                 "cmd": "/dian115_sign",
                 "event": EventType.PluginAction,
-                "desc": "癫影立即签到",
+                "desc": "影颠立即签到",
                 "category": "",
                 "data": {"action": "dian115_sign"},
             }
         ]
+
+    @eventmanager.register(EventType.PluginAction)
+    def handle_command(self, event: Event):
+        if not self._enabled or not event or not event.event_data:
+            return
+        if event.event_data.get("action") != "dian115_sign":
+            return
+        logger.info("收到命令 /dian115_sign，立即触发 影颠签到...")
+        threading.Thread(
+            target=self._run_onlyonce_bg,
+            name="YingdianSign-Cmd",
+            daemon=True,
+        ).start()
 
     def get_api(self) -> List[Dict[str, Any]]:
         return [

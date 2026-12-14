@@ -11,9 +11,10 @@ from zoneinfo import ZoneInfo
 
 import requests
 
+from app.core.event import Event, eventmanager
 from app.sdk.logging import logger
 from app.sdk.plugin import _PluginBase
-from app.schemas.types import MessageType as NotificationType
+from app.schemas.types import EventType, MessageType as NotificationType
 
 try:
     from app.runtime.settings import get_runtime_setting
@@ -41,7 +42,7 @@ class SehuatangSign(_PluginBase):
     plugin_name = "98堂签到"
     plugin_desc = "98堂每日自动签到，支持多账号与点选验证码识别。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/SehuatangSignV4.png"
-    plugin_version = "3.0.26"
+    plugin_version = "3.0.27"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "sehuatangsign_"
@@ -136,7 +137,29 @@ class SehuatangSign(_PluginBase):
 
     @staticmethod
     def get_command() -> List[Dict[str, Any]]:
-        return []
+        return [
+            {
+                "cmd": "/98_sign",
+                "event": EventType.PluginAction,
+                "desc": "98堂立即签到",
+                "category": "",
+                "data": {"action": "sehuatang_sign"},
+            }
+        ]
+
+    @eventmanager.register(EventType.PluginAction)
+    def handle_command(self, event: Event):
+        if not self._enabled or not event or not event.event_data:
+            return
+        if event.event_data.get("action") != "sehuatang_sign":
+            return
+        logger.info("收到命令 /98_sign，立即触发 98堂签到...")
+        threading.Thread(
+            target=self._sign_job,
+            kwargs={"manual": True},
+            name="SehuatangSign-Cmd",
+            daemon=True,
+        ).start()
 
     def get_api(self) -> List[Dict[str, Any]]:
         return [

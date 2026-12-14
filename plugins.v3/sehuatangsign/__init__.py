@@ -41,7 +41,7 @@ class SehuatangSign(_PluginBase):
     plugin_name = "98堂签到"
     plugin_desc = "98堂每日自动签到 · 支持多账号 UID/Cookie · 点选验证码自动识别 · 失败按间隔自动重试 · 两页工作台"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/SehuatangSign.png"
-    plugin_version = "3.0.6"
+    plugin_version = "3.0.7"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "sehuatangsign_"
@@ -700,17 +700,17 @@ class SehuatangSign(_PluginBase):
             uid = str(r.get("uid") or "").strip()
             head = f"👤 {label}" + (f"（UID {uid}）" if uid else "")
             if r.get("ok") and r.get("already"):
-                line2 = "✅ 签到：今日已签到"
+                line2 = "  · 状态：✅ 今日已签到"
             elif r.get("ok"):
                 award = r.get("award")
-                line2 = f"✅ 签到：成功（+{award} 金钱）" if award is not None else "✅ 签到：成功"
+                line2 = f"  · 状态：✅ 签到成功（+{award} 金钱）" if award is not None else "  · 状态：✅ 签到成功"
             else:
-                line2 = f"❌ 签到失败：{r.get('msg') or '未知'}"
+                line2 = f"  · 状态：❌ 签到失败：{r.get('msg') or '未知'}"
             bal = r.get("balance")
             days = r.get("days")
             bal_str = str(bal) if bal is not None else "—"
             days_str = f"{days} 天" if days is not None else "—"
-            line3 = f"💰 金钱：{bal_str} · 累计签到 {days_str}"
+            line3 = f"  · 金钱：{bal_str} · 累计 {days_str}"
             blocks.append("\n".join([head, line2, line3]))
         sep = "────────────────"
         text = f"{sep}\n" + f"\n{sep}\n".join(blocks) + f"\n\n⏱ {now_str}"

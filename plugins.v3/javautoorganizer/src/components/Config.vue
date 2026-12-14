@@ -35,7 +35,7 @@
           :class="{ 'is-active': activeTab === tab.value }"
           @click="activeTab = tab.value"
         >
-          <v-icon :icon="tab.icon" size="18" class="jav-nav-icon" />
+          <v-icon :icon="tab.icon" size="19" class="jav-nav-icon" />
           <span class="jav-nav-text">{{ tab.title }}</span>
         </button>
       </aside>
@@ -116,8 +116,8 @@ function expandHostDialog() {
   dialogContentEl = el
   prevMaxWidth = el.style.maxWidth
   prevWidth = el.style.width
-  el.style.maxWidth = '1100px'
-  el.style.width = 'min(1100px, 96vw)'
+  el.style.maxWidth = '1120px'
+  el.style.width = 'min(1120px, 96vw)'
 }
 
 function restoreHostDialog() {
@@ -227,12 +227,12 @@ onBeforeUnmount(() => {
 }
 
 .jav-side-nav {
-  width: 158px;
+  width: 176px;
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  padding: 8px;
+  gap: 5px;
+  padding: 10px;
   border-radius: 12px;
   border: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
   background: rgba(var(--v-theme-surface-variant), 0.16);
@@ -243,15 +243,15 @@ onBeforeUnmount(() => {
 .jav-nav-item {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 9px;
   width: 100%;
-  padding: 9px 10px;
+  padding: 10px 12px;
   border: 0;
   border-radius: 8px;
   background: transparent;
-  color: rgba(var(--v-theme-on-surface), 0.78);
-  font-size: 13px;
-  font-weight: 500;
+  color: rgba(var(--v-theme-on-surface), 0.88);
+  font-size: 14.5px;
+  font-weight: 600;
   line-height: 1.25;
   text-align: left;
   cursor: pointer;
@@ -260,14 +260,14 @@ onBeforeUnmount(() => {
 }
 
 .jav-nav-item:hover {
-  background: rgba(var(--v-theme-primary), 0.08);
+  background: rgba(var(--v-theme-primary), 0.10);
   color: rgb(var(--v-theme-on-surface));
 }
 
 .jav-nav-item.is-active {
-  background: rgba(var(--v-theme-primary), 0.16);
+  background: rgba(var(--v-theme-primary), 0.18);
   color: rgb(var(--v-theme-primary));
-  font-weight: 600;
+  font-weight: 700;
 }
 
 .jav-nav-icon {

@@ -51,8 +51,8 @@ function expandHostDialog() {
   dialogContentEl = el;
   prevMaxWidth = el.style.maxWidth;
   prevWidth = el.style.width;
-  el.style.maxWidth = '1100px';
-  el.style.width = 'min(1100px, 96vw)';
+  el.style.maxWidth = '1120px';
+  el.style.width = 'min(1120px, 96vw)';
 }
 
 function restoreHostDialog() {
@@ -187,6 +187,6 @@ return (_ctx, _cache) => {
 }
 
 };
-const Page = /*#__PURE__*/_export_sfc(_sfc_main, [['__scopeId',"data-v-13cdd649"]]);
+const Page = /*#__PURE__*/_export_sfc(_sfc_main, [['__scopeId',"data-v-b18d9fbb"]]);
 
 export { Page as default };

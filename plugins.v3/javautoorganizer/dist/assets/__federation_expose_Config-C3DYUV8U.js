@@ -63,8 +63,8 @@ function expandHostDialog() {
   dialogContentEl = el;
   prevMaxWidth = el.style.maxWidth;
   prevWidth = el.style.width;
-  el.style.maxWidth = '1100px';
-  el.style.width = 'min(1100px, 96vw)';
+  el.style.maxWidth = '1120px';
+  el.style.width = 'min(1120px, 96vw)';
 }
 
 function restoreHostDialog() {
@@ -199,7 +199,7 @@ return (_ctx, _cache) => {
                 }, [
                   _createVNode(_component_v_icon, {
                     icon: tab.icon,
-                    size: "18",
+                    size: "19",
                     class: "jav-nav-icon"
                   }, null, 8, ["icon"]),
                   _createElementVNode("span", _hoisted_7, _toDisplayString(tab.title), 1)
@@ -260,6 +260,6 @@ return (_ctx, _cache) => {
 }
 
 };
-const Config = /*#__PURE__*/_export_sfc(_sfc_main, [['__scopeId',"data-v-6ef76b4f"]]);
+const Config = /*#__PURE__*/_export_sfc(_sfc_main, [['__scopeId',"data-v-c2f2688e"]]);
 
 export { Config as default };

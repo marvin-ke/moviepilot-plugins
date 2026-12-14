@@ -86,8 +86,8 @@ function expandHostDialog() {
   dialogContentEl = el
   prevMaxWidth = el.style.maxWidth
   prevWidth = el.style.width
-  el.style.maxWidth = '1100px'
-  el.style.width = 'min(1100px, 96vw)'
+  el.style.maxWidth = '1120px'
+  el.style.width = 'min(1120px, 96vw)'
 }
 
 function restoreHostDialog() {

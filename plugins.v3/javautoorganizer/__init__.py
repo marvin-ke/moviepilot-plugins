@@ -100,7 +100,7 @@ class JavAutoOrganizer(_PluginBase):
     plugin_name = "番号刮削与整理"
     plugin_desc = "自动识别、多源刮削、本地/115 整理入库。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavAutoOrganizerV3.png"
-    plugin_version = "3.1.0"
+    plugin_version = "3.1.1"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "javautoorganizer_"
@@ -7864,7 +7864,7 @@ class JavAutoOrganizer(_PluginBase):
                             _row(
                                 _switch(
                                     "manual_retry_pending_uploads",
-                                    "失败补传",
+                                    f"失败补传 ({len(self._get_pending_115_uploads())})",
                                     md=4,
                                     tip=f"一键补传此前 115 上传失败的元数据、封面与剧照（当前待补传 {len(self._get_pending_115_uploads())} 个目录）",
                                 ),

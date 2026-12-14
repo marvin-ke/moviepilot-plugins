@@ -39,7 +39,7 @@ class CHHSign(_PluginBase):
     plugin_name = "CHH签到"
     plugin_desc = "CHH每日自动签到，支持多账号与邪恶指数核验。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/CHHSign.png"
-    plugin_version = "3.0.1"
+    plugin_version = "3.0.2"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "chhsign_"
@@ -242,14 +242,14 @@ class CHHSign(_PluginBase):
         if self._uid or self._cookie:
             rows.append({
                 "key": "account_1",
-                "label": self._remark or (f"UID {self._uid}" if self._uid else "账号 1"),
+                "label": self._remark or "账号 1",
                 "uid": self._uid,
                 "cookie": self._cookie,
             })
         if self._uid2 or self._cookie2:
             rows.append({
                 "key": "account_2",
-                "label": self._remark2 or (f"UID {self._uid2}" if self._uid2 else "账号 2"),
+                "label": self._remark2 or "账号 2",
                 "uid": self._uid2,
                 "cookie": self._cookie2,
             })
@@ -671,8 +671,7 @@ class CHHSign(_PluginBase):
         blocks: List[str] = []
         for r in results:
             label = str(r.get("label") or "").strip() or "账号"
-            uid = str(r.get("uid") or "").strip()
-            head = f"👤 {label}" + (f"（UID {uid}）" if uid and uid not in label else "")
+            head = f"👤 {label}"
             if r.get("ok") and r.get("already"):
                 line2 = "  · 状态：今日已签到"
             elif r.get("ok"):

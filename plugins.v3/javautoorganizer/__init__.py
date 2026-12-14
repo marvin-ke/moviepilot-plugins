@@ -100,7 +100,7 @@ class JavAutoOrganizer(_PluginBase):
     plugin_name = "番号刮削与整理"
     plugin_desc = "自动识别、多源刮削、本地/115 整理入库。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavOrganizerTGBot.png"
-    plugin_version = "3.0.83"
+    plugin_version = "3.0.84"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "javautoorganizer_"
@@ -602,6 +602,22 @@ class JavAutoOrganizer(_PluginBase):
                 "auth": "bear",
                 "summary": "离线翻译词典包状态、拉取更新与查询测试",
                 "description": "支持 action=status|sync|lookup；从 JavHub translations 分支增量拉取女优/分类/片商/厂牌/标题翻译包并本地 SHA-256 校验缓存",
+            },
+            {
+                "path": "/form_schema",
+                "endpoint": self.api_form_schema,
+                "methods": ["GET"],
+                "auth": "bear",
+                "summary": "获取插件配置表单 Schema",
+                "description": "供 Vue 前端按左侧竖向菜单与右侧内容区渲染全部配置项",
+            },
+            {
+                "path": "/page_schema",
+                "endpoint": self.api_page_schema,
+                "methods": ["GET"],
+                "auth": "bear",
+                "summary": "获取插件状态页面 Schema",
+                "description": "供 Vue 前端渲染统计指标、批量任务状态与最近整理记录",
             },
         ]
 
@@ -7032,9 +7048,92 @@ class JavAutoOrganizer(_PluginBase):
         return opts
 
     # ------------------------------------------------------------------
-    # Vuetify UI Form & Detail Page
+    # Vue Federation / Vuetify UI Form & Detail Page
     # ------------------------------------------------------------------
+    @staticmethod
+    def get_render_mode() -> Tuple[str, Optional[str]]:
+        """存在 Vue 联邦入口时启用新版左侧菜单布局，否则回退传统 Vuetify 表单。"""
+        entry = os.path.join(os.path.dirname(__file__), "dist", "assets", "remoteEntry.js")
+        return ("vue", "dist/assets") if os.path.isfile(entry) else ("vuetify", None)
+
+    def api_form_schema(self):
+        nav_tabs, tab_contents, defaults = self._build_form_parts()
+        return {
+            "success": True,
+            "nav_tabs": [
+                {"value": val, "title": title, "icon": icon}
+                for val, title, icon in nav_tabs
+            ],
+            "tabs": tab_contents,
+            "defaults": defaults,
+            "config": dict(getattr(self, "_config", None) or {}),
+        }
+
+    def api_page_schema(self):
+        return {
+            "success": True,
+            "content": self._build_page_schema(),
+        }
+
     def get_form(self) -> Tuple[List[dict], Dict[str, Any]]:
+        nav_tabs, tab_contents, defaults = self._build_form_parts()
+        return [
+            {
+                "component": "VForm",
+                "content": [
+                    {
+                        "component": "VCard",
+                        "props": {"variant": "outlined", "rounded": "lg", "class": "mb-3 px-2 py-1"},
+                        "content": [
+                            {
+                                "component": "VTabs",
+                                "props": {
+                                    "model": "_tabs",
+                                    "color": "primary",
+                                    "density": "compact",
+                                    "showArrows": True,
+                                    "alignTabs": "start",
+                                },
+                                "content": [
+                                    {
+                                        "component": "VTab",
+                                        "props": {
+                                            "value": val,
+                                            "prependIcon": icon,
+                                            "rounded": "lg",
+                                            "class": "text-none px-3",
+                                            "style": "letter-spacing: normal;",
+                                        },
+                                        "text": title,
+                                    }
+                                    for val, title, icon in nav_tabs
+                                ],
+                            }
+                        ],
+                    },
+                    {
+                        "component": "VCard",
+                        "props": {"variant": "outlined", "rounded": "lg", "class": "pa-4"},
+                        "content": [
+                            {
+                                "component": "VWindow",
+                                "props": {"model": "_tabs"},
+                                "content": [
+                                    {
+                                        "component": "VWindowItem",
+                                        "props": {"value": val},
+                                        "content": tab_contents[val],
+                                    }
+                                    for val, _, _ in nav_tabs
+                                ],
+                            }
+                        ],
+                    },
+                ],
+            }
+        ], defaults
+
+    def _build_form_parts(self) -> Tuple[List[Tuple[str, str, str]], Dict[str, List[dict]], Dict[str, Any]]:
         if self._target_storage() == "local" and not bool((getattr(self, "_config", None) or {}).get("cloud115_enabled", True)):
             dir_options = [
                 "/媒体库/小姐姐/岛国AV/有码",
@@ -8211,61 +8310,7 @@ class JavAutoOrganizer(_PluginBase):
             "tgbot_tab": tgbot_tab_panel,
         }
 
-        return [
-            {
-                "component": "VForm",
-                "content": [
-                    {
-                        "component": "VCard",
-                        "props": {"variant": "outlined", "rounded": "lg", "class": "mb-3 px-2 py-1"},
-                        "content": [
-                            {
-                                "component": "VTabs",
-                                "props": {
-                                    "model": "_tabs",
-                                    "color": "primary",
-                                    "density": "compact",
-                                    "showArrows": True,
-                                    "alignTabs": "start",
-                                },
-                                "content": [
-                                    {
-                                        "component": "VTab",
-                                        "props": {
-                                            "value": val,
-                                            "prependIcon": icon,
-                                            "rounded": "lg",
-                                            "class": "text-none px-3",
-                                            "style": "letter-spacing: normal;",
-                                        },
-                                        "text": title,
-                                    }
-                                    for val, title, icon in nav_tabs
-                                ],
-                            }
-                        ],
-                    },
-                    {
-                        "component": "VCard",
-                        "props": {"variant": "outlined", "rounded": "lg", "class": "pa-4"},
-                        "content": [
-                            {
-                                "component": "VWindow",
-                                "props": {"model": "_tabs"},
-                                "content": [
-                                    {
-                                        "component": "VWindowItem",
-                                        "props": {"value": val},
-                                        "content": tab_contents[val],
-                                    }
-                                    for val, _, _ in nav_tabs
-                                ],
-                            }
-                        ],
-                    },
-                ],
-            }
-        ], {
+        defaults = {
             "_tabs": "base_tab",
             "_exp_artwork": [0],
             "_exp_mteam": [0, 1],
@@ -8406,8 +8451,12 @@ class JavAutoOrganizer(_PluginBase):
             "qb_auto_delete_enabled": True,
             "qb_auto_delete_delay": 5,
         }
+        return nav_tabs, tab_contents, defaults
 
     def get_page(self) -> List[dict]:
+        return self._build_page_schema()
+
+    def _build_page_schema(self) -> List[dict]:
         rows = self._get_history(limit=30)
         summary = self._get_history_summary()
         bt = dict(getattr(self, "_batch_retranslate_status", {}) or {})

@@ -2,13 +2,14 @@
   "JavAutoOrganizer": {
     "name": "番号刮削与整理",
     "description": "自动识别、多源刮削、本地/115 整理入库。",
-    "version": "3.0.83",
+    "version": "3.0.84",
     "icon": "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavOrganizerTGBot.png",
     "author": "marvin",
     "level": 1,
     "v3": true,
     "system_version": ">=3.0.0",
     "history": {
+      "v3.0.84": "1) 全面升级为 Vue 联邦前端编译（remoteEntry.js）：将顶部横向滚动菜单改为「左侧窄竖向菜单栏（158px）」+「右侧宽敞内容区（保持原宽度并适度拓宽弹窗至 1080px）」，所有 12 个设置分类一屏直达、无需左右翻页；2) 完整保留全部表单字段、? 悬停提示与查看数据统计面板。",
       "v3.0.83": "1) 更换全新深色磨砂玻璃光盘胶片与归档文件夹主题图标（JavOrganizerTGBot.png）。",
       "v3.0.82": "1) 精简「手动工具」全部开关名称为 4 字短标签（下载封面/同步头像/立即整理/原地重刮/重刮补缺/原地整理/下载字幕/失败补传/断点续跑/停止任务），详细说明全部收进 ? 悬停提示；2) 增大并突出 ? 图标及弹窗样式（主题色高亮背景 + 更大字号与加粗白字），悬停提示更醒目易读。",
       "v3.0.81": "1) 修复「手动工具」开关旁 ? 图标悬停弹出空白提示框的问题：将 VTooltip 的 text 从 props 移到组件顶层字段（\"text\": tip），使 Vuetify 正确渲染提示文字。",

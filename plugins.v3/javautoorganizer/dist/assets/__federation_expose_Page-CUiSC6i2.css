@@ -1,0 +1,12 @@
+
+.jav-page-shell[data-v-b6a59ae4] {
+  width: 100%;
+}
+.jav-page-footer[data-v-b6a59ae4] {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 14px;
+  margin-top: 14px;
+  border-top: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
+}

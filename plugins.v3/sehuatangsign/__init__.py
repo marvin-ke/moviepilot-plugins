@@ -42,7 +42,7 @@ class SehuatangSign(_PluginBase):
     plugin_name = "98堂签到"
     plugin_desc = "98堂每日自动签到，支持多账号与点选验证码识别。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/SehuatangSignV4.png"
-    plugin_version = "3.0.27"
+    plugin_version = "3.0.28"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "sehuatangsign_"
@@ -54,6 +54,7 @@ class SehuatangSign(_PluginBase):
         "notify",
         "tg_bot_token",
         "tg_chat_id",
+        "tg_bot_cmd_enabled",
         "cron",
         "random_delay",
         "retry",
@@ -78,6 +79,7 @@ class SehuatangSign(_PluginBase):
         self._retry_timer: Optional[threading.Timer] = getattr(self, "_retry_timer", None)
         self._retry_next_at: float = getattr(self, "_retry_next_at", 0.0)
         self._attempts_today: Optional[Dict[str, Any]] = getattr(self, "_attempts_today", None)
+        self._stop_tg_cmd_loop()
         self._stop_event = threading.Event()
         self._stopped = False
 
@@ -85,6 +87,7 @@ class SehuatangSign(_PluginBase):
         self._notify = True
         self._tg_bot_token = ""
         self._tg_chat_id = ""
+        self._tg_bot_cmd_enabled = False
         self._cron = "0 12 * * *"
         self._random_delay = 300
         self._retry = 3
@@ -104,6 +107,7 @@ class SehuatangSign(_PluginBase):
             self._notify = bool(config.get("notify", True))
             self._tg_bot_token = str(config.get("tg_bot_token") or "").strip()
             self._tg_chat_id = str(config.get("tg_chat_id") or "").strip()
+            self._tg_bot_cmd_enabled = bool(config.get("tg_bot_cmd_enabled", False))
             self._cron = str(config.get("cron") or "0 12 * * *").strip() or "0 12 * * *"
             self._random_delay = self._clamp_int(config.get("random_delay"), 300, 0, 360)
             self._retry = self._clamp_int(config.get("retry"), 3, 0, 5)
@@ -131,6 +135,9 @@ class SehuatangSign(_PluginBase):
                 ).start()
             else:
                 logger.warning("98堂签到：未配置账号 UID 与 Cookie，无法立即签到")
+
+        if self._enabled and self._tg_bot_cmd_enabled and self._tg_bot_token:
+            self._start_tg_cmd_loop()
 
     def get_state(self) -> bool:
         return self._enabled
@@ -224,6 +231,7 @@ class SehuatangSign(_PluginBase):
         self._stopped = True
         if hasattr(self, "_stop_event"):
             self._stop_event.set()
+        self._stop_tg_cmd_loop()
         self._cancel_retry()
 
     # ======================== 配置与账号 ========================
@@ -244,6 +252,7 @@ class SehuatangSign(_PluginBase):
             "notify": bool(getattr(self, "_notify", True)),
             "tg_bot_token": str(getattr(self, "_tg_bot_token", "") or ""),
             "tg_chat_id": str(getattr(self, "_tg_chat_id", "") or ""),
+            "tg_bot_cmd_enabled": bool(getattr(self, "_tg_bot_cmd_enabled", False)),
             "cron": str(getattr(self, "_cron", "0 12 * * *") or "0 12 * * *"),
             "random_delay": int(getattr(self, "_random_delay", 300)),
             "retry": int(getattr(self, "_retry", 3)),
@@ -850,3 +859,186 @@ class SehuatangSign(_PluginBase):
             logger.info("98堂 MP 默认汇总通知已投递")
         except Exception as e:
             logger.error(f"98堂汇总通知发送失败：{e}")
+
+    # ======================== 单 Bot TG 命令中控轮询 ========================
+
+    def _stop_tg_cmd_loop(self):
+        ev = getattr(self, "_tg_cmd_stop", None)
+        if ev is not None:
+            ev.set()
+        self._tg_cmd_stop = None
+
+    def _start_tg_cmd_loop(self):
+        token = str(getattr(self, "_tg_bot_token", "") or "").strip()
+        if not token:
+            return
+        allowed_chat = str(getattr(self, "_tg_chat_id", "") or "").strip()
+        stop_ev = threading.Event()
+        self._tg_cmd_stop = stop_ev
+        threading.Thread(
+            target=self._tg_cmd_loop,
+            args=(stop_ev, token, allowed_chat),
+            name="SehuatangSign-TGBot",
+            daemon=True,
+        ).start()
+
+    def _tg_api(
+        self,
+        token: str,
+        method: str,
+        payload: Optional[Dict[str, Any]] = None,
+        timeout: int = 15,
+    ) -> Optional[Dict[str, Any]]:
+        proxy = self._resolve_proxy()
+        proxies = {"http": proxy, "https": proxy} if proxy else None
+        resp = requests.post(
+            f"https://api.telegram.org/bot{token}/{method}",
+            json=payload or {},
+            proxies=proxies,
+            timeout=timeout,
+        )
+        if resp.status_code == 409:
+            raise RuntimeError("409 Conflict：同一 Bot Token 正在被其他实例/插件轮询")
+        resp.raise_for_status()
+        data = resp.json()
+        return data if isinstance(data, dict) and data.get("ok") else None
+
+    def _tg_send_reply(
+        self,
+        token: str,
+        chat_id: str,
+        text: str,
+        reply_markup: Optional[Dict[str, Any]] = None,
+    ):
+        payload: Dict[str, Any] = {"chat_id": chat_id, "text": text}
+        if reply_markup:
+            payload["reply_markup"] = reply_markup
+        try:
+            self._tg_api(token, "sendMessage", payload, timeout=15)
+        except Exception as e:
+            logger.warning(f"98堂 TG 命令回复失败：{e}")
+
+    def _dispatch_tg_command(self, token: str, chat_id: str, raw_cmd: str):
+        cmd = str(raw_cmd or "").strip().split()[0].split("@")[0].lower()
+        if cmd in ("/98_sign", "98_sign"):
+            self._tg_send_reply(token, chat_id, "⏳ 已收到指令，正在执行【98堂签到】...")
+            threading.Thread(
+                target=self._sign_job,
+                kwargs={"manual": True},
+                name="SehuatangSign-TGCmd",
+                daemon=True,
+            ).start()
+            return
+        if cmd in ("/yd_sign", "yd_sign", "/dian115_sign", "dian115_sign"):
+            self._tg_send_reply(token, chat_id, "⏳ 已收到指令，正在触发【影颠签到】...")
+            eventmanager.send_event(EventType.PluginAction, {"action": "dian115_sign"})
+            return
+        if cmd in ("/chh_sign", "chh_sign"):
+            self._tg_send_reply(token, chat_id, "⏳ 已收到指令，正在触发【CHH签到】...")
+            eventmanager.send_event(EventType.PluginAction, {"action": "chh_sign"})
+            return
+        if cmd in ("/sign_all", "sign_all"):
+            self._tg_send_reply(token, chat_id, "⏳ 已收到【一键全签】指令，正在同时触发 98堂、影颠、CHH 签到...")
+            threading.Thread(
+                target=self._sign_job,
+                kwargs={"manual": True},
+                name="SehuatangSign-TGCmdAll",
+                daemon=True,
+            ).start()
+            eventmanager.send_event(EventType.PluginAction, {"action": "dian115_sign"})
+            eventmanager.send_event(EventType.PluginAction, {"action": "chh_sign"})
+            return
+        if cmd in ("/sign_help", "sign_help", "/help", "help", "/start", "start"):
+            keyboard = {
+                "inline_keyboard": [
+                    [{"text": "🚀 一键全签（全部 3 个）", "callback_data": "/sign_all"}],
+                    [
+                        {"text": "🌺 98堂签到", "callback_data": "/98_sign"},
+                        {"text": "🎬 影颠签到", "callback_data": "/yd_sign"},
+                        {"text": "🔥 CHH签到", "callback_data": "/chh_sign"},
+                    ],
+                ]
+            }
+            self._tg_send_reply(
+                token,
+                chat_id,
+                "🤖 签到机器人总控菜单\n"
+                "────────────────\n"
+                "/sign_all  一键全签（98堂 + 影颠 + CHH）\n"
+                "/98_sign   立即执行 98堂签到\n"
+                "/yd_sign   立即执行 影颠签到\n"
+                "/chh_sign  立即执行 CHH签到\n"
+                "/sign_help 显示本菜单与快捷按钮",
+                reply_markup=keyboard,
+            )
+
+    def _tg_cmd_loop(self, stop_ev: threading.Event, token: str, allowed_chat: str):
+        commands = [
+            {"command": "sign_all", "description": "一键全签（98堂 + 影颠 + CHH）"},
+            {"command": "98_sign", "description": "立即执行 98堂签到"},
+            {"command": "yd_sign", "description": "立即执行 影颠签到"},
+            {"command": "chh_sign", "description": "立即执行 CHH签到"},
+            {"command": "sign_help", "description": "查看签到命令与快捷按钮"},
+        ]
+        try:
+            self._tg_api(token, "setMyCommands", {"commands": commands}, timeout=15)
+            logger.info("98堂 TG 机器人命令总控已启动（/sign_all, /98_sign, /yd_sign, /chh_sign）")
+        except Exception as e:
+            logger.warning(f"98堂 TG 机器人注册菜单失败（将继续尝试监听命令）：{e}")
+
+        offset = 0
+        backoff = 3
+        while not stop_ev.is_set() and not self._stopped:
+            try:
+                data = self._tg_api(
+                    token,
+                    "getUpdates",
+                    {
+                        "offset": offset,
+                        "timeout": 25,
+                        "allowed_updates": ["message", "callback_query"],
+                    },
+                    timeout=35,
+                )
+                backoff = 3
+                updates = (data or {}).get("result") or []
+                for upd in updates:
+                    if not isinstance(upd, dict):
+                        continue
+                    uid_num = upd.get("update_id")
+                    if isinstance(uid_num, int):
+                        offset = max(offset, uid_num + 1)
+
+                    cb = upd.get("callback_query")
+                    if isinstance(cb, dict):
+                        cb_id = cb.get("id")
+                        msg = cb.get("message") or {}
+                        cid = str((msg.get("chat") or {}).get("id") or "")
+                        text = str(cb.get("data") or "").strip()
+                        if allowed_chat and cid != allowed_chat:
+                            continue
+                        if cb_id:
+                            try:
+                                self._tg_api(token, "answerCallbackQuery", {"callback_query_id": cb_id}, timeout=10)
+                            except Exception:
+                                pass
+                        if cid and text:
+                            self._dispatch_tg_command(token, cid, text)
+                        continue
+
+                    msg = upd.get("message")
+                    if isinstance(msg, dict):
+                        cid = str((msg.get("chat") or {}).get("id") or "")
+                        text = str(msg.get("text") or "").strip()
+                        if not text.startswith("/"):
+                            continue
+                        if allowed_chat and cid != allowed_chat:
+                            continue
+                        if cid:
+                            self._dispatch_tg_command(token, cid, text)
+            except Exception as e:
+                if stop_ev.is_set() or self._stopped:
+                    break
+                logger.warning(f"98堂 TG 命令轮询异常（{backoff}s 后重试）：{e}")
+                stop_ev.wait(backoff)
+                backoff = min(60, backoff * 2)

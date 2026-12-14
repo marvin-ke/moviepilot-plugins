@@ -14,6 +14,7 @@ export const DEFAULT_CONFIG: PluginConfig = {
   notify: true,
   tg_bot_token: '',
   tg_chat_id: '',
+  tg_bot_cmd_enabled: false,
   cron: '0 12 * * *',
   random_delay: 300,
   retry: 3,

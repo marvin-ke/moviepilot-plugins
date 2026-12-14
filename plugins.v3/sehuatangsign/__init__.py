@@ -1,0 +1,685 @@
+import os
+import re
+import threading
+import time
+from datetime import datetime
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Tuple
+from urllib.parse import urljoin
+from zoneinfo import ZoneInfo
+
+import requests
+from fastapi import Body
+
+from app.core.config import get_runtime_setting
+from app.log import logger
+from app.plugins import _PluginBase
+from app.schemas.types import NotificationType
+
+from . import checkin, sehuatang
+
+
+TZ = ZoneInfo("Asia/Shanghai")
+
+
+def _now_tz() -> datetime:
+    return datetime.now(TZ)
+
+
+class SehuatangSign(_PluginBase):
+    """
+    98堂（色花堂）每日自动签到插件
+    """
+
+    plugin_name = "98堂签到"
+    plugin_desc = "98堂每日自动签到 · 支持多账号 UID/Cookie · 点选验证码自动识别 · 失败按间隔自动重试 · 两页工作台"
+    plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/SehuatangSign.png"
+    plugin_version = "1.0.0"
+    plugin_author = "marvin"
+    author_url = "https://github.com/marvin-ke"
+    plugin_config_prefix = "sehuatangsign_"
+    plugin_order = 0
+    auth_level = 2
+
+    CONFIG_KEYS = (
+        "enabled",
+        "notify",
+        "cron",
+        "retry",
+        "retry_interval",
+        "remark",
+        "uid",
+        "cookie",
+        "remark2",
+        "uid2",
+        "cookie2",
+        "proxy",
+        "use_system_proxy",
+    )
+
+    RETRY_DATA_KEY = "sht_attempts_today"
+    DATA_CACHE_KEY = "sht_accounts_cache"
+    DATA_RECORDS_KEY = "sht_records"
+
+    def init_plugin(self, config: dict = None):
+        self._sign_lock = getattr(self, "_sign_lock", None) or threading.Lock()
+        self._retry_lock = getattr(self, "_retry_lock", None) or threading.Lock()
+        self._retry_timer: Optional[threading.Timer] = getattr(self, "_retry_timer", None)
+        self._retry_next_at: float = getattr(self, "_retry_next_at", 0.0)
+        self._attempts_today: Optional[Dict[str, Any]] = getattr(self, "_attempts_today", None)
+        self._stopped = False
+
+        self._enabled = False
+        self._notify = True
+        self._cron = "43 9 * * *"
+        self._retry = 2
+        self._retry_interval = 10
+        self._remark = ""
+        self._uid = ""
+        self._cookie = ""
+        self._remark2 = ""
+        self._uid2 = ""
+        self._cookie2 = ""
+        self._proxy = ""
+        self._use_system_proxy = True
+        self._run_once = False
+
+        if config:
+            self._enabled = bool(config.get("enabled", False))
+            self._notify = bool(config.get("notify", True))
+            self._cron = str(config.get("cron") or "43 9 * * *").strip() or "43 9 * * *"
+            self._retry = self._clamp_int(config.get("retry"), 2, 0, 5)
+            self._retry_interval = self._clamp_int(config.get("retry_interval"), 10, 1, 240)
+            self._remark = str(config.get("remark") or "").strip()
+            self._uid = str(config.get("uid") or "").strip()
+            self._cookie = str(config.get("cookie") or "").strip()
+            self._remark2 = str(config.get("remark2") or "").strip()
+            self._uid2 = str(config.get("uid2") or "").strip()
+            self._cookie2 = str(config.get("cookie2") or "").strip()
+            self._proxy = str(config.get("proxy") or "").strip()
+            self._use_system_proxy = bool(config.get("use_system_proxy", True))
+            self._run_once = bool(config.get("run_once", False))
+
+        self._accounts = self._build_accounts()
+
+        if self._run_once:
+            self._run_once = False
+            self.__update_config()
+            if self._accounts:
+                threading.Thread(
+                    target=self._sign_job,
+                    kwargs={"manual": True},
+                    daemon=True,
+                ).start()
+            else:
+                logger.warning("98堂签到：未配置账号 UID 与 Cookie，无法立即签到")
+
+    def get_state(self) -> bool:
+        return self._enabled
+
+    @staticmethod
+    def get_command() -> List[Dict[str, Any]]:
+        return []
+
+    def get_api(self) -> List[Dict[str, Any]]:
+        return [
+            {
+                "path": "/workbench",
+                "endpoint": self._api_workbench,
+                "methods": ["GET"],
+                "auth": "bear",
+                "summary": "获取 98堂签到只读工作台快照",
+            },
+            {
+                "path": "/config",
+                "endpoint": self._api_config,
+                "methods": ["GET"],
+                "auth": "bear",
+                "summary": "获取 98堂签到当前配置",
+            },
+            {
+                "path": "/config",
+                "endpoint": self._api_save_config,
+                "methods": ["POST"],
+                "auth": "bear",
+                "summary": "保存 98堂签到配置并热重载",
+            },
+            {
+                "path": "/signin",
+                "endpoint": self._api_signin,
+                "methods": ["POST"],
+                "auth": "bear",
+                "summary": "立即触发一次 98堂签到",
+            },
+        ]
+
+    @staticmethod
+    def get_render_mode() -> Tuple[str, str]:
+        return "vue", "dist/assets"
+
+    def get_form(self) -> Tuple[List[dict], Dict[str, Any]]:
+        return [], self._current_config()
+
+    def get_page(self) -> List[dict]:
+        return []
+
+    def get_service(self) -> List[Dict[str, Any]]:
+        if self._enabled and self._cron:
+            try:
+                from apscheduler.triggers.cron import CronTrigger
+                return [
+                    {
+                        "id": "SehuatangSign",
+                        "name": "98堂每日自动签到",
+                        "trigger": CronTrigger.from_crontab(self._cron),
+                        "func": self._sign_job,
+                        "kwargs": {},
+                    }
+                ]
+            except Exception as e:
+                logger.error(f"98堂签到 Cron 表达式无效 ({self._cron})：{e}")
+        return []
+
+    def stop_service(self):
+        self._stopped = True
+        self._cancel_retry()
+
+    # ======================== 配置与账号 ========================
+
+    @staticmethod
+    def _clamp_int(value: Any, default: int, lo: int, hi: int) -> int:
+        if isinstance(value, bool):
+            return default
+        try:
+            n = int(str(value).strip())
+        except Exception:
+            return default
+        return max(lo, min(hi, n))
+
+    def _current_config(self) -> Dict[str, Any]:
+        return {
+            "enabled": bool(getattr(self, "_enabled", False)),
+            "notify": bool(getattr(self, "_notify", True)),
+            "cron": str(getattr(self, "_cron", "43 9 * * *") or "43 9 * * *"),
+            "retry": int(getattr(self, "_retry", 2)),
+            "retry_interval": int(getattr(self, "_retry_interval", 10)),
+            "remark": str(getattr(self, "_remark", "") or ""),
+            "uid": str(getattr(self, "_uid", "") or ""),
+            "cookie": str(getattr(self, "_cookie", "") or ""),
+            "remark2": str(getattr(self, "_remark2", "") or ""),
+            "uid2": str(getattr(self, "_uid2", "") or ""),
+            "cookie2": str(getattr(self, "_cookie2", "") or ""),
+            "proxy": str(getattr(self, "_proxy", "") or ""),
+            "use_system_proxy": bool(getattr(self, "_use_system_proxy", True)),
+            "run_once": False,
+        }
+
+    def __update_config(self):
+        self.update_config(self._current_config())
+
+    def _build_accounts(self) -> List[Dict[str, str]]:
+        rows: List[Dict[str, str]] = []
+        if self._uid or self._cookie:
+            rows.append({
+                "key": "account_1",
+                "label": self._remark or f"UID {self._uid}" if self._uid else "账号 1",
+                "uid": self._uid,
+                "cookie": self._cookie,
+            })
+        if self._uid2 or self._cookie2:
+            rows.append({
+                "key": "account_2",
+                "label": self._remark2 or f"UID {self._uid2}" if self._uid2 else "账号 2",
+                "uid": self._uid2,
+                "cookie": self._cookie2,
+            })
+        return rows
+
+    # ======================== 工作台 & 配置 API ========================
+
+    def _api_config(self) -> Dict[str, Any]:
+        return {"success": True, "data": self._current_config()}
+
+    def _api_save_config(self, payload: Dict[str, Any] = Body(...)) -> Dict[str, Any]:
+        if not isinstance(payload, dict):
+            return {"success": False, "message": "配置格式无效"}
+        cfg = self._current_config()
+        for key in self.CONFIG_KEYS:
+            if key in payload:
+                cfg[key] = payload[key]
+        cfg["run_once"] = bool(payload.get("run_once", False))
+        try:
+            self.update_config(cfg)
+            self.init_plugin(cfg)
+            return {
+                "success": True,
+                "message": "配置已保存",
+                "data": self._current_config(),
+            }
+        except Exception as e:
+            logger.error(f"98堂签到保存配置失败：{e}")
+            return {"success": False, "message": f"保存失败：{e}"}
+
+    def _api_signin(self) -> Dict[str, Any]:
+        if not self._accounts:
+            return {"success": False, "message": "请先配置至少一个账号的 UID 和 Cookie"}
+        if self._sign_lock.locked():
+            return {"success": False, "message": "已有签到任务正在运行，请稍后刷新状态"}
+        threading.Thread(target=self._sign_job, kwargs={"manual": True}, daemon=True).start()
+        return {"success": True, "message": "已触发立即签到，请稍后刷新状态"}
+
+    def _api_workbench(self) -> Dict[str, Any]:
+        now = _now_tz()
+        today_str = now.strftime("%Y-%m-%d")
+        cache_map = self.get_data(self.DATA_CACHE_KEY)
+        if not isinstance(cache_map, dict):
+            cache_map = {}
+        raw_recs = self.get_data(self.DATA_RECORDS_KEY)
+        records = [r for r in raw_recs if isinstance(r, dict)] if isinstance(raw_recs, list) else []
+        records.sort(key=lambda r: (str(r.get("date") or ""), str(r.get("time") or "")), reverse=True)
+
+        accounts_snap: List[Dict[str, Any]] = []
+        for acct in getattr(self, "_accounts", []):
+            akey = acct["key"]
+            ac_cache = cache_map.get(akey)
+            if not isinstance(ac_cache, dict):
+                ac_cache = {}
+            ac_recs = [r for r in records if str(r.get("account_key") or "") == akey]
+            accounts_snap.append({
+                "key": akey,
+                "label": acct["label"],
+                "uid": acct["uid"],
+                "configured": bool(acct["uid"] and acct["cookie"]),
+                "account": {
+                    "uid": acct["uid"] or ac_cache.get("uid") or "",
+                    "total": ac_cache.get("total"),
+                    "money": ac_cache.get("money"),
+                    "days": ac_cache.get("days"),
+                    "reward_total": ac_cache.get("reward_total"),
+                    "last_signin_date": ac_cache.get("last_signin_date"),
+                },
+                "records": ac_recs,
+            })
+
+        return {
+            "records": records,
+            "accounts": accounts_snap,
+            "enabled": bool(self._enabled),
+            "cron": self._cron,
+            "today": today_str,
+            "configured": any(bool(a["uid"] and a["cookie"]) for a in getattr(self, "_accounts", [])),
+            "running": self._sign_lock.locked(),
+            "updated_at": now.strftime("%Y-%m-%d %H:%M:%S"),
+            "retry": self._retry_snapshot(),
+        }
+
+    def _retry_snapshot(self) -> Dict[str, Any]:
+        next_at = None
+        if self._retry_next_at > time.time():
+            next_at = datetime.fromtimestamp(self._retry_next_at, TZ).strftime("%Y-%m-%d %H:%M")
+        return {
+            "count": self._retry,
+            "interval": self._retry_interval,
+            "budget": self._retry + 1,
+            "attempts": self._attempts(),
+            "next_at": next_at,
+        }
+
+    # ======================== Cookie & 网络 ========================
+
+    @staticmethod
+    def _parse_cookie(value: str) -> List[Dict[str, Any]]:
+        if not isinstance(value, str) or not value.strip() or len(value) > 16384:
+            raise ValueError("Cookie 格式无效或为空")
+        cookies: List[Dict[str, Any]] = []
+        for part in value.split(";"):
+            part = part.strip()
+            if not part:
+                continue
+            name, sep, cookie_val = part.partition("=")
+            name, cookie_val = name.strip(), cookie_val.strip()
+            if (
+                not sep
+                or not re.fullmatch(r"[!#$%&'*+\-.^_`|~0-9A-Za-z]+", name)
+                or not cookie_val
+                or any(ch in cookie_val for ch in "\r\n;")
+            ):
+                raise ValueError("Cookie 包含非法字符或格式不正确")
+            cookies.append({
+                "name": name,
+                "value": cookie_val,
+                "domain": ".sehuatang.org",
+                "path": "/",
+                "secure": True,
+                "httpOnly": False,
+            })
+        names = {c["name"] for c in cookies}
+        if not any(n.endswith("_auth") and n[:-5] + "_saltkey" in names for n in names):
+            raise ValueError("Cookie 缺少完整登录凭证（需包含 *_auth 与 *_saltkey）")
+        return cookies
+
+    def _resolve_proxy(self) -> Optional[str]:
+        if self._use_system_proxy:
+            return str(get_runtime_setting("PROXY_HOST") or "").strip() or None
+        return self._proxy or None
+
+    @staticmethod
+    def _http_precheck(candidate: dict, expected_uid: str, proxy: Optional[str]) -> Dict[str, Any]:
+        """用 requests 预检查当前积分与金钱；若遇 Cloudflare 挑战则返回空，由浏览器 worker 接管。"""
+        info: Dict[str, Any] = {}
+        try:
+            sess = requests.Session()
+            for c in candidate.get("cookies") or []:
+                sess.cookies.set(c["name"], c["value"], domain=c["domain"], path=c.get("path") or "/")
+            headers = {
+                "User-Agent": (
+                    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
+                    "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+                ),
+            }
+            proxies = {"http": proxy, "https": proxy} if proxy else None
+            origin = sehuatang.origin_for_cookies(candidate.get("cookies") or [])
+            resp = sess.get(
+                urljoin(origin, "home.php?mod=spacecp&ac=credit&op=base"),
+                headers=headers,
+                proxies=proxies,
+                timeout=20,
+            )
+            if resp.status_code == 200:
+                parsed = sehuatang.parse_page(resp.content)
+                if parsed.get("logged_in") and (not expected_uid or parsed.get("uid") == str(expected_uid)):
+                    info["total"] = parsed.get("total")
+                    info["money"] = parsed.get("money")
+        except Exception:
+            pass
+        return info
+
+    # ======================== 定时任务 & 重试 ========================
+
+    def _attempts(self) -> int:
+        today = _now_tz().strftime("%Y-%m-%d")
+        state = self._attempts_today
+        if not isinstance(state, dict) or state.get("date") != today:
+            stored = self.get_data(self.RETRY_DATA_KEY)
+            count = 0
+            if isinstance(stored, dict) and stored.get("date") == today:
+                count = self._clamp_int(stored.get("count"), 0, 0, 99)
+            state = {"date": today, "count": count}
+            self._attempts_today = state
+        return int(state["count"])
+
+    def _bump_attempts(self) -> int:
+        today = _now_tz().strftime("%Y-%m-%d")
+        count = self._attempts() + 1
+        state = {"date": today, "count": count}
+        self._attempts_today = state
+        self.save_data(self.RETRY_DATA_KEY, state)
+        return count
+
+    def _reset_attempts(self):
+        today = _now_tz().strftime("%Y-%m-%d")
+        state = {"date": today, "count": 0}
+        self._attempts_today = state
+        self.save_data(self.RETRY_DATA_KEY, state)
+
+    def _cancel_retry(self):
+        with self._retry_lock:
+            if self._retry_timer is not None:
+                self._retry_timer.cancel()
+                self._retry_timer = None
+            self._retry_next_at = 0.0
+
+    def _schedule_retry(self, attempt: int, msg: str) -> bool:
+        if self._stopped or self._retry <= 0 or attempt >= self._retry + 1:
+            return False
+        delay = self._retry_interval * 60
+        with self._retry_lock:
+            if self._retry_timer is not None:
+                self._retry_timer.cancel()
+            self._retry_next_at = time.time() + delay
+            timer = threading.Timer(delay, self._sign_job, kwargs={"retrying": True})
+            timer.daemon = True
+            self._retry_timer = timer
+            timer.start()
+        logger.warning(f"98堂签到失败（{msg}），将在 {self._retry_interval} 分钟后第 {attempt + 1}/{self._retry + 1} 次重试")
+        return True
+
+    def _sign_job(self, manual: bool = False, retrying: bool = False):
+        if self._stopped:
+            return
+        if not self._accounts:
+            logger.warning("98堂签到：未配置任何账号，跳过执行")
+            return
+        if not manual and not self._enabled:
+            return
+        if not self._sign_lock.acquire(blocking=False):
+            logger.info("98堂签到：已有签到任务在运行，跳过本次触发")
+            return
+        try:
+            self._sign_attempt(manual=manual, retrying=retrying)
+        finally:
+            self._sign_lock.release()
+
+    def _sign_attempt(self, manual: bool, retrying: bool) -> None:
+        budget = self._retry + 1
+        if not retrying:
+            self._cancel_retry()
+            if manual:
+                self._reset_attempts()
+        attempts = self._attempts()
+        if attempts >= budget:
+            logger.info(f"98堂今日尝试已达 {attempts} 次上限，不再重试")
+            return
+        attempt = self._bump_attempts()
+        trigger = "手动" if manual else ("重试" if retrying else "定时")
+        logger.info(f"98堂自动签到开始（{trigger}，当日第 {attempt}/{budget} 次，共 {len(self._accounts)} 个账号）")
+
+        proxy = self._resolve_proxy()
+        results: List[Dict[str, Any]] = []
+        any_failed = False
+
+        for acct in self._accounts:
+            if self._stopped:
+                break
+            res = self._run_single_account(acct, proxy)
+            results.append(res)
+            if not res.get("ok"):
+                any_failed = True
+
+        if any_failed and not all(r.get("fatal") for r in results if not r.get("ok")):
+            fail_msg = next((r.get("msg") for r in results if not r.get("ok")), "未知错误")
+            if self._schedule_retry(attempt, str(fail_msg)):
+                return
+
+        if not any_failed:
+            self._reset_attempts()
+
+        if self._notify and results:
+            self._send_combined_notify(results)
+
+    def _run_single_account(self, acct: Dict[str, str], proxy: Optional[str]) -> Dict[str, Any]:
+        now = _now_tz()
+        today = now.strftime("%Y-%m-%d")
+        now_time = now.strftime("%H:%M:%S")
+        key = acct["key"]
+        label = acct["label"]
+        uid = acct["uid"]
+        cookie_str = acct["cookie"]
+
+        if not uid or not uid.isdigit():
+            res = {
+                "account_key": key,
+                "label": label,
+                "uid": uid,
+                "ok": False,
+                "fatal": True,
+                "already": False,
+                "date": today,
+                "time": now_time,
+                "msg": "数字 UID 未填写或格式无效",
+            }
+            self._append_record(res)
+            return res
+
+        try:
+            cookies = self._parse_cookie(cookie_str)
+        except Exception as exc:
+            res = {
+                "account_key": key,
+                "label": label,
+                "uid": uid,
+                "ok": False,
+                "fatal": True,
+                "already": False,
+                "date": today,
+                "time": now_time,
+                "msg": str(exc),
+            }
+            self._append_record(res)
+            return res
+
+        candidate = {
+            "label": label,
+            "updated_at": now.isoformat(),
+            "cookies": cookies,
+        }
+
+        pre = self._http_precheck(candidate, uid, proxy)
+        try:
+            addition = checkin.run_worker(
+                candidate,
+                uid,
+                proxy,
+                should_stop=lambda: self._stopped,
+                timeout=180,
+                read_only=False,
+            )
+        except Exception as exc:
+            err = str(exc) or type(exc).__name__
+            logger.error(f"98堂账号 [{label}] 签到执行异常：{err}")
+            res = {
+                "account_key": key,
+                "label": label,
+                "uid": uid,
+                "ok": False,
+                "already": False,
+                "date": today,
+                "time": now_time,
+                "msg": err,
+            }
+            self._append_record(res)
+            return res
+
+        status = str(addition.get("checkin_status") or "failed")
+        confirmed = bool(addition.get("checkin_confirmed"))
+        already = status == "already_signed"
+        award = addition.get("checkin_reward_amount")
+        if award is None and isinstance(addition.get("checkin_money_change"), int) and addition["checkin_money_change"] > 0:
+            award = addition["checkin_money_change"]
+        money_after = addition.get("checkin_money_after")
+        if money_after is None:
+            money_after = pre.get("money")
+        days = addition.get("checkin_days")
+        reward_total = addition.get("checkin_reward_total")
+
+        if confirmed:
+            if already:
+                msg = "今日已签到"
+            elif award is not None:
+                msg = f"签到成功（+{award} 金钱）"
+            else:
+                msg = "站点已确认签到"
+        else:
+            msg = str(addition.get("checkin_evidence") or addition.get("checkin_error_type") or "签到失败")
+
+        res = {
+            "account_key": key,
+            "label": label,
+            "uid": uid,
+            "ok": confirmed,
+            "already": already,
+            "award": award,
+            "balance": money_after,
+            "total": pre.get("total"),
+            "days": days,
+            "reward_total": reward_total,
+            "date": today,
+            "time": now_time,
+            "msg": msg,
+        }
+
+        self._save_account_cache(key, {
+            "uid": uid,
+            "total": pre.get("total"),
+            "money": money_after,
+            "days": days,
+            "reward_total": reward_total,
+            "last_signin_date": today if confirmed else None,
+        })
+        self._append_record(res)
+        logger.info(f"98堂账号 [{label}]：{msg}")
+        return res
+
+    # ======================== 存储与通知 ========================
+
+    def _save_account_cache(self, key: str, patch: Dict[str, Any]):
+        cache_map = self.get_data(self.DATA_CACHE_KEY)
+        cache_map = dict(cache_map) if isinstance(cache_map, dict) else {}
+        prev = dict(cache_map.get(key) or {}) if isinstance(cache_map.get(key), dict) else {}
+        for k, v in patch.items():
+            if v is not None:
+                prev[k] = v
+        cache_map[key] = prev
+        self.save_data(self.DATA_CACHE_KEY, cache_map)
+
+    def _append_record(self, res: Dict[str, Any]):
+        recs = self.get_data(self.DATA_RECORDS_KEY)
+        recs = [r for r in recs if isinstance(r, dict)] if isinstance(recs, list) else []
+        key = str(res.get("account_key") or "")
+        day = str(res.get("date") or "")
+        recs = [
+            r for r in recs
+            if not (str(r.get("account_key") or "") == key and str(r.get("date") or "") == day)
+        ]
+        recs.insert(0, {
+            "account_key": key,
+            "label": res.get("label") or "",
+            "uid": res.get("uid") or "",
+            "date": day,
+            "time": res.get("time") or "",
+            "success": bool(res.get("ok")),
+            "already": bool(res.get("already")),
+            "award": res.get("award"),
+            "balance": res.get("balance"),
+            "days": res.get("days"),
+            "message": res.get("msg") or "",
+        })
+        self.save_data(self.DATA_RECORDS_KEY, recs[:300])
+
+    def _send_combined_notify(self, results: List[Dict[str, Any]]):
+        today = next((r.get("date") for r in results if r.get("date")), None) or _now_tz().strftime("%Y-%m-%d")
+        now_str = _now_tz().strftime("%Y-%m-%d %H:%M:%S")
+        title = f"🌹 98堂签到汇总（{today}）"
+        blocks: List[str] = []
+        for r in results:
+            label = str(r.get("label") or "").strip() or "账号"
+            uid = str(r.get("uid") or "").strip()
+            head = f"👤 {label}" + (f"（UID {uid}）" if uid else "")
+            if r.get("ok") and r.get("already"):
+                line2 = "✅ 签到：今日已签到"
+            elif r.get("ok"):
+                award = r.get("award")
+                line2 = f"✅ 签到：成功（+{award} 金钱）" if award is not None else "✅ 签到：成功"
+            else:
+                line2 = f"❌ 签到失败：{r.get('msg') or '未知'}"
+            bal = r.get("balance")
+            days = r.get("days")
+            bal_str = str(bal) if bal is not None else "—"
+            days_str = f"{days} 天" if days is not None else "—"
+            line3 = f"💰 金钱：{bal_str} · 累计签到 {days_str}"
+            blocks.append("\n".join([head, line2, line3]))
+        text = "\n\n".join(blocks) + f"\n\n⏱ {now_str}"
+        try:
+            self.post_message(mtype=NotificationType.Plugin, title=title, text=text)
+        except Exception as e:
+            logger.error(f"98堂汇总通知发送失败：{e}")

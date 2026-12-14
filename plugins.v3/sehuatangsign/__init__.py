@@ -41,7 +41,7 @@ class SehuatangSign(_PluginBase):
     plugin_name = "98堂签到"
     plugin_desc = "98堂每日自动签到，支持多账号与点选验证码识别。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/SehuatangSignV4.png"
-    plugin_version = "3.0.20"
+    plugin_version = "3.0.21"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "sehuatangsign_"
@@ -579,6 +579,14 @@ class SehuatangSign(_PluginBase):
         }
 
         pre = self._http_precheck(candidate, uid, proxy)
+        beijing_day = datetime.now(TZ).date().isoformat()
+        attempt_no = max(1, min(5, int(self._attempts() or 0) + 1))
+        retry_permit = {
+            "day": beijing_day,
+            "uid": str(uid),
+            "id": f"sht-{uid}-{beijing_day}-{attempt_no}",
+            "number": attempt_no,
+        }
         try:
             addition = checkin.run_worker(
                 candidate,
@@ -587,6 +595,7 @@ class SehuatangSign(_PluginBase):
                 should_stop=lambda: self._stopped,
                 timeout=180,
                 read_only=False,
+                retry_permit=retry_permit,
             )
         except Exception as exc:
             err = str(exc) or type(exc).__name__
@@ -628,7 +637,8 @@ class SehuatangSign(_PluginBase):
             evidence = str(addition.get("checkin_evidence") or "").strip()
             stage = str(addition.get("checkin_error_stage") or "").strip()
             err_type = str(addition.get("checkin_error_type") or "").strip()
-            detail_parts = [p for p in (stage, err_type) if p]
+            err_detail = str(addition.get("checkin_error_detail") or "").strip()
+            detail_parts = [p for p in (stage, err_type, err_detail) if p]
             if reason:
                 msg = f"{reason}（{', '.join(detail_parts)}）" if detail_parts else reason
             else:

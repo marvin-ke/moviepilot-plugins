@@ -4,7 +4,7 @@
     v-bind="boundProps"
     v-on="modelEvents"
   >
-    <template v-if="resolvedText && !isTooltipComponent">{{ resolvedText }}</template>
+    <template v-if="resolvedText">{{ resolvedText }}</template>
     <template v-if="Array.isArray(node.content)">
       <SchemaNode
         v-for="(child, idx) in node.content"
@@ -22,6 +22,7 @@
     :storage="String(form.cloud115_storage || form.target_storage || '')"
     :initial-path="String(form[modelKey] || '/')"
     :title="String(node?.props?.label || '选择网盘目录')"
+    :allow-local="modelKey === 'manual_rescrape_dir' || modelKey === 'dup_move_dir'"
     @select="onDirSelected"
   />
 </template>
@@ -38,6 +39,7 @@ const CLOUD_DIR_MODELS = new Set([
   'cloud115_watch_dirs',
   'batch_offline_target_dir',
   'clean_junk_dir',
+  'manual_rescrape_dir',
 ])
 
 function evalTemplate(value, model) {
@@ -142,9 +144,7 @@ const boundProps = computed(() => {
 
   if (isTooltipComponent.value) {
     if (raw.zIndex === undefined) raw.zIndex = 9999
-    if (resolvedText.value && raw.text === undefined) {
-      raw.text = resolvedText.value
-    }
+    delete raw.text
   }
 
   if (modelKey.value) {
@@ -171,8 +171,19 @@ const modelEvents = computed(() => {
 })
 
 function onDirSelected(path) {
-  if (modelKey.value) {
-    props.form[modelKey.value] = path
+  const key = modelKey.value
+  if (!key) return
+  if (key === 'manual_rescrape_dir') {
+    const existing = String(props.form[key] || '')
+      .split(/\r?\n/)
+      .map((s) => s.trim())
+      .filter(Boolean)
+    if (!existing.includes(path)) {
+      existing.push(path)
+    }
+    props.form[key] = existing.join('\n')
+    return
   }
+  props.form[key] = path
 }
 </script>

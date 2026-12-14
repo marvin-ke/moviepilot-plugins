@@ -8,7 +8,27 @@
             <span>{{ title || '选择网盘目录' }}</span>
             <span v-if="activeStorage" class="jav-dir-badge">{{ activeStorage }}</span>
           </div>
-          <v-btn icon="mdi-close" size="small" variant="text" @click="close" />
+          <div class="d-flex align-center ga-2">
+            <div v-if="allowLocal" class="jav-storage-switch">
+              <button
+                type="button"
+                class="jav-storage-btn"
+                :class="{ 'is-active': selectedStorage !== 'local' }"
+                @click="switchStorage(props.storage || '')"
+              >
+                115网盘
+              </button>
+              <button
+                type="button"
+                class="jav-storage-btn"
+                :class="{ 'is-active': selectedStorage === 'local' }"
+                @click="switchStorage('local')"
+              >
+                本地存储
+              </button>
+            </div>
+            <v-btn icon="mdi-close" size="small" variant="text" @click="close" />
+          </div>
         </div>
 
         <!-- 面包屑 + 搜索 -->
@@ -129,12 +149,17 @@ const props = defineProps({
     type: String,
     default: '',
   },
+  allowLocal: {
+    type: Boolean,
+    default: false,
+  },
 })
 
 const emit = defineEmits(['update:modelValue', 'select'])
 
 const currentPath = ref('/')
 const activeStorage = ref('')
+const selectedStorage = ref('')
 const dirs = ref([])
 const loading = ref(false)
 const errorMsg = ref('')
@@ -169,7 +194,7 @@ async function navigateTo(path) {
     const res = await props.api.get('plugin/JavAutoOrganizer/list_115_dirs', {
       params: {
         path: normalized,
-        storage: props.storage || '',
+        storage: selectedStorage.value || '',
       },
     })
     if (!res?.success) {
@@ -202,11 +227,17 @@ function close() {
   emit('update:modelValue', false)
 }
 
+function switchStorage(nextStorage) {
+  selectedStorage.value = nextStorage || ''
+  void navigateTo('/')
+}
+
 watch(
   () => props.modelValue,
   (open) => {
     if (open) {
-      const init = String(props.initialPath || '/').split(',')[0].trim()
+      selectedStorage.value = props.storage && props.storage !== 'local' ? props.storage : ''
+      const init = String(props.initialPath || '/').split(/[\n,]/)[0].trim()
       const startPath = init.startsWith('/') && !init.includes('{') ? init : '/'
       void navigateTo(startPath)
     }
@@ -263,6 +294,30 @@ watch(
   border-radius: 999px;
   background: rgba(139, 92, 246, 0.18);
   color: #c4b5fd;
+}
+
+.jav-storage-switch {
+  display: inline-flex;
+  background: rgba(255, 255, 255, 0.06);
+  border-radius: 8px;
+  padding: 2px;
+  gap: 2px;
+}
+
+.jav-storage-btn {
+  border: 0;
+  border-radius: 6px;
+  padding: 4px 10px;
+  font-size: 12px;
+  font-weight: 500;
+  color: #94a3b8;
+  background: transparent;
+  cursor: pointer;
+}
+
+.jav-storage-btn.is-active {
+  background: rgba(139, 92, 246, 0.3);
+  color: #ede9fe;
 }
 
 .jav-dir-toolbar {

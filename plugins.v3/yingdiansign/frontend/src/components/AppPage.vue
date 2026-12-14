@@ -420,28 +420,12 @@ onBeforeUnmount(() => {
           @click.prevent="switchView('signin')"
         >
           <span class="brand-mark">
-            <!-- 站点图标：几何取自 m.dian115.com 左上角的 brand-mark（胶片框 + 齿孔 + 衬线 M）。 -->
-            <svg class="brand-mark-logo" viewBox="0 0 64 64" aria-hidden="true">
-              <g transform="translate(1.75 1.75) scale(0.945)">
-                <rect class="brand-mark-frame" x="4.5" y="4.5" width="55" height="55" rx="8" />
-                <g class="brand-mark-glyph">
-                  <rect x="9.4" y="13" width="3.2" height="4.4" rx=".8" />
-                  <rect x="9.4" y="21.2" width="3.2" height="4.4" rx=".8" />
-                  <rect x="9.4" y="29.4" width="3.2" height="4.4" rx=".8" />
-                  <rect x="9.4" y="37.6" width="3.2" height="4.4" rx=".8" />
-                  <rect x="9.4" y="45.8" width="3.2" height="4.4" rx=".8" />
-                  <rect x="51.4" y="13" width="3.2" height="4.4" rx=".8" />
-                  <rect x="51.4" y="21.2" width="3.2" height="4.4" rx=".8" />
-                  <rect x="51.4" y="29.4" width="3.2" height="4.4" rx=".8" />
-                  <rect x="51.4" y="37.6" width="3.2" height="4.4" rx=".8" />
-                  <rect x="51.4" y="45.8" width="3.2" height="4.4" rx=".8" />
-                  <path
-                    transform="translate(17.51 21.34) scale(0.2108)"
-                    d="M69.86 67.14L113.14-2.00L114.43-2.00L127.00 89.57L127.14 89.57Q127.86 93.86 130.79 96.21Q133.71 98.57 137.57 98.57L137.57 98.57L139.86 98.57L139.86 100L93.00 100L93.00 98.71L95.29 98.71Q97.57 98.71 99.29 96.71L99.29 96.71Q100.86 95 100.86 92.71L100.86 92.71L95.29 46.00L69.71 87L68.29 89.43Q66.86 92 65.43 95.71Q64.00 99.43 64.00 103.14L64.00 103.14L62.71 103.14L25.71 46.71L20.43 91.86L20.43 91.86L20.43 92.57Q20.43 94.86 22.07 96.79Q23.71 98.71 26.00 98.71L26.00 98.71L28.29 98.71L28.29 100L-2.43 100L-2.43 98.57L-0.14 98.57Q3.71 98.57 6.71 96.14L6.71 96.14Q9.29 94.14 10.14 90.57L10.14 90.57L22.43 -2.00L23.71 -2.00L69.86 67.14Z"
-                  />
-                </g>
-              </g>
-            </svg>
+            <img
+              class="brand-mark-logo"
+              src="https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/YingdianSign.png"
+              alt=""
+              style="width: 100%; height: 100%; border-radius: 10px; object-fit: cover"
+            />
           </span>
           <span class="brand-copy"
             ><strong>影颠签到</strong><small>每日签到 · 积分工作台</small></span

@@ -214,7 +214,7 @@ def form(plugin):
 
     defaults = {'enabled': False, 'enabled_sites': list(core.SITES), 'notify': False,
                 'mac_key': '', 'mac_password': '', 'sehuatang_checkin': False, 'dian115_wheel': False,
-                'dian115_signin_mode': 'normal',
+                'dian115_run_once': False, 'dian115_signin_mode': 'normal',
                 'sehuatang_manual_id': '', 'sehuatang_manual_name': '',
                 'sehuatang_manual_uid': '', 'sehuatang_manual_cookie': '',
                 'chiphell_source_mode': 'mp', 'chiphell_manual_uid': '',
@@ -372,6 +372,7 @@ def form(plugin):
              style='margin-top:12px;margin-bottom:20px;'),
         node('p', text='幸运签到使用站点现有的幸运奖励规则；不另行假设中奖概率或保底奖励。', style=MUTED),
         switch('dian115_wheel', '每日转盘补足 20 次', '每次消耗 5 积分，每天最多提交 20 次、消耗 100 积分。已有次数计入当天上限；余额不足、价格改变或提交结果不明时停止。'),
+        switch('dian115_run_once', '手动立即签到一次', '开启后点击底部「保存」，立即在后台执行一次颠影签到与转盘（主账号 + 额外账号），触发后自动复位。'),
         node('p', text='09:17 执行，21:17 补查。转盘未满 20 次且不是积分不足等明确停止状态时，10 分钟后自动重试，当天最多补跑 20 轮；每轮都会先重新读取站点次数。关闭转盘只执行所选模式签到。', style=MUTED),
         schedule('dian115'),
     ])

@@ -25,7 +25,7 @@ _STATE_LOCK = threading.RLock()
 class CustomSiteLogin(_PluginBase):
     plugin_name = '自定义网站自动登录'
     plugin_desc = '集中管理自定义网站登录、每日奖励与分站点日志，支持 CookieCloud 和手动账号 Cookie。'
-    plugin_version = '1.8.5'
+    plugin_version = '1.8.6'
     plugin_author = 'Sunytshine'
     author_url = 'https://github.com/Sunytshine'
     plugin_icon = 'mdi-web-check'
@@ -44,6 +44,7 @@ class CustomSiteLogin(_PluginBase):
             manual_name = str(config.pop('sehuatang_manual_name', '') or '').strip()
             manual_uid = str(config.pop('sehuatang_manual_uid', '') or '').strip()
             manual_cookie = str(config.pop('sehuatang_manual_cookie', '') or '').strip()
+            dian_run_once = bool(config.pop('dian115_run_once', False))
             site_credentials = {}
             for site_id in ('chiphell', 'dian115'):
                 site_credentials[site_id] = {
@@ -129,7 +130,8 @@ class CustomSiteLogin(_PluginBase):
             transient_site_values = any(
                 item['uid'] or item['cookie'] for item in site_credentials.values())
             if (mac_key or mac_password or manual_id or manual_name or manual_uid
-                    or manual_cookie or transient_site_values or account_edit_fields_present):
+                    or manual_cookie or transient_site_values or account_edit_fields_present
+                    or dian_run_once):
                 # Never retain transient credential fields in public MP plugin config.
                 self.update_config(config)
             self._enabled = bool(config.get('enabled', False))
@@ -175,6 +177,8 @@ class CustomSiteLogin(_PluginBase):
                     self._sehuatang_accounts_error = str(exc)
                 if self._enabled:
                     self._migrate_once()
+        if dian_run_once and self._enabled and 'dian115' in self._sites:
+            threading.Thread(target=lambda: self.run_site('dian115'), daemon=True).start()
 
     def get_state(self):
         return self._enabled

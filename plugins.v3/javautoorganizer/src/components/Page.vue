@@ -26,7 +26,7 @@
 
     <div v-else class="jav-page-body">
       <template v-for="(node, idx) in pageNodes" :key="idx">
-        <SchemaNode :node="node" :form="dummyForm" />
+        <SchemaNode :node="node" :form="dummyForm" :api="props.api" />
       </template>
     </div>
 

@@ -11,16 +11,34 @@
         :key="idx"
         :node="child"
         :form="form"
+        :api="api"
       />
     </template>
   </component>
+  <CloudDirPicker
+    v-if="isCloudDirField && api"
+    v-model="dirPickerOpen"
+    :api="api"
+    :storage="String(form.cloud115_storage || form.target_storage || '')"
+    :initial-path="String(form[modelKey] || '/')"
+    :title="String(node?.props?.label || '选择网盘目录')"
+    @select="onDirSelected"
+  />
 </template>
 
 <script setup>
-import { computed, resolveDynamicComponent } from 'vue'
+import { computed, ref, resolveDynamicComponent } from 'vue'
 import { VTextField } from 'vuetify/components'
+import CloudDirPicker from './CloudDirPicker.vue'
 
 const HTML_TAGS = new Set(['div', 'span', 'p', 'a', 'table', 'thead', 'tbody', 'tr', 'th', 'td', 'ul', 'li', 'strong', 'small', 'code', 'br', 'hr', 'img'])
+const CLOUD_DIR_MODELS = new Set([
+  'target_115_root',
+  'dup_move_dir',
+  'cloud115_watch_dirs',
+  'batch_offline_target_dir',
+  'clean_junk_dir',
+])
 
 function evalTemplate(value, model) {
   if (typeof value !== 'string' || !value.includes('{{')) return value
@@ -55,11 +73,18 @@ const props = defineProps({
     type: Object,
     default: () => ({}),
   },
+  api: {
+    type: Object,
+    default: null,
+  },
 })
 
+const dirPickerOpen = ref(false)
 const compName = computed(() => String(props.node?.component || 'div'))
 const isTooltipComponent = computed(() => compName.value === 'VTooltip')
 const resolvedText = computed(() => evalTemplate(props.node?.text, props.form))
+const modelKey = computed(() => props.node?.props?.model || '')
+const isCloudDirField = computed(() => Boolean(props.api && CLOUD_DIR_MODELS.has(modelKey.value)))
 
 const resolvedComponent = computed(() => {
   const name = compName.value
@@ -69,8 +94,6 @@ const resolvedComponent = computed(() => {
   if (name === 'VPathField') return VTextField
   return name
 })
-
-const modelKey = computed(() => props.node?.props?.model || '')
 
 const boundProps = computed(() => {
   const raw = { ...(props.node?.props || {}) }
@@ -109,6 +132,10 @@ const boundProps = computed(() => {
     }
   }
 
+  if (isCloudDirField.value && !raw.appendInnerIcon) {
+    raw.appendInnerIcon = 'mdi-folder-search-outline'
+  }
+
   if (compName.value === 'VSelect' || compName.value === 'VCombobox') {
     raw.menuProps = { zIndex: 9999, ...(raw.menuProps || {}) }
   }
@@ -127,12 +154,25 @@ const boundProps = computed(() => {
 })
 
 const modelEvents = computed(() => {
+  const events = {}
   const key = modelKey.value
-  if (!key) return {}
-  return {
-    'update:modelValue': (val) => {
+  if (key) {
+    events['update:modelValue'] = (val) => {
       props.form[key] = val
-    },
+    }
   }
+  if (isCloudDirField.value) {
+    events['click:appendInner'] = (e) => {
+      e?.stopPropagation?.()
+      dirPickerOpen.value = true
+    }
+  }
+  return events
 })
+
+function onDirSelected(path) {
+  if (modelKey.value) {
+    props.form[modelKey.value] = path
+  }
+}
 </script>

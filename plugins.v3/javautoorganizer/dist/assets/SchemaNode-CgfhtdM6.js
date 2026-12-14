@@ -366,7 +366,7 @@ const VDefaultsProvider = genericComponent(false)({
 });
 
 // Utilities
-const {computed: computed$g} = await importShared('vue');
+const {computed: computed$h} = await importShared('vue');
 // Composables
 const makeDimensionProps = propsFactory({
   height: [Number, String],
@@ -377,7 +377,7 @@ const makeDimensionProps = propsFactory({
   width: [Number, String]
 }, 'dimension');
 function useDimension(props) {
-  const dimensionStyles = computed$g(() => {
+  const dimensionStyles = computed$h(() => {
     const styles = {};
     const height = convertToUnit(props.height);
     const maxHeight = convertToUnit(props.maxHeight);
@@ -399,7 +399,7 @@ function useDimension(props) {
 }
 
 // Utilities
-const {computed: computed$f,isRef: isRef$1} = await importShared('vue');
+const {computed: computed$g,isRef: isRef$1} = await importShared('vue');
 // Composables
 function useColor(colors) {
   return destructComputed(() => {
@@ -435,7 +435,7 @@ function useColor(colors) {
   });
 }
 function useTextColor(props, name) {
-  const colors = computed$f(() => ({
+  const colors = computed$g(() => ({
     text: isRef$1(props) ? props.value : name ? props[name] : null
   }));
   const {
@@ -448,7 +448,7 @@ function useTextColor(props, name) {
   };
 }
 function useBackgroundColor(props, name) {
-  const colors = computed$f(() => ({
+  const colors = computed$g(() => ({
     background: isRef$1(props) ? props.value : name ? props[name] : null
   }));
   const {
@@ -462,7 +462,7 @@ function useBackgroundColor(props, name) {
 }
 
 // Utilities
-const {computed: computed$e,isRef} = await importShared('vue');
+const {computed: computed$f,isRef} = await importShared('vue');
 // Composables
 const makeRoundedProps = propsFactory({
   rounded: {
@@ -473,7 +473,7 @@ const makeRoundedProps = propsFactory({
 }, 'rounded');
 function useRounded(props) {
   let name = arguments.length > 1 && arguments[1] !== undefined ? arguments[1] : getCurrentInstanceName();
-  const roundedClasses = computed$e(() => {
+  const roundedClasses = computed$f(() => {
     const rounded = isRef(props) ? props.value : props.rounded;
     const tile = isRef(props) ? props.value : props.tile;
     const classes = [];
@@ -573,7 +573,7 @@ const Intersect = {
 };
 
 // Utilities
-const {computed: computed$d} = await importShared('vue');
+const {computed: computed$e} = await importShared('vue');
 const allowedDensities = [null, 'default', 'comfortable', 'compact'];
 
 // typeof allowedDensities[number] evalutes to any
@@ -589,7 +589,7 @@ const makeDensityProps = propsFactory({
 }, 'density');
 function useDensity(props) {
   let name = arguments.length > 1 && arguments[1] !== undefined ? arguments[1] : getCurrentInstanceName();
-  const densityClasses = computed$d(() => {
+  const densityClasses = computed$e(() => {
     return `${name}--density-${props.density}`;
   });
   return {
@@ -626,8 +626,8 @@ function useSize(props) {
   });
 }
 
-const {createVNode:_createVNode$a} = await importShared('vue');
-const {computed: computed$c,ref: ref$5,Text,toRef: toRef$2} = await importShared('vue');
+const {createVNode:_createVNode$b} = await importShared('vue');
+const {computed: computed$d,ref: ref$7,Text,toRef: toRef$2} = await importShared('vue');
 const makeVIconProps = propsFactory({
   color: String,
   disabled: Boolean,
@@ -649,13 +649,13 @@ const VIcon = genericComponent()({
       attrs,
       slots
     } = _ref;
-    const slotIcon = ref$5();
+    const slotIcon = ref$7();
     const {
       themeClasses
     } = provideTheme(props);
     const {
       iconData
-    } = useIcon(computed$c(() => slotIcon.value || props.icon));
+    } = useIcon(computed$d(() => slotIcon.value || props.icon));
     const {
       sizeClasses
     } = useSize(props);
@@ -669,7 +669,7 @@ const VIcon = genericComponent()({
         slotIcon.value = flattenFragments(slotValue).filter(node => node.type === Text && node.children && typeof node.children === 'string')[0]?.children;
       }
       const hasClick = !!(attrs.onClick || attrs.onClickOnce);
-      return _createVNode$a(iconData.value.component, {
+      return _createVNode$b(iconData.value.component, {
         "tag": props.tag,
         "icon": iconData.value.icon,
         "class": ['v-icon', 'notranslate', themeClasses.value, sizeClasses.value, textColorClasses.value, {
@@ -695,9 +695,9 @@ const VIcon = genericComponent()({
 });
 
 // Utilities
-const {onBeforeUnmount: onBeforeUnmount$1,ref: ref$4,shallowRef: shallowRef$2,watch: watch$3} = await importShared('vue');
+const {onBeforeUnmount: onBeforeUnmount$1,ref: ref$6,shallowRef: shallowRef$2,watch: watch$4} = await importShared('vue');
 function useIntersectionObserver(callback, options) {
-  const intersectionRef = ref$4();
+  const intersectionRef = ref$6();
   const isIntersecting = shallowRef$2(false);
   if (SUPPORTS_INTERSECTION) {
     const observer = new IntersectionObserver(entries => {
@@ -706,7 +706,7 @@ function useIntersectionObserver(callback, options) {
     onBeforeUnmount$1(() => {
       observer.disconnect();
     });
-    watch$3(intersectionRef, (newValue, oldValue) => {
+    watch$4(intersectionRef, (newValue, oldValue) => {
       if (oldValue) {
         observer.unobserve(oldValue);
         isIntersecting.value = false;
@@ -722,7 +722,7 @@ function useIntersectionObserver(callback, options) {
   };
 }
 
-const {computed: computed$b} = await importShared('vue');
+const {computed: computed$c} = await importShared('vue');
 const oppositeMap = {
   center: 'center',
   top: 'bottom',
@@ -739,7 +739,7 @@ function useLocation(props) {
   const {
     isRtl
   } = useRtl();
-  const locationStyles = computed$b(() => {
+  const locationStyles = computed$c(() => {
     if (!props.location) return {};
     const {
       side,
@@ -778,8 +778,8 @@ function useLocation(props) {
   };
 }
 
-const {createVNode:_createVNode$9} = await importShared('vue');
-const {computed: computed$a,Transition} = await importShared('vue');
+const {createVNode:_createVNode$a} = await importShared('vue');
+const {computed: computed$b,Transition} = await importShared('vue');
 const makeVProgressLinearProps = propsFactory({
   absolute: Boolean,
   active: {
@@ -850,11 +850,11 @@ const VProgressLinear = genericComponent()({
     const {
       backgroundColorClasses,
       backgroundColorStyles
-    } = useBackgroundColor(computed$a(() => props.bgColor || props.color));
+    } = useBackgroundColor(computed$b(() => props.bgColor || props.color));
     const {
       backgroundColorClasses: bufferColorClasses,
       backgroundColorStyles: bufferColorStyles
-    } = useBackgroundColor(computed$a(() => props.bufferColor || props.bgColor || props.color));
+    } = useBackgroundColor(computed$b(() => props.bufferColor || props.bgColor || props.color));
     const {
       backgroundColorClasses: barColorClasses,
       backgroundColorStyles: barColorStyles
@@ -866,12 +866,12 @@ const VProgressLinear = genericComponent()({
       intersectionRef,
       isIntersecting
     } = useIntersectionObserver();
-    const max = computed$a(() => parseFloat(props.max));
-    const height = computed$a(() => parseFloat(props.height));
-    const normalizedBuffer = computed$a(() => clamp(parseFloat(props.bufferValue) / max.value * 100, 0, 100));
-    const normalizedValue = computed$a(() => clamp(parseFloat(progress.value) / max.value * 100, 0, 100));
-    const isReversed = computed$a(() => isRtl.value !== props.reverse);
-    const transition = computed$a(() => props.indeterminate ? 'fade-transition' : 'slide-x-transition');
+    const max = computed$b(() => parseFloat(props.max));
+    const height = computed$b(() => parseFloat(props.height));
+    const normalizedBuffer = computed$b(() => clamp(parseFloat(props.bufferValue) / max.value * 100, 0, 100));
+    const normalizedValue = computed$b(() => clamp(parseFloat(progress.value) / max.value * 100, 0, 100));
+    const isReversed = computed$b(() => isRtl.value !== props.reverse);
+    const transition = computed$b(() => props.indeterminate ? 'fade-transition' : 'slide-x-transition');
     const isForcedColorsModeActive = IN_BROWSER && window.matchMedia?.('(forced-colors: active)').matches;
     function handleClick(e) {
       if (!intersectionRef.value) return;
@@ -883,7 +883,7 @@ const VProgressLinear = genericComponent()({
       const value = isReversed.value ? width - e.clientX + (right - width) : e.clientX - left;
       progress.value = Math.round(value / width * max.value);
     }
-    useRender(() => _createVNode$9(props.tag, {
+    useRender(() => _createVNode$a(props.tag, {
       "ref": intersectionRef,
       "class": ['v-progress-linear', {
         'v-progress-linear--absolute': props.absolute,
@@ -907,7 +907,7 @@ const VProgressLinear = genericComponent()({
       "aria-valuenow": props.indeterminate ? undefined : normalizedValue.value,
       "onClick": props.clickable && handleClick
     }, {
-      default: () => [props.stream && _createVNode$9("div", {
+      default: () => [props.stream && _createVNode$a("div", {
         "key": "stream",
         "class": ['v-progress-linear__stream', textColorClasses.value],
         "style": {
@@ -919,34 +919,34 @@ const VProgressLinear = genericComponent()({
           width: convertToUnit(100 - normalizedBuffer.value, '%'),
           '--v-progress-linear-stream-to': convertToUnit(height.value * (isReversed.value ? 1 : -1))
         }
-      }, null), _createVNode$9("div", {
+      }, null), _createVNode$a("div", {
         "class": ['v-progress-linear__background', !isForcedColorsModeActive ? backgroundColorClasses.value : undefined],
         "style": [backgroundColorStyles.value, {
           opacity: parseFloat(props.bgOpacity),
           width: props.stream ? 0 : undefined
         }]
-      }, null), _createVNode$9("div", {
+      }, null), _createVNode$a("div", {
         "class": ['v-progress-linear__buffer', !isForcedColorsModeActive ? bufferColorClasses.value : undefined],
         "style": [bufferColorStyles.value, {
           opacity: parseFloat(props.bufferOpacity),
           width: convertToUnit(normalizedBuffer.value, '%')
         }]
-      }, null), _createVNode$9(Transition, {
+      }, null), _createVNode$a(Transition, {
         "name": transition.value
       }, {
-        default: () => [!props.indeterminate ? _createVNode$9("div", {
+        default: () => [!props.indeterminate ? _createVNode$a("div", {
           "class": ['v-progress-linear__determinate', !isForcedColorsModeActive ? barColorClasses.value : undefined],
           "style": [barColorStyles.value, {
             width: convertToUnit(normalizedValue.value, '%')
           }]
-        }, null) : _createVNode$9("div", {
+        }, null) : _createVNode$a("div", {
           "class": "v-progress-linear__indeterminate"
-        }, [['long', 'short'].map(bar => _createVNode$9("div", {
+        }, [['long', 'short'].map(bar => _createVNode$a("div", {
           "key": bar,
           "class": ['v-progress-linear__indeterminate', bar, !isForcedColorsModeActive ? barColorClasses.value : undefined],
           "style": barColorStyles.value
         }, null))])]
-      }), slots.default && _createVNode$9("div", {
+      }), slots.default && _createVNode$a("div", {
         "class": "v-progress-linear__content"
       }, [slots.default({
         value: normalizedValue.value,
@@ -957,15 +957,15 @@ const VProgressLinear = genericComponent()({
   }
 });
 
-const {createVNode:_createVNode$8} = await importShared('vue');
-const {computed: computed$9} = await importShared('vue');
+const {createVNode:_createVNode$9} = await importShared('vue');
+const {computed: computed$a} = await importShared('vue');
 // Composables
 const makeLoaderProps = propsFactory({
   loading: [Boolean, String]
 }, 'loader');
 function useLoader(props) {
   let name = arguments.length > 1 && arguments[1] !== undefined ? arguments[1] : getCurrentInstanceName();
-  const loaderClasses = computed$9(() => ({
+  const loaderClasses = computed$a(() => ({
     [`${name}--loading`]: props.loading
   }));
   return {
@@ -976,12 +976,12 @@ function LoaderSlot(props, _ref) {
   let {
     slots
   } = _ref;
-  return _createVNode$8("div", {
+  return _createVNode$9("div", {
     "class": `${props.name}__loader`
   }, [slots.default?.({
     color: props.color,
     isActive: props.active
-  }) || _createVNode$8(VProgressLinear, {
+  }) || _createVNode$9(VProgressLinear, {
     "absolute": props.absolute,
     "active": props.active,
     "color": props.color,
@@ -990,7 +990,7 @@ function LoaderSlot(props, _ref) {
   }, null)]);
 }
 
-const {createVNode:_createVNode$7} = await importShared('vue');
+const {createVNode:_createVNode$8} = await importShared('vue');
 const makeVLabelProps = propsFactory({
   text: String,
   onClick: EventProp(),
@@ -1004,7 +1004,7 @@ const VLabel = genericComponent()({
     let {
       slots
     } = _ref;
-    useRender(() => _createVNode$7("label", {
+    useRender(() => _createVNode$8("label", {
       "class": ['v-label', {
         'v-label--clickable': !!props.onClick
       }, props.class],
@@ -1015,7 +1015,7 @@ const VLabel = genericComponent()({
   }
 });
 
-const {createVNode:_createVNode$6} = await importShared('vue');
+const {createVNode:_createVNode$7} = await importShared('vue');
 function useInputIcon(props) {
   const {
     t
@@ -1033,7 +1033,7 @@ function useInputIcon(props) {
     }[name];
     const listener = props[`onClick:${name}`];
     const label = listener && localeKey ? t(`$vuetify.input.${localeKey}`, props.label ?? '') : undefined;
-    return _createVNode$6(VIcon, {
+    return _createVNode$7(VIcon, {
       "icon": props[`${name}Icon`],
       "aria-label": label,
       "onClick": listener
@@ -1044,8 +1044,8 @@ function useInputIcon(props) {
   };
 }
 
-const {createVNode:_createVNode$5} = await importShared('vue');
-const {computed: computed$8} = await importShared('vue');
+const {createVNode:_createVNode$6} = await importShared('vue');
+const {computed: computed$9} = await importShared('vue');
 const makeVMessagesProps = propsFactory({
   active: Boolean,
   color: String,
@@ -1069,12 +1069,12 @@ const VMessages = genericComponent()({
     let {
       slots
     } = _ref;
-    const messages = computed$8(() => wrapInArray(props.messages));
+    const messages = computed$9(() => wrapInArray(props.messages));
     const {
       textColorClasses,
       textColorStyles
-    } = useTextColor(computed$8(() => props.color));
-    useRender(() => _createVNode$5(MaybeTransition, {
+    } = useTextColor(computed$9(() => props.color));
+    useRender(() => _createVNode$6(MaybeTransition, {
       "transition": props.transition,
       "tag": "div",
       "class": ['v-messages', textColorClasses.value, props.class],
@@ -1082,7 +1082,7 @@ const VMessages = genericComponent()({
       "role": "alert",
       "aria-live": "polite"
     }, {
-      default: () => [props.active && messages.value.map((message, i) => _createVNode$5("div", {
+      default: () => [props.active && messages.value.map((message, i) => _createVNode$6("div", {
         "class": "v-messages__message",
         "key": `${i}-${messages.value}`
       }, [slots.message ? slots.message({
@@ -1093,7 +1093,7 @@ const VMessages = genericComponent()({
   }
 });
 
-const {computed: computed$7} = await importShared('vue');
+const {computed: computed$8} = await importShared('vue');
 // Composables
 const makeFocusProps = propsFactory({
   focused: Boolean,
@@ -1102,7 +1102,7 @@ const makeFocusProps = propsFactory({
 function useFocus(props) {
   let name = arguments.length > 1 && arguments[1] !== undefined ? arguments[1] : getCurrentInstanceName();
   const isFocused = useProxiedModel(props, 'focused');
-  const focusClasses = computed$7(() => {
+  const focusClasses = computed$8(() => {
     return {
       [`${name}--focused`]: isFocused.value
     };
@@ -1121,13 +1121,13 @@ function useFocus(props) {
   };
 }
 
-const {computed: computed$6,inject,markRaw,provide,ref: ref$3,shallowRef: shallowRef$1,toRef: toRef$1,watch: watch$2} = await importShared('vue');
+const {computed: computed$7,inject,markRaw,provide,ref: ref$5,shallowRef: shallowRef$1,toRef: toRef$1,watch: watch$3} = await importShared('vue');
 const FormKey = Symbol.for('vuetify:form');
 function useForm() {
   return inject(FormKey, null);
 }
 
-const {computed: computed$5,nextTick: nextTick$1,onBeforeMount,onBeforeUnmount,onMounted,ref: ref$2,shallowRef,unref,watch: watch$1} = await importShared('vue');
+const {computed: computed$6,nextTick: nextTick$1,onBeforeMount,onBeforeUnmount,onMounted,ref: ref$4,shallowRef,unref,watch: watch$2} = await importShared('vue');
 const makeValidationProps = propsFactory({
   disabled: {
     type: Boolean,
@@ -1161,17 +1161,17 @@ function useValidation(props) {
   let name = arguments.length > 1 && arguments[1] !== undefined ? arguments[1] : getCurrentInstanceName();
   let id = arguments.length > 2 && arguments[2] !== undefined ? arguments[2] : getUid();
   const model = useProxiedModel(props, 'modelValue');
-  const validationModel = computed$5(() => props.validationValue === undefined ? model.value : props.validationValue);
+  const validationModel = computed$6(() => props.validationValue === undefined ? model.value : props.validationValue);
   const form = useForm();
-  const internalErrorMessages = ref$2([]);
+  const internalErrorMessages = ref$4([]);
   const isPristine = shallowRef(true);
-  const isDirty = computed$5(() => !!(wrapInArray(model.value === '' ? null : model.value).length || wrapInArray(validationModel.value === '' ? null : validationModel.value).length));
-  const isDisabled = computed$5(() => !!(props.disabled ?? form?.isDisabled.value));
-  const isReadonly = computed$5(() => !!(props.readonly ?? form?.isReadonly.value));
-  const errorMessages = computed$5(() => {
+  const isDirty = computed$6(() => !!(wrapInArray(model.value === '' ? null : model.value).length || wrapInArray(validationModel.value === '' ? null : validationModel.value).length));
+  const isDisabled = computed$6(() => !!(props.disabled ?? form?.isDisabled.value));
+  const isReadonly = computed$6(() => !!(props.readonly ?? form?.isReadonly.value));
+  const errorMessages = computed$6(() => {
     return props.errorMessages?.length ? wrapInArray(props.errorMessages).concat(internalErrorMessages.value).slice(0, Math.max(0, +props.maxErrors)) : internalErrorMessages.value;
   });
-  const validateOn = computed$5(() => {
+  const validateOn = computed$6(() => {
     let value = (props.validateOn ?? form?.validateOn.value) || 'input';
     if (value === 'lazy') value = 'input lazy';
     if (value === 'eager') value = 'input eager';
@@ -1184,7 +1184,7 @@ function useValidation(props) {
       eager: set.has('eager')
     };
   });
-  const isValid = computed$5(() => {
+  const isValid = computed$6(() => {
     if (props.error || props.errorMessages?.length) return false;
     if (!props.rules.length) return true;
     if (isPristine.value) {
@@ -1194,7 +1194,7 @@ function useValidation(props) {
     }
   });
   const isValidating = shallowRef(false);
-  const validationClasses = computed$5(() => {
+  const validationClasses = computed$6(() => {
     return {
       [`${name}--error`]: isValid.value === false,
       [`${name}--dirty`]: isDirty.value,
@@ -1203,7 +1203,7 @@ function useValidation(props) {
     };
   });
   const vm = getCurrentInstance('validation');
-  const uid = computed$5(() => props.name ?? unref(id));
+  const uid = computed$6(() => props.name ?? unref(id));
   onBeforeMount(() => {
     form?.register({
       id: uid.value,
@@ -1223,11 +1223,11 @@ function useValidation(props) {
     form?.update(uid.value, isValid.value, errorMessages.value);
   });
   useToggleScope(() => validateOn.value.input || validateOn.value.invalidInput && isValid.value === false, () => {
-    watch$1(validationModel, () => {
+    watch$2(validationModel, () => {
       if (validationModel.value != null) {
         validate();
       } else if (props.focused) {
-        const unwatch = watch$1(() => props.focused, val => {
+        const unwatch = watch$2(() => props.focused, val => {
           if (!val) validate();
           unwatch();
         });
@@ -1235,11 +1235,11 @@ function useValidation(props) {
     });
   });
   useToggleScope(() => validateOn.value.blur, () => {
-    watch$1(() => props.focused, val => {
+    watch$2(() => props.focused, val => {
       if (!val) validate();
     });
   });
-  watch$1([isValid, errorMessages], () => {
+  watch$2([isValid, errorMessages], () => {
     form?.update(uid.value, isValid.value, errorMessages.value);
   });
   async function reset() {
@@ -1293,8 +1293,8 @@ function useValidation(props) {
   };
 }
 
-const {resolveDirective:_resolveDirective$3,createVNode:_createVNode$4} = await importShared('vue');
-const {computed: computed$4} = await importShared('vue');
+const {resolveDirective:_resolveDirective$3,createVNode:_createVNode$5} = await importShared('vue');
+const {computed: computed$5} = await importShared('vue');
 const makeVInputProps = propsFactory({
   id: String,
   appendIcon: IconValue,
@@ -1354,8 +1354,8 @@ const VInput = genericComponent()({
       InputIcon
     } = useInputIcon(props);
     const uid = getUid();
-    const id = computed$4(() => props.id || `input-${uid}`);
-    const messagesId = computed$4(() => `${id.value}-messages`);
+    const id = computed$5(() => props.id || `input-${uid}`);
+    const messagesId = computed$5(() => `${id.value}-messages`);
     const {
       errorMessages,
       isDirty,
@@ -1369,7 +1369,7 @@ const VInput = genericComponent()({
       validate,
       validationClasses
     } = useValidation(props, 'v-input', id);
-    const slotProps = computed$4(() => ({
+    const slotProps = computed$5(() => ({
       id,
       messagesId,
       isDirty,
@@ -1382,7 +1382,7 @@ const VInput = genericComponent()({
       resetValidation,
       validate
     }));
-    const messages = computed$4(() => {
+    const messages = computed$5(() => {
       if (props.errorMessages?.length || !isPristine.value && errorMessages.value.length) {
         return errorMessages.value;
       } else if (props.hint && (props.persistentHint || props.focused)) {
@@ -1396,29 +1396,29 @@ const VInput = genericComponent()({
       const hasAppend = !!(slots.append || props.appendIcon);
       const hasMessages = messages.value.length > 0;
       const hasDetails = !props.hideDetails || props.hideDetails === 'auto' && (hasMessages || !!slots.details);
-      return _createVNode$4("div", {
+      return _createVNode$5("div", {
         "class": ['v-input', `v-input--${props.direction}`, {
           'v-input--center-affix': props.centerAffix,
           'v-input--hide-spin-buttons': props.hideSpinButtons
         }, densityClasses.value, themeClasses.value, rtlClasses.value, validationClasses.value, props.class],
         "style": [dimensionStyles.value, props.style]
-      }, [hasPrepend && _createVNode$4("div", {
+      }, [hasPrepend && _createVNode$5("div", {
         "key": "prepend",
         "class": "v-input__prepend"
-      }, [slots.prepend?.(slotProps.value), props.prependIcon && _createVNode$4(InputIcon, {
+      }, [slots.prepend?.(slotProps.value), props.prependIcon && _createVNode$5(InputIcon, {
         "key": "prepend-icon",
         "name": "prepend"
-      }, null)]), slots.default && _createVNode$4("div", {
+      }, null)]), slots.default && _createVNode$5("div", {
         "class": "v-input__control"
-      }, [slots.default?.(slotProps.value)]), hasAppend && _createVNode$4("div", {
+      }, [slots.default?.(slotProps.value)]), hasAppend && _createVNode$5("div", {
         "key": "append",
         "class": "v-input__append"
-      }, [props.appendIcon && _createVNode$4(InputIcon, {
+      }, [props.appendIcon && _createVNode$5(InputIcon, {
         "key": "append-icon",
         "name": "append"
-      }, null), slots.append?.(slotProps.value)]), hasDetails && _createVNode$4("div", {
+      }, null), slots.append?.(slotProps.value)]), hasDetails && _createVNode$5("div", {
         "class": "v-input__details"
-      }, [_createVNode$4(VMessages, {
+      }, [_createVNode$5(VMessages, {
         "id": messagesId.value,
         "active": hasMessages,
         "messages": messages.value
@@ -1533,8 +1533,8 @@ function forwardRefs(target) {
   });
 }
 
-const {withDirectives:_withDirectives$2,createVNode:_createVNode$3,vShow:_vShow$1} = await importShared('vue');
-const {computed: computed$3} = await importShared('vue');
+const {withDirectives:_withDirectives$3,createVNode:_createVNode$4,vShow:_vShow$1} = await importShared('vue');
+const {computed: computed$4} = await importShared('vue');
 const makeVCounterProps = propsFactory({
   active: Boolean,
   disabled: Boolean,
@@ -1558,13 +1558,13 @@ const VCounter = genericComponent()({
     let {
       slots
     } = _ref;
-    const counter = computed$3(() => {
+    const counter = computed$4(() => {
       return props.max ? `${props.value} / ${props.max}` : String(props.value);
     });
-    useRender(() => _createVNode$3(MaybeTransition, {
+    useRender(() => _createVNode$4(MaybeTransition, {
       "transition": props.transition
     }, {
-      default: () => [_withDirectives$2(_createVNode$3("div", {
+      default: () => [_withDirectives$3(_createVNode$4("div", {
         "class": ['v-counter', {
           'text-error': props.max && !props.disabled && parseFloat(props.value) > parseFloat(props.max)
         }, props.class],
@@ -1579,7 +1579,7 @@ const VCounter = genericComponent()({
   }
 });
 
-const {createVNode:_createVNode$2,resolveDirective:_resolveDirective$2} = await importShared('vue');
+const {createVNode:_createVNode$3,resolveDirective:_resolveDirective$2} = await importShared('vue');
 const makeVFieldLabelProps = propsFactory({
   floating: Boolean,
   ...makeComponentProps()
@@ -1591,7 +1591,7 @@ const VFieldLabel = genericComponent()({
     let {
       slots
     } = _ref;
-    useRender(() => _createVNode$2(VLabel, {
+    useRender(() => _createVNode$3(VLabel, {
       "class": ['v-field-label', {
         'v-field-label--floating': props.floating
       }, props.class],
@@ -1602,8 +1602,8 @@ const VFieldLabel = genericComponent()({
   }
 });
 
-const {mergeProps:_mergeProps$2,Fragment:_Fragment$2,withDirectives:_withDirectives$1,vShow:_vShow,resolveDirective:_resolveDirective$1,createVNode:_createVNode$1} = await importShared('vue');
-const {computed: computed$2,ref: ref$1,toRef,watch} = await importShared('vue');
+const {mergeProps:_mergeProps$2,Fragment:_Fragment$3,withDirectives:_withDirectives$2,vShow:_vShow,resolveDirective:_resolveDirective$1,createVNode:_createVNode$2} = await importShared('vue');
+const {computed: computed$3,ref: ref$3,toRef,watch: watch$1} = await importShared('vue');
 const allowedVariants = ['underlined', 'outlined', 'filled', 'solo', 'solo-inverted', 'solo-filled', 'plain'];
 const makeVFieldProps = propsFactory({
   appendInnerIcon: IconValue,
@@ -1684,15 +1684,15 @@ const VField = genericComponent()({
     const {
       rtlClasses
     } = useRtl();
-    const isActive = computed$2(() => props.dirty || props.active);
-    const hasLabel = computed$2(() => !props.singleLine && !!(props.label || slots.label));
+    const isActive = computed$3(() => props.dirty || props.active);
+    const hasLabel = computed$3(() => !props.singleLine && !!(props.label || slots.label));
     const uid = getUid();
-    const id = computed$2(() => props.id || `input-${uid}`);
-    const messagesId = computed$2(() => `${id.value}-messages`);
-    const labelRef = ref$1();
-    const floatingLabelRef = ref$1();
-    const controlRef = ref$1();
-    const isPlainOrUnderlined = computed$2(() => ['plain', 'underlined'].includes(props.variant));
+    const id = computed$3(() => props.id || `input-${uid}`);
+    const messagesId = computed$3(() => `${id.value}-messages`);
+    const labelRef = ref$3();
+    const floatingLabelRef = ref$3();
+    const controlRef = ref$3();
+    const isPlainOrUnderlined = computed$3(() => ['plain', 'underlined'].includes(props.variant));
     const {
       backgroundColorClasses,
       backgroundColorStyles
@@ -1700,10 +1700,10 @@ const VField = genericComponent()({
     const {
       textColorClasses,
       textColorStyles
-    } = useTextColor(computed$2(() => {
+    } = useTextColor(computed$3(() => {
       return props.error || props.disabled ? undefined : isActive.value && isFocused.value ? props.color : props.baseColor;
     }));
-    watch(isActive, val => {
+    watch$1(isActive, val => {
       if (hasLabel.value) {
         const el = labelRef.value.$el;
         const targetEl = floatingLabelRef.value.$el;
@@ -1740,7 +1740,7 @@ const VField = genericComponent()({
     }, {
       flush: 'post'
     });
-    const slotProps = computed$2(() => ({
+    const slotProps = computed$3(() => ({
       isActive,
       isFocused,
       controlRef,
@@ -1770,7 +1770,7 @@ const VField = genericComponent()({
           for: id.value
         }
       }) : props.label;
-      return _createVNode$1("div", _mergeProps$2({
+      return _createVNode$2("div", _mergeProps$2({
         "class": ['v-field', {
           'v-field--active': isActive.value,
           'v-field--appended': hasAppend,
@@ -1789,24 +1789,24 @@ const VField = genericComponent()({
         }, themeClasses.value, backgroundColorClasses.value, focusClasses.value, loaderClasses.value, roundedClasses.value, rtlClasses.value, props.class],
         "style": [backgroundColorStyles.value, props.style],
         "onClick": onClick
-      }, attrs), [_createVNode$1("div", {
+      }, attrs), [_createVNode$2("div", {
         "class": "v-field__overlay"
-      }, null), _createVNode$1(LoaderSlot, {
+      }, null), _createVNode$2(LoaderSlot, {
         "name": "v-field",
         "active": !!props.loading,
         "color": props.error ? 'error' : typeof props.loading === 'string' ? props.loading : props.color
       }, {
         default: slots.loader
-      }), hasPrepend && _createVNode$1("div", {
+      }), hasPrepend && _createVNode$2("div", {
         "key": "prepend",
         "class": "v-field__prepend-inner"
-      }, [props.prependInnerIcon && _createVNode$1(InputIcon, {
+      }, [props.prependInnerIcon && _createVNode$2(InputIcon, {
         "key": "prepend-icon",
         "name": "prependInner"
-      }, null), slots['prepend-inner']?.(slotProps.value)]), _createVNode$1("div", {
+      }, null), slots['prepend-inner']?.(slotProps.value)]), _createVNode$2("div", {
         "class": "v-field__field",
         "data-no-activator": ""
-      }, [['filled', 'solo', 'solo-inverted', 'solo-filled'].includes(props.variant) && hasLabel.value && _createVNode$1(VFieldLabel, {
+      }, [['filled', 'solo', 'solo-inverted', 'solo-filled'].includes(props.variant) && hasLabel.value && _createVNode$2(VFieldLabel, {
         "key": "floating-label",
         "ref": floatingLabelRef,
         "class": [textColorClasses.value],
@@ -1815,7 +1815,7 @@ const VField = genericComponent()({
         "style": textColorStyles.value
       }, {
         default: () => [label()]
-      }), _createVNode$1(VFieldLabel, {
+      }), _createVNode$2(VFieldLabel, {
         "ref": labelRef,
         "for": id.value
       }, {
@@ -1829,16 +1829,16 @@ const VField = genericComponent()({
         },
         focus,
         blur
-      })]), hasClear && _createVNode$1(VExpandXTransition, {
+      })]), hasClear && _createVNode$2(VExpandXTransition, {
         "key": "clear"
       }, {
-        default: () => [_withDirectives$1(_createVNode$1("div", {
+        default: () => [_withDirectives$2(_createVNode$2("div", {
           "class": "v-field__clearable",
           "onMousedown": e => {
             e.preventDefault();
             e.stopPropagation();
           }
-        }, [_createVNode$1(VDefaultsProvider, {
+        }, [_createVNode$2(VDefaultsProvider, {
           "defaults": {
             VIcon: {
               icon: props.clearIcon
@@ -1853,35 +1853,35 @@ const VField = genericComponent()({
               onBlur: blur,
               onClick: props['onClick:clear']
             }
-          }) : _createVNode$1(InputIcon, {
+          }) : _createVNode$2(InputIcon, {
             "name": "clear",
             "onKeydown": onKeydownClear,
             "onFocus": focus,
             "onBlur": blur
           }, null)]
         })]), [[_vShow, props.dirty]])]
-      }), hasAppend && _createVNode$1("div", {
+      }), hasAppend && _createVNode$2("div", {
         "key": "append",
         "class": "v-field__append-inner"
-      }, [slots['append-inner']?.(slotProps.value), props.appendInnerIcon && _createVNode$1(InputIcon, {
+      }, [slots['append-inner']?.(slotProps.value), props.appendInnerIcon && _createVNode$2(InputIcon, {
         "key": "append-icon",
         "name": "appendInner"
-      }, null)]), _createVNode$1("div", {
+      }, null)]), _createVNode$2("div", {
         "class": ['v-field__outline', textColorClasses.value],
         "style": textColorStyles.value
-      }, [isOutlined && _createVNode$1(_Fragment$2, null, [_createVNode$1("div", {
+      }, [isOutlined && _createVNode$2(_Fragment$3, null, [_createVNode$2("div", {
         "class": "v-field__outline__start"
-      }, null), hasLabel.value && _createVNode$1("div", {
+      }, null), hasLabel.value && _createVNode$2("div", {
         "class": "v-field__outline__notch"
-      }, [_createVNode$1(VFieldLabel, {
+      }, [_createVNode$2(VFieldLabel, {
         "ref": floatingLabelRef,
         "floating": true,
         "for": id.value
       }, {
         default: () => [label()]
-      })]), _createVNode$1("div", {
+      })]), _createVNode$2("div", {
         "class": "v-field__outline__end"
-      }, null)]), isPlainOrUnderlined.value && hasLabel.value && _createVNode$1(VFieldLabel, {
+      }, null)]), isPlainOrUnderlined.value && hasLabel.value && _createVNode$2(VFieldLabel, {
         "ref": floatingLabelRef,
         "floating": true,
         "for": id.value
@@ -1900,8 +1900,8 @@ function filterFieldProps(attrs) {
   return pick(attrs, keys);
 }
 
-const {Fragment:_Fragment$1,withDirectives:_withDirectives,createVNode:_createVNode,mergeProps:_mergeProps$1,resolveDirective:_resolveDirective} = await importShared('vue');
-const {cloneVNode,computed: computed$1,nextTick,ref} = await importShared('vue');
+const {Fragment:_Fragment$2,withDirectives:_withDirectives$1,createVNode:_createVNode$1,mergeProps:_mergeProps$1,resolveDirective:_resolveDirective} = await importShared('vue');
+const {cloneVNode,computed: computed$2,nextTick,ref: ref$2} = await importShared('vue');
 const activeTypes = ['color', 'file', 'time', 'date', 'datetime-local', 'week', 'month'];
 const makeVTextFieldProps = propsFactory({
   autofocus: Boolean,
@@ -1946,23 +1946,23 @@ const VTextField = genericComponent()({
       focus,
       blur
     } = useFocus(props);
-    const counterValue = computed$1(() => {
+    const counterValue = computed$2(() => {
       return typeof props.counterValue === 'function' ? props.counterValue(model.value) : typeof props.counterValue === 'number' ? props.counterValue : (model.value ?? '').toString().length;
     });
-    const max = computed$1(() => {
+    const max = computed$2(() => {
       if (attrs.maxlength) return attrs.maxlength;
       if (!props.counter || typeof props.counter !== 'number' && typeof props.counter !== 'string') return undefined;
       return props.counter;
     });
-    const isPlainOrUnderlined = computed$1(() => ['plain', 'underlined'].includes(props.variant));
+    const isPlainOrUnderlined = computed$2(() => ['plain', 'underlined'].includes(props.variant));
     function onIntersect(isIntersecting, entries) {
       if (!props.autofocus || !isIntersecting) return;
       entries[0].target?.focus?.();
     }
-    const vInputRef = ref();
-    const vFieldRef = ref();
-    const inputRef = ref();
-    const isActive = computed$1(() => activeTypes.includes(props.type) || props.persistentPlaceholder || isFocused.value || props.active);
+    const vInputRef = ref$2();
+    const vFieldRef = ref$2();
+    const inputRef = ref$2();
+    const isActive = computed$2(() => activeTypes.includes(props.type) || props.persistentPlaceholder || isFocused.value || props.active);
     function onFocus() {
       if (inputRef.value !== document.activeElement) {
         inputRef.value?.focus();
@@ -2007,7 +2007,7 @@ const VTextField = genericComponent()({
         ...inputProps
       } = VInput.filterProps(props);
       const fieldProps = filterFieldProps(props);
-      return _createVNode(VInput, _mergeProps$1({
+      return _createVNode$1(VInput, _mergeProps$1({
         "ref": vInputRef,
         "modelValue": model.value,
         "onUpdate:modelValue": $event => model.value = $event,
@@ -2030,7 +2030,7 @@ const VTextField = genericComponent()({
             isReadonly,
             isValid
           } = _ref2;
-          return _createVNode(VField, _mergeProps$1({
+          return _createVNode$1(VField, _mergeProps$1({
             "ref": vFieldRef,
             "onMousedown": onControlMousedown,
             "onClick": onControlClick,
@@ -2054,7 +2054,7 @@ const VTextField = genericComponent()({
                   ...slotProps
                 }
               } = _ref3;
-              const inputNode = _withDirectives(_createVNode("input", _mergeProps$1({
+              const inputNode = _withDirectives$1(_createVNode$1("input", _mergeProps$1({
                 "ref": inputRef,
                 "value": model.value,
                 "onInput": onInput,
@@ -2072,24 +2072,24 @@ const VTextField = genericComponent()({
               }, null, {
                 once: true
               }]]);
-              return _createVNode(_Fragment$1, null, [props.prefix && _createVNode("span", {
+              return _createVNode$1(_Fragment$2, null, [props.prefix && _createVNode$1("span", {
                 "class": "v-text-field__prefix"
-              }, [_createVNode("span", {
+              }, [_createVNode$1("span", {
                 "class": "v-text-field__prefix__text"
-              }, [props.prefix])]), slots.default ? _createVNode("div", {
+              }, [props.prefix])]), slots.default ? _createVNode$1("div", {
                 "class": fieldClass,
                 "data-no-activator": ""
               }, [slots.default(), inputNode]) : cloneVNode(inputNode, {
                 class: fieldClass
-              }), props.suffix && _createVNode("span", {
+              }), props.suffix && _createVNode$1("span", {
                 "class": "v-text-field__suffix"
-              }, [_createVNode("span", {
+              }, [_createVNode$1("span", {
                 "class": "v-text-field__suffix__text"
               }, [props.suffix])])]);
             }
           });
         },
-        details: hasDetails ? slotProps => _createVNode(_Fragment$1, null, [slots.details?.(slotProps), hasCounter && _createVNode(_Fragment$1, null, [_createVNode("span", null, null), _createVNode(VCounter, {
+        details: hasDetails ? slotProps => _createVNode$1(_Fragment$2, null, [slots.details?.(slotProps), hasCounter && _createVNode$1(_Fragment$2, null, [_createVNode$1("span", null, null), _createVNode$1(VCounter, {
           "active": props.persistentCounter || isFocused.value,
           "value": counterValue.value,
           "max": max.value,
@@ -2101,10 +2101,338 @@ const VTextField = genericComponent()({
   }
 });
 
+const _export_sfc = (sfc, props) => {
+  const target = sfc.__vccOpts || sfc;
+  for (const [key, val] of props) {
+    target[key] = val;
+  }
+  return target;
+};
+
+const {resolveComponent:_resolveComponent$1,createVNode:_createVNode,toDisplayString:_toDisplayString$1,createElementVNode:_createElementVNode,openBlock:_openBlock$1,createElementBlock:_createElementBlock$1,createCommentVNode:_createCommentVNode$1,normalizeClass:_normalizeClass,renderList:_renderList$1,Fragment:_Fragment$1,vModelText:_vModelText,withDirectives:_withDirectives,createTextVNode:_createTextVNode$1,withCtx:_withCtx$1,withModifiers:_withModifiers,Teleport:_Teleport,createBlock:_createBlock$1} = await importShared('vue');
+
+
+const _hoisted_1 = ["aria-label"];
+const _hoisted_2 = { class: "jav-dir-header" };
+const _hoisted_3 = { class: "jav-dir-title" };
+const _hoisted_4 = {
+  key: 0,
+  class: "jav-dir-badge"
+};
+const _hoisted_5 = { class: "jav-dir-toolbar" };
+const _hoisted_6 = { class: "jav-dir-crumbs" };
+const _hoisted_7 = ["onClick"];
+const _hoisted_8 = { class: "jav-dir-list" };
+const _hoisted_9 = {
+  key: 0,
+  class: "jav-dir-empty"
+};
+const _hoisted_10 = {
+  key: 1,
+  class: "jav-dir-empty text-error"
+};
+const _hoisted_11 = {
+  key: 2,
+  class: "jav-dir-empty"
+};
+const _hoisted_12 = {
+  key: 3,
+  class: "jav-dir-items"
+};
+const _hoisted_13 = ["onClick"];
+const _hoisted_14 = { class: "jav-dir-name" };
+const _hoisted_15 = { class: "jav-dir-footer" };
+const _hoisted_16 = ["title"];
+const _hoisted_17 = { class: "d-flex align-center ga-2" };
+
+const {computed: computed$1,ref: ref$1,watch} = await importShared('vue');
+
+
+
+const _sfc_main$1 = {
+  __name: 'CloudDirPicker',
+  props: {
+  modelValue: {
+    type: Boolean,
+    default: false,
+  },
+  api: {
+    type: Object,
+    required: true,
+  },
+  storage: {
+    type: String,
+    default: '',
+  },
+  initialPath: {
+    type: String,
+    default: '/',
+  },
+  title: {
+    type: String,
+    default: '',
+  },
+},
+  emits: ['update:modelValue', 'select'],
+  setup(__props, { emit: __emit }) {
+
+const props = __props;
+
+const emit = __emit;
+
+const currentPath = ref$1('/');
+const activeStorage = ref$1('');
+const dirs = ref$1([]);
+const loading = ref$1(false);
+const errorMsg = ref$1('');
+const keyword = ref$1('');
+
+const breadcrumbs = computed$1(() => {
+  if (!currentPath.value || currentPath.value === '/') return []
+  const parts = currentPath.value.split('/').filter(Boolean);
+  const res = [];
+  let acc = '';
+  for (const part of parts) {
+    acc += '/' + part;
+    res.push({ name: part, path: acc });
+  }
+  return res
+});
+
+const filteredDirs = computed$1(() => {
+  const kw = keyword.value.trim().toLowerCase();
+  if (!kw) return dirs.value
+  return dirs.value.filter((d) => d.name.toLowerCase().includes(kw))
+});
+
+async function navigateTo(path) {
+  const target = '/' + String(path || '/').replace(/^\/+|\/+$/g, '');
+  const normalized = target === '/' ? '/' : target;
+  currentPath.value = normalized;
+  keyword.value = '';
+  loading.value = true;
+  errorMsg.value = '';
+  try {
+    const res = await props.api.get('plugin/JavAutoOrganizer/list_115_dirs', {
+      params: {
+        path: normalized,
+        storage: props.storage || '',
+      },
+    });
+    if (!res?.success) {
+      throw new Error(res?.message || '读取目录失败')
+    }
+    if (res.storage) activeStorage.value = res.storage;
+    const list = Array.isArray(res.data) ? res.data : [];
+    dirs.value = list.map((p) => {
+      const clean = '/' + String(p || '').replace(/^\/+|\/+$/g, '');
+      const segs = clean.split('/').filter(Boolean);
+      return {
+        path: clean,
+        name: segs[segs.length - 1] || clean,
+      }
+    });
+  } catch (err) {
+    dirs.value = [];
+    errorMsg.value = err?.message || '无法读取网盘目录，请检查 115 存储配置或登录状态';
+  } finally {
+    loading.value = false;
+  }
+}
+
+function selectPath(path) {
+  emit('select', path);
+  emit('update:modelValue', false);
+}
+
+function close() {
+  emit('update:modelValue', false);
+}
+
+watch(
+  () => props.modelValue,
+  (open) => {
+    if (open) {
+      const init = String(props.initialPath || '/').split(',')[0].trim();
+      const startPath = init.startsWith('/') && !init.includes('{') ? init : '/';
+      void navigateTo(startPath);
+    }
+  },
+);
+
+return (_ctx, _cache) => {
+  const _component_v_icon = _resolveComponent$1("v-icon");
+  const _component_v_btn = _resolveComponent$1("v-btn");
+  const _component_v_progress_circular = _resolveComponent$1("v-progress-circular");
+
+  return (_openBlock$1(), _createBlock$1(_Teleport, { to: "body" }, [
+    (__props.modelValue)
+      ? (_openBlock$1(), _createElementBlock$1("div", {
+          key: 0,
+          class: "jav-dir-backdrop",
+          onClick: _withModifiers(close, ["self"])
+        }, [
+          _createElementVNode("div", {
+            class: "jav-dir-dialog",
+            role: "dialog",
+            "aria-modal": "true",
+            "aria-label": __props.title || '选择网盘目录'
+          }, [
+            _createElementVNode("div", _hoisted_2, [
+              _createElementVNode("div", _hoisted_3, [
+                _createVNode(_component_v_icon, {
+                  icon: "mdi-folder-network-outline",
+                  size: "20",
+                  color: "primary"
+                }),
+                _createElementVNode("span", null, _toDisplayString$1(__props.title || '选择网盘目录'), 1),
+                (activeStorage.value)
+                  ? (_openBlock$1(), _createElementBlock$1("span", _hoisted_4, _toDisplayString$1(activeStorage.value), 1))
+                  : _createCommentVNode$1("", true)
+              ]),
+              _createVNode(_component_v_btn, {
+                icon: "mdi-close",
+                size: "small",
+                variant: "text",
+                onClick: close
+              })
+            ]),
+            _createElementVNode("div", _hoisted_5, [
+              _createElementVNode("div", _hoisted_6, [
+                _createElementVNode("button", {
+                  type: "button",
+                  class: _normalizeClass(["jav-crumb", { 'is-current': currentPath.value === '/' }]),
+                  onClick: _cache[0] || (_cache[0] = $event => (navigateTo('/')))
+                }, [
+                  _createVNode(_component_v_icon, {
+                    icon: "mdi-home-outline",
+                    size: "15"
+                  }),
+                  _cache[3] || (_cache[3] = _createElementVNode("span", null, "根目录", -1))
+                ], 2),
+                (_openBlock$1(true), _createElementBlock$1(_Fragment$1, null, _renderList$1(breadcrumbs.value, (seg, idx) => {
+                  return (_openBlock$1(), _createElementBlock$1(_Fragment$1, {
+                    key: seg.path
+                  }, [
+                    _cache[4] || (_cache[4] = _createElementVNode("span", { class: "jav-crumb-sep" }, "/", -1)),
+                    _createElementVNode("button", {
+                      type: "button",
+                      class: _normalizeClass(["jav-crumb", { 'is-current': idx === breadcrumbs.value.length - 1 }]),
+                      onClick: $event => (navigateTo(seg.path))
+                    }, _toDisplayString$1(seg.name), 11, _hoisted_7)
+                  ], 64))
+                }), 128))
+              ]),
+              _withDirectives(_createElementVNode("input", {
+                "onUpdate:modelValue": _cache[1] || (_cache[1] = $event => ((keyword).value = $event)),
+                type: "text",
+                class: "jav-dir-search",
+                placeholder: "筛选当前目录..."
+              }, null, 512), [
+                [_vModelText, keyword.value]
+              ])
+            ]),
+            _createElementVNode("div", _hoisted_8, [
+              (loading.value)
+                ? (_openBlock$1(), _createElementBlock$1("div", _hoisted_9, [
+                    _createVNode(_component_v_progress_circular, {
+                      indeterminate: "",
+                      color: "primary",
+                      size: "22",
+                      class: "me-2"
+                    }),
+                    _createElementVNode("span", null, "正在读取 " + _toDisplayString$1(currentPath.value) + " ...", 1)
+                  ]))
+                : (errorMsg.value)
+                  ? (_openBlock$1(), _createElementBlock$1("div", _hoisted_10, _toDisplayString$1(errorMsg.value), 1))
+                  : (!filteredDirs.value.length)
+                    ? (_openBlock$1(), _createElementBlock$1("div", _hoisted_11, _toDisplayString$1(dirs.value.length ? '没有匹配筛选关键词的子目录' : '此目录下暂无子文件夹'), 1))
+                    : (_openBlock$1(), _createElementBlock$1("div", _hoisted_12, [
+                        (_openBlock$1(true), _createElementBlock$1(_Fragment$1, null, _renderList$1(filteredDirs.value, (dir) => {
+                          return (_openBlock$1(), _createElementBlock$1("div", {
+                            key: dir.path,
+                            class: "jav-dir-row"
+                          }, [
+                            _createElementVNode("button", {
+                              type: "button",
+                              class: "jav-dir-enter",
+                              onClick: $event => (navigateTo(dir.path))
+                            }, [
+                              _createVNode(_component_v_icon, {
+                                icon: "mdi-folder",
+                                size: "18",
+                                color: "amber",
+                                class: "flex-shrink-0"
+                              }),
+                              _createElementVNode("span", _hoisted_14, _toDisplayString$1(dir.name), 1),
+                              _createVNode(_component_v_icon, {
+                                icon: "mdi-chevron-right",
+                                size: "16",
+                                class: "jav-dir-arrow"
+                              })
+                            ], 8, _hoisted_13),
+                            _createVNode(_component_v_btn, {
+                              size: "x-small",
+                              color: "primary",
+                              variant: "tonal",
+                              onClick: $event => (selectPath(dir.path))
+                            }, {
+                              default: _withCtx$1(() => [...(_cache[5] || (_cache[5] = [
+                                _createTextVNode$1(" 选择 ", -1)
+                              ]))]),
+                              _: 1
+                            }, 8, ["onClick"])
+                          ]))
+                        }), 128))
+                      ]))
+            ]),
+            _createElementVNode("div", _hoisted_15, [
+              _createElementVNode("div", {
+                class: "jav-dir-curpath",
+                title: currentPath.value
+              }, [
+                _cache[6] || (_cache[6] = _createTextVNode$1(" 当前：", -1)),
+                _createElementVNode("code", null, _toDisplayString$1(currentPath.value), 1)
+              ], 8, _hoisted_16),
+              _createElementVNode("div", _hoisted_17, [
+                _createVNode(_component_v_btn, {
+                  size: "small",
+                  variant: "text",
+                  onClick: close
+                }, {
+                  default: _withCtx$1(() => [...(_cache[7] || (_cache[7] = [
+                    _createTextVNode$1("取消", -1)
+                  ]))]),
+                  _: 1
+                }),
+                _createVNode(_component_v_btn, {
+                  size: "small",
+                  color: "primary",
+                  variant: "elevated",
+                  "prepend-icon": "mdi-check",
+                  onClick: _cache[2] || (_cache[2] = $event => (selectPath(currentPath.value)))
+                }, {
+                  default: _withCtx$1(() => [...(_cache[8] || (_cache[8] = [
+                    _createTextVNode$1(" 选择当前目录 ", -1)
+                  ]))]),
+                  _: 1
+                })
+              ])
+            ])
+          ], 8, _hoisted_1)
+        ]))
+      : _createCommentVNode$1("", true)
+  ]))
+}
+}
+
+};
+const CloudDirPicker = /*#__PURE__*/_export_sfc(_sfc_main$1, [['__scopeId',"data-v-94d539ff"]]);
+
 const {toDisplayString:_toDisplayString,createTextVNode:_createTextVNode,Fragment:_Fragment,openBlock:_openBlock,createElementBlock:_createElementBlock,createCommentVNode:_createCommentVNode,renderList:_renderList,resolveComponent:_resolveComponent,createBlock:_createBlock,resolveDynamicComponent:_resolveDynamicComponent,toHandlers:_toHandlers,mergeProps:_mergeProps,withCtx:_withCtx} = await importShared('vue');
 
 
-const {computed,resolveDynamicComponent} = await importShared('vue');
+const {computed,ref,resolveDynamicComponent} = await importShared('vue');
 
 
 const _sfc_main = {
@@ -2118,10 +2446,21 @@ const _sfc_main = {
     type: Object,
     default: () => ({}),
   },
+  api: {
+    type: Object,
+    default: null,
+  },
 },
   setup(__props) {
 
 const HTML_TAGS = new Set(['div', 'span', 'p', 'a', 'table', 'thead', 'tbody', 'tr', 'th', 'td', 'ul', 'li', 'strong', 'small', 'code', 'br', 'hr', 'img']);
+const CLOUD_DIR_MODELS = new Set([
+  'target_115_root',
+  'dup_move_dir',
+  'cloud115_watch_dirs',
+  'batch_offline_target_dir',
+  'clean_junk_dir',
+]);
 
 function evalTemplate(value, model) {
   if (typeof value !== 'string' || !value.includes('{{')) return value
@@ -2149,9 +2488,12 @@ function evalTemplate(value, model) {
 
 const props = __props;
 
+const dirPickerOpen = ref(false);
 const compName = computed(() => String(props.node?.component || 'div'));
 const isTooltipComponent = computed(() => compName.value === 'VTooltip');
 const resolvedText = computed(() => evalTemplate(props.node?.text, props.form));
+const modelKey = computed(() => props.node?.props?.model || '');
+const isCloudDirField = computed(() => Boolean(props.api && CLOUD_DIR_MODELS.has(modelKey.value)));
 
 const resolvedComponent = computed(() => {
   const name = compName.value;
@@ -2161,8 +2503,6 @@ const resolvedComponent = computed(() => {
   if (name === 'VPathField') return VTextField
   return name
 });
-
-const modelKey = computed(() => props.node?.props?.model || '');
 
 const boundProps = computed(() => {
   const raw = { ...(props.node?.props || {}) };
@@ -2201,6 +2541,10 @@ const boundProps = computed(() => {
     }
   }
 
+  if (isCloudDirField.value && !raw.appendInnerIcon) {
+    raw.appendInnerIcon = 'mdi-folder-search-outline';
+  }
+
   if (compName.value === 'VSelect' || compName.value === 'VCombobox') {
     raw.menuProps = { zIndex: 9999, ...(raw.menuProps || {}) };
   }
@@ -2219,48 +2563,68 @@ const boundProps = computed(() => {
 });
 
 const modelEvents = computed(() => {
+  const events = {};
   const key = modelKey.value;
-  if (!key) return {}
-  return {
-    'update:modelValue': (val) => {
+  if (key) {
+    events['update:modelValue'] = (val) => {
       props.form[key] = val;
-    },
+    };
   }
+  if (isCloudDirField.value) {
+    events['click:appendInner'] = (e) => {
+      e?.stopPropagation?.();
+      dirPickerOpen.value = true;
+    };
+  }
+  return events
 });
+
+function onDirSelected(path) {
+  if (modelKey.value) {
+    props.form[modelKey.value] = path;
+  }
+}
 
 return (_ctx, _cache) => {
   const _component_SchemaNode = _resolveComponent("SchemaNode", true);
 
-  return (_openBlock(), _createBlock(_resolveDynamicComponent(resolvedComponent.value), _mergeProps(boundProps.value, _toHandlers(modelEvents.value)), {
-    default: _withCtx(() => [
-      (resolvedText.value && !isTooltipComponent.value)
-        ? (_openBlock(), _createElementBlock(_Fragment, { key: 0 }, [
-            _createTextVNode(_toDisplayString(resolvedText.value), 1)
-          ], 64))
-        : _createCommentVNode("", true),
-      (Array.isArray(__props.node.content))
-        ? (_openBlock(true), _createElementBlock(_Fragment, { key: 1 }, _renderList(__props.node.content, (child, idx) => {
-            return (_openBlock(), _createBlock(_component_SchemaNode, {
-              key: idx,
-              node: child,
-              form: __props.form
-            }, null, 8, ["node", "form"]))
-          }), 128))
-        : _createCommentVNode("", true)
-    ]),
-    _: 1
-  }, 16))
+  return (_openBlock(), _createElementBlock(_Fragment, null, [
+    (_openBlock(), _createBlock(_resolveDynamicComponent(resolvedComponent.value), _mergeProps(boundProps.value, _toHandlers(modelEvents.value)), {
+      default: _withCtx(() => [
+        (resolvedText.value && !isTooltipComponent.value)
+          ? (_openBlock(), _createElementBlock(_Fragment, { key: 0 }, [
+              _createTextVNode(_toDisplayString(resolvedText.value), 1)
+            ], 64))
+          : _createCommentVNode("", true),
+        (Array.isArray(__props.node.content))
+          ? (_openBlock(true), _createElementBlock(_Fragment, { key: 1 }, _renderList(__props.node.content, (child, idx) => {
+              return (_openBlock(), _createBlock(_component_SchemaNode, {
+                key: idx,
+                node: child,
+                form: __props.form,
+                api: __props.api
+              }, null, 8, ["node", "form", "api"]))
+            }), 128))
+          : _createCommentVNode("", true)
+      ]),
+      _: 1
+    }, 16)),
+    (isCloudDirField.value && __props.api)
+      ? (_openBlock(), _createBlock(CloudDirPicker, {
+          key: 0,
+          modelValue: dirPickerOpen.value,
+          "onUpdate:modelValue": _cache[0] || (_cache[0] = $event => ((dirPickerOpen).value = $event)),
+          api: __props.api,
+          storage: String(__props.form.cloud115_storage || __props.form.target_storage || ''),
+          "initial-path": String(__props.form[modelKey.value] || '/'),
+          title: String(__props.node?.props?.label || '选择网盘目录'),
+          onSelect: onDirSelected
+        }, null, 8, ["modelValue", "api", "storage", "initial-path", "title"]))
+      : _createCommentVNode("", true)
+  ], 64))
 }
 }
 
-};
-
-const _export_sfc = (sfc, props) => {
-  const target = sfc.__vccOpts || sfc;
-  for (const [key, val] of props) {
-    target[key] = val;
-  }
-  return target;
 };
 
 export { _export_sfc as _, _sfc_main as a };

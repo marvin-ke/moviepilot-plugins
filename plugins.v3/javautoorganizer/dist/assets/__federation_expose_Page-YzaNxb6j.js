@@ -1,5 +1,5 @@
 import { importShared } from './__federation_fn_import-JrT3xvdd.js';
-import { _ as _export_sfc, a as _sfc_main$1 } from './_plugin-vue_export-helper-BUDgDHNE.js';
+import { _ as _export_sfc, a as _sfc_main$1 } from './SchemaNode-CgfhtdM6.js';
 
 const {resolveComponent:_resolveComponent,createVNode:_createVNode,createElementVNode:_createElementVNode,openBlock:_openBlock,createElementBlock:_createElementBlock,createCommentVNode:_createCommentVNode,toDisplayString:_toDisplayString,createTextVNode:_createTextVNode,withCtx:_withCtx,createBlock:_createBlock,renderList:_renderList,Fragment:_Fragment} = await importShared('vue');
 
@@ -142,8 +142,9 @@ return (_ctx, _cache) => {
               return (_openBlock(), _createBlock(_sfc_main$1, {
                 key: idx,
                 node: node,
-                form: dummyForm
-              }, null, 8, ["node", "form"]))
+                form: dummyForm,
+                api: props.api
+              }, null, 8, ["node", "form", "api"]))
             }), 128))
           ])),
     _createElementVNode("div", _hoisted_5, [
@@ -187,6 +188,6 @@ return (_ctx, _cache) => {
 }
 
 };
-const Page = /*#__PURE__*/_export_sfc(_sfc_main, [['__scopeId',"data-v-b18d9fbb"]]);
+const Page = /*#__PURE__*/_export_sfc(_sfc_main, [['__scopeId',"data-v-afd29b31"]]);
 
 export { Page as default };

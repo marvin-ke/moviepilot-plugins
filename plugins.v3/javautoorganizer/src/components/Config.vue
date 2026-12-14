@@ -44,7 +44,7 @@
       <div class="jav-main-pane">
         <div class="jav-main-scroll">
           <template v-for="(node, idx) in activeNodes" :key="`${activeTab}-${idx}`">
-            <SchemaNode :node="node" :form="form" />
+            <SchemaNode :node="node" :form="form" :api="props.api" />
           </template>
         </div>
       </div>

@@ -103,6 +103,9 @@ def execute(payload):
             cookie={k:c[k] for k in ('name','value','domain')};cookie.update(path=c.get('path') or '/',secure=bool(c.get('secure')),httpOnly=bool(c.get('httpOnly')))
             cookies.append(cookie)
         context.add_cookies(cookies);page=context.new_page();page.set_default_timeout(5000)
+        stage='daily_login'
+        try:visit(page,'forum.php')
+        except Exception:pass
         stage='balance_before';money_before=balance(page)
         stage='checkin_before';visit(page,'plugin.php?id=dd_sign');before=snapshot(page)
         recovery=checkpoint.get('day')==start_day and checkpoint.get('uid')==uid and checkpoint.get('submission_started') and isinstance(checkpoint.get('money_before'),int) and isinstance(money_before,int) and money_before>checkpoint['money_before']

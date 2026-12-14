@@ -164,4 +164,15 @@ onBeforeUnmount(() => {
   margin-top: 12px;
   border-top: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
 }
+
+@media (max-width: 760px) {
+  .jav-page-shell {
+    padding: 10px 12px;
+  }
+
+  .jav-page-body {
+    height: auto;
+    max-height: 64vh;
+  }
+}
 </style>

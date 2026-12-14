@@ -376,26 +376,44 @@ onBeforeUnmount(() => {
 
 @media (max-width: 760px) {
   .jav-config-shell {
-    padding: 12px;
+    padding: 10px 12px;
+  }
+
+  .jav-header-title {
+    font-size: 15px;
   }
 
   .jav-split-layout {
     flex-direction: column;
+    height: auto;
+    gap: 10px;
   }
 
   .jav-side-nav {
     width: 100%;
+    height: auto;
     flex-direction: row;
     overflow-x: auto;
-    max-height: none;
+    -webkit-overflow-scrolling: touch;
+    padding: 6px;
   }
 
   .jav-nav-item {
     width: auto;
+    flex-shrink: 0;
+    padding: 7px 10px;
+    font-size: 13px;
   }
 
   .jav-main-pane {
-    max-height: none;
+    height: auto;
+    max-height: 60vh;
+    padding: 12px;
+  }
+
+  .jav-footer-bar {
+    flex-wrap: wrap;
+    gap: 8px;
   }
 }
 </style>

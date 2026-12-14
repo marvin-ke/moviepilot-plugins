@@ -143,6 +143,36 @@ function reset(): void {
             /><small>0~360 分钟；如 09:00 设 30 分钟则 09:00~09:30 随机签到，0 为准点。</small>
           </div>
           <div class="form-field config-field">
+            <label for="sht-tg-token">TG 机器人 Token（可选）</label>
+            <div class="password-control">
+              <input
+                id="sht-tg-token"
+                v-model="draft.tg_bot_token"
+                name="tg_bot_token"
+                :type="revealed.tg_bot_token ? 'text' : 'password'"
+                autocomplete="new-password"
+                placeholder="123456:ABC-DEF..."
+              /><button
+                class="button button-secondary"
+                type="button"
+                @click="revealed.tg_bot_token = !revealed.tg_bot_token"
+              >
+                {{ revealed.tg_bot_token ? '隐藏' : '显示' }}
+              </button>
+            </div>
+            <small>同时填写 Token 与 Chat ID 时使用 TG 机器人发送；留空默认用 MP 通知。</small>
+          </div>
+          <div class="form-field config-field">
+            <label for="sht-tg-chat-id">TG Chat ID（可选）</label
+            ><input
+              id="sht-tg-chat-id"
+              v-model="draft.tg_chat_id"
+              name="tg_chat_id"
+              type="text"
+              placeholder="例如：123456789 或 -100..."
+            /><small>接收通知的个人或群组 Chat ID。</small>
+          </div>
+          <div class="form-field config-field">
             <label for="sht-retry">失败重试次数</label
             ><input
               id="sht-retry"

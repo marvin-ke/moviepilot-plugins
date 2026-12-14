@@ -12,6 +12,8 @@ import type {
 export const DEFAULT_CONFIG: PluginConfig = {
   enabled: false,
   notify: true,
+  tg_bot_token: '',
+  tg_chat_id: '',
   cron: '0 9 * * *',
   random_delay: 30,
   retry: 2,

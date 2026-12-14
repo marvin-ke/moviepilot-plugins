@@ -1,6 +1,8 @@
 export type PluginConfig = Record<string, unknown> & {
   enabled?: boolean;
   notify?: boolean;
+  tg_bot_token?: string;
+  tg_chat_id?: string;
   cron?: string;
   random_delay?: number;
   retry?: number;

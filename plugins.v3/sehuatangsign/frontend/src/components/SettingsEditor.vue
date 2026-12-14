@@ -96,9 +96,8 @@ function reset(): void {
           <div>
             <span class="section-kicker">01 · GENERAL</span>
             <h2>全局设置</h2>
-            <p>总开关、重试策略与立即签到</p>
+            <p>总开关、定时随机区间、重试策略、代理与 TG 通知</p>
           </div>
-          <span class="config-section-count">06 项配置</span>
         </div>
         <div class="config-grid">
           <label class="setting-row"
@@ -143,6 +142,50 @@ function reset(): void {
             /><small>0~360 分钟；如 09:00 设 30 分钟则 09:00~09:30 随机签到，0 为准点。</small>
           </div>
           <div class="form-field config-field">
+            <label for="sht-retry">失败重试次数</label
+            ><input
+              id="sht-retry"
+              v-model.number="draft.retry"
+              name="retry"
+              type="number"
+              min="0"
+              max="5"
+              step="1"
+            /><small>范围 0~5；设 0 表示不自动重试。{{ retrySummary }}</small>
+          </div>
+          <div class="form-field config-field">
+            <label for="sht-retry-interval">失败重试间隔（分钟）</label
+            ><input
+              id="sht-retry-interval"
+              v-model.number="draft.retry_interval"
+              name="retry_interval"
+              type="number"
+              min="1"
+              max="240"
+              step="1"
+            /><small>范围 1~240 分钟。</small>
+          </div>
+          <div class="form-field config-field">
+            <label for="sht-proxy">自定义代理（可选）</label
+            ><input
+              id="sht-proxy"
+              v-model="draft.proxy"
+              name="proxy"
+              type="text"
+              placeholder="http://127.0.0.1:7890"
+            /><small>用于 98堂登录签到与 TG 机器人通知；开启右侧「使用系统代理」时忽略此项。</small>
+          </div>
+          <label class="setting-row"
+            ><span
+              ><strong>使用系统代理</strong
+              ><small>使用 MoviePilot 系统设置中的代理服务器（推荐开启）。</small></span
+            ><input
+              v-model="draft.use_system_proxy"
+              name="use_system_proxy"
+              type="checkbox"
+              role="switch" /><i class="switch"
+          /></label>
+          <div class="form-field config-field">
             <label for="sht-tg-token">TG 机器人 Token（可选）</label>
             <div class="password-control">
               <input
@@ -172,30 +215,6 @@ function reset(): void {
               placeholder="例如：123456789 或 -100..."
             /><small>接收通知的个人或群组 Chat ID。</small>
           </div>
-          <div class="form-field config-field">
-            <label for="sht-retry">失败重试次数</label
-            ><input
-              id="sht-retry"
-              v-model.number="draft.retry"
-              name="retry"
-              type="number"
-              min="0"
-              max="5"
-              step="1"
-            /><small>范围 0~5；设 0 表示不自动重试。{{ retrySummary }}</small>
-          </div>
-          <div class="form-field config-field">
-            <label for="sht-retry-interval">失败重试间隔（分钟）</label
-            ><input
-              id="sht-retry-interval"
-              v-model.number="draft.retry_interval"
-              name="retry_interval"
-              type="number"
-              min="1"
-              max="240"
-              step="1"
-            /><small>范围 1~240 分钟。</small>
-          </div>
         </div>
       </section>
 
@@ -203,7 +222,7 @@ function reset(): void {
         <div class="section-heading">
           <div>
             <span class="section-kicker">SEHUATANG.ORG</span>
-            <h2>98堂账号与网络</h2>
+            <h2>98堂账号配置</h2>
             <p>支持双账号对称配置 UID 与完整 Cookie，凭据仅保存在插件配置中。</p>
           </div>
           <span class="badge badge-forum">站点任务</span>
@@ -293,27 +312,6 @@ function reset(): void {
             </div>
             <small>与账号 1 独立执行，并合并至同一条汇总通知。</small>
           </div>
-
-          <div class="form-field config-field">
-            <label for="sht-proxy">自定义代理（可选）</label
-            ><input
-              id="sht-proxy"
-              v-model="draft.proxy"
-              name="proxy"
-              type="text"
-              placeholder="http://127.0.0.1:7890"
-            /><small>开启右侧「使用系统代理」时忽略此项。</small>
-          </div>
-          <label class="setting-row"
-            ><span
-              ><strong>使用系统代理</strong
-              ><small>使用 MoviePilot 系统设置中的代理服务器（推荐开启）。</small></span
-            ><input
-              v-model="draft.use_system_proxy"
-              name="use_system_proxy"
-              type="checkbox"
-              role="switch" /><i class="switch"
-          /></label>
         </div>
       </section>
 

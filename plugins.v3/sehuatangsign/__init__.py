@@ -41,7 +41,7 @@ class SehuatangSign(_PluginBase):
     plugin_name = "98堂签到"
     plugin_desc = "98堂每日自动签到，支持多账号与点选验证码识别。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/SehuatangSignV4.png"
-    plugin_version = "3.0.24"
+    plugin_version = "3.0.25"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "sehuatangsign_"
@@ -635,14 +635,26 @@ class SehuatangSign(_PluginBase):
         prev_cache = dict(cache_map.get(key) or {}) if isinstance(cache_map, dict) and isinstance(cache_map.get(key), dict) else {}
         if prev_cache.get("day_base_date") == today and isinstance(prev_cache.get("day_base_money"), int):
             day_base_money = prev_cache.get("day_base_money")
-        elif isinstance(prev_cache.get("money"), int):
+        elif prev_cache.get("day_base_date") != today and isinstance(prev_cache.get("money"), int):
             day_base_money = prev_cache.get("money")
-        elif isinstance(addition.get("checkin_money_init"), int):
-            day_base_money = addition.get("checkin_money_init")
-        elif isinstance(addition.get("checkin_money_before"), int):
-            day_base_money = addition.get("checkin_money_before")
         else:
             day_base_money = None
+            recs = self.get_data(self.DATA_RECORDS_KEY)
+            if isinstance(recs, list):
+                for rec in recs:
+                    if (
+                        isinstance(rec, dict)
+                        and str(rec.get("account_key") or "") == key
+                        and str(rec.get("date") or "") < today
+                        and isinstance(rec.get("balance"), int)
+                    ):
+                        day_base_money = int(rec["balance"])
+                        break
+            if day_base_money is None:
+                if isinstance(addition.get("checkin_money_init"), int):
+                    day_base_money = addition.get("checkin_money_init")
+                elif isinstance(addition.get("checkin_money_before"), int):
+                    day_base_money = addition.get("checkin_money_before")
 
         login_confirmed = bool(addition.get("checkin_login_reward_confirmed") or pre.get("login_reward_confirmed"))
         login_coin_delta = int(addition.get("checkin_login_coin_delta") or 0)

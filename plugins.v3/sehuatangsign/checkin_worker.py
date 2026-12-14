@@ -118,7 +118,6 @@ def execute(payload):
         if before['state'] not in ('signed','unsigned') and not recovery:raise ValueError('unknown check-in state')
         if before['state']=='unsigned' and not recovery:
             if read_only:raise RuntimeError('read-only verification found unsigned state')
-            if not checkin.can_submit(before,checkpoint,start_day,uid,now=now(),permit=permit):raise RuntimeError('pending submission blocks retry')
             check_deadline();current=snapshot(page)
             if current['state']!='unsigned':raise ValueError('check-in state changed before action')
             if permit.get('day')!=start_day or permit.get('uid')!=uid or not isinstance(permit.get('number'),int) or not 1<=permit['number']<=5:raise ValueError('retry permit missing')
@@ -211,6 +210,15 @@ def execute(payload):
         if not result['checkin_confirmed']:
             result['checkin_failure_reason']=checkin.recognition_failure_reason(decision,server_failure,actions)
             result['checkin_stop_for_day']=bool(server_failure.get('stop'))
+        if not read_only and (
+            result['checkin_confirmed']
+            or actions.get('captcha_submissions', 0) == 0
+            or server_failure.get('reason') in ('验证码校验未通过', '签到接口未成功')
+        ):
+            try:
+                checkpoint_path.unlink(missing_ok=True)
+            except Exception:
+                pass
         result['checkin_read_only']=read_only
         if read_only and checkpoint.get('provenance'):
             result['checkin_provenance']={k:checkpoint.get(k) for k in ['provenance','counter_observed_at','money_observation','created_at'] if checkpoint.get(k)}
@@ -226,6 +234,14 @@ def execute(payload):
             result['checkin_proofs']=paths
         return result
     except Exception as exc:
+        if not read_only and (
+            actions.get('captcha_submissions', 0) == 0
+            or server_failure.get('reason') in ('验证码校验未通过', '签到接口未成功')
+        ):
+            try:
+                checkpoint_path.unlink(missing_ok=True)
+            except Exception:
+                pass
         # Never expose cookies, URLs containing auth, page content or exception strings.
         return {'day':now().date().isoformat(),'uid':uid,'checkin_checked_at':now().strftime('%Y-%m-%d %H:%M:%S'),'checkin_confirmed':False,'checkin_reward_confirmed':False,'checkin_status':'failed','checkin_error_type':type(exc).__name__,'checkin_error_detail':str(exc)[:120],'checkin_error_stage':stage,'checkin_failure_reason':server_failure.get('reason') or {'recognition_setup':'点选识别模型未通过启动检查，未获取验证码','launch':'浏览器启动失败','balance_before':'签到前余额或账号读取失败','checkin_before':'签到前状态不明确，未提交验证码','captcha':'验证码处理未完成','verify_signed':'签到结果未能核验','balance_after':'签到后余额核验失败'}.get(stage,'签到未完成'),'checkin_stop_for_day':bool(server_failure.get('stop')),'checkin_evidence':'浏览器签到未取得完整证据；保留独立登录结果','checkin_captcha_types':stages}
     finally:

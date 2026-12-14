@@ -25,7 +25,7 @@ _STATE_LOCK = threading.RLock()
 class CustomSiteLogin(_PluginBase):
     plugin_name = '自定义网站自动登录'
     plugin_desc = '集中管理自定义网站登录、每日奖励与分站点日志，支持 CookieCloud 和手动账号 Cookie。'
-    plugin_version = '1.8.6'
+    plugin_version = '1.8.7'
     plugin_author = 'Sunytshine'
     author_url = 'https://github.com/Sunytshine'
     plugin_icon = 'mdi-web-check'
@@ -45,6 +45,14 @@ class CustomSiteLogin(_PluginBase):
             manual_uid = str(config.pop('sehuatang_manual_uid', '') or '').strip()
             manual_cookie = str(config.pop('sehuatang_manual_cookie', '') or '').strip()
             dian_run_once = bool(config.pop('dian115_run_once', False))
+            dian_add_name = str(config.pop('dian115_manual_add_name', '') or '').strip()
+            dian_add_uid = str(config.pop('dian115_manual_add_uid', '') or '').strip()
+            dian_add_cookie = str(config.pop('dian115_manual_add_cookie', '') or '').strip()
+            dian_delete_uids = [
+                k[len('dian115_extra_delete_'):]
+                for k in list(config)
+                if k.startswith('dian115_extra_delete_') and config.pop(k, False)
+            ]
             site_credentials = {}
             for site_id in ('chiphell', 'dian115'):
                 site_credentials[site_id] = {
@@ -129,9 +137,29 @@ class CustomSiteLogin(_PluginBase):
                             'at': core.display_time(self._now().isoformat())})
             transient_site_values = any(
                 item['uid'] or item['cookie'] for item in site_credentials.values())
+            dian_extra_changed = False
+            for del_uid in dian_delete_uids:
+                self._delete_dian115_extra_account(del_uid)
+                dian_extra_changed = True
+            if dian_add_name or dian_add_uid or dian_add_cookie:
+                try:
+                    self._apply_dian115_extra_account(dian_add_name, dian_add_uid, dian_add_cookie)
+                    self.save_data('dian115_extra_update_status_v1', {
+                        'success': True,
+                        'message': f'颠影账号 {dian_add_name or dian_add_uid}（UID {dian_add_uid}）已写入私密配置',
+                        'at': core.display_time(self._now().isoformat()),
+                    })
+                    self._pending_save_runs.append(('site', 'dian115'))
+                except ValueError as exc:
+                    self.save_data('dian115_extra_update_status_v1', {
+                        'success': False,
+                        'message': str(exc),
+                        'at': core.display_time(self._now().isoformat()),
+                    })
+                dian_extra_changed = True
             if (mac_key or mac_password or manual_id or manual_name or manual_uid
                     or manual_cookie or transient_site_values or account_edit_fields_present
-                    or dian_run_once):
+                    or dian_run_once or dian_extra_changed):
                 # Never retain transient credential fields in public MP plugin config.
                 self.update_config(config)
             self._enabled = bool(config.get('enabled', False))
@@ -141,7 +169,7 @@ class CustomSiteLogin(_PluginBase):
             self._checkin_enabled = bool(config.get('sehuatang_checkin', False))
             self._dian_wheel = bool(config.get('dian115_wheel', False))
             self._dian_signin_mode = config.get('dian115_signin_mode', 'normal')
-            self._dian_extra_accounts = self._parse_dian_extra_accounts(
+            self._dian_extra_accounts = self._load_dian_extra_accounts(
                 config.get('dian115_extra_accounts', ''))
             if self._dian_signin_mode not in ('normal', 'lucky'):
                 raise ValueError('颠影签到模式必须为普通或幸运')
@@ -1210,6 +1238,82 @@ class CustomSiteLogin(_PluginBase):
         except Exception as exc:
             logger.warning('颠影通知提交失败，任务结果已保留：' + type(exc).__name__)
 
+    def _load_dian_extra_accounts(self, raw_textarea=''):
+        rows = []
+        seen_uids = set()
+        private = self._private_path()
+        if private.exists():
+            try:
+                data = json.loads(private.read_text())
+                saved = (data.get('sites', {}).get('dian115') or {}).get('extra_accounts') or []
+                for idx, item in enumerate(saved, 1):
+                    if not isinstance(item, dict):
+                        continue
+                    uid = str(item.get('uid') or '').strip()
+                    cookie = str(item.get('cookie') or '').strip()
+                    name = str(item.get('name') or '').strip() or (f'UID {uid}' if uid else f'额外账号 {idx}')
+                    if uid and cookie:
+                        seen_uids.add(uid)
+                        rows.append({'id': f'uid_{uid}', 'label': name, 'uid': uid, 'cookie': cookie})
+            except Exception:
+                pass
+        for item in self._parse_dian_extra_accounts(raw_textarea):
+            if item.get('uid') and item['uid'] in seen_uids:
+                continue
+            rows.append(item)
+        return rows
+
+    def _apply_dian115_extra_account(self, name, uid, cookie):
+        uid = str(uid or '').strip()
+        cookie = str(cookie or '').strip()
+        name = str(name or '').strip() or f'UID {uid}'
+        if not uid.isdigit() or uid == '0':
+            raise ValueError('必须填写正确的数字 UID')
+        if not cookie:
+            raise ValueError('必须填写完整 Cookie（包含 portal_token）')
+        accounts.parse_site_cookie(cookie, 'dian115')
+        try:
+            private = self._private_path()
+            data = json.loads(private.read_text()) if private.exists() else {}
+        except Exception:
+            raise ValueError('现有私密配置无法读取，未覆盖原文件') from None
+        data.setdefault('mac', {'key': '', 'password': ''})
+        sites = data.setdefault('sites', {})
+        site = sites.setdefault('dian115', {})
+        extras = [item for item in (site.get('extra_accounts') or []) if isinstance(item, dict)]
+        entry = {'id': f'uid_{uid}', 'name': name, 'uid': uid, 'cookie': cookie}
+        updated = []
+        replaced = False
+        for item in extras:
+            if str(item.get('uid') or '').strip() == uid:
+                updated.append(entry)
+                replaced = True
+            else:
+                updated.append(item)
+        if not replaced:
+            updated.append(entry)
+        site['extra_accounts'] = updated
+        self._write_private(data)
+
+    def _delete_dian115_extra_account(self, uid):
+        uid = str(uid or '').strip()
+        private = self._private_path()
+        if not private.exists() or not uid:
+            return
+        try:
+            data = json.loads(private.read_text())
+        except Exception:
+            return
+        site = (data.get('sites') or {}).get('dian115')
+        if not isinstance(site, dict):
+            return
+        extras = [
+            item for item in (site.get('extra_accounts') or [])
+            if isinstance(item, dict) and str(item.get('uid') or '').strip() != uid
+        ]
+        site['extra_accounts'] = extras
+        self._write_private(data)
+
     @staticmethod
     def _parse_dian_extra_accounts(raw):
         rows = []
@@ -1287,8 +1391,12 @@ class CustomSiteLogin(_PluginBase):
                 )
                 if res.get('logged_in') and not verify_only:
                     save_key = res_uid or state_key
-                    extra_success[save_key] = dict(res, day=today)
+                    rec = dict(res, day=today, account_id=aid, account_name=label)
+                    extra_success[save_key] = rec
                     self.save_data('dian115_extra_success_v1', extra_success)
+                    hist = list(self.get_data('dian115_extra_history_v1') or [])
+                    hist.append(rec)
+                    self.save_data('dian115_extra_history_v1', hist[-200:])
                     complete = bool(res.get('reward_confirmed'))
                     old_n = extra_notified.get(save_key) or {}
                     fp = [bool(res.get('signin_confirmed')), res.get('wheel_used'), complete, res.get('dian_error')]

@@ -220,7 +220,12 @@ def form(plugin):
                 'chiphell_source_mode': 'mp', 'chiphell_manual_uid': '',
                 'chiphell_manual_cookie': '', 'dian115_source_mode': 'mp',
                 'dian115_manual_uid': '', 'dian115_manual_cookie': '',
-                'dian115_extra_accounts': ''}
+                'dian115_manual_add_name': '', 'dian115_manual_add_uid': '',
+                'dian115_manual_add_cookie': '', 'dian115_extra_accounts': ''}
+    dian_extra_accounts = getattr(plugin, '_dian_extra_accounts', [])
+    for acct in dian_extra_accounts:
+        if acct.get('uid'):
+            defaults['dian115_extra_delete_' + str(acct['uid'])] = False
     uids = getattr(plugin, '_uids', {})
     sehuatang_accounts = getattr(plugin, '_sehuatang_accounts', [])
     manual_status = plugin.get_data('manual_account_update_status_v1') or {}
@@ -344,25 +349,47 @@ def form(plugin):
         node('p', text='窗口内每天最多 5 轮，失败后随机等待 60–120 分钟；确认奖励到账后停止当天检查。页面没有独立的验证码签到开关。', style=MUTED),
         schedule('chiphell'),
     ])
+    dian_extra_status = plugin.get_data('dian115_extra_update_status_v1') or {}
+    dian_extra_feedback = note(
+        str(dian_extra_status.get('message') or '') +
+        ((' · ' + str(dian_extra_status.get('at'))) if dian_extra_status.get('at') else ''),
+        'success' if dian_extra_status.get('success') else 'error') if dian_extra_status else node('div')
+    dian_extra_uids = plugin.get_data('dian115_extra_uids_v1') or {}
+    dian_extra_chips = [
+        node('VChip',
+             text=f"已绑定账号：{acct['label']}（UID {acct.get('uid') or dian_extra_uids.get(acct['id']) or '待识别'}）",
+             variant='tonal', size='small', style='margin:0 8px 10px 0;')
+        for acct in dian_extra_accounts
+    ]
+    dian_extra_delete_rows = [
+        switch('dian115_extra_delete_' + str(acct['uid']),
+               f"删除额外账号：{acct['label']}（UID {acct['uid']}）",
+               '开启后点击「保存」将该账号从私密配置中移除。')
+        for acct in dian_extra_accounts if acct.get('uid')
+    ]
     dian = section('4 · 颠影 MADREEL', '按所选模式签到，并按站点当天已完成次数补足转盘，最多 20 次。', [
-        node('VChip', text='已绑定 UID ' + uids['dian115'] if uids.get('dian115') else '尚未绑定 UID',
-             variant='tonal', size='small', style='margin-bottom:16px;'),
+        node('div', style='display:flex;flex-wrap:wrap;align-items:center;margin-bottom:6px;', content=[
+            node('VChip', text='主账号：已绑定 UID ' + uids['dian115'] if uids.get('dian115') else '主账号：尚未绑定 UID',
+                 variant='tonal', size='small', style='margin:0 8px 10px 0;'),
+            *dian_extra_chips,
+        ]),
         site_credential_panel('dian115', '从浏览器请求头复制；手动模式必须包含 portal_token。选择 MP 来源时 Cookie 可留空。'),
         note('默认从 MP CookieCloud 读取；UID 可留空，首次访问 /api/portal/me 登录成功后自动识别并绑定。缺少 Cookie 或登录态失效时会即时同步一次 CookieCloud 后重试。也可切换为手动 Cookie。'),
         node('VExpansionPanels', variant='accordion', style='margin:12px 0 18px;', content=[
-            node('VExpansionPanel', title='额外账号（可选，支持多账号与 UID 绑定）', content=[
+            node('VExpansionPanel', title='手动添加或更新颠影账号（多账号）', content=[
                 node('VExpansionPanelText', content=[
-                    *[
-                        node('VChip', text=f"额外账号 {k.replace('extra_', '')} 已绑定 UID {v}",
-                             variant='tonal', size='small', style='margin:0 8px 10px 0;')
-                        for k, v in sorted((plugin.get_data('dian115_extra_uids_v1') or {}).items())
-                        if v
-                    ],
-                    node('VTextarea', model='dian115_extra_accounts', rows=3, autoGrow=True,
-                         label='额外账号（每行一个，支持绑定 UID）',
-                         placeholder='12345|portal_token=xxx; ... 或 小号|12345|portal_token=xxx; ...',
-                         hint='格式：数字UID|完整Cookie 或 备注|数字UID|完整Cookie（UID 不一致时自动拦截，防止串号；不填 UID 则首次登录自动识别并绑定）',
-                         variant='outlined', density='comfortable', persistentHint=True),
+                    node('VRow', content=[
+                        col(field('dian115_manual_add_name', '显示名称', autocomplete='off',
+                                  hint='例如 小号；仅用于界面、日志与通知标签。')),
+                        col(field('dian115_manual_add_uid', '数字 UID', autocomplete='off',
+                                  hint='填写该账号的数字 UID，用于防串号校验。')),
+                    ]),
+                    field('dian115_manual_add_cookie', '完整 Cookie', type='password',
+                          autocomplete='new-password',
+                          hint='从已登录浏览器复制 Cookie 请求头，需包含 portal_token'),
+                    note('填写后点击保存即写入私密 sources.json（不回显）；相同 UID 会安全更新。'),
+                    dian_extra_feedback,
+                    *dian_extra_delete_rows,
                 ]),
             ]),
         ]),
@@ -458,6 +485,29 @@ def page(plugin):
                                      label=account_label,account_id=account['id'],
                                      account_uid=account['uid'],
                                      latest_account_name=account['name']))
+            elif summary['id']=='dian115':
+                primary_uid = plugin._uids.get('dian115') or summary['last'].get('uid') or ''
+                rows.append(dict(summary, account_id='', account_uid=primary_uid,
+                                 latest_account_name=('主账号' if getattr(plugin, '_dian_extra_accounts', []) else '')))
+                extra_success = plugin.get_data('dian115_extra_success_v1') or {}
+                extra_history = plugin.get_data('dian115_extra_history_v1') or []
+                extra_uids = plugin.get_data('dian115_extra_uids_v1') or {}
+                for acct in getattr(plugin, '_dian_extra_accounts', []):
+                    e_uid = str(acct.get('uid') or extra_uids.get(acct['id']) or '')
+                    e_key = e_uid or acct['id']
+                    e_last = extra_success.get(e_key) or {}
+                    e_hist = [
+                        r for r in extra_history
+                        if (e_uid and str(r.get('uid') or '') == e_uid) or r.get('account_id') == acct['id']
+                    ]
+                    if not e_last and e_hist:
+                        e_last = e_hist[-1]
+                    e_status, e_label = state_of(e_last, today)
+                    e_bal = {'points': e_last.get('points'), 'day': e_last.get('day', '暂无有效记录')}
+                    rows.append(dict(summary, last=e_last, history=e_hist,
+                                     balance=e_bal, status=e_status, label=e_label,
+                                     account_id=acct['id'], account_uid=e_uid,
+                                     latest_account_name=acct['label']))
             else:
                 rows.append(dict(summary,account_id='',account_uid=''))
         rows=sorted(rows,key=lambda x:(0 if x['status']=='failed' else 1,
@@ -495,6 +545,22 @@ def page(plugin):
                 item=dict(item,last=selected_account['last'],history=selected_account['history'],
                           balance=selected_account['balance'],status=account_status,
                           label=account_label,accounts=[selected_account])
+        elif item['id']=='dian115' and view.get('account_id'):
+            extra_acct = next((a for a in getattr(plugin, '_dian_extra_accounts', []) if a['id'] == view['account_id']), None)
+            if extra_acct:
+                extra_success = plugin.get_data('dian115_extra_success_v1') or {}
+                extra_history = plugin.get_data('dian115_extra_history_v1') or []
+                extra_uids = plugin.get_data('dian115_extra_uids_v1') or {}
+                e_uid = str(extra_acct.get('uid') or extra_uids.get(extra_acct['id']) or '')
+                e_hist = [
+                    r for r in extra_history
+                    if (e_uid and str(r.get('uid') or '') == e_uid) or r.get('account_id') == extra_acct['id']
+                ]
+                e_last = extra_success.get(e_uid or extra_acct['id']) or (e_hist[-1] if e_hist else {})
+                e_status, e_label = state_of(e_last, today)
+                e_bal = {'points': e_last.get('points'), 'day': e_last.get('day', '暂无有效记录')}
+                selected_account = {'id': extra_acct['id'], 'name': extra_acct['label'], 'uid': e_uid}
+                item = dict(item, last=e_last, history=e_hist, balance=e_bal, status=e_status, label=e_label)
         history=item['history'];balance=item['balance']
         page_title=spec['name']+(' · '+selected_account['name'] if selected_account else '')
         back=button('所有站点',{'site_id':'','account_id':'','section':'overview','page':1,'status':'all','record_id':'','day':''},icon='mdi-arrow-left')

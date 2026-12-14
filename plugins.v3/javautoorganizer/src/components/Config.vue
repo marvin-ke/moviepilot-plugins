@@ -1,5 +1,31 @@
 <template>
   <div ref="rootRef" class="jav-config-shell">
+    <!-- 顶部标题栏 -->
+    <div class="jav-header-bar">
+      <div class="jav-header-title">
+        <v-icon icon="mdi-movie-open-cog-outline" size="20" color="primary" />
+        <span>番号刮削与整理 - 插件配置</span>
+      </div>
+      <div class="d-flex align-center ga-2">
+        <v-btn
+          size="small"
+          color="info"
+          variant="tonal"
+          prepend-icon="mdi-database-eye-outline"
+          @click="emit('switch')"
+        >
+          查看数据
+        </v-btn>
+        <v-btn
+          icon="mdi-close"
+          size="small"
+          variant="text"
+          aria-label="关闭"
+          @click="emit('close')"
+        />
+      </div>
+    </div>
+
     <div v-if="loading" class="d-flex align-center justify-center py-12">
       <v-progress-circular indeterminate color="primary" size="28" class="me-3" />
       <span class="text-body-2 text-medium-emphasis">正在加载配置界面…</span>
@@ -101,8 +127,8 @@ function expandHostDialog() {
   dialogContentEl = el
   prevMaxWidth = el.style.maxWidth
   prevWidth = el.style.width
-  el.style.maxWidth = '1080px'
-  el.style.width = 'min(1080px, 96vw)'
+  el.style.maxWidth = '1100px'
+  el.style.width = 'min(1100px, 96vw)'
 }
 
 function restoreHostDialog() {
@@ -182,14 +208,33 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   width: 100%;
-  min-height: 520px;
+  padding: 16px 20px 14px;
+  box-sizing: border-box;
+}
+
+.jav-header-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 12px;
+  margin-bottom: 12px;
+  border-bottom: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
+}
+
+.jav-header-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 16px;
+  font-weight: 600;
+  color: rgb(var(--v-theme-on-surface));
 }
 
 .jav-split-layout {
   display: flex;
   gap: 14px;
   align-items: stretch;
-  min-height: 520px;
+  min-height: 480px;
 }
 
 .jav-side-nav {
@@ -202,7 +247,7 @@ onBeforeUnmount(() => {
   border-radius: 12px;
   border: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
   background: rgba(var(--v-theme-surface-variant), 0.16);
-  max-height: 70vh;
+  max-height: 66vh;
   overflow-y: auto;
 }
 
@@ -253,7 +298,7 @@ onBeforeUnmount(() => {
   border: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
   background: rgba(var(--v-theme-surface), 0.65);
   padding: 16px;
-  max-height: 70vh;
+  max-height: 66vh;
   overflow-y: auto;
 }
 
@@ -265,12 +310,16 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding-top: 14px;
+  padding-top: 12px;
   margin-top: 12px;
   border-top: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
 }
 
 @media (max-width: 760px) {
+  .jav-config-shell {
+    padding: 12px;
+  }
+
   .jav-split-layout {
     flex-direction: column;
   }

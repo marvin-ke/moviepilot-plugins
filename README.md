@@ -16,7 +16,7 @@ https://github.com/marvin-ke/moviepilot-plugins/
 
 | 序号 | 名称 | 版本 |
 |---|---|---|
-| 1 | [番号刮削与整理](plugins.v3/javautoorganizer) | 3.0.84 |
+| 1 | [番号刮削与整理](plugins.v3/javautoorganizer) | 3.0.85 |
 | 2 | [下载器分类与标签](plugins.v3/downloaderclassifier) | 3.0.15 |
 | 3 | [订阅追剧日历](plugins.v3/subscribecalendar) | 3.0.1 |
 | 4 | [元数据刷新](plugins.v3/mediaservermanager) | 3.0.12 |

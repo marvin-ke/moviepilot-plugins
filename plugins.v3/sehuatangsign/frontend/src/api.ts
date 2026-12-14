@@ -12,7 +12,8 @@ import type {
 export const DEFAULT_CONFIG: PluginConfig = {
   enabled: false,
   notify: true,
-  cron: '43 9 * * *',
+  cron: '0 9 * * *',
+  random_delay: 30,
   retry: 2,
   retry_interval: 10,
   remark: '',

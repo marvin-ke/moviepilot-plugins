@@ -2,6 +2,7 @@ export type PluginConfig = Record<string, unknown> & {
   enabled?: boolean;
   notify?: boolean;
   cron?: string;
+  random_delay?: number;
   retry?: number;
   retry_interval?: number;
   remark?: string;

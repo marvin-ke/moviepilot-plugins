@@ -24,4 +24,4 @@ https://github.com/marvin-ke/moviepilot-plugins/
 | 6 | [JavOrganizer](plugins.v3/javorganizer) | 1.4.0 |
 | 7 | [本地文件 eD2k 通知](plugins.v3/ed2kfilenotify) | 1.2.1 |
 | 8 | [影颠签到](plugins.v3/yingdiansign) | 3.0.0 |
-| 9 | [98堂签到](plugins.v3/sehuatangsign) | 3.0.2 |
+| 9 | [98堂签到](plugins.v3/sehuatangsign) | 3.0.3 |

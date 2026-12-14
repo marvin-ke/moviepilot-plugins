@@ -411,14 +411,12 @@ onBeforeUnmount(() => {
           @click.prevent="switchView('signin')"
         >
           <span class="brand-mark">
-            <svg class="brand-mark-logo" viewBox="0 0 64 64" aria-hidden="true">
-              <rect class="brand-mark-frame" x="4" y="4" width="56" height="56" rx="14" />
-              <g fill="none" stroke="#ec4899" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round">
-                <circle cx="32" cy="30" r="14" />
-                <path d="M26 30c0-3.3 2.7-6 6-6s6 2.7 6 6c0 4-3.5 7-7 7-4.5 0-8-3.5-8-8 0-6 5-10 11-10" />
-                <path d="M32 44v6M27 48h10" />
-              </g>
-            </svg>
+            <img
+              class="brand-mark-logo"
+              src="https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/SehuatangSign.png"
+              alt=""
+              style="width: 100%; height: 100%; border-radius: 10px; object-fit: cover"
+            />
           </span>
           <span class="brand-copy"
             ><strong>98堂签到</strong><small>每日签到 · 金钱工作台</small></span

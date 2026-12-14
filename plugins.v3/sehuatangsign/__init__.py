@@ -1,4 +1,5 @@
 import os
+import random
 import re
 import threading
 import time
@@ -40,7 +41,7 @@ class SehuatangSign(_PluginBase):
     plugin_name = "98堂签到"
     plugin_desc = "98堂每日自动签到 · 支持多账号 UID/Cookie · 点选验证码自动识别 · 失败按间隔自动重试 · 两页工作台"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/SehuatangSign.png"
-    plugin_version = "3.0.2"
+    plugin_version = "3.0.3"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "sehuatangsign_"
@@ -51,6 +52,7 @@ class SehuatangSign(_PluginBase):
         "enabled",
         "notify",
         "cron",
+        "random_delay",
         "retry",
         "retry_interval",
         "remark",
@@ -73,11 +75,13 @@ class SehuatangSign(_PluginBase):
         self._retry_timer: Optional[threading.Timer] = getattr(self, "_retry_timer", None)
         self._retry_next_at: float = getattr(self, "_retry_next_at", 0.0)
         self._attempts_today: Optional[Dict[str, Any]] = getattr(self, "_attempts_today", None)
+        self._stop_event = threading.Event()
         self._stopped = False
 
         self._enabled = False
         self._notify = True
-        self._cron = "43 9 * * *"
+        self._cron = "0 9 * * *"
+        self._random_delay = 30
         self._retry = 2
         self._retry_interval = 10
         self._remark = ""
@@ -93,7 +97,8 @@ class SehuatangSign(_PluginBase):
         if config:
             self._enabled = bool(config.get("enabled", False))
             self._notify = bool(config.get("notify", True))
-            self._cron = str(config.get("cron") or "43 9 * * *").strip() or "43 9 * * *"
+            self._cron = str(config.get("cron") or "0 9 * * *").strip() or "0 9 * * *"
+            self._random_delay = self._clamp_int(config.get("random_delay"), 30, 0, 360)
             self._retry = self._clamp_int(config.get("retry"), 2, 0, 5)
             self._retry_interval = self._clamp_int(config.get("retry_interval"), 10, 1, 240)
             self._remark = str(config.get("remark") or "").strip()
@@ -188,6 +193,8 @@ class SehuatangSign(_PluginBase):
 
     def stop_service(self):
         self._stopped = True
+        if hasattr(self, "_stop_event"):
+            self._stop_event.set()
         self._cancel_retry()
 
     # ======================== 配置与账号 ========================
@@ -206,7 +213,8 @@ class SehuatangSign(_PluginBase):
         return {
             "enabled": bool(getattr(self, "_enabled", False)),
             "notify": bool(getattr(self, "_notify", True)),
-            "cron": str(getattr(self, "_cron", "43 9 * * *") or "43 9 * * *"),
+            "cron": str(getattr(self, "_cron", "0 9 * * *") or "0 9 * * *"),
+            "random_delay": int(getattr(self, "_random_delay", 30)),
             "retry": int(getattr(self, "_retry", 2)),
             "retry_interval": int(getattr(self, "_retry_interval", 10)),
             "remark": str(getattr(self, "_remark", "") or ""),
@@ -461,6 +469,15 @@ class SehuatangSign(_PluginBase):
             return
         if not manual and not self._enabled:
             return
+        if not manual and not retrying and self._random_delay > 0:
+            delay_sec = random.randint(0, self._random_delay * 60)
+            if delay_sec > 0:
+                logger.info(
+                    f"98堂定时签到进入随机延迟：将在 {delay_sec // 60} 分 {delay_sec % 60} 秒后执行"
+                    f"（随机区间 0~{self._random_delay} 分钟）"
+                )
+                if self._stop_event.wait(delay_sec) or self._stopped:
+                    return
         if not self._sign_lock.acquire(blocking=False):
             logger.info("98堂签到：已有签到任务在运行，跳过本次触发")
             return
@@ -687,7 +704,8 @@ class SehuatangSign(_PluginBase):
             days_str = f"{days} 天" if days is not None else "—"
             line3 = f"💰 金钱：{bal_str} · 累计签到 {days_str}"
             blocks.append("\n".join([head, line2, line3]))
-        text = "\n\n".join(blocks) + f"\n\n⏱ {now_str}"
+        sep = "────────────────"
+        text = f"{sep}\n" + f"\n{sep}\n".join(blocks) + f"\n\n⏱ {now_str}"
         try:
             self.post_message(mtype=NotificationType.Plugin, title=title, text=text)
         except Exception as e:

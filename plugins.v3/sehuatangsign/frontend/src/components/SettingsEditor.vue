@@ -50,6 +50,11 @@ const retrySummary = computed(() => {
 function submit(event: Event): void {
   event.preventDefault();
   if (!props.canSave || props.saving) return;
+  const randomDelay = Number(draft.value.random_delay ?? 30);
+  if (!Number.isInteger(randomDelay) || randomDelay < 0 || randomDelay > 360) {
+    localError.value = '随机延迟区间必须是 0 到 360 分钟之间的整数。';
+    return;
+  }
   const retry = Number(draft.value.retry);
   if (!Number.isInteger(retry) || retry < 0 || retry > 5) {
     localError.value = '失败重试次数必须是 0 到 5 之间的整数。';
@@ -69,9 +74,10 @@ function submit(event: Event): void {
   emit('save', {
     ...cloneConfig(props.initialConfig),
     ...draft.value,
+    random_delay: randomDelay,
     retry,
     retry_interval: interval,
-    cron: cron || '43 9 * * *',
+    cron: cron || '0 9 * * *',
   });
 }
 
@@ -114,15 +120,27 @@ function reset(): void {
             ><input v-model="draft.run_once" name="run_once" type="checkbox" role="switch" /><i
               class="switch"
           /></label>
-          <div class="form-field config-field config-wide">
-            <label for="sht-cron">定时表达式</label
+          <div class="form-field config-field">
+            <label for="sht-cron">定时表达式（起始时间）</label
             ><input
               id="sht-cron"
               v-model="draft.cron"
               name="cron"
               type="text"
-              placeholder="43 9 * * *"
-            /><small>5 段 Cron 表达式（如 <code>43 9 * * *</code> 表示每天 09:43 自动签到）。</small>
+              placeholder="0 9 * * *"
+            /><small>5 段 Cron（如 <code>0 9 * * *</code> 表示从 09:00 开始）。</small>
+          </div>
+          <div class="form-field config-field">
+            <label for="sht-random-delay">随机延迟区间（分钟）</label
+            ><input
+              id="sht-random-delay"
+              v-model.number="draft.random_delay"
+              name="random_delay"
+              type="number"
+              min="0"
+              max="360"
+              step="1"
+            /><small>0~360 分钟；如 09:00 设 30 分钟则 09:00~09:30 随机签到，0 为准点。</small>
           </div>
           <div class="form-field config-field">
             <label for="sht-retry">失败重试次数</label

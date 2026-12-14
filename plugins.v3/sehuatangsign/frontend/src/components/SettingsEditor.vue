@@ -50,7 +50,7 @@ const retrySummary = computed(() => {
 function submit(event: Event): void {
   event.preventDefault();
   if (!props.canSave || props.saving) return;
-  const randomDelay = Number(draft.value.random_delay ?? 30);
+  const randomDelay = Number(draft.value.random_delay ?? 300);
   if (!Number.isInteger(randomDelay) || randomDelay < 0 || randomDelay > 360) {
     localError.value = '随机延迟区间必须是 0 到 360 分钟之间的整数。';
     return;
@@ -77,7 +77,7 @@ function submit(event: Event): void {
     random_delay: randomDelay,
     retry,
     retry_interval: interval,
-    cron: cron || '0 9 * * *',
+    cron: cron || '0 12 * * *',
   });
 }
 
@@ -127,8 +127,8 @@ function reset(): void {
               v-model="draft.cron"
               name="cron"
               type="text"
-              placeholder="0 9 * * *"
-            /><small>5 段 Cron（如 <code>0 9 * * *</code> 表示从 09:00 开始）。</small>
+              placeholder="0 12 * * *"
+            /><small>五段 Cron；默认 <code>0 12 * * *</code>（每天 12:00 开始），时间以宿主时区为准。</small>
           </div>
           <div class="form-field config-field">
             <label for="sht-random-delay">随机延迟区间（分钟）</label
@@ -140,7 +140,7 @@ function reset(): void {
               min="0"
               max="360"
               step="1"
-            /><small>0~360 分钟；如 09:00 设 30 分钟则 09:00~09:30 随机签到，0 为准点。</small>
+            /><small>0~360 分钟；默认 300 分钟（每天 12:00~17:00 随机签到，设为 0 则准点）。</small>
           </div>
           <div class="form-field config-field">
             <label for="sht-retry">失败重试次数</label
@@ -152,7 +152,7 @@ function reset(): void {
               min="0"
               max="5"
               step="1"
-            /><small>范围 0~5；设 0 表示不自动重试。{{ retrySummary }}</small>
+            /><small>0 为不重试；默认 3 次（含首次共 N+1 次，当日封顶）。{{ retrySummary }}</small>
           </div>
           <div class="form-field config-field">
             <label for="sht-retry-interval">失败重试间隔（分钟）</label
@@ -164,7 +164,7 @@ function reset(): void {
               min="1"
               max="240"
               step="1"
-            /><small>范围 1~240 分钟。</small>
+            /><small>失败后等待 1~240 分钟再重试；默认 10 分钟。</small>
           </div>
           <div class="form-field config-field">
             <label for="sht-proxy">自定义代理（可选）</label

@@ -54,7 +54,7 @@ class YingdianSign(_PluginBase):
     plugin_name = "影颠签到"
     plugin_desc = "影颠每日自动签到 · 支持多账号 · 普通签/运气签 · 失败按间隔自动重试 · 签到后可选最大抽奖 · 两页工作台"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/YingdianSign.png"
-    plugin_version = "3.0.3"
+    plugin_version = "3.0.4"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "yingdiansign_"
@@ -113,12 +113,12 @@ class YingdianSign(_PluginBase):
         self._password2 = ""
         self._remark2 = ""
         self._lucky_mode = False
-        self._cron = "30 9 * * *"
-        self._random_delay = 30
+        self._cron = "0 12 * * *"
+        self._random_delay = 300
         self._notify = False
         self._tg_bot_token = ""
         self._tg_chat_id = ""
-        self._retry = 2
+        self._retry = 3
         self._retry_interval = 10
         self._proxy = ""
         self._use_system_proxy = True
@@ -186,13 +186,13 @@ class YingdianSign(_PluginBase):
             note = self._token_expiry_note()
             if note:
                 logger.info(f"癫影 {note}")
-            self._cron = config.get("cron") or "30 9 * * *"
-            self._random_delay = self._clamp_int(config.get("random_delay"), 30, 0, 360)
+            self._cron = config.get("cron") or "0 12 * * *"
+            self._random_delay = self._clamp_int(config.get("random_delay"), 300, 0, 360)
             self._notify = config.get("notify")
             self._notify = False if self._notify is None else self._notify
             self._tg_bot_token = str(config.get("tg_bot_token") or "").strip()
             self._tg_chat_id = str(config.get("tg_chat_id") or "").strip()
-            self._retry = self._clamp_int(config.get("retry"), 2, 0, self.RETRY_MAX)
+            self._retry = self._clamp_int(config.get("retry"), 3, 0, self.RETRY_MAX)
             self._retry_interval = self._clamp_int(
                 config.get("retry_interval"), 10, self.RETRY_INTERVAL_MIN, self.RETRY_INTERVAL_MAX)
             self._use_system_proxy = config.get("use_system_proxy")
@@ -227,7 +227,7 @@ class YingdianSign(_PluginBase):
             "lucky_mode": self._lucky_mode,
             "maximum_wheel": getattr(self, "_maximum_wheel", False),
             "cron": self._cron,
-            "random_delay": getattr(self, "_random_delay", 30),
+            "random_delay": getattr(self, "_random_delay", 300),
             "notify": self._notify,
             "tg_bot_token": getattr(self, "_tg_bot_token", ""),
             "tg_chat_id": getattr(self, "_tg_chat_id", ""),

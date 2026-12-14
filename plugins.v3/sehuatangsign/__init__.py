@@ -41,7 +41,7 @@ class SehuatangSign(_PluginBase):
     plugin_name = "98堂签到"
     plugin_desc = "98堂每日自动签到 · 支持多账号 UID/Cookie · 点选验证码自动识别 · 失败按间隔自动重试 · 两页工作台"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/SehuatangSign.png"
-    plugin_version = "3.0.9"
+    plugin_version = "3.0.10"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "sehuatangsign_"
@@ -84,9 +84,9 @@ class SehuatangSign(_PluginBase):
         self._notify = True
         self._tg_bot_token = ""
         self._tg_chat_id = ""
-        self._cron = "0 9 * * *"
-        self._random_delay = 30
-        self._retry = 2
+        self._cron = "0 12 * * *"
+        self._random_delay = 300
+        self._retry = 3
         self._retry_interval = 10
         self._remark = ""
         self._uid = ""
@@ -103,9 +103,9 @@ class SehuatangSign(_PluginBase):
             self._notify = bool(config.get("notify", True))
             self._tg_bot_token = str(config.get("tg_bot_token") or "").strip()
             self._tg_chat_id = str(config.get("tg_chat_id") or "").strip()
-            self._cron = str(config.get("cron") or "0 9 * * *").strip() or "0 9 * * *"
-            self._random_delay = self._clamp_int(config.get("random_delay"), 30, 0, 360)
-            self._retry = self._clamp_int(config.get("retry"), 2, 0, 5)
+            self._cron = str(config.get("cron") or "0 12 * * *").strip() or "0 12 * * *"
+            self._random_delay = self._clamp_int(config.get("random_delay"), 300, 0, 360)
+            self._retry = self._clamp_int(config.get("retry"), 3, 0, 5)
             self._retry_interval = self._clamp_int(config.get("retry_interval"), 10, 1, 240)
             self._remark = str(config.get("remark") or "").strip()
             self._uid = str(config.get("uid") or "").strip()
@@ -221,9 +221,9 @@ class SehuatangSign(_PluginBase):
             "notify": bool(getattr(self, "_notify", True)),
             "tg_bot_token": str(getattr(self, "_tg_bot_token", "") or ""),
             "tg_chat_id": str(getattr(self, "_tg_chat_id", "") or ""),
-            "cron": str(getattr(self, "_cron", "0 9 * * *") or "0 9 * * *"),
-            "random_delay": int(getattr(self, "_random_delay", 30)),
-            "retry": int(getattr(self, "_retry", 2)),
+            "cron": str(getattr(self, "_cron", "0 12 * * *") or "0 12 * * *"),
+            "random_delay": int(getattr(self, "_random_delay", 300)),
+            "retry": int(getattr(self, "_retry", 3)),
             "retry_interval": int(getattr(self, "_retry_interval", 10)),
             "remark": str(getattr(self, "_remark", "") or ""),
             "uid": str(getattr(self, "_uid", "") or ""),

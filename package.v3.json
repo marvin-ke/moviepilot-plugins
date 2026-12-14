@@ -2,13 +2,14 @@
   "JavAutoOrganizer": {
     "name": "番号刮削与整理",
     "description": "自动识别、多源刮削、本地/115 整理入库。",
-    "version": "3.0.101",
+    "version": "3.1.0",
     "icon": "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavAutoOrganizerV3.png",
     "author": "marvin",
     "level": 1,
     "v3": true,
     "system_version": ">=3.0.0",
     "history": {
+      "v3.1.0": "1) 规范版本号进位至 3.1.0（后续按 3.1.1 ~ 3.1.99 -> 3.2.0 递增）；2) 包含修复保存请求路径（PUT plugin/JavAutoOrganizer）、单选目录树浏览器及单列说明卡片全部优化。",
       "v3.0.101": "1) 修复点击「保存」时请求路径多了 /config 导致报 Not Found 的问题（改为正确的 PUT plugin/JavAutoOrganizer），现可正常保存并留在当前页面。",
       "v3.0.100": "1) 「手动工具 → 待整理的目录或路径」改为单选目录模式，从目录树点选时直接替换当前路径（不叠加多行）；2) 将分流规则说明与 TG 机器人命令说明全部改为「一行一条」单列整齐排版并固定标签不截断。",
       "v3.0.99": "1) 完善手机浏览器（≤760px 窄屏）响应式适配：解决固定高度导致的菜单撑高遮挡问题，手机端自动切换为顶部横向滑动菜单与自适应内容区，桌面端保持左侧固定宽屏不变。",

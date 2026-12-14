@@ -18,11 +18,13 @@ const _hoisted_8 = { class: "settings-grid" };
 const _hoisted_9 = { class: "settings-grid" };
 const _hoisted_10 = { class: "settings-grid" };
 const _hoisted_11 = { class: "setting-row" };
-const _hoisted_12 = {
+const _hoisted_12 = { class: "settings-grid" };
+const _hoisted_13 = { class: "setting-row" };
+const _hoisted_14 = {
   class: "info-panel",
   role: "note"
 };
-const _hoisted_13 = { class: "page-actions" };
+const _hoisted_15 = { class: "page-actions" };
 
 const {computed,ref,watch} = await importShared('vue');
 
@@ -46,6 +48,7 @@ const emit = __emit;
 const clone = value => JSON.parse(JSON.stringify(value || {}));
 const draft = ref(clone(props.initialConfig));
 const saved = ref(false);
+const showTgToken = ref(false);
 
 watch(() => props.initialConfig, value => {
   draft.value = clone(value);
@@ -98,14 +101,14 @@ return (_ctx, _cache) => {
           variant: "tonal",
           icon: "mdi-database-off-outline"
         }, {
-          default: _withCtx(() => [...(_cache[12] || (_cache[12] = [
+          default: _withCtx(() => [...(_cache[17] || (_cache[17] = [
             _createTextVNode(" 插件当前未启用。你仍可编辑配置，启用后才会执行元数据刷新。 ", -1)
           ]))]),
           _: 1
         }))
       : _createCommentVNode("", true),
     _createElementVNode("section", _hoisted_2, [
-      _cache[18] || (_cache[18] = _createElementVNode("div", { class: "editor-heading" }, [
+      _cache[24] || (_cache[24] = _createElementVNode("div", { class: "editor-heading" }, [
         _createElementVNode("div", null, [
           _createElementVNode("h2", null, "元数据刷新"),
           _createElementVNode("p", null, "支持按最新入库天数仅刷新新入库条目的缺失元数据与图片，避免每次全库扫描。")
@@ -113,7 +116,7 @@ return (_ctx, _cache) => {
       ], -1)),
       _createElementVNode("div", _hoisted_3, [
         _createElementVNode("div", _hoisted_4, [
-          _cache[13] || (_cache[13] = _createElementVNode("div", null, [
+          _cache[18] || (_cache[18] = _createElementVNode("div", null, [
             _createElementVNode("strong", null, "启用插件"),
             _createElementVNode("span", null, "开启媒体库元数据定时与立即刷新总开关")
           ], -1)),
@@ -126,7 +129,7 @@ return (_ctx, _cache) => {
         ]),
         _createElementVNode("div", _hoisted_5, [
           _createElementVNode("div", _hoisted_6, [
-            _cache[14] || (_cache[14] = _createElementVNode("div", null, [
+            _cache[19] || (_cache[19] = _createElementVNode("div", null, [
               _createElementVNode("strong", null, "启用定时元数据刷新"),
               _createElementVNode("span", null, "按下方间隔自动触发元数据补缺/刷新")
             ], -1)),
@@ -138,7 +141,7 @@ return (_ctx, _cache) => {
             }, null, 8, ["modelValue"])
           ]),
           _createElementVNode("div", _hoisted_7, [
-            _cache[15] || (_cache[15] = _createElementVNode("div", null, [
+            _cache[20] || (_cache[20] = _createElementVNode("div", null, [
               _createElementVNode("strong", null, "保存后立即执行一次"),
               _createElementVNode("span", null, "点击底部「保存设置」后立即在后台执行一次")
             ], -1)),
@@ -247,9 +250,9 @@ return (_ctx, _cache) => {
           }, null, 8, ["modelValue", "items"])
         ]),
         _createElementVNode("div", _hoisted_11, [
-          _cache[16] || (_cache[16] = _createElementVNode("div", null, [
+          _cache[21] || (_cache[21] = _createElementVNode("div", null, [
             _createElementVNode("strong", null, "刷新完成发送通知"),
-            _createElementVNode("span", null, "仅在有条目被刷新时通过 MoviePilot 全局通知渠道发送汇总（避免空跑刷屏）")
+            _createElementVNode("span", null, "仅在有条目被刷新时发送汇总（填写下方 TG 机器人后优先走 TG，留空默认用 MP 通知）")
           ], -1)),
           _createVNode(_component_VSwitch, {
             modelValue: draft.value.meta_refresh_notify,
@@ -259,21 +262,68 @@ return (_ctx, _cache) => {
           }, null, 8, ["modelValue"])
         ]),
         _createElementVNode("div", _hoisted_12, [
+          _createVNode(_component_VTextField, {
+            modelValue: draft.value.proxy,
+            "onUpdate:modelValue": _cache[11] || (_cache[11] = $event => ((draft.value.proxy) = $event)),
+            label: "自定义代理（可选）",
+            placeholder: "http://10.0.0.100:7890",
+            variant: "outlined",
+            clearable: "",
+            hint: "用于 TG 机器人通知；开启右侧「使用系统代理」时忽略此项",
+            "persistent-hint": ""
+          }, null, 8, ["modelValue"]),
+          _createElementVNode("div", _hoisted_13, [
+            _cache[22] || (_cache[22] = _createElementVNode("div", null, [
+              _createElementVNode("strong", null, "使用系统代理"),
+              _createElementVNode("span", null, "使用 MoviePilot 系统设置中的代理服务器")
+            ], -1)),
+            _createVNode(_component_VSwitch, {
+              modelValue: draft.value.use_system_proxy,
+              "onUpdate:modelValue": _cache[12] || (_cache[12] = $event => ((draft.value.use_system_proxy) = $event)),
+              color: "primary",
+              "hide-details": ""
+            }, null, 8, ["modelValue"])
+          ]),
+          _createVNode(_component_VTextField, {
+            modelValue: draft.value.tg_bot_token,
+            "onUpdate:modelValue": _cache[13] || (_cache[13] = $event => ((draft.value.tg_bot_token) = $event)),
+            label: "TG 机器人 Token（可选）",
+            placeholder: "123456:ABC-DEF...",
+            type: showTgToken.value ? 'text' : 'password',
+            "append-inner-icon": showTgToken.value ? 'mdi-eye-off-outline' : 'mdi-eye-outline',
+            variant: "outlined",
+            clearable: "",
+            hint: "同时填写 Token 与 Chat ID 时优先使用 TG 机器人发送；留空默认用 MP 通知",
+            "persistent-hint": "",
+            "onClick:appendInner": _cache[14] || (_cache[14] = $event => (showTgToken.value = !showTgToken.value))
+          }, null, 8, ["modelValue", "type", "append-inner-icon"]),
+          _createVNode(_component_VTextField, {
+            modelValue: draft.value.tg_chat_id,
+            "onUpdate:modelValue": _cache[15] || (_cache[15] = $event => ((draft.value.tg_chat_id) = $event)),
+            label: "TG Chat ID（可选）",
+            placeholder: "例如：123456789 或 -100...",
+            variant: "outlined",
+            clearable: "",
+            hint: "接收通知的个人或群组 Chat ID",
+            "persistent-hint": ""
+          }, null, 8, ["modelValue"])
+        ]),
+        _createElementVNode("div", _hoisted_14, [
           _createVNode(_component_VIcon, {
             class: "info-panel__icon",
             icon: "mdi-information-outline",
             size: "20"
           }),
-          _cache[17] || (_cache[17] = _createElementVNode("div", { class: "info-panel__content" }, " 选择「仅最新入库」时，仅向 Emby / Jellyfin 查询最近 N 天入库的条目逐条补全元数据，不会遍历整个媒体库。 ", -1))
+          _cache[23] || (_cache[23] = _createElementVNode("div", { class: "info-panel__content" }, " 选择「仅最新入库」时，仅向 Emby / Jellyfin 查询最近 N 天入库的条目逐条补全元数据，不会遍历整个媒体库。 ", -1))
         ])
       ])
     ]),
-    _createElementVNode("footer", _hoisted_13, [
+    _createElementVNode("footer", _hoisted_15, [
       _createVNode(_component_VBtn, {
         variant: "text",
-        onClick: _cache[11] || (_cache[11] = $event => (_ctx.$emit('close')))
+        onClick: _cache[16] || (_cache[16] = $event => (_ctx.$emit('close')))
       }, {
-        default: _withCtx(() => [...(_cache[19] || (_cache[19] = [
+        default: _withCtx(() => [...(_cache[25] || (_cache[25] = [
           _createTextVNode("取消", -1)
         ]))]),
         _: 1
@@ -295,6 +345,6 @@ return (_ctx, _cache) => {
 }
 
 };
-const Config = /*#__PURE__*/_export_sfc(_sfc_main, [['__scopeId',"data-v-858f42b3"]]);
+const Config = /*#__PURE__*/_export_sfc(_sfc_main, [['__scopeId',"data-v-e5f2f15f"]]);
 
 export { Config as default };

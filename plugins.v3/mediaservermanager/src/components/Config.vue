@@ -13,6 +13,7 @@ const emit = defineEmits(['save', 'close', 'switch'])
 const clone = value => JSON.parse(JSON.stringify(value || {}))
 const draft = ref(clone(props.initialConfig))
 const saved = ref(false)
+const showTgToken = ref(false)
 
 watch(() => props.initialConfig, value => {
   draft.value = clone(value)
@@ -177,9 +178,49 @@ function saveConfig() {
         <div class="setting-row">
           <div>
             <strong>刷新完成发送通知</strong>
-            <span>仅在有条目被刷新时通过 MoviePilot 全局通知渠道发送汇总（避免空跑刷屏）</span>
+            <span>仅在有条目被刷新时发送汇总（填写下方 TG 机器人后优先走 TG，留空默认用 MP 通知）</span>
           </div>
           <VSwitch v-model="draft.meta_refresh_notify" color="primary" hide-details />
+        </div>
+
+        <div class="settings-grid">
+          <VTextField
+            v-model="draft.proxy"
+            label="自定义代理（可选）"
+            placeholder="http://10.0.0.100:7890"
+            variant="outlined"
+            clearable
+            hint="用于 TG 机器人通知；开启右侧「使用系统代理」时忽略此项"
+            persistent-hint
+          />
+          <div class="setting-row">
+            <div>
+              <strong>使用系统代理</strong>
+              <span>使用 MoviePilot 系统设置中的代理服务器</span>
+            </div>
+            <VSwitch v-model="draft.use_system_proxy" color="primary" hide-details />
+          </div>
+          <VTextField
+            v-model="draft.tg_bot_token"
+            label="TG 机器人 Token（可选）"
+            placeholder="123456:ABC-DEF..."
+            :type="showTgToken ? 'text' : 'password'"
+            :append-inner-icon="showTgToken ? 'mdi-eye-off-outline' : 'mdi-eye-outline'"
+            variant="outlined"
+            clearable
+            hint="同时填写 Token 与 Chat ID 时优先使用 TG 机器人发送；留空默认用 MP 通知"
+            persistent-hint
+            @click:append-inner="showTgToken = !showTgToken"
+          />
+          <VTextField
+            v-model="draft.tg_chat_id"
+            label="TG Chat ID（可选）"
+            placeholder="例如：123456789 或 -100..."
+            variant="outlined"
+            clearable
+            hint="接收通知的个人或群组 Chat ID"
+            persistent-hint
+          />
         </div>
 
         <div class="info-panel" role="note">

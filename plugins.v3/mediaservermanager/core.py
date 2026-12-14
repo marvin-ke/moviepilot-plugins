@@ -47,6 +47,10 @@ class MediaServerMetaCore:
         self._meta_refresh_interval = 24
         self._meta_refresh_libraries: Any = ""
         self._meta_refresh_notify = True
+        self._tg_bot_token = ""
+        self._tg_chat_id = ""
+        self._proxy = ""
+        self._use_system_proxy = False
         self._library_records: List[Dict[str, Any]] = []
 
     def init_plugin(self, config: Optional[dict] = None) -> None:
@@ -66,6 +70,10 @@ class MediaServerMetaCore:
             self._meta_refresh_interval = max(0, int(config.get("meta_refresh_interval") or 0))
             self._meta_refresh_libraries = config.get("meta_refresh_libraries") or ""
             self._meta_refresh_notify = bool(config.get("meta_refresh_notify", True))
+            self._tg_bot_token = str(config.get("tg_bot_token") or "").strip()
+            self._tg_chat_id = str(config.get("tg_chat_id") or "").strip()
+            self._proxy = str(config.get("proxy") or "").strip()
+            self._use_system_proxy = bool(config.get("use_system_proxy", False))
         self._refresh_library_records()
         if self._enabled and config.get("meta_refresh_run_once"):
             saved_config = dict(config)
@@ -102,6 +110,10 @@ class MediaServerMetaCore:
             "meta_refresh_libraries": "",
             "meta_refresh_notify": True,
             "meta_refresh_run_once": False,
+            "tg_bot_token": "",
+            "tg_chat_id": "",
+            "proxy": "",
+            "use_system_proxy": False,
             "_server_options": self._server_options(),
             "_library_options": sorted({
                 str(r.get("name") or "").strip()

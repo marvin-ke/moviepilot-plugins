@@ -143,7 +143,7 @@
     "name": "元数据刷新",
     "description": "定时或立即执行 Emby / Jellyfin / Plex 媒体库元数据刷新，支持按最新入库天数仅补全缺失，不扫全库。",
     "labels": "媒体库,元数据刷新",
-    "version": "3.0.11",
+    "version": "3.0.12",
     "icon": "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/MediaServerManager.png",
     "author": "marvin",
     "level": 1,
@@ -151,6 +151,7 @@
     "v3": true,
     "system_version": ">=3.0.0",
     "history": {
+      "v3.0.12": "1) 新增可选 TG 机器人通知配置（Bot Token、Chat ID）与代理设置（自定义代理 / 使用系统代理）；填写后优先通过 TG Bot 直发刷新汇总通知（支持附带横幅头图），留空或发送失败时自动回退至 MoviePilot 默认通知渠道。",
       "v3.0.11": "1) 将通知横图裁切为更紧凑的 960×290 窄条横幅，在 Telegram 中显示更小巧协调。",
       "v3.0.10": "1) 启用专属定制图标（MediaServerManager.png）；2) 为刷新完成通知新增专属 16:9 横版头图（MediaServerManagerBanner.jpg）。",
       "v3.0.9": "1) 刷新完成通知明细最多展示 10 条。",

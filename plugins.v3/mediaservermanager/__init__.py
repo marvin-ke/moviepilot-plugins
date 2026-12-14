@@ -20,7 +20,7 @@ class MediaServerManager(MediaServerMetaCore, _PluginBase):
     plugin_name = "元数据刷新"
     plugin_desc = "定时或立即执行 Emby / Jellyfin / Plex 媒体库元数据刷新，支持按最新入库天数仅补全缺失，不扫全库。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/MediaServerManager.png"
-    plugin_version = "3.0.11"
+    plugin_version = "3.0.12"
     NOTIFY_BANNER_IMAGE = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/MediaServerManagerBanner.jpg?v=3.0.11"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
@@ -265,12 +265,41 @@ class MediaServerManager(MediaServerMetaCore, _PluginBase):
                 now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
                 divider = "━━━━━━━━━━━━━━"
                 body = f"{divider}\n" + f"\n{divider}\n".join(notify_sections) + f"\n{divider}\n⏱ {now_str}"
-                self.post_message(
-                    mtype=MessageType.MediaServer,
-                    title="🔄 元数据刷新完成",
-                    text=body,
-                    image=self.NOTIFY_BANNER_IMAGE,
-                )
+                tg_tok = str(getattr(self, "_tg_bot_token", "") or "").strip()
+                tg_cid = str(getattr(self, "_tg_chat_id", "") or "").strip()
+                sent_tg = False
+                if tg_tok and tg_cid:
+                    try:
+                        import requests as _req
+                        proxy = ""
+                        if getattr(self, "_use_system_proxy", False):
+                            try:
+                                from app.runtime.settings import get_runtime_setting
+                                proxy = str(get_runtime_setting("PROXY_HOST") or "").strip()
+                            except Exception:
+                                proxy = ""
+                        else:
+                            proxy = str(getattr(self, "_proxy", "") or "").strip()
+                        proxies = {"http": proxy, "https": proxy} if proxy else None
+                        resp = _req.post(
+                            f"https://api.telegram.org/bot{tg_tok}/sendMessage",
+                            json={"chat_id": tg_cid, "text": f"🔄 元数据刷新完成\n{body}"},
+                            proxies=proxies,
+                            timeout=20,
+                        )
+                        if resp.status_code == 200 and resp.json().get("ok"):
+                            sent_tg = True
+                        else:
+                            logger.warning(f"[MediaServerManager] TG 机器人通知返回异常（{resp.status_code}），回退到 MP 通知")
+                    except Exception as tg_err:
+                        logger.warning(f"[MediaServerManager] TG 机器人通知发送失败（{tg_err}），回退到 MP 通知")
+                if not sent_tg:
+                    self.post_message(
+                        mtype=MessageType.MediaServer,
+                        title="🔄 元数据刷新完成",
+                        text=body,
+                        image=self.NOTIFY_BANNER_IMAGE,
+                    )
             except Exception as err:
                 logger.warning(f"[MediaServerManager] 发送元数据刷新通知失败：{err}")
 

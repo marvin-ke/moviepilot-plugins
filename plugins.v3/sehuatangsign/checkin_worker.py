@@ -103,10 +103,16 @@ def execute(payload):
             cookie={k:c[k] for k in ('name','value','domain')};cookie.update(path=c.get('path') or '/',secure=bool(c.get('secure')),httpOnly=bool(c.get('httpOnly')))
             cookies.append(cookie)
         context.add_cookies(cookies);page=context.new_page();page.set_default_timeout(5000)
+        stage='balance_before'
+        money_init=balance(page)
+        forum_parsed={'logged_in':True,'uid':uid,'total':None,'money':money_init,'reward_time':None,'reward_amount':None,'reward_count':None,'rule_daily':False,'rule_amount':None,'rule_max':None}
         stage='daily_login'
-        try:visit(page,'forum.php')
+        try:
+            visit(page,'forum.php')
+            forum_parsed=sehuatang.parse_page(page.content().encode())
         except Exception:pass
         stage='balance_before';money_before=balance(page)
+        login_coin_delta=(money_before-money_init) if isinstance(money_init,int) and isinstance(money_before,int) else 0
         stage='checkin_before';visit(page,'plugin.php?id=dd_sign');before=snapshot(page)
         recovery=checkpoint.get('day')==start_day and checkpoint.get('uid')==uid and checkpoint.get('submission_started') and isinstance(checkpoint.get('money_before'),int) and isinstance(money_before,int) and money_before>checkpoint['money_before']
         if before['state'] not in ('signed','unsigned') and not recovery:raise ValueError('unknown check-in state')
@@ -174,6 +180,29 @@ def execute(payload):
                 after=observed
             except Exception:pass  # Counter lookup failure must not undo verified credited money.
         result=checkin.summarise(before=before,after=after,money_before=money_before,money_after=money_after,now=now(),source=candidate['label'],started_day=start_day)
+        result['checkin_money_init']=money_init
+        result['checkin_login_coin_delta']=login_coin_delta
+        login_info={'confirmed':False,'amount':None,'time':None,'total':None}
+        try:
+            check_deadline()
+            visit(page,'home.php?mod=spacecp&ac=credit&op=base')
+            base_final=sehuatang.parse_page(page.content().encode())
+            visit(page,'home.php?mod=spacecp&ac=credit&op=rule')
+            rule_parsed=sehuatang.parse_page(page.content().encode())
+            visit(page,'home.php?mod=spacecp&ac=credit&op=log&suboperation=creditrulelog')
+            system_parsed=sehuatang.parse_page(page.content().encode())
+            ev=sehuatang.evaluate([forum_parsed,base_final,rule_parsed,system_parsed],now())
+            login_info={
+                'confirmed':bool(ev.get('reward_confirmed')),
+                'amount':ev.get('reward_amount') if ev.get('reward_confirmed') else (system_parsed.get('reward_amount') or rule_parsed.get('rule_amount')),
+                'time':system_parsed.get('reward_time'),
+                'total':ev.get('total'),
+            }
+        except Exception:pass
+        result['checkin_login_reward_confirmed']=bool(login_info.get('confirmed') or login_coin_delta>0)
+        result['checkin_login_reward_amount']=login_info.get('amount') if login_info.get('amount') is not None else (login_coin_delta if login_coin_delta>0 else None)
+        result['checkin_login_reward_time']=login_info.get('time')
+        result['checkin_total_after']=login_info.get('total')
         result['checkin_captcha_types']=stages
         decision=getattr(solver,'last_decision',{}) if 'solver' in locals() else {}
         if decision:

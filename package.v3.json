@@ -267,7 +267,7 @@
     "name": "98堂签到",
     "description": "98堂每日自动签到，支持多账号与点选验证码识别。",
     "labels": "签到,自动化,98堂,多账号",
-    "version": "3.0.22",
+    "version": "3.0.23",
     "icon": "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/SehuatangSignV4.png",
     "author": "marvin",
     "level": 2,
@@ -275,6 +275,7 @@
     "v3": true,
     "system_version": ">=3.0.0",
     "history": {
+      "v3.0.23": "1) 在浏览器流程内完整检测「每天登录 +1 金钱」是否实际发放（前后金钱比对 + 核对站点积分规则奖励日志及最近发放时间）；2) 按日锚定前一日金钱基准，精准计算并在日志与 TG 汇总通知中展示「今日总变动（登录 + 签到）」。",
       "v3.0.22": "1) 在浏览器签到前新增主动访问论坛首页（forum.php）步骤，即使遇到 Cloudflare 防护也能通过真实浏览器环境稳定刷新每日登录状态并触发 +1 金钱奖励。",
       "v3.0.21": "1) 修复未签到（unsigned）状态下调用浏览器签到 worker 未传入合法 retry_permit 导致必然在 checkin_before 阶段抛出 ValueError(retry permit missing) 失败的致命问题；2) 按账号 UID 隔离 checkpoint 文件，避免多账号并发/串行互相覆盖。",
       "v3.0.20": "1) 签到失败时日志与通知优先输出具体的失败原因、出错阶段与异常类型（如余额读取失败、点选验证码未完成等），不再只显示笼统的「浏览器签到未取得完整证据」。",

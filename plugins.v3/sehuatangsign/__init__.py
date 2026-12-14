@@ -41,7 +41,7 @@ class SehuatangSign(_PluginBase):
     plugin_name = "98堂签到"
     plugin_desc = "98堂每日自动签到，支持多账号与点选验证码识别。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/SehuatangSignV4.png"
-    plugin_version = "3.0.22"
+    plugin_version = "3.0.23"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "sehuatangsign_"
@@ -415,6 +415,8 @@ class SehuatangSign(_PluginBase):
                 info["total"] = ev.get("total")
                 info["money"] = ev.get("money")
                 info["login_reward_confirmed"] = bool(ev.get("reward_confirmed"))
+                info["login_reward_amount"] = ev.get("reward_amount")
+                info["login_reward_time"] = ev.get("reward_time")
         except Exception:
             pass
         return info
@@ -624,6 +626,33 @@ class SehuatangSign(_PluginBase):
             money_after = pre.get("money")
         days = addition.get("checkin_days")
         reward_total = addition.get("checkin_reward_total")
+        total_points = addition.get("checkin_total_after")
+        if total_points is None:
+            total_points = pre.get("total")
+
+        cache_map = self.get_data(self.DATA_CACHE_KEY)
+        prev_cache = dict(cache_map.get(key) or {}) if isinstance(cache_map, dict) and isinstance(cache_map.get(key), dict) else {}
+        if prev_cache.get("day_base_date") == today and isinstance(prev_cache.get("day_base_money"), int):
+            day_base_money = prev_cache.get("day_base_money")
+        elif isinstance(prev_cache.get("money"), int):
+            day_base_money = prev_cache.get("money")
+        elif isinstance(addition.get("checkin_money_init"), int):
+            day_base_money = addition.get("checkin_money_init")
+        elif isinstance(addition.get("checkin_money_before"), int):
+            day_base_money = addition.get("checkin_money_before")
+        else:
+            day_base_money = None
+
+        login_confirmed = bool(addition.get("checkin_login_reward_confirmed") or pre.get("login_reward_confirmed"))
+        login_coin_delta = int(addition.get("checkin_login_coin_delta") or 0)
+        login_time = str(addition.get("checkin_login_reward_time") or pre.get("login_reward_time") or "").strip()
+        raw_login_amt = addition.get("checkin_login_reward_amount") or pre.get("login_reward_amount")
+        login_award = login_coin_delta if login_coin_delta > 0 else (int(raw_login_amt or 1) if login_confirmed else 0)
+        today_net = (
+            int(money_after) - int(day_base_money)
+            if isinstance(money_after, int) and isinstance(day_base_money, int)
+            else None
+        )
 
         if confirmed:
             if already:
@@ -644,6 +673,19 @@ class SehuatangSign(_PluginBase):
             else:
                 msg = evidence or err_type or "签到失败"
 
+        if login_confirmed:
+            time_hint = login_time[5:] if len(login_time) >= 16 else login_time
+            login_summary = f"每日登录 +{login_award}" + (f"（{time_hint} 到账）" if time_hint else "（今日已领）")
+        else:
+            time_hint = login_time[5:] if len(login_time) >= 16 else login_time
+            login_summary = "每日登录未加金币" + (f"（上次 {time_hint}）" if time_hint else "")
+
+        log_extra = login_summary
+        if today_net is not None:
+            log_extra += f" · 今日总变动 {'+' if today_net >= 0 else ''}{today_net}"
+        if isinstance(money_after, int):
+            log_extra += f" · 当前金钱 {money_after}"
+
         res = {
             "account_key": key,
             "label": label,
@@ -651,8 +693,13 @@ class SehuatangSign(_PluginBase):
             "ok": confirmed,
             "already": already,
             "award": award,
+            "login_confirmed": login_confirmed,
+            "login_award": login_award,
+            "login_time": login_time,
+            "login_summary": login_summary,
+            "today_net": today_net,
             "balance": money_after,
-            "total": pre.get("total"),
+            "total": total_points,
             "days": days,
             "reward_total": reward_total,
             "date": today,
@@ -662,14 +709,16 @@ class SehuatangSign(_PluginBase):
 
         self._save_account_cache(key, {
             "uid": uid,
-            "total": pre.get("total"),
+            "total": total_points,
             "money": money_after,
+            "day_base_date": today,
+            "day_base_money": day_base_money,
             "days": days,
             "reward_total": reward_total,
             "last_signin_date": today if confirmed else None,
         })
         self._append_record(res)
-        logger.info(f"98堂账号 [{label}]：{msg}")
+        logger.info(f"98堂账号 [{label}]：{msg}；{log_extra}")
         return res
 
     # ======================== 存储与通知 ========================
@@ -723,12 +772,20 @@ class SehuatangSign(_PluginBase):
                 line2 = f"  · 状态：签到成功（+{award} 金钱）" if award is not None else "  · 状态：签到成功"
             else:
                 line2 = f"  · 状态：失败（{r.get('msg') or '未知'}）"
+            login_summary = str(r.get("login_summary") or "").strip()
+            today_net = r.get("today_net")
             bal = r.get("balance")
             days = r.get("days")
             bal_str = str(bal) if bal is not None else "—"
+            if today_net is not None:
+                bal_str += f"（今日 {'+' if today_net >= 0 else ''}{today_net}）"
             days_str = f"{days} 天" if days is not None else "—"
             line3 = f"  · 金钱：{bal_str} · 累计 {days_str}"
-            blocks.append("\n".join([head, line2, line3]))
+            lines = [head, line2]
+            if login_summary:
+                lines.append(f"  · 登录：{login_summary}")
+            lines.append(line3)
+            blocks.append("\n".join(lines))
         sep = "────────────────"
         text = f"{sep}\n" + f"\n{sep}\n".join(blocks) + f"\n\n⏱ {now_str}"
         if self._tg_bot_token and self._tg_chat_id:

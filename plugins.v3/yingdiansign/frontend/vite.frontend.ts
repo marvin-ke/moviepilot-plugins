@@ -89,7 +89,7 @@ export default defineConfig(({ mode }) => {
   if (mode === 'federation')
     plugins.push(
       federation({
-        name: 'dian115sign',
+        name: 'yingdiansign',
         filename: 'remoteEntry.js',
         exposes: {
           './Page': './src/components/Page.vue',

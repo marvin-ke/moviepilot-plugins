@@ -45,19 +45,19 @@ except Exception:
     HAS_CRYPTO = False
 
 
-class Dian115Sign(_PluginBase):
+class YingdianSign(_PluginBase):
     """
-    癫影自动签到插件
+    影颠自动签到插件
     """
 
     # 插件元信息
-    plugin_name = "癫影签到·焕新版"
-    plugin_desc = "癫影每日自动签到 · 普通签/运气签 · 失败按间隔自动重试 · 签到后可选最大抽奖 · 两页工作台"
+    plugin_name = "影颠签到"
+    plugin_desc = "影颠每日自动签到 · 支持多账号 · 普通签/运气签 · 失败按间隔自动重试 · 签到后可选最大抽奖 · 两页工作台"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/dian115sign.png"
-    plugin_version = "3.1.2"
-    plugin_author = "JinxJie"
-    author_url = "https://github.com/JinxJie"
-    plugin_config_prefix = "dian115sign_"
+    plugin_version = "3.0.1"
+    plugin_author = "marvin"
+    author_url = "https://github.com/marvin-ke"
+    plugin_config_prefix = "yingdiansign_"
     plugin_order = 0
     auth_level = 2
 
@@ -330,8 +330,8 @@ class Dian115Sign(_PluginBase):
         if self.get_state():
             return [
                 {
-                    "id": "Dian115Sign",
-                    "name": "癫影自动签到",
+                    "id": "YingdianSign",
+                    "name": "影颠自动签到",
                     "trigger": CronTrigger.from_crontab(self._cron),
                     "func": self._sign_job,
                     "kwargs": {},

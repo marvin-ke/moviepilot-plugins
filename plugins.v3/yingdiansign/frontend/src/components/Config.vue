@@ -63,7 +63,7 @@ onMounted(() => {
         <div class="page-heading">
           <div>
             <div class="eyebrow">DIAN YING · SETTINGS</div>
-            <h1>癫影签到设置</h1>
+            <h1>影颠签到设置</h1>
             <p>设置账号、定时计划与失败重试策略。</p>
           </div>
           <span class="badge" :class="loaded ? 'badge-success' : 'badge-warning'">{{

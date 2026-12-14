@@ -403,7 +403,7 @@ onBeforeUnmount(() => {
         <a
           class="brand"
           href="#signin"
-          aria-label="癫影签到工作台"
+          aria-label="影颠签到工作台"
           @click.prevent="switchView('signin')"
         >
           <span class="brand-mark">
@@ -431,7 +431,7 @@ onBeforeUnmount(() => {
             </svg>
           </span>
           <span class="brand-copy"
-            ><strong>癫影签到</strong><small>每日签到 · 积分工作台</small></span
+            ><strong>影颠签到</strong><small>每日签到 · 积分工作台</small></span
           >
         </a>
         <nav class="main-nav" aria-label="主要导航" role="tablist">
@@ -738,7 +738,7 @@ onBeforeUnmount(() => {
         </section>
 
         <footer class="page-footer">
-          <span>癫影签到 · 只读缓存，打开页面不会自动签到</span>
+          <span>影颠签到 · 只读缓存，打开页面不会自动签到</span>
           <span
             ><i class="status-dot" :class="workbenchLoaded ? 'is-on' : 'is-off'" />{{
               workbenchLoaded

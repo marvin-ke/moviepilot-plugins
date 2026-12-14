@@ -54,7 +54,7 @@ class YingdianSign(_PluginBase):
     plugin_name = "影颠签到"
     plugin_desc = "影颠每日自动签到，支持多账号、运气签与转盘抽奖。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/YingdianSignV2.png"
-    plugin_version = "3.0.11"
+    plugin_version = "3.0.12"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "yingdiansign_"
@@ -1207,6 +1207,7 @@ class YingdianSign(_PluginBase):
             raise RuntimeError("系统时间早于上次消费记录，已停止抽奖")
         wait = random.uniform(15.0, 25.0) - elapsed
         if wait > 0:
+            logger.info(f"癫影转盘等待冷却 {wait:.1f} 秒...")
             self._wheel_wait(wait)
 
     def _wheel_reconcile_rejection(self, marker):
@@ -1335,8 +1336,10 @@ class YingdianSign(_PluginBase):
                     baseline_used = used
                     initial_remaining = max(0, maximum - used)
                     if initial_remaining == 0:
+                        logger.info(f"癫影转盘跳过：今日次数已用完（{used}/{maximum}）")
                         error = "今日次数已用完"
                         break
+                    logger.info(f"癫影转盘开始：今日已抽 {used}/{maximum} 次，计划再抽 {initial_remaining} 次")
                 if attempted >= initial_remaining:
                     break
                 if used >= maximum:
@@ -1360,6 +1363,7 @@ class YingdianSign(_PluginBase):
                         raise RuntimeError("本地积分记录异常，已停止")
                     points = min(points, ceiling)
                 if points - cost < 5:
+                    logger.info(f"癫影转盘停止：当前积分 {points}，扣除 {cost} 后不足 5 积分")
                     error = "积分不足（至少保留 5 积分）"
                     break
                 if datetime.now().strftime("%Y-%m-%d") != today:
@@ -1444,6 +1448,10 @@ class YingdianSign(_PluginBase):
                 if self.get_data("dian115_wheel_progress") != progress:
                     raise RuntimeError("本地额度记录保存失败，停止自动抽奖")
                 results.append(row)
+                logger.info(
+                    f"癫影转盘第 {attempted} 次抽奖：{row.get('label', '未知')}"
+                    f"（花费 {cost}，返还 {row.get('points', 0)} 积分）"
+                )
                 self.save_data("dian115_wheel_last", {"date": today, "status": "进行中", "error": "", "uncertain": False})
                 marker = self.get_data("dian115_wheel_last")
                 if (not isinstance(marker, dict) or marker.get("date") != today or
@@ -1500,6 +1508,11 @@ class YingdianSign(_PluginBase):
                                                           "status": outcome["status"], "error": error, "uncertain": False})
             except Exception:
                 logger.warning("癫影转盘运行状态保存失败")
+        net_delta = sum(int(r.get("points") or 0) - int(r.get("cost") or 0) for r in results)
+        logger.info(
+            f"癫影转盘结束：{outcome['status']}，本次完成 {len(results)} 次，净盈亏 {net_delta:+d} 积分"
+            + (f"（{error}）" if error else "")
+        )
         return outcome
 
     @staticmethod

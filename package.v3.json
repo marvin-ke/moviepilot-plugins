@@ -229,7 +229,7 @@
     "name": "影颠签到",
     "description": "影颠每日自动签到，支持多账号、运气签与转盘抽奖。",
     "labels": "签到,自动化,积分,转盘,多账号",
-    "version": "3.0.6",
+    "version": "3.0.7",
     "icon": "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/YingdianSign.png",
     "author": "marvin",
     "level": 2,
@@ -237,6 +237,7 @@
     "v3": true,
     "system_version": ">=3.0.0",
     "history": {
+      "v3.0.7": "1) 将 TG 汇总通知排版统一为与「98堂签到」一致的横线分隔 + 缩进圆点格式，消除行首 Emoji 重叠。",
       "v3.0.6": "1) 启用全新场记板签到 Logo（YingdianSign.png）并同步替换工作台左上角图标；2) 精简插件市场简介说明。",
       "v3.0.5": "1) 在状态页记录区新增「转盘抽奖」明细视图切换，支持查看双账号每次抽奖的消耗、奖项、获得积分与净盈亏。",
       "v3.0.4": "1) 将默认定时改为每天 12:00 开始 + 随机延迟 300 分钟（12:00~17:00 随机签到），默认重试 3 次、间隔 10 分钟，并同步更新下方说明。",

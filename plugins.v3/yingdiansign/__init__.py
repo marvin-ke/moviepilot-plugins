@@ -54,7 +54,7 @@ class YingdianSign(_PluginBase):
     plugin_name = "影颠签到"
     plugin_desc = "影颠每日自动签到，支持多账号、运气签与转盘抽奖。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/YingdianSign.png"
-    plugin_version = "3.0.6"
+    plugin_version = "3.0.7"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "yingdiansign_"
@@ -1769,11 +1769,11 @@ class YingdianSign(_PluginBase):
                 if result.get("mode") == self.SIGN_MODE_LUCKY and tier_label
                 else mode_label
             )
-            lines.append(f"✅ 签到：{mode_text}（{'+' if award >= 0 else ''}{award} 积分）")
+            lines.append(f"  · 状态：✅ {mode_text}（{'+' if award >= 0 else ''}{award} 积分）")
         elif result.get("ok") and result.get("already"):
-            lines.append("✅ 签到：今日已签到")
+            lines.append("  · 状态：✅ 今日已签到")
         else:
-            lines.append(f"❌ 签到失败：{result.get('msg') or '未知'}")
+            lines.append(f"  · 状态：❌ 签到失败：{result.get('msg') or '未知'}")
 
         if result.get("wheel") is not None:
             wheel = result["wheel"]
@@ -1783,23 +1783,23 @@ class YingdianSign(_PluginBase):
                 cost = sum(int(r.get("cost") or 0) for r in wrows)
                 won = sum(int(r.get("points") or 0) for r in wrows)
                 net = won - cost
-                wline = f"🎡 转盘：抽奖 {plays} 次 · 消耗 {cost} · 获得 {won} · 净盈亏 {'+' if net >= 0 else ''}{net}"
+                wline = f"  · 转盘：抽奖 {plays} 次 · 消耗 {cost} · 得 {won} · 净 {'+' if net >= 0 else ''}{net}"
                 if wheel.get("error"):
                     wline += f"（⚠️ {wheel['error']}）"
                 lines.append(wline)
             elif wheel.get("error"):
-                lines.append(f"🎡 转盘：⚠️ {wheel['error']}")
+                lines.append(f"  · 转盘：⚠️ {wheel['error']}")
             else:
                 used = wheel.get("used_today")
                 maximum = wheel.get("max_plays")
                 quota = f"{used}/{maximum}" if used is not None and maximum is not None else "—"
-                lines.append(f"🎡 转盘：今日已用 {quota}")
+                lines.append(f"  · 转盘：今日已用 {quota}")
 
         if result.get("ok") or result.get("balance") is not None:
             pts = result.get("wheel_points") if result.get("wheel_points") is not None else result.get("balance", "—")
-            lines.append(f"💰 余额：{pts}（连续 {result.get('streak', '—')} 天）")
+            lines.append(f"  · 余额：{pts} · 连续 {result.get('streak', '—')} 天")
         elif result.get("stop_reason"):
-            lines.append(f"🔁 {result['stop_reason']}")
+            lines.append(f"  · 提示：{result['stop_reason']}")
 
         return lines
 
@@ -1812,7 +1812,8 @@ class YingdianSign(_PluginBase):
         now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         title = f"🎬 影颠签到汇总（{today}）"
         blocks = ["\n".join(self._format_account_notify_block(r)) for r in valid]
-        text = "\n\n".join(blocks) + f"\n\n⏱ {now}"
+        sep = "────────────────"
+        text = f"{sep}\n" + f"\n{sep}\n".join(blocks) + f"\n\n⏱ {now}"
         tg_tok = str(getattr(self, "_tg_bot_token", "") or "").strip()
         tg_cid = str(getattr(self, "_tg_chat_id", "") or "").strip()
         if tg_tok and tg_cid:

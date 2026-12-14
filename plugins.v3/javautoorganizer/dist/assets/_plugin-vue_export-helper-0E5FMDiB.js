@@ -2123,10 +2123,35 @@ const _sfc_main = {
 
 const HTML_TAGS = new Set(['div', 'span', 'p', 'a', 'table', 'thead', 'tbody', 'tr', 'th', 'td', 'ul', 'li', 'strong', 'small', 'code', 'br', 'hr', 'img']);
 
+function evalTemplate(value, model) {
+  if (typeof value !== 'string' || !value.includes('{{')) return value
+  const trimmed = value.trim();
+  if (trimmed.startsWith('{{') && trimmed.endsWith('}}') && trimmed.indexOf('{{', 2) === -1) {
+    const expr = trimmed.slice(2, -2).trim();
+    try {
+      const fn = new Function('model', `return (${expr})`);
+      const out = fn(model);
+      return out === undefined ? '' : out
+    } catch {
+      return value
+    }
+  }
+  return value.replace(/\{\{([\s\S]+?)\}\}/g, (match, expr) => {
+    try {
+      const fn = new Function('model', `return (${expr})`);
+      const out = fn(model);
+      return out === undefined || out === null ? '' : String(out)
+    } catch {
+      return match
+    }
+  })
+}
+
 const props = __props;
 
 const compName = computed(() => String(props.node?.component || 'div'));
 const isTooltipComponent = computed(() => compName.value === 'VTooltip');
+const resolvedText = computed(() => evalTemplate(props.node?.text, props.form));
 
 const resolvedComponent = computed(() => {
   const name = compName.value;
@@ -2143,6 +2168,12 @@ const boundProps = computed(() => {
   const raw = { ...(props.node?.props || {}) };
   delete raw.model;
 
+  for (const [k, v] of Object.entries(raw)) {
+    if (typeof v === 'string' && v.includes('{{')) {
+      raw[k] = evalTemplate(v, props.form);
+    }
+  }
+
   if (compName.value === 'VPathField') {
     const hostComp = resolveDynamicComponent('VPathField');
     if (!hostComp || typeof hostComp === 'string') {
@@ -2158,8 +2189,8 @@ const boundProps = computed(() => {
 
   if (isTooltipComponent.value) {
     if (raw.zIndex === undefined) raw.zIndex = 9999;
-    if (props.node?.text && raw.text === undefined) {
-      raw.text = props.node.text;
+    if (resolvedText.value && raw.text === undefined) {
+      raw.text = resolvedText.value;
     }
   }
 
@@ -2184,9 +2215,9 @@ return (_ctx, _cache) => {
 
   return (_openBlock(), _createBlock(_resolveDynamicComponent(resolvedComponent.value), _mergeProps(boundProps.value, _toHandlers(modelEvents.value)), {
     default: _withCtx(() => [
-      (__props.node.text && !isTooltipComponent.value)
+      (resolvedText.value && !isTooltipComponent.value)
         ? (_openBlock(), _createElementBlock(_Fragment, { key: 0 }, [
-            _createTextVNode(_toDisplayString(__props.node.text), 1)
+            _createTextVNode(_toDisplayString(resolvedText.value), 1)
           ], 64))
         : _createCommentVNode("", true),
       (Array.isArray(__props.node.content))

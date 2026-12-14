@@ -41,7 +41,7 @@ class SehuatangSign(_PluginBase):
     plugin_name = "98堂签到"
     plugin_desc = "98堂每日自动签到，支持多账号与点选验证码识别。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/SehuatangSignV4.png"
-    plugin_version = "3.0.19"
+    plugin_version = "3.0.20"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "sehuatangsign_"
@@ -624,7 +624,15 @@ class SehuatangSign(_PluginBase):
             else:
                 msg = "站点已确认签到"
         else:
-            msg = str(addition.get("checkin_evidence") or addition.get("checkin_error_type") or "签到失败")
+            reason = str(addition.get("checkin_failure_reason") or "").strip()
+            evidence = str(addition.get("checkin_evidence") or "").strip()
+            stage = str(addition.get("checkin_error_stage") or "").strip()
+            err_type = str(addition.get("checkin_error_type") or "").strip()
+            detail_parts = [p for p in (stage, err_type) if p]
+            if reason:
+                msg = f"{reason}（{', '.join(detail_parts)}）" if detail_parts else reason
+            else:
+                msg = evidence or err_type or "签到失败"
 
         res = {
             "account_key": key,

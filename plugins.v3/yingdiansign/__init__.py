@@ -54,7 +54,7 @@ class YingdianSign(_PluginBase):
     plugin_name = "影颠签到"
     plugin_desc = "影颠每日自动签到，支持多账号、运气签与转盘抽奖。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/YingdianSignV2.png"
-    plugin_version = "3.0.13"
+    plugin_version = "3.0.14"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "yingdiansign_"
@@ -1514,8 +1514,16 @@ class YingdianSign(_PluginBase):
             pending_count = sum(isinstance(item, dict) and item.get("date") == today for item in history)
         except Exception:
             pending_count = None
+        try:
+            today_rows = [
+                r for r in self._wheel_records()
+                if isinstance(r, dict) and str(r.get("date") or "").startswith(today)
+            ]
+        except Exception:
+            today_rows = []
         outcome = {"status": "完成" if attempted and not error else ("提前结束" if attempted else "未抽奖"),
-                   "results": results, "error": error, "planned": initial_remaining, "attempted": attempted,
+                   "results": results, "today_records": today_rows,
+                   "error": error, "planned": initial_remaining, "attempted": attempted,
                    "pending_count": pending_count,
                    "used_today": last_used if last_used is not None and "rate_limited" not in error and
                    datetime.now().strftime("%Y-%m-%d") == today else None,
@@ -1820,20 +1828,30 @@ class YingdianSign(_PluginBase):
         if result.get("wheel") is not None:
             wheel = result["wheel"]
             wrows = wheel.get("results") or []
+            if not wrows and wheel.get("error") == "今日次数已用完":
+                wrows = wheel.get("today_records") or []
             plays = len(wrows)
+            confirmed = wheel.get("confirmed_used")
+            if confirmed is None:
+                confirmed = wheel.get("used_today")
+            maximum = wheel.get("max_plays")
+            exhausted = (wheel.get("error") == "今日次数已用完") or (
+                confirmed is not None and maximum is not None and int(confirmed) >= int(maximum)
+            )
             if plays > 0:
                 cost = sum(int(r.get("cost") or 0) for r in wrows)
                 won = sum(int(r.get("points") or 0) for r in wrows)
                 net = won - cost
                 wline = f"  · 转盘：抽奖 {plays} 次 · 消耗 {cost} · 得 {won} · 净 {'+' if net >= 0 else ''}{net}"
-                if wheel.get("error"):
+                if exhausted:
+                    wline += " · 次数已用完"
+                elif wheel.get("error"):
                     wline += f"（{wheel['error']}）"
                 lines.append(wline)
             elif wheel.get("error"):
                 lines.append(f"  · 转盘：{wheel['error']}")
             else:
                 used = wheel.get("used_today")
-                maximum = wheel.get("max_plays")
                 quota = f"{used}/{maximum}" if used is not None and maximum is not None else "—"
                 lines.append(f"  · 转盘：今日已用 {quota}")
 

@@ -25,7 +25,7 @@ _STATE_LOCK = threading.RLock()
 class CustomSiteLogin(_PluginBase):
     plugin_name = '自定义网站自动登录'
     plugin_desc = '集中管理自定义网站登录、每日奖励与分站点日志，支持 CookieCloud 和手动账号 Cookie。'
-    plugin_version = '1.8.4'
+    plugin_version = '1.8.5'
     plugin_author = 'Sunytshine'
     author_url = 'https://github.com/Sunytshine'
     plugin_icon = 'mdi-web-check'
@@ -1213,15 +1213,26 @@ class CustomSiteLogin(_PluginBase):
             text = line.strip()
             if not text or text.startswith('#'):
                 continue
-            if '|' in text and text.index('|') < text.index('=') if '=' in text else '|' in text:
-                label, cookie = text.split('|', 1)
-                label = label.strip() or f'额外账号 {idx}'
-                cookie = cookie.strip()
-            else:
-                label = f'额外账号 {idx}'
-                cookie = text
+            parts = text.split('|')
+            uid = ''
+            label = f'额外账号 {idx}'
+            cookie = text
+            if len(parts) >= 3 and parts[1].strip().isdigit() and parts[1].strip() != '0':
+                label = parts[0].strip() or label
+                uid = parts[1].strip()
+                cookie = '|'.join(parts[2:]).strip()
+            elif len(parts) >= 2:
+                first = parts[0].strip()
+                rest = '|'.join(parts[1:]).strip()
+                if first.isdigit() and first != '0':
+                    uid = first
+                    label = f'UID {uid}'
+                    cookie = rest
+                elif '=' not in first:
+                    label = first or label
+                    cookie = rest
             if cookie:
-                rows.append({'id': f'extra_{idx}', 'label': label, 'cookie': cookie})
+                rows.append({'id': f'extra_{idx}', 'label': label, 'uid': uid, 'cookie': cookie})
         return rows
 
     def _run_dian115_extra_accounts(self, cancelled, verify_only=False):
@@ -1231,6 +1242,7 @@ class CustomSiteLogin(_PluginBase):
         proxy = get_runtime_setting('PROXY_HOST') if self._proxies.get('dian115') else None
         extra_success = dict(self.get_data('dian115_extra_success_v1') or {})
         extra_notified = dict(self.get_data('dian115_extra_notified_v1') or {})
+        extra_uids = dict(self.get_data('dian115_extra_uids_v1') or {})
         now = self._now()
         today = now.date().isoformat()
 
@@ -1239,7 +1251,9 @@ class CustomSiteLogin(_PluginBase):
                 break
             aid = acct['id']
             label = acct['label']
-            prev = extra_success.get(aid) or {}
+            bound_uid = str(acct.get('uid') or extra_uids.get(aid) or '').strip()
+            state_key = bound_uid or aid
+            prev = extra_success.get(state_key) or {}
             already_done = (
                 prev.get('day') == today
                 and prev.get('signin_confirmed')
@@ -1254,21 +1268,25 @@ class CustomSiteLogin(_PluginBase):
                     'dian115',
                 )
                 res = dian115.run_worker(
-                    candidate, '', proxy, should_stop=cancelled,
+                    candidate, bound_uid, proxy, should_stop=cancelled,
                     read_only=verify_only, wheel=self._dian_wheel,
                     signin_mode=self._dian_signin_mode,
                 )
-                res_uid = str(res.get('uid') or '')
-                tag = f"{label}" + (f" (UID {res_uid})" if res_uid else "")
+                res_uid = str(res.get('uid') or bound_uid or '')
+                if res.get('logged_in') and res_uid and res_uid.isdigit() and res_uid != '0':
+                    extra_uids[aid] = res_uid
+                    self.save_data('dian115_extra_uids_v1', extra_uids)
+                tag = f"{label}" + (f" (UID {res_uid})" if res_uid and res_uid not in label else "")
                 logger.info(
                     f"自定义网站自动登录 [颠影·{tag}]：{self._result_text(res)}"
                     f"；转盘={res.get('wheel_used', '未知')}/20；积分={res.get('points', '未知')}"
                 )
                 if res.get('logged_in') and not verify_only:
-                    extra_success[aid] = dict(res, day=today)
+                    save_key = res_uid or state_key
+                    extra_success[save_key] = dict(res, day=today)
                     self.save_data('dian115_extra_success_v1', extra_success)
                     complete = bool(res.get('reward_confirmed'))
-                    old_n = extra_notified.get(aid) or {}
+                    old_n = extra_notified.get(save_key) or {}
                     fp = [bool(res.get('signin_confirmed')), res.get('wheel_used'), complete, res.get('dian_error')]
                     if (
                         self._enabled and self._notify and complete
@@ -1292,9 +1310,9 @@ class CustomSiteLogin(_PluginBase):
                         lines.append(
                             f"积分余额：{res.get('points_before', '未知')} → {res.get('points', '未知')}"
                         )
-                        event_key = f"customsitelogin:dian115:{aid}:{today}:complete"
+                        event_key = f"customsitelogin:dian115:{save_key}:{today}:complete"
                         if self._send_checkin_chat(f"【颠影 · {tag}】签到与抽奖完成", "\n".join(lines), event_key=event_key):
-                            extra_notified[aid] = {'day': today, 'complete': True, 'fingerprint': fp}
+                            extra_notified[save_key] = {'day': today, 'complete': True, 'fingerprint': fp}
                             self.save_data('dian115_extra_notified_v1', extra_notified)
             except Exception as exc:
                 logger.warning(f"颠影额外账号 [{label}] 执行失败：{exc}")

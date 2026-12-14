@@ -350,12 +350,18 @@ def form(plugin):
         site_credential_panel('dian115', '从浏览器请求头复制；手动模式必须包含 portal_token。选择 MP 来源时 Cookie 可留空。'),
         note('默认从 MP CookieCloud 读取；UID 可留空，首次访问 /api/portal/me 登录成功后自动识别并绑定。缺少 Cookie 或登录态失效时会即时同步一次 CookieCloud 后重试。也可切换为手动 Cookie。'),
         node('VExpansionPanels', variant='accordion', style='margin:12px 0 18px;', content=[
-            node('VExpansionPanel', title='额外账号（可选，支持多账号）', content=[
+            node('VExpansionPanel', title='额外账号（可选，支持多账号与 UID 绑定）', content=[
                 node('VExpansionPanelText', content=[
+                    *[
+                        node('VChip', text=f"额外账号 {k.replace('extra_', '')} 已绑定 UID {v}",
+                             variant='tonal', size='small', style='margin:0 8px 10px 0;')
+                        for k, v in sorted((plugin.get_data('dian115_extra_uids_v1') or {}).items())
+                        if v
+                    ],
                     node('VTextarea', model='dian115_extra_accounts', rows=3, autoGrow=True,
-                         label='额外账号 Cookie（每行一个，可选）',
-                         placeholder='portal_token=xxx; ... 或 小号|portal_token=xxx; ...',
-                         hint='保留上方主账号不变，这里每行填一个额外账号的完整 Cookie（需含 portal_token），执行签到与转盘时会依次一起处理并单独通知',
+                         label='额外账号（每行一个，支持绑定 UID）',
+                         placeholder='12345|portal_token=xxx; ... 或 小号|12345|portal_token=xxx; ...',
+                         hint='格式：数字UID|完整Cookie 或 备注|数字UID|完整Cookie（UID 不一致时自动拦截，防止串号；不填 UID 则首次登录自动识别并绑定）',
                          variant='outlined', density='comfortable', persistentHint=True),
                 ]),
             ]),

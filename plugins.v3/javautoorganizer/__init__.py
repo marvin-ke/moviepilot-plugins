@@ -100,7 +100,7 @@ class JavAutoOrganizer(_PluginBase):
     plugin_name = "番号刮削与整理"
     plugin_desc = "自动识别、多源刮削、本地/115 整理入库。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavAutoOrganizerV3.png"
-    plugin_version = "3.0.93"
+    plugin_version = "3.0.94"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "javautoorganizer_"
@@ -7398,10 +7398,46 @@ class JavAutoOrganizer(_PluginBase):
                     "特征自动分流规则（115 与本地通用）",
                     md=12,
                     rows=5,
-                    hint="每行一条：条件 => 目标目录，支持 leak / uncensored / cracked / chinese / fc2 / amateur / 4k 及 {brand}/{actor}/{studio}/{year}",
-                    persistentHint=True,
                 ),
             ),
+            {
+                "component": "VAlert",
+                "props": {"type": "info", "variant": "tonal", "class": "mt-1 mb-2", "title": "分流规则语法与可用变量说明"},
+                "content": [
+                    {
+                        "component": "VRow",
+                        "props": {"dense": True, "class": "mt-2"},
+                        "content": [
+                            {
+                                "component": "VCol",
+                                "props": {"cols": 12, "md": 6, "class": "py-1"},
+                                "content": [
+                                    {
+                                        "component": "div",
+                                        "props": {"class": "d-flex align-center ga-2 text-body-2"},
+                                        "content": [
+                                            {"component": "VChip", "props": {"size": "x-small", "color": "info", "variant": "flat", "label": True, "class": "font-weight-bold"}, "text": tag},
+                                            {"component": "span", "text": desc},
+                                        ],
+                                    }
+                                ],
+                            }
+                            for tag, desc in [
+                                ("格式 · 顺序", "每行一条「条件 => 目标目录」，按从上到下优先命中第一条"),
+                                ("多条件或匹配", "用 | 或 , 分隔多个条件（如 leak|cracked => 目录）"),
+                                ("domestic / 国产", "国产传媒（麻豆、果冻、天美等），常用 {brand} 分厂牌"),
+                                ("leak / cracked", "无码流出（leak）与无码破解（cracked / -UC）"),
+                                ("uncensored / 无码", "无码影片；ltx 匹配带 -LTX 特征后缀影片"),
+                                ("chinese / 中字", "中文字幕影片（含 -C / -UC / 内嵌中字等）"),
+                                ("fc2 · amateur · 4k", "FC2 作品、素人（amateur）、4K/8K 超清影片"),
+                                ("studio: / tag:", "按片商或标签匹配（如 studio:S1、tag:单体作品）"),
+                                ("可用路径变量", "{brand} 厂牌 · {actor} 女优 · {studio} 片商 · {year} 年份"),
+                                ("未命中时", "自动回退至下方「默认目标入库目录」"),
+                            ]
+                        ],
+                    }
+                ],
+            },
         ]
 
         cloud115_tab_panel = [

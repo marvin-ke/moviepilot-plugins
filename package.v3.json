@@ -229,7 +229,7 @@
     "name": "影颠签到",
     "description": "影颠每日自动签到：支持多账号、Vue 两页工作台（状态 / 设置）、普通签与运气签、失败按间隔自动重试、签到后可选最大抽奖、积分统计与结果通知。",
     "labels": "签到,自动化,积分,转盘,多账号",
-    "version": "3.0.2",
+    "version": "3.0.3",
     "icon": "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/YingdianSign.png",
     "author": "marvin",
     "level": 2,
@@ -237,6 +237,7 @@
     "v3": true,
     "system_version": ">=3.0.0",
     "history": {
+      "v3.0.3": "1) 修复「保存后立即签到一次」确认弹窗居中悬浮遮罩样式。",
       "v3.0.2": "1) 修复「签到后最大抽奖」旁 ? 图标鼠标悬停即时弹出说明气泡；2) 在「启用插件」下一行新增「普通签模式」并与「运气签模式」并排互斥显示。",
       "v3.0.1": "1) 新增定时随机延迟区间（0~360 分钟）；2) 将「签到后最大抽奖」与「保存后立即签到一次」并排显示；3) 移除「08 项配置」角标，将自定义代理、系统代理与 TG 机器人通知统一移入全局设置。"
     }
@@ -245,7 +246,7 @@
     "name": "98堂签到",
     "description": "98堂每日自动签到：支持多账号 UID/Cookie、点选验证码自动识别、失败按间隔自动重试、粉白两页工作台与汇总通知。",
     "labels": "签到,自动化,98堂,多账号",
-    "version": "3.0.8",
+    "version": "3.0.9",
     "icon": "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/SehuatangSign.png",
     "author": "marvin",
     "level": 2,
@@ -253,6 +254,7 @@
     "v3": true,
     "system_version": ">=3.0.0",
     "history": {
+      "v3.0.9": "1) 修复「立即签到一次」确认弹窗居中悬浮遮罩样式，不再贴在左下角。",
       "v3.0.8": "1) 优化全局设置双列排版，成对配置（定时与随机区间、重试次数与间隔、代理与系统代理、TG Token 与 Chat ID）按行对齐。",
       "v3.0.7": "1) 优化 TG 汇总通知排版，改用缩进圆点避免行首 Emoji 垂直重叠。",
       "v3.0.6": "1) 修复开启「立即签到一次」保存时弹确认框；2) 调整「立即签到一次」开关宽度；3) 汇总通知标题改用粉花 Emoji。",

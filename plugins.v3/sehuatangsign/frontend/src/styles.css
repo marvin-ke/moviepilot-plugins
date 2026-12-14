@@ -1062,3 +1062,52 @@
     padding-inline: calc(15px + var(--app-safe-right)) calc(15px + var(--app-safe-left));
   }
 }
+
+.shtsign-root .confirmation-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgb(25 12 18 / 42%);
+  backdrop-filter: blur(8px);
+}
+.shtsign-root .confirmation-panel {
+  width: min(420px, 100%);
+  padding: 22px 24px;
+  border-radius: 18px;
+  background: var(--surface-raised);
+  color: var(--text);
+  border: 1px solid var(--line);
+  box-shadow: 0 24px 60px -16px rgb(40 12 24 / 35%);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.shtsign-root .confirmation-panel h2 {
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--text-strong);
+  margin: 0;
+}
+.shtsign-root .confirmation-panel p {
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--muted);
+  margin: 0;
+}
+.shtsign-root .confirmation-eyebrow {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--primary);
+}
+.shtsign-root .confirmation-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 8px;
+}

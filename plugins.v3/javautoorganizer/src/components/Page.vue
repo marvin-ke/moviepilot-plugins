@@ -1,38 +1,18 @@
 <template>
   <div ref="rootRef" class="jav-page-shell">
-    <!-- 顶部标题栏：固定显示标题与「设置 / 刷新 / 关闭」 -->
+    <!-- 顶部标题栏：简洁标题 + 关闭按钮 -->
     <div class="jav-page-header">
       <div class="jav-page-title">
         <v-icon icon="mdi-chart-box-outline" size="20" color="primary" />
         <span>番号刮削与整理 - 运行数据</span>
       </div>
-      <div class="d-flex align-center ga-2">
-        <v-btn
-          size="small"
-          variant="tonal"
-          prepend-icon="mdi-refresh"
-          :loading="loading"
-          @click="fetchPage"
-        >
-          刷新
-        </v-btn>
-        <v-btn
-          size="small"
-          color="primary"
-          variant="tonal"
-          prepend-icon="mdi-cog-outline"
-          @click="emit('switch')"
-        >
-          设置
-        </v-btn>
-        <v-btn
-          icon="mdi-close"
-          size="small"
-          variant="text"
-          aria-label="关闭"
-          @click="emit('close')"
-        />
-      </div>
+      <v-btn
+        icon="mdi-close"
+        size="small"
+        variant="text"
+        aria-label="关闭"
+        @click="emit('close')"
+      />
     </div>
 
     <div v-if="loading" class="d-flex align-center justify-center py-12">
@@ -52,6 +32,7 @@
 
     <div class="jav-page-footer">
       <v-btn
+        color="info"
         variant="tonal"
         prepend-icon="mdi-refresh"
         :loading="loading"
@@ -60,16 +41,16 @@
         刷新
       </v-btn>
       <div class="d-flex align-center ga-3">
+        <v-btn variant="text" @click="emit('close')">
+          关闭
+        </v-btn>
         <v-btn
           color="primary"
-          variant="tonal"
+          variant="elevated"
           prepend-icon="mdi-cog-outline"
           @click="emit('switch')"
         >
           设置
-        </v-btn>
-        <v-btn variant="text" @click="emit('close')">
-          关闭
         </v-btn>
       </div>
     </div>

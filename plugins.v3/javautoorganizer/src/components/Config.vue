@@ -6,24 +6,13 @@
         <v-icon icon="mdi-movie-open-cog-outline" size="20" color="primary" />
         <span>番号刮削与整理 - 插件配置</span>
       </div>
-      <div class="d-flex align-center ga-2">
-        <v-btn
-          size="small"
-          color="info"
-          variant="tonal"
-          prepend-icon="mdi-database-eye-outline"
-          @click="emit('switch')"
-        >
-          查看数据
-        </v-btn>
-        <v-btn
-          icon="mdi-close"
-          size="small"
-          variant="text"
-          aria-label="关闭"
-          @click="emit('close')"
-        />
-      </div>
+      <v-btn
+        icon="mdi-close"
+        size="small"
+        variant="text"
+        aria-label="关闭"
+        @click="emit('close')"
+      />
     </div>
 
     <div v-if="loading" class="d-flex align-center justify-center py-12">

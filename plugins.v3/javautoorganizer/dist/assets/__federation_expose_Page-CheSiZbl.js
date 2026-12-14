@@ -1,22 +1,21 @@
 import { importShared } from './__federation_fn_import-JrT3xvdd.js';
 import { _ as _export_sfc, a as _sfc_main$1 } from './_plugin-vue_export-helper-BOwvKhTJ.js';
 
-const {resolveComponent:_resolveComponent,createVNode:_createVNode,createElementVNode:_createElementVNode,createTextVNode:_createTextVNode,withCtx:_withCtx,openBlock:_openBlock,createElementBlock:_createElementBlock,createCommentVNode:_createCommentVNode,toDisplayString:_toDisplayString,createBlock:_createBlock,renderList:_renderList,Fragment:_Fragment} = await importShared('vue');
+const {resolveComponent:_resolveComponent,createVNode:_createVNode,createElementVNode:_createElementVNode,openBlock:_openBlock,createElementBlock:_createElementBlock,createCommentVNode:_createCommentVNode,toDisplayString:_toDisplayString,createTextVNode:_createTextVNode,withCtx:_withCtx,createBlock:_createBlock,renderList:_renderList,Fragment:_Fragment} = await importShared('vue');
 
 
 const _hoisted_1 = { class: "jav-page-header" };
 const _hoisted_2 = { class: "jav-page-title" };
-const _hoisted_3 = { class: "d-flex align-center ga-2" };
-const _hoisted_4 = {
+const _hoisted_3 = {
   key: 0,
   class: "d-flex align-center justify-center py-12"
 };
-const _hoisted_5 = {
+const _hoisted_4 = {
   key: 2,
   class: "jav-page-body"
 };
-const _hoisted_6 = { class: "jav-page-footer" };
-const _hoisted_7 = { class: "d-flex align-center ga-3" };
+const _hoisted_5 = { class: "jav-page-footer" };
+const _hoisted_6 = { class: "d-flex align-center ga-3" };
 
 const {onBeforeUnmount,onMounted,reactive,ref} = await importShared('vue');
 
@@ -106,51 +105,25 @@ return (_ctx, _cache) => {
           size: "20",
           color: "primary"
         }),
-        _cache[4] || (_cache[4] = _createElementVNode("span", null, "番号刮削与整理 - 运行数据", -1))
+        _cache[3] || (_cache[3] = _createElementVNode("span", null, "番号刮削与整理 - 运行数据", -1))
       ]),
-      _createElementVNode("div", _hoisted_3, [
-        _createVNode(_component_v_btn, {
-          size: "small",
-          variant: "tonal",
-          "prepend-icon": "mdi-refresh",
-          loading: loading.value,
-          onClick: fetchPage
-        }, {
-          default: _withCtx(() => [...(_cache[5] || (_cache[5] = [
-            _createTextVNode(" 刷新 ", -1)
-          ]))]),
-          _: 1
-        }, 8, ["loading"]),
-        _createVNode(_component_v_btn, {
-          size: "small",
-          color: "primary",
-          variant: "tonal",
-          "prepend-icon": "mdi-cog-outline",
-          onClick: _cache[0] || (_cache[0] = $event => (emit('switch')))
-        }, {
-          default: _withCtx(() => [...(_cache[6] || (_cache[6] = [
-            _createTextVNode(" 设置 ", -1)
-          ]))]),
-          _: 1
-        }),
-        _createVNode(_component_v_btn, {
-          icon: "mdi-close",
-          size: "small",
-          variant: "text",
-          "aria-label": "关闭",
-          onClick: _cache[1] || (_cache[1] = $event => (emit('close')))
-        })
-      ])
+      _createVNode(_component_v_btn, {
+        icon: "mdi-close",
+        size: "small",
+        variant: "text",
+        "aria-label": "关闭",
+        onClick: _cache[0] || (_cache[0] = $event => (emit('close')))
+      })
     ]),
     (loading.value)
-      ? (_openBlock(), _createElementBlock("div", _hoisted_4, [
+      ? (_openBlock(), _createElementBlock("div", _hoisted_3, [
           _createVNode(_component_v_progress_circular, {
             indeterminate: "",
             color: "primary",
             size: "28",
             class: "me-3"
           }),
-          _cache[7] || (_cache[7] = _createElementVNode("span", { class: "text-body-2 text-medium-emphasis" }, "正在读取统计与整理记录…", -1))
+          _cache[4] || (_cache[4] = _createElementVNode("span", { class: "text-body-2 text-medium-emphasis" }, "正在读取统计与整理记录…", -1))
         ]))
       : (loadError.value)
         ? (_openBlock(), _createBlock(_component_v_alert, {
@@ -164,7 +137,7 @@ return (_ctx, _cache) => {
             ]),
             _: 1
           }))
-        : (_openBlock(), _createElementBlock("div", _hoisted_5, [
+        : (_openBlock(), _createElementBlock("div", _hoisted_4, [
             (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(pageNodes.value, (node, idx) => {
               return (_openBlock(), _createBlock(_sfc_main$1, {
                 key: idx,
@@ -173,36 +146,37 @@ return (_ctx, _cache) => {
               }, null, 8, ["node", "form"]))
             }), 128))
           ])),
-    _createElementVNode("div", _hoisted_6, [
+    _createElementVNode("div", _hoisted_5, [
       _createVNode(_component_v_btn, {
+        color: "info",
         variant: "tonal",
         "prepend-icon": "mdi-refresh",
         loading: loading.value,
         onClick: fetchPage
       }, {
-        default: _withCtx(() => [...(_cache[8] || (_cache[8] = [
+        default: _withCtx(() => [...(_cache[5] || (_cache[5] = [
           _createTextVNode(" 刷新 ", -1)
         ]))]),
         _: 1
       }, 8, ["loading"]),
-      _createElementVNode("div", _hoisted_7, [
+      _createElementVNode("div", _hoisted_6, [
         _createVNode(_component_v_btn, {
-          color: "primary",
-          variant: "tonal",
-          "prepend-icon": "mdi-cog-outline",
-          onClick: _cache[2] || (_cache[2] = $event => (emit('switch')))
+          variant: "text",
+          onClick: _cache[1] || (_cache[1] = $event => (emit('close')))
         }, {
-          default: _withCtx(() => [...(_cache[9] || (_cache[9] = [
-            _createTextVNode(" 设置 ", -1)
+          default: _withCtx(() => [...(_cache[6] || (_cache[6] = [
+            _createTextVNode(" 关闭 ", -1)
           ]))]),
           _: 1
         }),
         _createVNode(_component_v_btn, {
-          variant: "text",
-          onClick: _cache[3] || (_cache[3] = $event => (emit('close')))
+          color: "primary",
+          variant: "elevated",
+          "prepend-icon": "mdi-cog-outline",
+          onClick: _cache[2] || (_cache[2] = $event => (emit('switch')))
         }, {
-          default: _withCtx(() => [...(_cache[10] || (_cache[10] = [
-            _createTextVNode(" 关闭 ", -1)
+          default: _withCtx(() => [...(_cache[7] || (_cache[7] = [
+            _createTextVNode(" 设置 ", -1)
           ]))]),
           _: 1
         })
@@ -213,6 +187,6 @@ return (_ctx, _cache) => {
 }
 
 };
-const Page = /*#__PURE__*/_export_sfc(_sfc_main, [['__scopeId',"data-v-863b77db"]]);
+const Page = /*#__PURE__*/_export_sfc(_sfc_main, [['__scopeId',"data-v-13cdd649"]]);
 
 export { Page as default };

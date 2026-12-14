@@ -1,27 +1,26 @@
 import { importShared } from './__federation_fn_import-JrT3xvdd.js';
 import { _ as _export_sfc, a as _sfc_main$1 } from './_plugin-vue_export-helper-BOwvKhTJ.js';
 
-const {resolveComponent:_resolveComponent,createVNode:_createVNode,createElementVNode:_createElementVNode,createTextVNode:_createTextVNode,withCtx:_withCtx,openBlock:_openBlock,createElementBlock:_createElementBlock,createCommentVNode:_createCommentVNode,toDisplayString:_toDisplayString,createBlock:_createBlock,renderList:_renderList,Fragment:_Fragment,normalizeClass:_normalizeClass} = await importShared('vue');
+const {resolveComponent:_resolveComponent,createVNode:_createVNode,createElementVNode:_createElementVNode,openBlock:_openBlock,createElementBlock:_createElementBlock,createCommentVNode:_createCommentVNode,toDisplayString:_toDisplayString,createTextVNode:_createTextVNode,withCtx:_withCtx,createBlock:_createBlock,renderList:_renderList,Fragment:_Fragment,normalizeClass:_normalizeClass} = await importShared('vue');
 
 
 const _hoisted_1 = { class: "jav-header-bar" };
 const _hoisted_2 = { class: "jav-header-title" };
-const _hoisted_3 = { class: "d-flex align-center ga-2" };
-const _hoisted_4 = {
+const _hoisted_3 = {
   key: 0,
   class: "d-flex align-center justify-center py-12"
 };
-const _hoisted_5 = {
+const _hoisted_4 = {
   key: 2,
   class: "jav-split-layout"
 };
-const _hoisted_6 = { class: "jav-side-nav" };
-const _hoisted_7 = ["onClick"];
-const _hoisted_8 = { class: "jav-nav-text" };
-const _hoisted_9 = { class: "jav-main-pane" };
-const _hoisted_10 = { class: "jav-main-scroll" };
-const _hoisted_11 = { class: "jav-footer-bar" };
-const _hoisted_12 = { class: "d-flex align-center ga-3" };
+const _hoisted_5 = { class: "jav-side-nav" };
+const _hoisted_6 = ["onClick"];
+const _hoisted_7 = { class: "jav-nav-text" };
+const _hoisted_8 = { class: "jav-main-pane" };
+const _hoisted_9 = { class: "jav-main-scroll" };
+const _hoisted_10 = { class: "jav-footer-bar" };
+const _hoisted_11 = { class: "d-flex align-center ga-3" };
 
 const {computed,onBeforeUnmount,onMounted,reactive,ref,watch} = await importShared('vue');
 
@@ -157,39 +156,25 @@ return (_ctx, _cache) => {
           size: "20",
           color: "primary"
         }),
-        _cache[4] || (_cache[4] = _createElementVNode("span", null, "番号刮削与整理 - 插件配置", -1))
+        _cache[3] || (_cache[3] = _createElementVNode("span", null, "番号刮削与整理 - 插件配置", -1))
       ]),
-      _createElementVNode("div", _hoisted_3, [
-        _createVNode(_component_v_btn, {
-          size: "small",
-          color: "info",
-          variant: "tonal",
-          "prepend-icon": "mdi-database-eye-outline",
-          onClick: _cache[0] || (_cache[0] = $event => (emit('switch')))
-        }, {
-          default: _withCtx(() => [...(_cache[5] || (_cache[5] = [
-            _createTextVNode(" 查看数据 ", -1)
-          ]))]),
-          _: 1
-        }),
-        _createVNode(_component_v_btn, {
-          icon: "mdi-close",
-          size: "small",
-          variant: "text",
-          "aria-label": "关闭",
-          onClick: _cache[1] || (_cache[1] = $event => (emit('close')))
-        })
-      ])
+      _createVNode(_component_v_btn, {
+        icon: "mdi-close",
+        size: "small",
+        variant: "text",
+        "aria-label": "关闭",
+        onClick: _cache[0] || (_cache[0] = $event => (emit('close')))
+      })
     ]),
     (loading.value)
-      ? (_openBlock(), _createElementBlock("div", _hoisted_4, [
+      ? (_openBlock(), _createElementBlock("div", _hoisted_3, [
           _createVNode(_component_v_progress_circular, {
             indeterminate: "",
             color: "primary",
             size: "28",
             class: "me-3"
           }),
-          _cache[6] || (_cache[6] = _createElementVNode("span", { class: "text-body-2 text-medium-emphasis" }, "正在加载配置界面…", -1))
+          _cache[4] || (_cache[4] = _createElementVNode("span", { class: "text-body-2 text-medium-emphasis" }, "正在加载配置界面…", -1))
         ]))
       : (loadError.value)
         ? (_openBlock(), _createBlock(_component_v_alert, {
@@ -203,8 +188,8 @@ return (_ctx, _cache) => {
             ]),
             _: 1
           }))
-        : (_openBlock(), _createElementBlock("div", _hoisted_5, [
-            _createElementVNode("aside", _hoisted_6, [
+        : (_openBlock(), _createElementBlock("div", _hoisted_4, [
+            _createElementVNode("aside", _hoisted_5, [
               (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(navTabs.value, (tab) => {
                 return (_openBlock(), _createElementBlock("button", {
                   key: tab.value,
@@ -217,12 +202,12 @@ return (_ctx, _cache) => {
                     size: "18",
                     class: "jav-nav-icon"
                   }, null, 8, ["icon"]),
-                  _createElementVNode("span", _hoisted_8, _toDisplayString(tab.title), 1)
-                ], 10, _hoisted_7))
+                  _createElementVNode("span", _hoisted_7, _toDisplayString(tab.title), 1)
+                ], 10, _hoisted_6))
               }), 128))
             ]),
-            _createElementVNode("div", _hoisted_9, [
-              _createElementVNode("div", _hoisted_10, [
+            _createElementVNode("div", _hoisted_8, [
+              _createElementVNode("div", _hoisted_9, [
                 (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(activeNodes.value, (node, idx) => {
                   return (_openBlock(), _createBlock(_sfc_main$1, {
                     key: `${activeTab.value}-${idx}`,
@@ -233,24 +218,24 @@ return (_ctx, _cache) => {
               ])
             ])
           ])),
-    _createElementVNode("div", _hoisted_11, [
+    _createElementVNode("div", _hoisted_10, [
       _createVNode(_component_v_btn, {
         color: "info",
         variant: "tonal",
         "prepend-icon": "mdi-database-eye-outline",
-        onClick: _cache[2] || (_cache[2] = $event => (emit('switch')))
+        onClick: _cache[1] || (_cache[1] = $event => (emit('switch')))
       }, {
-        default: _withCtx(() => [...(_cache[7] || (_cache[7] = [
+        default: _withCtx(() => [...(_cache[5] || (_cache[5] = [
           _createTextVNode(" 查看数据 ", -1)
         ]))]),
         _: 1
       }),
-      _createElementVNode("div", _hoisted_12, [
+      _createElementVNode("div", _hoisted_11, [
         _createVNode(_component_v_btn, {
           variant: "text",
-          onClick: _cache[3] || (_cache[3] = $event => (emit('close')))
+          onClick: _cache[2] || (_cache[2] = $event => (emit('close')))
         }, {
-          default: _withCtx(() => [...(_cache[8] || (_cache[8] = [
+          default: _withCtx(() => [...(_cache[6] || (_cache[6] = [
             _createTextVNode(" 取消 ", -1)
           ]))]),
           _: 1
@@ -263,7 +248,7 @@ return (_ctx, _cache) => {
           disabled: loading.value || Boolean(loadError.value),
           onClick: saveConfig
         }, {
-          default: _withCtx(() => [...(_cache[9] || (_cache[9] = [
+          default: _withCtx(() => [...(_cache[7] || (_cache[7] = [
             _createTextVNode(" 保存 ", -1)
           ]))]),
           _: 1
@@ -275,6 +260,6 @@ return (_ctx, _cache) => {
 }
 
 };
-const Config = /*#__PURE__*/_export_sfc(_sfc_main, [['__scopeId',"data-v-ed5605c2"]]);
+const Config = /*#__PURE__*/_export_sfc(_sfc_main, [['__scopeId',"data-v-6ef76b4f"]]);
 
 export { Config as default };

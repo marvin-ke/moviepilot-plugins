@@ -1,0 +1,360 @@
+<script setup lang="ts">
+import { computed, ref, watch } from 'vue';
+import Icon from './Icon.vue';
+import { cloneConfig } from '../api';
+import type { PluginConfig, RetryState } from '../types';
+
+const props = withDefaults(
+  defineProps<{
+    initialConfig?: PluginConfig;
+    saving?: boolean;
+    canSave?: boolean;
+    feedback?: string;
+    error?: string;
+    retryState?: RetryState;
+  }>(),
+  {
+    initialConfig: () => ({}),
+    saving: false,
+    canSave: false,
+    feedback: '',
+    error: '',
+    retryState: undefined,
+  },
+);
+const emit = defineEmits<{ save: [config: PluginConfig]; reload: []; cancel: [] }>();
+const draft = ref<PluginConfig>(cloneConfig(props.initialConfig));
+const revealed = ref<Record<string, boolean>>({});
+const localError = ref('');
+const dirty = computed(
+  () => JSON.stringify(draft.value) !== JSON.stringify(cloneConfig(props.initialConfig)),
+);
+
+watch(
+  () => props.initialConfig,
+  (value) => {
+    draft.value = cloneConfig(value);
+    localError.value = '';
+  },
+  { deep: true },
+);
+
+const retrySummary = computed(() => {
+  const state = props.retryState;
+  if (!state) return '';
+  if (state.count === 0) return '当前为不重试。';
+  const pending = state.next_at ? `，下次重试 ${state.next_at}` : '';
+  return `今日已尝试 ${state.attempts}/${state.budget} 次${pending}。`;
+});
+
+function submit(event: Event): void {
+  event.preventDefault();
+  if (!props.canSave || props.saving) return;
+  const randomDelay = Number(draft.value.random_delay ?? 300);
+  if (!Number.isInteger(randomDelay) || randomDelay < 0 || randomDelay > 360) {
+    localError.value = '随机延迟区间必须是 0 到 360 分钟之间的整数。';
+    return;
+  }
+  const retry = Number(draft.value.retry);
+  if (!Number.isInteger(retry) || retry < 0 || retry > 5) {
+    localError.value = '失败重试次数必须是 0 到 5 之间的整数。';
+    return;
+  }
+  const interval = Number(draft.value.retry_interval);
+  if (!Number.isInteger(interval) || interval < 1 || interval > 240) {
+    localError.value = '失败重试间隔必须是 1 到 240 分钟之间的整数。';
+    return;
+  }
+  const cron = String(draft.value.cron ?? '').trim();
+  if (cron && cron.split(/\s+/).length !== 5) {
+    localError.value = '定时表达式应包含 5 段 Cron 字段。';
+    return;
+  }
+  localError.value = '';
+  emit('save', {
+    ...cloneConfig(props.initialConfig),
+    ...draft.value,
+    random_delay: randomDelay,
+    retry,
+    retry_interval: interval,
+    cron: cron || '0 12 * * *',
+  });
+}
+
+function reset(): void {
+  draft.value = cloneConfig(props.initialConfig);
+  localError.value = '';
+  emit('cancel');
+}
+</script>
+
+<template>
+  <form class="chhsign-settings-form" autocomplete="off" @submit="submit">
+    <fieldset :disabled="saving || !canSave" :aria-busy="saving" class="settings-sections">
+      <section class="panel settings-card">
+        <div class="section-heading">
+          <div>
+            <span class="section-kicker">01 · GENERAL</span>
+            <h2>全局设置</h2>
+            <p>总开关、定时随机区间、重试策略、代理与 TG 通知</p>
+          </div>
+        </div>
+        <div class="config-grid">
+          <label class="setting-row"
+            ><span><strong>启用插件</strong><small>按定时计划自动签到 CHH。</small></span
+            ><input v-model="draft.enabled" name="enabled" type="checkbox" role="switch" /><i
+              class="switch"
+          /></label>
+          <label class="setting-row"
+            ><span
+              ><strong>签到结果通知</strong
+              ><small>多账号签到完成后合并发送一条汇总通知。</small></span
+            ><input v-model="draft.notify" name="notify" type="checkbox" role="switch" /><i
+              class="switch"
+          /></label>
+          <label class="setting-row"
+            ><span
+              ><strong>立即签到一次</strong
+              ><small>保存后立即执行一轮登录检查与邪恶指数核验，随后自动复位。</small></span
+            ><input v-model="draft.run_once" name="run_once" type="checkbox" role="switch" /><i
+              class="switch"
+          /></label>
+          <div aria-hidden="true" />
+          <div class="form-field config-field">
+            <label for="sht-cron">定时表达式（起始时间）</label
+            ><input
+              id="sht-cron"
+              v-model="draft.cron"
+              name="cron"
+              type="text"
+              placeholder="0 12 * * *"
+            /><small
+              >五段 Cron：<code>0 12 * * *</code> 每天 12:00 · <code>30 9 * * *</code> 每天 09:30 ·
+              <code>5 0 * * *</code> 每天 00:05</small
+            >
+          </div>
+          <div class="form-field config-field">
+            <label for="sht-random-delay">随机延迟区间（分钟）</label
+            ><input
+              id="sht-random-delay"
+              v-model.number="draft.random_delay"
+              name="random_delay"
+              type="number"
+              min="0"
+              max="360"
+              step="1"
+            /><small
+              >0~360 分钟；想固定时间准点签到请填 <code>0</code>（如 <code>0 12 * * *</code> +
+              <code>0</code> = 每天 12:00 准点），默认 300 分钟（12:00~17:00 随机）。</small
+            >
+          </div>
+          <div class="form-field config-field">
+            <label for="sht-retry">失败重试次数</label
+            ><input
+              id="sht-retry"
+              v-model.number="draft.retry"
+              name="retry"
+              type="number"
+              min="0"
+              max="5"
+              step="1"
+            /><small>0 为不重试；默认 3 次（含首次共 N+1 次，当日封顶）。{{ retrySummary }}</small>
+          </div>
+          <div class="form-field config-field">
+            <label for="sht-retry-interval">失败重试间隔（分钟）</label
+            ><input
+              id="sht-retry-interval"
+              v-model.number="draft.retry_interval"
+              name="retry_interval"
+              type="number"
+              min="1"
+              max="240"
+              step="1"
+            /><small>失败后等待 1~240 分钟再重试；默认 10 分钟。</small>
+          </div>
+          <div class="form-field config-field">
+            <label for="sht-proxy">自定义代理（可选）</label
+            ><input
+              id="sht-proxy"
+              v-model="draft.proxy"
+              name="proxy"
+              type="text"
+              placeholder="http://127.0.0.1:7890"
+            /><small>用于 CHH 登录签到与 TG 机器人通知；开启右侧「使用系统代理」时忽略此项。</small>
+          </div>
+          <label class="setting-row"
+            ><span
+              ><strong>使用系统代理</strong
+              ><small>使用 MoviePilot 系统设置中的代理服务器（推荐开启）。</small></span
+            ><input
+              v-model="draft.use_system_proxy"
+              name="use_system_proxy"
+              type="checkbox"
+              role="switch" /><i class="switch"
+          /></label>
+          <div class="form-field config-field">
+            <label for="sht-tg-token">TG 机器人 Token（可选）</label>
+            <div class="password-control">
+              <input
+                id="sht-tg-token"
+                v-model="draft.tg_bot_token"
+                name="tg_bot_token"
+                :type="revealed.tg_bot_token ? 'text' : 'password'"
+                autocomplete="new-password"
+                placeholder="123456:ABC-DEF..."
+              /><button
+                class="button button-secondary"
+                type="button"
+                @click="revealed.tg_bot_token = !revealed.tg_bot_token"
+              >
+                {{ revealed.tg_bot_token ? '隐藏' : '显示' }}
+              </button>
+            </div>
+            <small>同时填写 Token 与 Chat ID 时使用 TG 机器人发送；留空默认用 MP 通知。</small>
+          </div>
+          <div class="form-field config-field">
+            <label for="sht-tg-chat-id">TG Chat ID（可选）</label
+            ><input
+              id="sht-tg-chat-id"
+              v-model="draft.tg_chat_id"
+              name="tg_chat_id"
+              type="text"
+              placeholder="例如：123456789 或 -100..."
+            /><small>接收通知的个人或群组 Chat ID。</small>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel settings-card forum-chh">
+        <div class="section-heading">
+          <div>
+            <span class="section-kicker">CHIPHELL.COM</span>
+            <h2>CHH账号配置</h2>
+            <p>支持双账号对称配置 UID 与完整 Cookie，凭据仅保存在插件配置中。</p>
+          </div>
+          <span class="badge badge-forum">站点任务</span>
+        </div>
+        <div class="config-grid">
+          <div class="form-field config-field config-wide">
+            <label for="chh-remark">账号 1 备注（可选）</label
+            ><input
+              id="chh-remark"
+              v-model="draft.remark"
+              name="remark"
+              type="text"
+              placeholder="例如：主号"
+            /><small>用于状态页卡片与通知标题区分账号，留空默认显示 UID。</small>
+          </div>
+          <div class="form-field config-field config-wide">
+            <label for="chh-uid">账号 1 · 数字 UID（可选）</label
+            ><input
+              id="chh-uid"
+              v-model="draft.uid"
+              name="uid"
+              type="text"
+              placeholder="例如：123456（可留空自动识别）"
+            /><small>填写后将严格校验 Cookie 归属同一 UID；留空则自动从页面识别。</small>
+          </div>
+          <div class="form-field config-field config-wide">
+            <label for="chh-cookie">账号 1 · 完整 Cookie</label>
+            <div class="password-control">
+              <input
+                id="chh-cookie"
+                v-model="draft.cookie"
+                name="cookie"
+                :type="revealed.cookie ? 'text' : 'password'"
+                autocomplete="new-password"
+                placeholder="粘贴浏览器完整 Cookie（需包含 *_auth）"
+              /><button
+                class="button button-secondary"
+                type="button"
+                @click="revealed.cookie = !revealed.cookie"
+              >
+                {{ revealed.cookie ? '隐藏' : '显示' }}
+              </button>
+            </div>
+            <small>仅保存在插件配置中，工作台接口不会返回原文。</small>
+          </div>
+
+          <div
+            class="form-field config-field config-wide"
+            style="border-top: 1px dashed var(--line); padding-top: 16px; margin-top: 4px"
+          >
+            <label for="chh-remark2">账号 2 备注（可选）</label
+            ><input
+              id="chh-remark2"
+              v-model="draft.remark2"
+              name="remark2"
+              type="text"
+              placeholder="例如：备用号（留空不启用账号 2）"
+            /><small>填写下方 Cookie 后与账号 1 一起自动签到。</small>
+          </div>
+          <div class="form-field config-field config-wide">
+            <label for="chh-uid2">账号 2 · 数字 UID（可选）</label
+            ><input
+              id="chh-uid2"
+              v-model="draft.uid2"
+              name="uid2"
+              type="text"
+              placeholder="例如：654321（可留空自动识别）"
+            /><small>第二个账号的数字 UID。</small>
+          </div>
+          <div class="form-field config-field config-wide">
+            <label for="chh-cookie2">账号 2 · 完整 Cookie</label>
+            <div class="password-control">
+              <input
+                id="chh-cookie2"
+                v-model="draft.cookie2"
+                name="cookie2"
+                :type="revealed.cookie2 ? 'text' : 'password'"
+                autocomplete="new-password"
+                placeholder="粘贴第二个账号的完整 Cookie（需包含 *_auth）"
+              /><button
+                class="button button-secondary"
+                type="button"
+                @click="revealed.cookie2 = !revealed.cookie2"
+              >
+                {{ revealed.cookie2 ? '隐藏' : '显示' }}
+              </button>
+            </div>
+            <small>与账号 1 独立执行，并合并至同一条汇总通知。</small>
+          </div>
+        </div>
+      </section>
+
+      <div class="config-alert">
+        <Icon name="info" /><span
+          >页面展示后端本地缓存。打开页面与刷新数据都不会发起签到或访问站点。</span
+        >
+      </div>
+    </fieldset>
+    <div class="settings-savebar">
+      <div class="save-feedback" aria-live="polite">
+        <span v-if="localError || error" class="feedback-error">{{ localError || error }}</span
+        ><span v-else>{{ feedback || (dirty ? '有尚未保存的更改。' : '配置已载入。') }}</span>
+        <small v-if="error && feedback">{{ feedback }}</small>
+      </div>
+      <div class="save-actions">
+        <button
+          class="button button-secondary"
+          type="button"
+          :disabled="saving"
+          @click="emit('reload')"
+        >
+          重新读取
+        </button>
+        <button
+          class="button button-secondary"
+          type="button"
+          :disabled="saving || !canSave"
+          @click="reset"
+        >
+          撤销修改
+        </button>
+        <button class="button button-primary" type="submit" :disabled="saving || !canSave">
+          <Icon name="check" /><span>{{ saving ? '正在保存…' : '保存配置' }}</span>
+        </button>
+      </div>
+    </div>
+  </form>
+</template>

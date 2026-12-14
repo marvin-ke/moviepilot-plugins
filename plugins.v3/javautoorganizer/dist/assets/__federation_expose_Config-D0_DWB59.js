@@ -167,7 +167,10 @@ async function saveConfig() {
   try {
     const payload = { ...form };
     if (typeof props.api?.put === 'function') {
-      await props.api.put('plugin/config/JavAutoOrganizer', payload);
+      const res = await props.api.put('plugin/JavAutoOrganizer', payload);
+      if (res && res.success === false) {
+        throw new Error(res.message || '保存失败')
+      }
       for (const k of ONE_SHOT_KEYS) {
         if (k in form) form[k] = false;
       }
@@ -325,6 +328,6 @@ return (_ctx, _cache) => {
 }
 
 };
-const Config = /*#__PURE__*/_export_sfc(_sfc_main, [['__scopeId',"data-v-db1e67fc"]]);
+const Config = /*#__PURE__*/_export_sfc(_sfc_main, [['__scopeId',"data-v-dbd0c004"]]);
 
 export { Config as default };

@@ -224,7 +224,10 @@ async function saveConfig() {
   try {
     const payload = { ...form }
     if (typeof props.api?.put === 'function') {
-      await props.api.put('plugin/config/JavAutoOrganizer', payload)
+      const res = await props.api.put('plugin/JavAutoOrganizer', payload)
+      if (res && res.success === false) {
+        throw new Error(res.message || '保存失败')
+      }
       for (const k of ONE_SHOT_KEYS) {
         if (k in form) form[k] = false
       }

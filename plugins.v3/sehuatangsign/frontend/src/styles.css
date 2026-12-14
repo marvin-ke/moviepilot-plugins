@@ -1,29 +1,29 @@
 .shtsign-root {
-  /* 浅粉蔷薇主题（偏粉浅一点） */
-  --primary: #ec4899;
-  --primary-strong: #db2777;
-  --primary-soft: rgb(236 72 153 / 13%);
-  --on-primary: #fff8fa;
-  --gold: #f472b6;
-  --gold-strong: #f9a8d4;
-  --gold-soft: rgb(244 114 182 / 14%);
+  /* 深海午夜蓝 + 电光青紫主题 */
+  --primary: #4f6ef7;
+  --primary-strong: #3730a3;
+  --primary-soft: rgb(79 110 247 / 16%);
+  --on-primary: #f5f7ff;
+  --gold: #60a5fa;
+  --gold-strong: #93c5fd;
+  --gold-soft: rgb(96 165 250 / 16%);
   --success: #1f7a4d;
   --success-soft: rgb(31 122 77 / 12%);
   --warning: #a8701f;
   --warning-soft: rgb(168 112 31 / 13%);
   --error: #c0392b;
   --error-soft: rgb(192 57 43 / 12%);
-  --surface-raised: #fffafc;
-  --surface-soft: #fdf0f4;
-  --text: #3b232e;
-  --text-strong: #23121a;
-  --muted: #8b6a77;
-  --line: #f3d6e0;
-  --glass-bg: rgb(255 247 250 / 72%);
-  --glass-bg-strong: rgb(255 242 246 / 90%);
-  --glass-border: rgb(255 255 255 / 92%);
+  --surface-raised: #f8faff;
+  --surface-soft: #eef2ff;
+  --text: #1e293b;
+  --text-strong: #0f172a;
+  --muted: #64748b;
+  --line: #dbe2f0;
+  --glass-bg: rgb(248 250 255 / 62%);
+  --glass-bg-strong: rgb(243 246 255 / 84%);
+  --glass-border: rgb(255 255 255 / 88%);
   --glass-blur: blur(22px) saturate(150%);
-  --glass-shadow: 0 1px 0 rgb(255 255 255 / 78%) inset, 0 14px 34px -22px rgb(190 60 110 / 24%);
+  --glass-shadow: 0 1px 0 rgb(255 255 255 / 70%) inset, 0 14px 34px -22px rgb(67 54 39 / 38%);
   --shell-min-height: calc(100vh - 48px);
   box-sizing: border-box;
   isolation: isolate;
@@ -43,29 +43,29 @@
 }
 .shtsign-root[data-theme='dark'] {
   color-scheme: dark;
-  /* 深色蔷薇夜间模式 */
-  --primary: #f472b6;
-  --primary-strong: #f9a8d4;
-  --primary-soft: rgb(244 114 182 / 15%);
-  --on-primary: #231018;
-  --gold: #fb7185;
-  --gold-strong: #fda4af;
-  --gold-soft: rgb(251 113 133 / 15%);
+  /* 深海午夜蓝 + 电光青紫（默认主题） */
+  --primary: #60a5fa;
+  --primary-strong: #93c5fd;
+  --primary-soft: rgb(96 165 250 / 14%);
+  --on-primary: #0b1120;
+  --gold: #60a5fa;
+  --gold-strong: #93c5fd;
+  --gold-soft: rgb(96 165 250 / 14%);
   --success: #4ade80;
   --success-soft: rgb(74 222 128 / 14%);
   --warning: #fbbf24;
   --warning-soft: rgb(251 191 36 / 14%);
   --error: #f87171;
   --error-soft: rgb(248 113 113 / 14%);
-  --surface-raised: #140d11;
-  --surface-soft: #1a1116;
-  --text: #faeef3;
-  --text-strong: #fff7fa;
-  --muted: #b795a4;
-  --line: rgb(244 114 182 / 14%);
-  --glass-bg: rgb(16 10 14 / 78%);
-  --glass-bg-strong: rgb(11 6 9 / 94%);
-  --glass-border: rgb(244 114 182 / 14%);
+  --surface-raised: #161c2a;
+  --surface-soft: #1d2536;
+  --text: #e8eefc;
+  --text-strong: #f8fafc;
+  --muted: #94a3b8;
+  --line: rgb(148 163 184 / 14%);
+  --glass-bg: rgb(20 26 40 / 62%);
+  --glass-bg-strong: rgb(14 19 30 / 88%);
+  --glass-border: rgb(148 163 184 / 15%);
   --glass-blur: blur(22px) saturate(150%);
   --glass-shadow: 0 1px 0 rgb(255 255 255 / 4%) inset, 0 18px 44px -24px rgb(0 0 0 / 85%);
 }
@@ -121,18 +121,18 @@
   display: flex;
   flex-direction: column;
   border-radius: inherit;
-  background: radial-gradient(820px 560px at 4% -6%, rgb(244 114 182 / 18%), transparent 60%),
-    radial-gradient(760px 580px at 104% 0%, rgb(251 113 133 / 14%), transparent 62%),
-    radial-gradient(820px 620px at 46% 112%, rgb(249 168 212 / 18%), transparent 60%),
-    radial-gradient(560px 420px at 78% 46%, rgb(236 72 153 / 8%), transparent 66%),
-    linear-gradient(165deg, #fff9fb, #fdf1f5 48%, #fcebf0);
+  background: radial-gradient(820px 560px at 4% -6%, rgb(96 165 250 / 26%), transparent 60%),
+    radial-gradient(760px 580px at 104% 0%, rgb(139 92 246 / 20%), transparent 62%),
+    radial-gradient(820px 620px at 46% 112%, rgb(56 189 248 / 18%), transparent 60%),
+    radial-gradient(560px 420px at 78% 46%, rgb(99 102 241 / 10%), transparent 66%),
+    linear-gradient(165deg, #f8faff, #f1f5ff 46%, #f4f7ff);
 }
 .shtsign-root[data-theme='dark'] .app-shell {
-  background: radial-gradient(820px 560px at 4% -6%, rgb(244 114 182 / 8%), transparent 60%),
-    radial-gradient(760px 580px at 104% 0%, rgb(251 113 133 / 6%), transparent 62%),
-    radial-gradient(820px 620px at 46% 112%, rgb(236 72 153 / 5%), transparent 60%),
-    radial-gradient(560px 420px at 78% 46%, rgb(249 168 212 / 4%), transparent 66%),
-    linear-gradient(165deg, #0b0609, #0e080c 48%, #080406);
+  background: radial-gradient(820px 560px at 4% -6%, rgb(56 189 248 / 14%), transparent 60%),
+    radial-gradient(760px 580px at 104% 0%, rgb(139 92 246 / 14%), transparent 62%),
+    radial-gradient(820px 620px at 46% 112%, rgb(96 165 250 / 10%), transparent 60%),
+    radial-gradient(560px 420px at 78% 46%, rgb(99 102 241 / 8%), transparent 66%),
+    linear-gradient(165deg, #0d121d, #0f1522 48%, #0b0f19);
 }
 /* 提高插件容器的特异性，以适配宿主 plain 主题的全局滤镜禁用。 */
 .shtsign-root.shtsign-root :is(.panel, .topbar) {
@@ -1063,6 +1063,57 @@
   }
 }
 
+.shtsign-root .help-tip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  margin-left: 6px;
+  border-radius: 50%;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  vertical-align: middle;
+  color: var(--primary-strong);
+  background: var(--primary-soft);
+  border: 1px solid rgb(96 165 250 / 35%);
+  cursor: help;
+}
+.shtsign-root .help-tip::after {
+  content: attr(data-tip);
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 8px);
+  transform: translateX(-50%) translateY(4px);
+  width: 280px;
+  padding: 9px 11px;
+  border-radius: 10px;
+  background: #0f172a;
+  color: #f8fafc;
+  border: 1px solid rgb(96 165 250 / 35%);
+  box-shadow: 0 12px 28px rgb(0 0 0 / 45%);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.5;
+  white-space: normal;
+  text-align: left;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 0.15s ease,
+    transform 0.15s ease;
+  z-index: 50;
+}
+.shtsign-root .help-tip:hover::after,
+.shtsign-root .help-tip:focus-visible::after {
+  opacity: 1;
+  visibility: visible;
+  transform: translateX(-50%) translateY(0);
+}
+
 .shtsign-root .confirmation-backdrop {
   position: fixed;
   inset: 0;
@@ -1071,7 +1122,7 @@
   align-items: center;
   justify-content: center;
   padding: 20px;
-  background: rgb(25 12 18 / 42%);
+  background: rgb(8 12 22 / 58%);
   backdrop-filter: blur(8px);
 }
 .shtsign-root .confirmation-panel {
@@ -1081,7 +1132,7 @@
   background: var(--surface-raised);
   color: var(--text);
   border: 1px solid var(--line);
-  box-shadow: 0 24px 60px -16px rgb(40 12 24 / 35%);
+  box-shadow: 0 24px 60px -16px rgb(0 0 0 / 55%);
   display: flex;
   flex-direction: column;
   gap: 10px;

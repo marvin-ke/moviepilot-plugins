@@ -59,7 +59,7 @@ const view = ref<View>('signin');
 const { host } = useHostEnvironment();
 const themeOverride = ref<'light' | 'dark' | null>(null);
 const theme = computed<'light' | 'dark'>({
-  get: () => themeOverride.value ?? 'light',
+  get: () => themeOverride.value ?? host.value.theme ?? 'dark',
   set: (value) => {
     themeOverride.value = value;
   },

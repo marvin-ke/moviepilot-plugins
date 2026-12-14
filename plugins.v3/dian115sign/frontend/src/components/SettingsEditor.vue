@@ -236,6 +236,17 @@ function reset(): void {
             </div>
             <small>有邮箱与密码时可留空；手动粘贴仍可用。</small>
           </div>
+          <div class="form-field config-field config-wide">
+            <label for="dian-extra-accounts">额外账号（可选，支持多账号）</label
+            ><textarea
+              id="dian-extra-accounts"
+              v-model="draft.extra_accounts"
+              name="extra_accounts"
+              rows="3"
+              spellcheck="false"
+              placeholder="user2@example.com|密码 或 小号|user2@example.com|密码"
+            /><small>主账号保持不变；这里每行填一个额外账号（支持「邮箱|密码」「备注|邮箱|密码」或「备注|Token」），定时/手动签到时依次执行并各自通知。</small>
+          </div>
           <div class="form-field config-field">
             <label for="dian-proxy">自定义代理（可选）</label
             ><input

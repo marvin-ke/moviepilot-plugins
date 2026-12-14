@@ -73,10 +73,18 @@ def build_form() -> Tuple[List[dict], Dict[str, Any]]:
                                            persistent_hint=True, clearable=True, type="password")),
                     ]),
                     row([
-                        col(12, textfield("token", "🔑 登录 Token（可选）",
+                        col(12, textfield("token", "登录 Token（可选）",
                                            placeholder="可留空；也可粘贴 __Host-portal_token",
                                            hint="有邮箱密码时可留空。手动粘贴仍可用；站点 JWT 实测约 1 天，插件会在过期前自动续期",
                                            persistent_hint=True, clearable=True)),
+                    ]),
+                    row([
+                        col(12, {"component": "VTextarea", "props": _props(
+                            "extra_accounts", "额外账号（可选，每行一个）",
+                            {"rows": 3, "auto_grow": True,
+                             "placeholder": "user2@example.com|密码 或 小号|user2@example.com|密码",
+                             "hint": "主账号保持不变；这里每行填一个额外账号，支持 邮箱|密码 或 备注|邮箱|密码",
+                             "persistent_hint": True})}),
                     ]),
                 ]),
 
@@ -136,6 +144,7 @@ def build_form() -> Tuple[List[dict], Dict[str, Any]]:
         "token": "",
         "email": "",
         "password": "",
+        "extra_accounts": "",
         "lucky_mode": False,
         "maximum_wheel": False,
         "cron": "30 9 * * *",

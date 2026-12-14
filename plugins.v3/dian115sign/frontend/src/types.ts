@@ -3,6 +3,7 @@ export type PluginConfig = Record<string, unknown> & {
   token?: string;
   email?: string;
   password?: string;
+  extra_accounts?: string;
   lucky_mode?: boolean;
   maximum_wheel?: boolean;
   cron?: string;

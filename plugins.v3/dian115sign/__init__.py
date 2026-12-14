@@ -53,8 +53,8 @@ class Dian115Sign(_PluginBase):
     # 插件元信息
     plugin_name = "癫影签到·焕新版"
     plugin_desc = "癫影每日自动签到 · 普通签/运气签 · 失败按间隔自动重试 · 签到后可选最大抽奖 · 两页工作台"
-    plugin_icon = "https://raw.githubusercontent.com/JinxJie/MoviePilot-Plugins/main/icons/dian115sign.png?v=3.1.0"
-    plugin_version = "3.1.1"
+    plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/dian115sign.png"
+    plugin_version = "3.1.2"
     plugin_author = "JinxJie"
     author_url = "https://github.com/JinxJie"
     plugin_config_prefix = "dian115sign_"
@@ -140,6 +140,9 @@ class Dian115Sign(_PluginBase):
         self._wheel_proof = ""
         self._wheel_skew = 0
         self._account_cache: Optional[Dict[str, Any]] = None
+        self._extra_accounts_raw: str = ""
+        self._extra_accounts: List[Dict[str, str]] = []
+        self._in_extra_account: bool = False
 
     # ======================== 配置项声明 ========================
 
@@ -155,6 +158,8 @@ class Dian115Sign(_PluginBase):
             self._token = self._extract_token((config.get("token") or "").strip())
             self._email = (config.get("email") or "").strip()
             self._password = config.get("password") or ""
+            self._extra_accounts_raw = str(config.get("extra_accounts") or "")
+            self._extra_accounts = self._parse_extra_accounts(self._extra_accounts_raw)
             self._lucky_mode = bool(config.get("lucky_mode"))
             self._maximum_wheel = bool(config.get("maximum_wheel", False))
             note = self._token_expiry_note()
@@ -189,6 +194,7 @@ class Dian115Sign(_PluginBase):
             "token": self._token,
             "email": getattr(self, "_email", ""),
             "password": getattr(self, "_password", ""),
+            "extra_accounts": getattr(self, "_extra_accounts_raw", ""),
             "lucky_mode": self._lucky_mode,
             "maximum_wheel": getattr(self, "_maximum_wheel", False),
             "cron": self._cron,
@@ -282,7 +288,7 @@ class Dian115Sign(_PluginBase):
         return fallback
 
     def get_state(self) -> bool:
-        return bool(self._enabled and (self._token or self._has_password()))
+        return bool(self._enabled and (self._token or self._has_password() or self._extra_accounts))
 
     # ======================== 命令 / API / 服务 ========================
 
@@ -341,14 +347,17 @@ class Dian115Sign(_PluginBase):
 
     def _api_signin(self) -> Dict[str, Any]:
         """API：立即签到（单次尝试，不安排重试）"""
-        if not self._token and not self._has_password():
+        if not self._token and not self._has_password() and not self._extra_accounts:
             return {"code": 1, "msg": "未配置 Token 或邮箱密码"}
         if not self._sign_lock.acquire(blocking=False):
             return {"code": 1, "msg": "已有签到任务在执行，请稍后刷新本地数据查看结果"}
         try:
-            if not self._ensure_token():
-                return {"code": 1, "msg": self._last_error or "登录失败"}
-            result = self._do_sign(manual=True)
+            result = {"ok": True, "msg": "额外账号签到完成"}
+            if self._token or self._has_password():
+                if not self._ensure_token():
+                    return {"code": 1, "msg": self._last_error or "登录失败"}
+                result = self._do_sign(manual=True)
+            self._run_extra_accounts(manual=True)
         finally:
             self._sign_lock.release()
         code = 0 if result.get("ok") else 1
@@ -736,7 +745,7 @@ class Dian115Sign(_PluginBase):
         self._token = token
         note = self._token_expiry_note()
         logger.info("癫影已刷新登录 Token" + (f"：{note}" if note else ""))
-        if persist:
+        if persist and not getattr(self, "_in_extra_account", False):
             try:
                 self.__update_config()
             except Exception as e:
@@ -1490,7 +1499,7 @@ class Dian115Sign(_PluginBase):
         if self._stopped:
             logger.info("癫影签到：插件已停止，取消本次签到")
             return
-        if not self._token and not self._has_password():
+        if not self._token and not self._has_password() and not self._extra_accounts:
             logger.warning("癫影签到：未配置 Token 或邮箱密码，无法执行签到")
             return
         # 手动测试不要求「启用插件」开关
@@ -1607,6 +1616,7 @@ class Dian115Sign(_PluginBase):
                     logger.warning("转盘结束核对快照保存失败")
         if self._notify:
             self._send_notify(result)
+        self._run_extra_accounts(manual=manual)
 
     def _send_notify(self, result: dict):
         # 汇总/奖品分类是派生展示；确认流水已保存，计算失败不传播至调度。
@@ -1687,6 +1697,9 @@ class Dian115Sign(_PluginBase):
                               f"💰 当前余额：{result.get('wheel_points') if result.get('wheel_points') is not None else '获取失败'}",
                               *([error_line] if error_line else [])])
         try:
+            acct_lbl = str(result.get("account_label") or "").strip()
+            if acct_lbl:
+                title = f"[{acct_lbl}] {title}"
             self.post_message(mtype=NotificationType.Plugin, title=title, text=text)
         except Exception as e:
             logger.error(f"癫影通知发送失败：{e}")
@@ -1714,7 +1727,121 @@ class Dian115Sign(_PluginBase):
         except Exception as e:
             logger.error(f"癫影保存签到记录失败：{e}")
 
+    @staticmethod
+    def _parse_extra_accounts(raw: str) -> List[Dict[str, str]]:
+        rows: List[Dict[str, str]] = []
+        for idx, line in enumerate(str(raw or "").splitlines(), 1):
+            text = line.strip()
+            if not text or text.startswith("#"):
+                continue
+            parts = text.split("|")
+            label = f"账号 {idx}"
+            email = ""
+            password = ""
+            token = ""
+            if len(parts) >= 3:
+                label = parts[0].strip() or label
+                email = parts[1].strip()
+                password = "|".join(parts[2:]).strip()
+            elif len(parts) == 2:
+                first = parts[0].strip()
+                second = parts[1].strip()
+                if "@" in first:
+                    email = first
+                    password = second
+                    label = email
+                else:
+                    label = first or label
+                    token = second
+            else:
+                token = text
+            if (email and password) or token:
+                key = email or f"extra_{idx}"
+                rows.append({
+                    "key": key,
+                    "label": label,
+                    "email": email,
+                    "password": password,
+                    "token": token,
+                })
+        return rows
+
+    def _run_extra_accounts(self, manual: bool = False) -> None:
+        extras = list(getattr(self, "_extra_accounts", []) or [])
+        if not extras or self._stopped:
+            return
+        extra_tokens = dict(self.get_data("dian115_extra_tokens") or {})
+        saved = (
+            self._email,
+            self._password,
+            self._token,
+            self._account_cache,
+            self._session,
+            self._last_error,
+        )
+        try:
+            self._in_extra_account = True
+            for acct in extras:
+                if self._stopped:
+                    break
+                key = acct["key"]
+                label = acct["label"]
+                self._email = acct["email"]
+                self._password = acct["password"]
+                cached_tok = self._extract_token(str(extra_tokens.get(key) or ""))
+                init_tok = self._extract_token(acct["token"]) if acct["token"] else ""
+                self._token = cached_tok or init_tok
+                self._account_cache = None
+                self._session = None
+                self._last_error = ""
+                try:
+                    if not self._ensure_token():
+                        res = {
+                            "ok": False,
+                            "msg": self._last_error or "登录失败",
+                            "date": datetime.now().strftime("%Y-%m-%d"),
+                            "attempts": 1,
+                            "stop_reason": "额外账号登录失败",
+                        }
+                    else:
+                        res = self._do_sign(manual=manual)
+                        msg = str(res.get("msg") or "")
+                        auth_dead = any(k in msg for k in ("登录已失效", "登录已被吊销", "请先登录", "未登录"))
+                        if not res.get("ok") and auth_dead and self._has_password():
+                            if self._ensure_token(force=True):
+                                res = self._do_sign(manual=manual)
+                    if self._token and self._token != extra_tokens.get(key):
+                        extra_tokens[key] = self._token
+                        self.save_data("dian115_extra_tokens", extra_tokens)
+                    if res.get("ok") and getattr(self, "_maximum_wheel", False):
+                        res["wheel"] = self._wheel_run()
+                        try:
+                            self._wheel_pace()
+                            fresh = self._fetch_me()
+                            if fresh and fresh.get("points") is not None:
+                                res["wheel_points"] = int(fresh["points"])
+                        except Exception:
+                            pass
+                    res["account_label"] = label
+                    logger.info(f"癫影额外账号 [{label}]：{res.get('msg') or ('成功' if res.get('ok') else '失败')}")
+                    if self._notify:
+                        self._send_notify(res)
+                except Exception as exc:
+                    logger.warning(f"癫影额外账号 [{label}] 执行异常：{exc}")
+        finally:
+            self._in_extra_account = False
+            (
+                self._email,
+                self._password,
+                self._token,
+                self._account_cache,
+                self._session,
+                self._last_error,
+            ) = saved
+
     def _append_record(self, record: dict):
+        if getattr(self, "_in_extra_account", False):
+            return
         records = [r for r in self._records if str(r.get("date")) != str(record.get("date"))]
         records.append(record)
         self._save_records(records)

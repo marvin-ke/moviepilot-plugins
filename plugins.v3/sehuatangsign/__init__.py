@@ -41,7 +41,7 @@ class SehuatangSign(_PluginBase):
     plugin_name = "98堂签到"
     plugin_desc = "98堂每日自动签到，支持多账号与点选验证码识别。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/SehuatangSignV4.png"
-    plugin_version = "3.0.23"
+    plugin_version = "3.0.24"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "sehuatangsign_"
@@ -522,16 +522,17 @@ class SehuatangSign(_PluginBase):
             if not res.get("ok"):
                 any_failed = True
 
+        retry_hint = ""
         if any_failed and not all(r.get("fatal") for r in results if not r.get("ok")):
             fail_msg = next((r.get("msg") for r in results if not r.get("ok")), "未知错误")
             if self._schedule_retry(attempt, str(fail_msg)):
-                return
+                retry_hint = f"将在 {self._retry_interval} 分钟后第 {attempt + 1}/{budget} 次重试"
 
         if not any_failed:
             self._reset_attempts()
 
         if self._notify and results:
-            self._send_combined_notify(results)
+            self._send_combined_notify(results, retry_hint=retry_hint)
 
     def _run_single_account(self, acct: Dict[str, str], proxy: Optional[str]) -> Dict[str, Any]:
         now = _now_tz()
@@ -757,7 +758,7 @@ class SehuatangSign(_PluginBase):
         })
         self.save_data(self.DATA_RECORDS_KEY, recs[:300])
 
-    def _send_combined_notify(self, results: List[Dict[str, Any]]):
+    def _send_combined_notify(self, results: List[Dict[str, Any]], retry_hint: str = ""):
         today = next((r.get("date") for r in results if r.get("date")), None) or _now_tz().strftime("%Y-%m-%d")
         now_str = _now_tz().strftime("%Y-%m-%d %H:%M:%S")
         title = f"🌺 98堂签到汇总（{today}）"
@@ -788,6 +789,8 @@ class SehuatangSign(_PluginBase):
             blocks.append("\n".join(lines))
         sep = "────────────────"
         text = f"{sep}\n" + f"\n{sep}\n".join(blocks) + f"\n\n⏱ {now_str}"
+        if retry_hint:
+            text += f"\n⏳ {retry_hint}"
         if self._tg_bot_token and self._tg_chat_id:
             try:
                 proxy = self._resolve_proxy()

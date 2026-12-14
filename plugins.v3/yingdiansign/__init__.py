@@ -54,7 +54,7 @@ class YingdianSign(_PluginBase):
     plugin_name = "影颠签到"
     plugin_desc = "影颠每日自动签到，支持多账号、运气签与转盘抽奖。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/YingdianSignV2.png"
-    plugin_version = "3.0.12"
+    plugin_version = "3.0.13"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "yingdiansign_"
@@ -1195,9 +1195,30 @@ class YingdianSign(_PluginBase):
                 logger.warning("癫影签到转盘只读暂不可用，等待恢复；未发送抽奖请求")
                 self._wheel_wait(20)
 
+    def _wheel_state_key(self, base_key: str) -> str:
+        """按当前账号隔离转盘进度/冷却/状态持久化键，避免主账号与额外账号串用额度。"""
+        if getattr(self, "_in_extra_account", False):
+            extra_key = str(getattr(self, "_current_extra_key", "") or "").strip()
+            if extra_key:
+                return f"{base_key}_{extra_key}"
+        return base_key
+
+    def _wheel_account_tag(self) -> str:
+        if getattr(self, "_in_extra_account", False):
+            return (
+                str(getattr(self, "_remark2", "") or "").strip()
+                or str(getattr(self, "_email", "") or "").strip()
+                or str(getattr(self, "_current_extra_key", "") or "额外账号")
+            )
+        return (
+            str(getattr(self, "_remark", "") or "").strip()
+            or str(getattr(self, "_email", "") or "").strip()
+            or "账号 1"
+        )
+
     def _wheel_pace(self):
         """在消费尝试之间节流；等待不能保证站点不再限流。"""
-        stamp = self.get_data("dian115_wheel_paid_at")
+        stamp = self.get_data(self._wheel_state_key("dian115_wheel_paid_at"))
         if stamp is None:
             return
         if isinstance(stamp, bool) or not isinstance(stamp, (int, float)) or stamp <= 0:
@@ -1207,7 +1228,7 @@ class YingdianSign(_PluginBase):
             raise RuntimeError("系统时间早于上次消费记录，已停止抽奖")
         wait = random.uniform(15.0, 25.0) - elapsed
         if wait > 0:
-            logger.info(f"癫影转盘等待冷却 {wait:.1f} 秒...")
+            logger.info(f"癫影转盘 [{self._wheel_account_tag()}] 等待冷却 {wait:.1f} 秒...")
             self._wheel_wait(wait)
 
     def _wheel_reconcile_rejection(self, marker):
@@ -1230,8 +1251,8 @@ class YingdianSign(_PluginBase):
                 raise ValueError
         except (ValueError, TypeError):
             raise RuntimeError("限流后站点次数或积分与请求前不一致，停止自动抽奖") from None
-        self.save_data("dian115_wheel_last", {"date": marker["date"], "status": "限流已核对", "uncertain": False})
-        check = self.get_data("dian115_wheel_last")
+        self.save_data(self._wheel_state_key("dian115_wheel_last"), {"date": marker["date"], "status": "限流已核对", "uncertain": False})
+        check = self.get_data(self._wheel_state_key("dian115_wheel_last"))
         if (not isinstance(check, dict) or check.get("date") != marker["date"] or
                 check.get("status") != "限流已核对" or check.get("uncertain") is not False):
             raise RuntimeError("限流核对记录保存失败，停止自动抽奖")
@@ -1257,7 +1278,7 @@ class YingdianSign(_PluginBase):
                     cost = int(cost)
             if not isinstance(cost, int) or isinstance(cost, bool) or cost < 0:
                 raise RuntimeError("待核对记录成本无效，停止抽奖")
-            progress = self.get_data("dian115_wheel_progress")
+            progress = self.get_data(self._wheel_state_key("dian115_wheel_progress"))
             if not isinstance(progress, dict) or progress.get("date") != today:
                 progress = {"date": today, "baseline": used, "count": 0}
             base, count = progress.get("baseline"), progress.get("count")
@@ -1271,21 +1292,21 @@ class YingdianSign(_PluginBase):
                 raise RuntimeError("本地积分记录异常，已停止")
             progress = {**progress, "count": max(base + count, used + 1) - base,
                         "points_limit": min(ceiling, max(0, min(points, budget) - cost))}
-            self.save_data("dian115_wheel_progress", progress)
-            if self.get_data("dian115_wheel_progress") != progress:
+            self.save_data(self._wheel_state_key("dian115_wheel_progress"), progress)
+            if self.get_data(self._wheel_state_key("dian115_wheel_progress")) != progress:
                 raise RuntimeError("本地额度记录保存失败，停止抽奖")
-        history = self.get_data("dian115_wheel_pending_history")
+        history = self.get_data(self._wheel_state_key("dian115_wheel_pending_history"))
         if history is None:
             history = []
         if not isinstance(history, list):
             raise RuntimeError("旧转盘待核对记录异常，停止抽奖")
         # 重启恢复幂等，不能反复增加未知请求或丢弃未解决记录。
         updated = history if marker in history else history + [marker]
-        self.save_data("dian115_wheel_pending_history", updated)
-        if self.get_data("dian115_wheel_pending_history") != updated:
+        self.save_data(self._wheel_state_key("dian115_wheel_pending_history"), updated)
+        if self.get_data(self._wheel_state_key("dian115_wheel_pending_history")) != updated:
             raise RuntimeError("旧转盘待核对记录保存失败，停止抽奖")
-        self.save_data("dian115_wheel_last", {"date": today, "status": "待签到后执行", "uncertain": False})
-        check = self.get_data("dian115_wheel_last")
+        self.save_data(self._wheel_state_key("dian115_wheel_last"), {"date": today, "status": "待签到后执行", "uncertain": False})
+        check = self.get_data(self._wheel_state_key("dian115_wheel_last"))
         if not isinstance(check, dict) or check.get("date") != today or check.get("uncertain") is not False:
             raise RuntimeError("旧转盘待核对状态切换失败，停止抽奖")
 
@@ -1301,7 +1322,8 @@ class YingdianSign(_PluginBase):
         today = datetime.now().strftime("%Y-%m-%d")
         progress = None
         try:
-            last = self.get_data("dian115_wheel_last") or {}
+            acct_tag = self._wheel_account_tag()
+            last = self.get_data(self._wheel_state_key("dian115_wheel_last")) or {}
             if isinstance(last, dict) and last.get("uncertain"):
                 if last.get("date") == today and last.get("blocked"):
                     raise RuntimeError("转盘记录保存异常，需先恢复存储后核对")
@@ -1309,7 +1331,7 @@ class YingdianSign(_PluginBase):
                     self._wheel_reconcile_rejection(last)
                 else:
                     self._wheel_defer_pending(last)
-            progress = self.get_data("dian115_wheel_progress")
+            progress = self.get_data(self._wheel_state_key("dian115_wheel_progress"))
             if not isinstance(progress, dict) or progress.get("date") != today:
                 progress = None
             while attempted < 100:
@@ -1336,10 +1358,10 @@ class YingdianSign(_PluginBase):
                     baseline_used = used
                     initial_remaining = max(0, maximum - used)
                     if initial_remaining == 0:
-                        logger.info(f"癫影转盘跳过：今日次数已用完（{used}/{maximum}）")
+                        logger.info(f"癫影转盘 [{acct_tag}] 跳过：今日次数已用完（{used}/{maximum}）")
                         error = "今日次数已用完"
                         break
-                    logger.info(f"癫影转盘开始：今日已抽 {used}/{maximum} 次，计划再抽 {initial_remaining} 次")
+                    logger.info(f"癫影转盘 [{acct_tag}] 开始：今日已抽 {used}/{maximum} 次，计划再抽 {initial_remaining} 次")
                 if attempted >= initial_remaining:
                     break
                 if used >= maximum:
@@ -1363,31 +1385,31 @@ class YingdianSign(_PluginBase):
                         raise RuntimeError("本地积分记录异常，已停止")
                     points = min(points, ceiling)
                 if points - cost < 5:
-                    logger.info(f"癫影转盘停止：当前积分 {points}，扣除 {cost} 后不足 5 积分")
+                    logger.info(f"癫影转盘 [{acct_tag}] 停止：当前积分 {points}，扣除 {cost} 后不足 5 积分")
                     error = "积分不足（至少保留 5 积分）"
                     break
                 if datetime.now().strftime("%Y-%m-%d") != today:
                     raise RuntimeError("日期已切换，停止本轮抽奖")
                 # 先验证冷却记录；写入失败时付费请求尚未准备，不占用待核对名额。
                 stamp = time.time()
-                self.save_data("dian115_wheel_paid_at", stamp)
-                if self.get_data("dian115_wheel_paid_at") != stamp:
+                self.save_data(self._wheel_state_key("dian115_wheel_paid_at"), stamp)
+                if self.get_data(self._wheel_state_key("dian115_wheel_paid_at")) != stamp:
                     raise RuntimeError("消费冷却记录未成功保存，停止抽奖")
                 if datetime.now().strftime("%Y-%m-%d") != today:
                     raise RuntimeError("日期已切换，付费请求未发送")
                 progress = progress or {"date": today, "baseline": used, "count": 0}
-                self.save_data("dian115_wheel_progress", progress)
-                if self.get_data("dian115_wheel_progress") != progress:
+                self.save_data(self._wheel_state_key("dian115_wheel_progress"), progress)
+                if self.get_data(self._wheel_state_key("dian115_wheel_progress")) != progress:
                     raise RuntimeError("本地额度记录保存失败，未发送抽奖请求")
                 self._wheel_wait(0)
                 # 每个未知请求仅占用一个计划名额，后续仅执行剩余名额。
                 # 发送付费 POST 前持久化未确认状态；即使进程在响应前退出，也不会在下次签到时盲目重抽。
-                self.save_data("dian115_wheel_last", {"date": today, "status": "结果待核对",
+                self.save_data(self._wheel_state_key("dian115_wheel_last"), {"date": today, "status": "结果待核对",
                                                       "error": "抽奖结果不明，请核对站点积分和次数",
                                                       "used_before": int(raw_used), "points_before": int(raw_points),
                                                       "reserved_used": used, "budget_before": points,
                                                       "cost": cost, "uncertain": True})
-                marker = self.get_data("dian115_wheel_last")
+                marker = self.get_data(self._wheel_state_key("dian115_wheel_last"))
                 if (not isinstance(marker, dict) or marker.get("date") != today or marker.get("uncertain") is not True
                         or marker.get("used_before") != int(raw_used) or marker.get("points_before") != int(raw_points)
                         or marker.get("reserved_used") != used or marker.get("budget_before") != points):
@@ -1416,13 +1438,13 @@ class YingdianSign(_PluginBase):
                         if datetime.now().strftime("%Y-%m-%d") != today:
                             raise RuntimeError("日期已切换，停止本轮抽奖") from None
                         self._wheel_defer_pending(marker)
-                        progress = self.get_data("dian115_wheel_progress")
+                        progress = self.get_data(self._wheel_state_key("dian115_wheel_progress"))
                         uncertain = False
                         continue
                     if message.startswith("站点明确拒绝本次抽奖；"):
                         rejected = {**marker, "rejected": "rate_limited"}
-                        self.save_data("dian115_wheel_last", rejected)
-                        if self.get_data("dian115_wheel_last") != rejected:
+                        self.save_data(self._wheel_state_key("dian115_wheel_last"), rejected)
+                        if self.get_data(self._wheel_state_key("dian115_wheel_last")) != rejected:
                             raise RuntimeError("限流拒绝记录保存失败，停止抽奖") from None
                         self._wheel_reconcile_rejection(rejected)
                         uncertain = False
@@ -1444,16 +1466,16 @@ class YingdianSign(_PluginBase):
                     progress = {"date": today, "baseline": used, "count": 0}
                 progress = {**progress, "count": max(progress["baseline"] + progress["count"], used) - progress["baseline"] + 1}
                 progress["points_limit"] = max(0, points - cost + row["points"])
-                self.save_data("dian115_wheel_progress", progress)
-                if self.get_data("dian115_wheel_progress") != progress:
+                self.save_data(self._wheel_state_key("dian115_wheel_progress"), progress)
+                if self.get_data(self._wheel_state_key("dian115_wheel_progress")) != progress:
                     raise RuntimeError("本地额度记录保存失败，停止自动抽奖")
                 results.append(row)
                 logger.info(
-                    f"癫影转盘第 {attempted} 次抽奖：{row.get('label', '未知')}"
+                    f"癫影转盘 [{acct_tag}] 第 {attempted} 次抽奖：{row.get('label', '未知')}"
                     f"（花费 {cost}，返还 {row.get('points', 0)} 积分）"
                 )
-                self.save_data("dian115_wheel_last", {"date": today, "status": "进行中", "error": "", "uncertain": False})
-                marker = self.get_data("dian115_wheel_last")
+                self.save_data(self._wheel_state_key("dian115_wheel_last"), {"date": today, "status": "进行中", "error": "", "uncertain": False})
+                marker = self.get_data(self._wheel_state_key("dian115_wheel_last"))
                 if (not isinstance(marker, dict) or marker.get("date") != today or
                         marker.get("status") != "进行中" or marker.get("uncertain") is not False):
                     raise RuntimeError("待核对标记未能清除，停止自动抽奖")
@@ -1463,9 +1485,9 @@ class YingdianSign(_PluginBase):
             logger.warning(f"癫影签到集成转盘停止：{error}")
             if uncertain and paid_result_received:
                 try:
-                    marker = self.get_data("dian115_wheel_last")
+                    marker = self.get_data(self._wheel_state_key("dian115_wheel_last"))
                     if isinstance(marker, dict) and marker.get("uncertain"):
-                        self.save_data("dian115_wheel_last", {**marker, "blocked": True})
+                        self.save_data(self._wheel_state_key("dian115_wheel_last"), {**marker, "blocked": True})
                 except Exception:
                     pass
             # 明确收到限流拒绝，不声称已扣费；保留待核对标记，不自动续抽。
@@ -1473,11 +1495,11 @@ class YingdianSign(_PluginBase):
             if uncertain and error == "站点明确拒绝本次抽奖；站点接口失败：HTTP 429，代码 rate_limited":
                 error = "站点限流（rate_limited），本轮停止；不自动重试"
                 try:
-                    marker = self.get_data("dian115_wheel_last")
+                    marker = self.get_data(self._wheel_state_key("dian115_wheel_last"))
                     if isinstance(marker, dict) and marker.get("uncertain"):
                         rejected = {**marker, "rejected": "rate_limited"}
-                        self.save_data("dian115_wheel_last", rejected)
-                        if self.get_data("dian115_wheel_last") != rejected:
+                        self.save_data(self._wheel_state_key("dian115_wheel_last"), rejected)
+                        if self.get_data(self._wheel_state_key("dian115_wheel_last")) != rejected:
                             logger.warning("限流拒绝标记读回不一致，保留待核对状态")
                 except Exception:
                     logger.warning("限流拒绝标记保存失败，继续保留待核对状态")
@@ -1485,7 +1507,7 @@ class YingdianSign(_PluginBase):
             self._active_wheel_stop = None
             self._wheel_lock.release()
         try:
-            history = self.get_data("dian115_wheel_pending_history")
+            history = self.get_data(self._wheel_state_key("dian115_wheel_pending_history"))
             history = [] if history is None else history
             if not isinstance(history, list):
                 raise ValueError
@@ -1502,15 +1524,15 @@ class YingdianSign(_PluginBase):
                    "confirmed_used": baseline_used + len(results) if baseline_used is not None else None}
         if not uncertain:
             try:
-                marker = self.get_data("dian115_wheel_last")
+                marker = self.get_data(self._wheel_state_key("dian115_wheel_last"))
                 if not (isinstance(marker, dict) and marker.get("uncertain")):
-                    self.save_data("dian115_wheel_last", {"date": today,
+                    self.save_data(self._wheel_state_key("dian115_wheel_last"), {"date": today,
                                                           "status": outcome["status"], "error": error, "uncertain": False})
             except Exception:
                 logger.warning("癫影转盘运行状态保存失败")
         net_delta = sum(int(r.get("points") or 0) - int(r.get("cost") or 0) for r in results)
         logger.info(
-            f"癫影转盘结束：{outcome['status']}，本次完成 {len(results)} 次，净盈亏 {net_delta:+d} 积分"
+            f"癫影转盘 [{acct_tag}] 结束：{outcome['status']}，本次完成 {len(results)} 次，净盈亏 {net_delta:+d} 积分"
             + (f"（{error}）" if error else "")
         )
         return outcome

@@ -229,7 +229,7 @@
     "name": "影颠签到",
     "description": "影颠每日自动签到，支持多账号、运气签与转盘抽奖。",
     "labels": "签到,自动化,积分,转盘,多账号",
-    "version": "3.0.8",
+    "version": "3.0.9",
     "icon": "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/YingdianSignV2.png",
     "author": "marvin",
     "level": 2,
@@ -237,6 +237,7 @@
     "v3": true,
     "system_version": ">=3.0.0",
     "history": {
+      "v3.0.9": "1) 优化「定时表达式」与「随机延迟区间」下方说明，补充固定准点签到写法示例。",
       "v3.0.8": "1) 切换全新图标链接（YingdianSignV2.png），解决 MoviePilot 缓存旧图标不刷新的问题。",
       "v3.0.7": "1) 将 TG 汇总通知排版统一为与「98堂签到」一致的横线分隔 + 缩进圆点格式，消除行首 Emoji 重叠。",
       "v3.0.6": "1) 启用全新场记板签到 Logo（YingdianSign.png）并同步替换工作台左上角图标；2) 精简插件市场简介说明。",
@@ -251,7 +252,7 @@
     "name": "98堂签到",
     "description": "98堂每日自动签到，支持多账号与点选验证码识别。",
     "labels": "签到,自动化,98堂,多账号",
-    "version": "3.0.14",
+    "version": "3.0.15",
     "icon": "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/SehuatangSignV2.png",
     "author": "marvin",
     "level": 2,
@@ -259,6 +260,7 @@
     "v3": true,
     "system_version": ">=3.0.0",
     "history": {
+      "v3.0.15": "1) 优化「定时表达式」与「随机延迟区间」下方说明，补充固定准点签到写法示例。",
       "v3.0.14": "1) 切换全新图标链接（SehuatangSignV2.png），解决 MoviePilot 缓存旧图标不刷新的问题。",
       "v3.0.13": "1) 更换深海暗夜底大号玫瑰 Logo（SehuatangSign.png）；2) 精简插件市场简介说明。",
       "v3.0.12": "1) 将工作台浅色/深色全部底色、玻璃卡片与主题配色统一为与「影颠签到」完全一致的深海午夜蓝风格。",

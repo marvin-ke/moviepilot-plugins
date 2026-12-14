@@ -128,7 +128,10 @@ function reset(): void {
               name="cron"
               type="text"
               placeholder="0 12 * * *"
-            /><small>五段 Cron；默认 <code>0 12 * * *</code>（每天 12:00 开始），时间以宿主时区为准。</small>
+            /><small
+              >五段 Cron：<code>0 12 * * *</code> 每天 12:00 · <code>30 9 * * *</code> 每天 09:30 ·
+              <code>5 0 * * *</code> 每天 00:05</small
+            >
           </div>
           <div class="form-field config-field">
             <label for="sht-random-delay">随机延迟区间（分钟）</label
@@ -140,7 +143,10 @@ function reset(): void {
               min="0"
               max="360"
               step="1"
-            /><small>0~360 分钟；默认 300 分钟（每天 12:00~17:00 随机签到，设为 0 则准点）。</small>
+            /><small
+              >0~360 分钟；想固定时间准点签到请填 <code>0</code>（如 <code>0 12 * * *</code> +
+              <code>0</code> = 每天 12:00 准点），默认 300 分钟（12:00~17:00 随机）。</small
+            >
           </div>
           <div class="form-field config-field">
             <label for="sht-retry">失败重试次数</label

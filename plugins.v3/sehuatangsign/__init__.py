@@ -9,12 +9,18 @@ from urllib.parse import urljoin
 from zoneinfo import ZoneInfo
 
 import requests
-from fastapi import Body
 
-from app.core.config import get_runtime_setting
-from app.log import logger
-from app.plugins import _PluginBase
-from app.schemas.types import NotificationType
+from app.sdk.logging import logger
+from app.sdk.plugin import _PluginBase
+from app.schemas.types import MessageType as NotificationType
+
+try:
+    from app.runtime.settings import get_runtime_setting
+except Exception:
+    from app.sdk.config import settings as _sdk_settings
+
+    def get_runtime_setting(key: str, default: Any = None) -> Any:
+        return getattr(_sdk_settings, key, default)
 
 from . import checkin, sehuatang
 
@@ -240,7 +246,7 @@ class SehuatangSign(_PluginBase):
     def _api_config(self) -> Dict[str, Any]:
         return {"success": True, "data": self._current_config()}
 
-    def _api_save_config(self, payload: Dict[str, Any] = Body(...)) -> Dict[str, Any]:
+    def _api_save_config(self, payload: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
         if not isinstance(payload, dict):
             return {"success": False, "message": "配置格式无效"}
         cfg = self._current_config()

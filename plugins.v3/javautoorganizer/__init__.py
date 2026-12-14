@@ -100,7 +100,7 @@ class JavAutoOrganizer(_PluginBase):
     plugin_name = "番号刮削与整理"
     plugin_desc = "自动识别、多源刮削、本地/115 整理入库。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavAutoOrganizerV3.png"
-    plugin_version = "3.0.99"
+    plugin_version = "3.0.100"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "javautoorganizer_"
@@ -7449,13 +7449,13 @@ class JavAutoOrganizer(_PluginBase):
                         "content": [
                             {
                                 "component": "VCol",
-                                "props": {"cols": 12, "md": 6, "class": "py-1"},
+                                "props": {"cols": 12, "class": "py-1"},
                                 "content": [
                                     {
                                         "component": "div",
                                         "props": {"class": "d-flex align-center ga-2 text-body-2"},
                                         "content": [
-                                            {"component": "VChip", "props": {"size": "x-small", "color": "info", "variant": "flat", "label": True, "class": "font-weight-bold"}, "text": tag},
+                                            {"component": "VChip", "props": {"size": "x-small", "color": "info", "variant": "flat", "label": True, "class": "font-weight-bold flex-shrink-0"}, "text": tag},
                                             {"component": "span", "text": desc},
                                         ],
                                     }
@@ -7791,9 +7791,9 @@ class JavAutoOrganizer(_PluginBase):
                                     "manual_rescrape_dir",
                                     "待整理的目录或路径（本地或 115）",
                                     md=12,
-                                    rows=2,
+                                    rows=1,
                                     placeholder="/云下载/临时目录 或 /媒体库/小姐姐/岛国AV/有码中字/ABF-399",
-                                    hint="支持单个影片、单个目录或父目录批量（一行一个，最多递归3层）；自动按当前分流与命名规则移动/重命名入库并清理旧源目录",
+                                    hint="支持单个影片、单个目录或父目录（最多递归 3 层）；可点击右侧图标逐级浏览选择目录",
                                     persistentHint=True,
                                 ),
                             ),
@@ -8089,13 +8089,13 @@ class JavAutoOrganizer(_PluginBase):
                         "content": [
                             {
                                 "component": "VCol",
-                                "props": {"cols": 12, "md": 6, "class": "py-1"},
+                                "props": {"cols": 12, "class": "py-1"},
                                 "content": [
                                     {
                                         "component": "div",
                                         "props": {"class": "d-flex align-center ga-2 text-body-2"},
                                         "content": [
-                                            {"component": "VChip", "props": {"size": "x-small", "color": "info", "variant": "flat", "label": True, "class": "font-weight-bold"}, "text": cmd},
+                                            {"component": "VChip", "props": {"size": "x-small", "color": "info", "variant": "flat", "label": True, "class": "font-weight-bold flex-shrink-0"}, "text": cmd},
                                             {"component": "span", "text": desc},
                                         ],
                                     }

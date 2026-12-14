@@ -2627,17 +2627,6 @@ const modelEvents = computed(() => {
 function onDirSelected(path) {
   const key = modelKey.value;
   if (!key) return
-  if (key === 'manual_rescrape_dir') {
-    const existing = String(props.form[key] || '')
-      .split(/\r?\n/)
-      .map((s) => s.trim())
-      .filter(Boolean);
-    if (!existing.includes(path)) {
-      existing.push(path);
-    }
-    props.form[key] = existing.join('\n');
-    return
-  }
   props.form[key] = path;
 }
 

@@ -41,7 +41,7 @@ class SehuatangSign(_PluginBase):
     plugin_name = "98堂签到"
     plugin_desc = "98堂每日自动签到 · 支持多账号 UID/Cookie · 点选验证码自动识别 · 失败按间隔自动重试 · 两页工作台"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/SehuatangSign.png"
-    plugin_version = "3.0.5"
+    plugin_version = "3.0.6"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "sehuatangsign_"
@@ -693,7 +693,7 @@ class SehuatangSign(_PluginBase):
     def _send_combined_notify(self, results: List[Dict[str, Any]]):
         today = next((r.get("date") for r in results if r.get("date")), None) or _now_tz().strftime("%Y-%m-%d")
         now_str = _now_tz().strftime("%Y-%m-%d %H:%M:%S")
-        title = f"🌹 98堂签到汇总（{today}）"
+        title = f"🌺 98堂签到汇总（{today}）"
         blocks: List[str] = []
         for r in results:
             label = str(r.get("label") or "").strip() or "账号"

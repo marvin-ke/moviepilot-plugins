@@ -300,7 +300,7 @@ async function saveConfig(next: PluginConfig): Promise<void> {
     configError.value = '宿主未提供 PUT API，无法保存配置。';
     return;
   }
-  const runNow = next.onlyonce === true;
+  const runNow = next.run_once === true;
   const current = controller();
   configSaving.value = true;
   configError.value = '';
@@ -318,7 +318,7 @@ async function saveConfig(next: PluginConfig): Promise<void> {
     const payload = { ...latest, ...changes };
     if (props.configMode === 'host') {
       // 交给宿主后无法观察写入完成；锁定再次提交，待用户重新读取。
-      config.value = { ...cloneConfig(payload), onlyonce: false };
+      config.value = { ...cloneConfig(payload), run_once: false };
       configLoaded.value = false;
       configFeedback.value =
         '保存请求已交给 MoviePilot；结果由宿主反馈。请先核对结果并重新读取后再提交。';
@@ -343,12 +343,12 @@ async function saveConfig(next: PluginConfig): Promise<void> {
   } catch (error) {
     if (alive && !current.signal.aborted) {
       configError.value = errorMessage(error);
-      const uncertain = writeAttempted && next.onlyonce;
+      const uncertain = writeAttempted && next.run_once;
       configFeedback.value = uncertain
         ? '写入或一次性任务结果待核对；已复位本页立即运行开关并暂停提交。请先刷新本地记录，再重新读取配置，勿重复执行。'
         : '保存失败；修改仍保留在表单中，不会自动重试。';
       if (uncertain) {
-        config.value = { ...cloneConfig(next), onlyonce: false };
+        config.value = { ...cloneConfig(next), run_once: false };
         configLoaded.value = false;
       }
     }
@@ -358,21 +358,11 @@ async function saveConfig(next: PluginConfig): Promise<void> {
   }
 }
 function requestSave(next: PluginConfig): void {
-  if (
-    next.onlyonce ||
-    (next.maximum_wheel && !config.value.maximum_wheel) ||
-    (next.lucky_mode && !config.value.lucky_mode)
-  ) {
+  if (next.run_once) {
     confirm.value = {
       config: cloneConfig(next),
-      title: next.onlyonce ? '保存并立即运行一次？' : '确认签到策略',
-      message: `${next.onlyonce ? '保存后会立即执行一次签到任务。' : '此设置会影响后续签到任务。'}${
-        next.lucky_mode ? '运气签有 21% 概率扣分。' : ''
-      }${
-        next.maximum_wheel
-          ? '定时任务及保存“立即运行一次”时，签到成功或今日已签到后会按剩余额度抽奖并消耗积分，至少保留 5 积分。请关闭独立转盘定时任务，避免双重执行。'
-          : ''
-      }`,
+      title: '保存并立即签到一次？',
+      message: '保存后会立即执行一轮 98堂账号签到与点选验证码识别。',
     };
     return;
   }

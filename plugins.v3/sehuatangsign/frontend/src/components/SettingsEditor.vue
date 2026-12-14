@@ -112,7 +112,7 @@ function reset(): void {
             ><input v-model="draft.notify" name="notify" type="checkbox" role="switch" /><i
               class="switch"
           /></label>
-          <label class="setting-row config-wide"
+          <label class="setting-row"
             ><span
               ><strong>立即签到一次</strong
               ><small>保存后立即执行一轮签到与点选验证码识别，随后自动复位。</small></span

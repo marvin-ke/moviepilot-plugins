@@ -54,7 +54,7 @@ class YingdianSign(_PluginBase):
     plugin_name = "影颠签到"
     plugin_desc = "影颠每日自动签到 · 支持多账号 · 普通签/运气签 · 失败按间隔自动重试 · 签到后可选最大抽奖 · 两页工作台"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/dian115sign.png"
-    plugin_version = "3.0.1"
+    plugin_version = "3.0.2"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "yingdiansign_"
@@ -107,6 +107,11 @@ class YingdianSign(_PluginBase):
         self._token = ""
         self._email = ""
         self._password = ""
+        self._remark = ""
+        self._token2 = ""
+        self._email2 = ""
+        self._password2 = ""
+        self._remark2 = ""
         self._lucky_mode = False
         self._cron = "30 9 * * *"
         self._notify = False
@@ -158,8 +163,13 @@ class YingdianSign(_PluginBase):
             self._token = self._extract_token((config.get("token") or "").strip())
             self._email = (config.get("email") or "").strip()
             self._password = config.get("password") or ""
+            self._remark = (config.get("remark") or "").strip()
+            self._token2 = self._extract_token((config.get("token2") or "").strip())
+            self._email2 = (config.get("email2") or "").strip()
+            self._password2 = config.get("password2") or ""
+            self._remark2 = (config.get("remark2") or "").strip()
             self._extra_accounts_raw = str(config.get("extra_accounts") or "")
-            self._extra_accounts = self._parse_extra_accounts(self._extra_accounts_raw)
+            self._extra_accounts = self._build_extra_accounts()
             self._lucky_mode = bool(config.get("lucky_mode"))
             self._maximum_wheel = bool(config.get("maximum_wheel", False))
             note = self._token_expiry_note()
@@ -194,6 +204,11 @@ class YingdianSign(_PluginBase):
             "token": self._token,
             "email": getattr(self, "_email", ""),
             "password": getattr(self, "_password", ""),
+            "remark": getattr(self, "_remark", ""),
+            "token2": getattr(self, "_token2", ""),
+            "email2": getattr(self, "_email2", ""),
+            "password2": getattr(self, "_password2", ""),
+            "remark2": getattr(self, "_remark2", ""),
             "extra_accounts": getattr(self, "_extra_accounts_raw", ""),
             "lucky_mode": self._lucky_mode,
             "maximum_wheel": getattr(self, "_maximum_wheel", False),
@@ -425,14 +440,37 @@ class YingdianSign(_PluginBase):
         records = rows(read("dian115_records"), (
             "date", "time", "success", "already", "award", "balance", "streak", "mode", "tier", "multiplier"))
         records.sort(key=lambda row: (str(row.get("date") or ""), str(row.get("time") or "")), reverse=True)
-        account = fields(self._account_cache, (
-            "nickname", "email", "points", "consecutive", "last_signin_date")) if self._account_cache is not None else None
+        acct_src = self._account_cache if self._account_cache is not None else read("dian115_account_cache")
+        account = fields(acct_src, (
+            "nickname", "email", "points", "consecutive", "last_signin_date")) if acct_src is not None else None
+        extra_cache_map = read("dian115_extra_accounts_cache")
+        if not isinstance(extra_cache_map, dict):
+            extra_cache_map = {}
+        extra_recs_all = rows(read("dian115_extra_records"), (
+            "account_key", "date", "time", "success", "already", "award", "balance", "streak", "mode", "tier", "multiplier"))
+        extra_accounts_snap: List[Dict[str, Any]] = []
+        for acct in getattr(self, "_extra_accounts", []):
+            akey = acct["key"]
+            ac_raw = extra_cache_map.get(akey)
+            ac_clean = fields(ac_raw, (
+                "nickname", "email", "points", "consecutive", "last_signin_date")) if isinstance(ac_raw, dict) else None
+            ac_recs = [r for r in extra_recs_all if str(r.get("account_key") or "") == akey]
+            ac_recs.sort(key=lambda row: (str(row.get("date") or ""), str(row.get("time") or "")), reverse=True)
+            extra_accounts_snap.append({
+                "key": akey,
+                "label": acct["label"],
+                "configured": True,
+                "account": ac_clean,
+                "records": ac_recs,
+            })
         marker_fields = ("date", "status", "error", "uncertain", "blocked", "rejected", "used_before",
                          "points_before", "reserved_used", "budget_before", "cost")
         last = read("dian115_wheel_last")
         snapshot = {
             "records": records,
             "account": account,
+            "remark": getattr(self, "_remark", ""),
+            "extra_accounts": extra_accounts_snap,
             "enabled": bool(self._enabled),
             "lucky_mode": bool(self._lucky_mode),
             "maximum_wheel": bool(self._maximum_wheel),
@@ -832,6 +870,19 @@ class YingdianSign(_PluginBase):
         me_before = self._fetch_me()
         if me_before is None:
             return {"ok": False, "msg": self._last_error or "Token 无效或网络被拦截", "date": today}
+        me_snap = {
+            "nickname": me_before.get("nickname"),
+            "email": me_before.get("email"),
+            "points": me_before.get("points"),
+            "consecutive": me_before.get("consecutive_signin"),
+            "last_signin_date": me_before.get("last_signin_date"),
+        }
+        self._account_cache = me_snap.copy()
+        if not getattr(self, "_in_extra_account", False):
+            try:
+                self.save_data("dian115_account_cache", me_snap)
+            except Exception:
+                pass
 
         if str(me_before.get("last_signin_date") or "") >= today:
             record = {
@@ -1697,9 +1748,9 @@ class YingdianSign(_PluginBase):
                               f"💰 当前余额：{result.get('wheel_points') if result.get('wheel_points') is not None else '获取失败'}",
                               *([error_line] if error_line else [])])
         try:
-            acct_lbl = str(result.get("account_label") or "").strip()
+            acct_lbl = str(result.get("account_label") or getattr(self, "_remark", "") or "").strip()
             if acct_lbl:
-                title = f"[{acct_lbl}] {title}"
+                title = f"{title} · {acct_lbl}"
             self.post_message(mtype=NotificationType.Plugin, title=title, text=text)
         except Exception as e:
             logger.error(f"癫影通知发送失败：{e}")
@@ -1726,6 +1777,20 @@ class YingdianSign(_PluginBase):
             self.__cached_records = records
         except Exception as e:
             logger.error(f"癫影保存签到记录失败：{e}")
+
+    def _build_extra_accounts(self) -> List[Dict[str, str]]:
+        rows: List[Dict[str, str]] = []
+        if (self._email2 and self._password2) or self._token2:
+            label2 = self._remark2 or self._email2 or "账号 2"
+            rows.append({
+                "key": "account_2",
+                "label": label2,
+                "email": self._email2,
+                "password": self._password2,
+                "token": self._token2,
+            })
+        rows.extend(self._parse_extra_accounts(self._extra_accounts_raw))
+        return rows
 
     @staticmethod
     def _parse_extra_accounts(raw: str) -> List[Dict[str, str]]:
@@ -1785,6 +1850,7 @@ class YingdianSign(_PluginBase):
                 if self._stopped:
                     break
                 key = acct["key"]
+                self._current_extra_key = key
                 label = acct["label"]
                 self._email = acct["email"]
                 self._password = acct["password"]
@@ -1813,6 +1879,10 @@ class YingdianSign(_PluginBase):
                     if self._token and self._token != extra_tokens.get(key):
                         extra_tokens[key] = self._token
                         self.save_data("dian115_extra_tokens", extra_tokens)
+                    if self._account_cache is not None:
+                        cache_map = dict(self.get_data("dian115_extra_accounts_cache") or {})
+                        cache_map[key] = dict(self._account_cache)
+                        self.save_data("dian115_extra_accounts_cache", cache_map)
                     if res.get("ok") and getattr(self, "_maximum_wheel", False):
                         res["wheel"] = self._wheel_run()
                         try:
@@ -1830,6 +1900,7 @@ class YingdianSign(_PluginBase):
                     logger.warning(f"癫影额外账号 [{label}] 执行异常：{exc}")
         finally:
             self._in_extra_account = False
+            self._current_extra_key = ""
             (
                 self._email,
                 self._password,
@@ -1841,6 +1912,19 @@ class YingdianSign(_PluginBase):
 
     def _append_record(self, record: dict):
         if getattr(self, "_in_extra_account", False):
+            key = str(getattr(self, "_current_extra_key", "") or "")
+            if not key:
+                return
+            try:
+                recs = list(self.get_data("dian115_extra_records") or [])
+                recs = [
+                    r for r in recs
+                    if not (str(r.get("account_key") or "") == key and str(r.get("date") or "") == str(record.get("date") or ""))
+                ]
+                recs.append({"account_key": key, **record})
+                self.save_data("dian115_extra_records", recs[-500:])
+            except Exception as e:
+                logger.warning(f"癫影额外账号保存记录失败：{e}")
             return
         records = [r for r in self._records if str(r.get("date")) != str(record.get("date"))]
         records.append(record)

@@ -15,6 +15,11 @@ export const DEFAULT_CONFIG: PluginConfig = {
   token: '',
   email: '',
   password: '',
+  remark: '',
+  token2: '',
+  email2: '',
+  password2: '',
+  remark2: '',
   lucky_mode: false,
   maximum_wheel: false,
   cron: '30 9 * * *',
@@ -235,81 +240,87 @@ export function workbenchFromResponse(value: unknown): Workbench {
   const retry = retryFrom(value.retry);
   const rows = storedRecords(value.records);
   const account = isRecord(value.account) ? accountFromResponse(value.account) : null;
+  const remark = typeof value.remark === 'string' ? value.remark.trim() : '';
+  const extraRaw = Array.isArray(value.extra_accounts) ? value.extra_accounts.filter(isRecord) : [];
 
-  const todayRows = rows.filter((row) => row.date === today);
-  const signedToday = todayRows.some((row) => row.success);
-  const failedToday = todayRows.some((row) => !row.success);
-  const lastRow = rows[0];
-  const lastSuccess = rows.find((row) => row.success && !row.already);
-  const latestBalance =
-    account?.points ?? rows.find((row) => row.balance !== null)?.balance ?? null;
+  function buildSiteAndRecords(
+    key: string,
+    title: string,
+    configured: boolean,
+    acct: Account | null,
+    acctRows: StoredRecord[],
+  ) {
+    const todayRows = acctRows.filter((row) => row.date === today);
+    const signedToday = todayRows.some((row) => row.success);
+    const failedToday = todayRows.some((row) => !row.success);
+    const lastRow = acctRows[0];
+    const lastSuccess = acctRows.find((row) => row.success && !row.already);
+    const latestBalance =
+      acct?.points ?? acctRows.find((row) => row.balance !== null)?.balance ?? null;
 
-  const status = signedToday
-    ? lastRow?.already
-      ? '✅ 已签到'
-      : '✅ 签到成功'
-    : failedToday
-      ? '❌ 最近签到失败'
-      : '尚未执行';
+    const status = signedToday
+      ? lastRow?.already
+        ? '✅ 已签到'
+        : '✅ 签到成功'
+      : failedToday
+        ? '❌ 最近签到失败'
+        : '尚未执行';
 
-  const overview: OverviewItem[] = [
-    { label: '账号', value: account?.nickname || EMPTY_TEXT },
-    { label: '积分', value: display(latestBalance) },
-    {
-      label: '连续签到',
-      value: account?.consecutive != null ? `${display(account.consecutive)} 天` : EMPTY_TEXT,
-    },
-    {
-      label: '最近签到',
-      value: account?.last_signin_date || lastRow?.date || EMPTY_TEXT,
-    },
-    {
-      label: '最近奖励',
-      value: lastSuccess ? display(lastSuccess.award) : EMPTY_TEXT,
-    },
-    {
-      label: '失败重试',
-      value:
-        retry === undefined
-          ? EMPTY_TEXT
-          : retry.count === 0
-            ? '不重试'
-            : `${retry.count} 次 · 间隔 ${retry.interval} 分钟`,
-    },
-  ];
-
-  const recentRows = rows
-    .slice(0, 10)
-    .map((row) => [
-      row.date || EMPTY_TEXT,
-      row.time || EMPTY_TEXT,
-      [modeLabel(row.mode), tierLabel(row.tier)].filter(Boolean).join(' · ') || EMPTY_TEXT,
-      row.award === null ? EMPTY_TEXT : `${row.award > 0 ? '+' : ''}${row.award}`,
-      row.balance === null ? EMPTY_TEXT : String(row.balance),
-      statusText(row).replace(/^[^\s]+\s/, ''),
-    ]);
-
-  const records: SigninRecord[] = rows.map((row) => ({
-    forum: '癫影',
-    time: [row.date, row.time].filter(Boolean).join(' ') || EMPTY_TEXT,
-    status: statusOf(row),
-    message: [modeLabel(row.mode), tierLabel(row.tier)].filter(Boolean).join(' · ') || EMPTY_TEXT,
-    reward: row.award === null ? '' : `${row.award > 0 ? '+' : ''}${row.award}`,
-    points: row.balance === null ? '' : String(row.balance),
-    streak: row.streak === null ? '' : `${row.streak} 天`,
-  }));
-
-  return {
-    enabled: value.enabled === true,
-    updated_at: typeof value.updated_at === 'string' ? value.updated_at : '',
-    forums: [
+    const overview: OverviewItem[] = [
+      { label: '账号', value: acct?.nickname || acct?.email || EMPTY_TEXT },
+      { label: '积分', value: display(latestBalance) },
       {
-        key: 'dian',
-        title: '癫影',
+        label: '连续签到',
+        value: acct?.consecutive != null ? `${display(acct.consecutive)} 天` : EMPTY_TEXT,
+      },
+      {
+        label: '最近签到',
+        value: acct?.last_signin_date || lastRow?.date || EMPTY_TEXT,
+      },
+      {
+        label: '最近奖励',
+        value: lastSuccess ? display(lastSuccess.award) : EMPTY_TEXT,
+      },
+      {
+        label: '失败重试',
+        value:
+          retry === undefined
+            ? EMPTY_TEXT
+            : retry.count === 0
+              ? '不重试'
+              : `${retry.count} 次 · 间隔 ${retry.interval} 分钟`,
+      },
+    ];
+
+    const recentRows = acctRows
+      .slice(0, 10)
+      .map((row) => [
+        row.date || EMPTY_TEXT,
+        row.time || EMPTY_TEXT,
+        [modeLabel(row.mode), tierLabel(row.tier)].filter(Boolean).join(' · ') || EMPTY_TEXT,
+        row.award === null ? EMPTY_TEXT : `${row.award > 0 ? '+' : ''}${row.award}`,
+        row.balance === null ? EMPTY_TEXT : String(row.balance),
+        statusText(row).replace(/^[^\s]+\s/, ''),
+      ]);
+
+    const siteRecords: SigninRecord[] = acctRows.map((row) => ({
+      forum: title,
+      time: [row.date, row.time].filter(Boolean).join(' ') || EMPTY_TEXT,
+      status: statusOf(row),
+      message: [modeLabel(row.mode), tierLabel(row.tier)].filter(Boolean).join(' · ') || EMPTY_TEXT,
+      reward: row.award === null ? '' : `${row.award > 0 ? '+' : ''}${row.award}`,
+      points: row.balance === null ? '' : String(row.balance),
+      streak: row.streak === null ? '' : `${row.streak} 天`,
+    }));
+
+    return {
+      site: {
+        key,
+        title,
         icon: '癫',
         domain: 'm.dian115.com',
         enabled: value.enabled === true,
-        ready: value.configured === true || account !== null,
+        ready: configured || acct !== null,
         running: value.running === true,
         cron: String(value.cron ?? DEFAULT_CONFIG.cron),
         today: signedToday ? '已签到' : failedToday ? '未知（签到失败）' : '未签到',
@@ -322,8 +333,47 @@ export function workbenchFromResponse(value: unknown): Workbench {
           rows: recentRows,
         },
       },
-    ],
-    records,
+      siteRecords,
+    };
+  }
+
+  const primaryTitle = remark
+    ? `影颠 · ${remark}`
+    : extraRaw.length > 0
+      ? '影颠 · 账号 1'
+      : '影颠';
+  const primary = buildSiteAndRecords(
+    'dian',
+    primaryTitle,
+    value.configured === true,
+    account,
+    rows,
+  );
+  const forums = [primary.site];
+  const allRecords = [...primary.siteRecords];
+
+  for (const item of extraRaw) {
+    const key = String(item.key ?? 'extra');
+    const lbl = String(item.label ?? '账号 2').trim() || '账号 2';
+    const acct = isRecord(item.account) ? accountFromResponse(item.account) : null;
+    const acctRows = storedRecords(item.records);
+    const built = buildSiteAndRecords(
+      `dian_${key}`,
+      `影颠 · ${lbl}`,
+      item.configured === true,
+      acct,
+      acctRows,
+    );
+    forums.push(built.site);
+    allRecords.push(...built.siteRecords);
+  }
+  allRecords.sort((a, b) => b.time.localeCompare(a.time));
+
+  return {
+    enabled: value.enabled === true,
+    updated_at: typeof value.updated_at === 'string' ? value.updated_at : '',
+    forums,
+    records: allRecords,
     retry,
   };
 }

@@ -186,8 +186,18 @@ function reset(): void {
           <span class="badge badge-forum">站点任务</span>
         </div>
         <div class="config-grid">
+          <div class="form-field config-field config-wide">
+            <label for="dian-remark">账号 1 备注（可选）</label
+            ><input
+              id="dian-remark"
+              v-model="draft.remark"
+              name="remark"
+              type="text"
+              placeholder="例如：主号"
+            /><small>用于状态页卡片与通知标题区分账号，留空默认显示「账号 1」。</small>
+          </div>
           <div class="form-field config-field">
-            <label for="dian-email">登录邮箱</label
+            <label for="dian-email">账号 1 · 登录邮箱</label
             ><input
               id="dian-email"
               v-model="draft.email"
@@ -198,7 +208,7 @@ function reset(): void {
             /><small>与密码配合，用于 Token 过期后自动续期。</small>
           </div>
           <div class="form-field config-field">
-            <label for="dian-password">登录密码</label>
+            <label for="dian-password">账号 1 · 登录密码</label>
             <div class="password-control">
               <input
                 id="dian-password"
@@ -217,7 +227,7 @@ function reset(): void {
             <small>仅保存在插件配置中。</small>
           </div>
           <div class="form-field config-field config-wide">
-            <label for="dian-token">登录 Token（可选）</label>
+            <label for="dian-token">账号 1 · 登录 Token（可选）</label>
             <div class="password-control">
               <input
                 id="dian-token"
@@ -236,16 +246,66 @@ function reset(): void {
             </div>
             <small>有邮箱与密码时可留空；手动粘贴仍可用。</small>
           </div>
+
+          <div class="form-field config-field config-wide" style="margin-top: 8px; padding-top: 16px; border-top: 1px dashed rgba(255,255,255,0.12);">
+            <label for="dian-remark2">账号 2 备注（可选）</label
+            ><input
+              id="dian-remark2"
+              v-model="draft.remark2"
+              name="remark2"
+              type="text"
+              placeholder="例如：小号"
+            /><small>留空不启用账号 2；填写下方邮箱密码或 Token 后与账号 1 一起自动签到与抽奖。</small>
+          </div>
+          <div class="form-field config-field">
+            <label for="dian-email2">账号 2 · 登录邮箱</label
+            ><input
+              id="dian-email2"
+              v-model="draft.email2"
+              name="email2"
+              type="text"
+              inputmode="email"
+              placeholder="you2@example.com"
+            /><small>与密码配合，用于 Token 过期后自动续期。</small>
+          </div>
+          <div class="form-field config-field">
+            <label for="dian-password2">账号 2 · 登录密码</label>
+            <div class="password-control">
+              <input
+                id="dian-password2"
+                v-model="draft.password2"
+                name="password2"
+                :type="revealed.password2 ? 'text' : 'password'"
+                autocomplete="new-password"
+              /><button
+                class="button button-secondary"
+                type="button"
+                @click="revealed.password2 = !revealed.password2"
+              >
+                {{ revealed.password2 ? '隐藏' : '显示' }}
+              </button>
+            </div>
+            <small>仅保存在插件配置中。</small>
+          </div>
           <div class="form-field config-field config-wide">
-            <label for="dian-extra-accounts">额外账号（可选，支持多账号）</label
-            ><textarea
-              id="dian-extra-accounts"
-              v-model="draft.extra_accounts"
-              name="extra_accounts"
-              rows="3"
-              spellcheck="false"
-              placeholder="user2@example.com|密码 或 小号|user2@example.com|密码"
-            /><small>主账号保持不变；这里每行填一个额外账号（支持「邮箱|密码」「备注|邮箱|密码」或「备注|Token」），定时/手动签到时依次执行并各自通知。</small>
+            <label for="dian-token2">账号 2 · 登录 Token（可选）</label>
+            <div class="password-control">
+              <input
+                id="dian-token2"
+                v-model="draft.token2"
+                name="token2"
+                :type="revealed.token2 ? 'text' : 'password'"
+                autocomplete="new-password"
+                placeholder="可留空；也可粘贴 __Host-portal_token"
+              /><button
+                class="button button-secondary"
+                type="button"
+                @click="revealed.token2 = !revealed.token2"
+              >
+                {{ revealed.token2 ? '隐藏' : '显示' }}
+              </button>
+            </div>
+            <small>有邮箱与密码时可留空；手动粘贴仍可用。</small>
           </div>
           <div class="form-field config-field">
             <label for="dian-proxy">自定义代理（可选）</label

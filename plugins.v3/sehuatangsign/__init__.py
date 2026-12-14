@@ -40,7 +40,7 @@ class SehuatangSign(_PluginBase):
     plugin_name = "98堂签到"
     plugin_desc = "98堂每日自动签到 · 支持多账号 UID/Cookie · 点选验证码自动识别 · 失败按间隔自动重试 · 两页工作台"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/SehuatangSign.png"
-    plugin_version = "3.0.1"
+    plugin_version = "3.0.2"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "sehuatangsign_"
@@ -371,7 +371,7 @@ class SehuatangSign(_PluginBase):
 
     @staticmethod
     def _http_precheck(candidate: dict, expected_uid: str, proxy: Optional[str]) -> Dict[str, Any]:
-        """用 requests 预检查当前积分与金钱；若遇 Cloudflare 挑战则返回空，由浏览器 worker 接管。"""
+        """用 requests 访问论坛首页与积分页，触发每日登录奖励(+1 金钱)并读取积分/金钱；若遇 CF 挑战则返回空，由浏览器接管。"""
         info: Dict[str, Any] = {}
         try:
             sess = requests.Session()
@@ -385,17 +385,20 @@ class SehuatangSign(_PluginBase):
             }
             proxies = {"http": proxy, "https": proxy} if proxy else None
             origin = sehuatang.origin_for_cookies(candidate.get("cookies") or [])
-            resp = sess.get(
-                urljoin(origin, "home.php?mod=spacecp&ac=credit&op=base"),
-                headers=headers,
-                proxies=proxies,
-                timeout=20,
-            )
-            if resp.status_code == 200:
+            pages = []
+            for path in sehuatang.PATHS:
+                resp = sess.get(urljoin(origin, path), headers=headers, proxies=proxies, timeout=20)
+                if resp.status_code != 200:
+                    return info
                 parsed = sehuatang.parse_page(resp.content)
-                if parsed.get("logged_in") and (not expected_uid or parsed.get("uid") == str(expected_uid)):
-                    info["total"] = parsed.get("total")
-                    info["money"] = parsed.get("money")
+                if not parsed.get("logged_in") or (expected_uid and parsed.get("uid") != str(expected_uid)):
+                    return info
+                pages.append(parsed)
+            if len(pages) == 4:
+                ev = sehuatang.evaluate(pages, _now_tz())
+                info["total"] = ev.get("total")
+                info["money"] = ev.get("money")
+                info["login_reward_confirmed"] = bool(ev.get("reward_confirmed"))
         except Exception:
             pass
         return info

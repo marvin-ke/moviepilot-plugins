@@ -389,5 +389,21 @@
     "history": {
       "v1.1.2": "从 gxterry/moviepilot-plugins 历史提交迁移至 v3 插件市场（含更新通知、自动更新、自动备份与面板异常修复）。"
     }
+  },
+  "DockerCopilotPro": {
+    "name": "DC容器助手",
+    "description": "全新独立版容器管理助手，兼容原版 DockerCopilot 与 l429609201 二开版，支持更新通知、自动更新、旧镜像清理、定时备份与实时容器面板。",
+    "labels": "Docker,容器管理,自动更新,备份",
+    "version": "3.0.0",
+    "icon": "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/DockerCopilotPro.png",
+    "author": "marvin",
+    "level": 1,
+    "release": true,
+    "v3": true,
+    "system_version": ">=3.0.0",
+    "plugin_readme": "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/plugins.v3/dockercopilotpro/README.md",
+    "history": {
+      "v3.0.0": "1) 全新独立插件（DockerCopilotPro），版本自 3.0.0 起；2) 兼容原版与 l429609201 二开版 DockerCopilot 双模式鉴权（/api/auth + HS256 JWT 自动回退）；3) 支持更新检测通知、自动更新与旧镜像清理、定时备份及实时容器状态面板。"
+    }
   }
 }

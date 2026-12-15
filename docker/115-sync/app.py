@@ -580,7 +580,12 @@ def api_115_logout():
 def api_115_qr_start(payload: QrStartPayload):
     global _QR_SESSION
     try:
-        tok_resp = P115Client.login_qrcode_token()
+        r = requests.get(
+            "https://qrcodeapi.115.com/api/1.0/web/1.0/token/",
+            headers={"User-Agent": "Mozilla/5.0"},
+            timeout=15,
+        )
+        tok_resp = r.json() if r.status_code == 200 else {}
         data = (tok_resp or {}).get("data") or tok_resp or {}
         uid = str(data.get("uid") or "")
         qr_url = str(data.get("qrcode") or "")
@@ -606,20 +611,31 @@ def api_115_qr_status():
     if not _QR_SESSION.get("uid"):
         return {"status": -1, "message": "请先生成二维码"}
     try:
-        st_resp = P115Client.login_qrcode_status(
-            {"uid": _QR_SESSION["uid"], "time": _QR_SESSION["time"], "sign": _QR_SESSION["sign"]}
+        r = requests.get(
+            "https://qrcodeapi.115.com/get/status/",
+            params={"uid": _QR_SESSION["uid"], "time": _QR_SESSION["time"], "sign": _QR_SESSION["sign"]},
+            headers={"User-Agent": "Mozilla/5.0"},
+            timeout=15,
         )
+        st_resp = r.json() if r.status_code == 200 else {}
         data = (st_resp or {}).get("data") or st_resp or {}
         status = int(data.get("status") or 0)
         if status == 2:
-            res = P115Client.login_qrcode_result({"uid": _QR_SESSION["uid"], "app": _QR_SESSION.get("app", "web")})
+            app_name = _QR_SESSION.get("app") or "web"
+            lr = requests.post(
+                f"https://passportapi.115.com/app/1.0/{app_name}/1.0/login/qrcode/",
+                data={"account": _QR_SESSION["uid"], "app": app_name},
+                headers={"User-Agent": "Mozilla/5.0"},
+                timeout=15,
+            )
+            res = lr.json() if lr.status_code == 200 else {}
             rdata = (res or {}).get("data") or {}
             cookies = rdata.get("cookie") or {}
             if isinstance(cookies, dict) and cookies:
                 cookie_str = "; ".join(f"{k}={v}" for k, v in cookies.items())
                 save_115_cookie(cookie_str)
                 _QR_SESSION.clear()
-                log_msg("INFO", "115 扫码登录成功，已保存持久化 Cookie")
+                log_msg("INFO", f"115 扫码登录成功 ({app_name})，已保存持久化 Cookie")
                 return {"status": 2, "message": "扫码登录成功！"}
             return {"status": -1, "message": f"获取 Cookie 失败: {res}"}
         return {"status": status, "message": "等待扫码" if status == 0 else ("已扫码请在手机确认" if status == 1 else "二维码已失效")}
@@ -754,7 +770,7 @@ def index():
 </head>
 <body>
   <aside class="sidebar">
-    <div class="brand">☁️ 115同步助手 <span style="font-size:11px;color:var(--muted);font-weight:400">v1.0.0</span></div>
+    <div class="brand">☁️ 115同步助手 <span style="font-size:11px;color:var(--muted);font-weight:400">v1.0.1</span></div>
     <div class="nav-group">概览</div>
     <div class="nav-item active" onclick="switchTab('dashboard',this)">🧭 仪表盘</div>
     <div class="nav-group">浏览</div>
@@ -834,11 +850,25 @@ def index():
         <div class="card">
           <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px">
             <div>
-              <div style="font-weight:700;font-size:15px;margin-bottom:4px">115 云存储账号（内置直连，无需 CD2）</div>
+              <div style="font-weight:700;font-size:15px;margin-bottom:4px">115 云存储账号</div>
               <div style="font-size:12px;color:var(--muted)" id="authInfo">请点击扫码登录或粘贴 Cookie</div>
             </div>
             <div class="btns" style="margin-top:0">
-              <select id="qr_app" style="width:auto"><option value="web">Web 端</option><option value="android">Android 端</option><option value="tv">TV 端</option></select>
+              <select id="qr_app" style="width:auto">
+                <optgroup label="115生活">
+                  <option value="ios">115生活_苹果端</option>
+                  <option value="android">115生活_安卓端</option>
+                  <option value="wechatmini">115生活_微信小程序端</option>
+                  <option value="alipaymini">115生活_支付宝小程序</option>
+                </optgroup>
+                <optgroup label="115">
+                  <option value="web" selected>115_网页端</option>
+                  <option value="ios">115_苹果端</option>
+                  <option value="android">115_安卓端</option>
+                  <option value="ipad">115_苹果平板端</option>
+                  <option value="tv">115_TV端</option>
+                </optgroup>
+              </select>
               <button class="btn-primary" onclick="startQr()">115 扫码登录</button>
               <button class="btn-err" onclick="logout115()">移除账号</button>
             </div>

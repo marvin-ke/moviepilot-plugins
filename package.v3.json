@@ -343,7 +343,7 @@
     "name": "CHH签到",
     "description": "CHH每日自动签到，支持多账号与邪恶指数核验。",
     "labels": "签到,自动化,CHH,多账号",
-    "version": "3.0.5",
+    "version": "3.0.6",
     "icon": "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/CHHSign.png",
     "author": "marvin",
     "level": 2,
@@ -351,6 +351,7 @@
     "v3": true,
     "system_version": ">=3.0.0",
     "history": {
+      "v3.0.6": "1) 分离 CHH 站点请求与 TG 通知代理：Chiphell 签到请求默认直连（忽略自定义代理与容器环境变量代理 `trust_env=False`，避免走代理 IP 触发 HTTP 567 拦截），TG 通知仍继续走自定义/系统代理；同步补全浏览器请求头。",
       "v3.0.5": "1) 新增 /chh_sign（CHH立即签到）TG 交互命令及事件响应，可在 MoviePilot TG 机器人中直接下发命令触发签到。",
       "v3.0.4": "1) 补充 TG 机器人与 MP 默认汇总通知发送成功/跳过状态日志，便于直接在插件日志中确认通知投递结果。",
       "v3.0.3": "1) 修复签到失败进入延迟重试时直接 return 导致不发 TG 通知的问题，改为立即发送本轮汇总结果并附带重试时间提示。",

@@ -40,7 +40,7 @@ class CHHSign(_PluginBase):
     plugin_name = "CHH签到"
     plugin_desc = "CHH每日自动签到，支持多账号与邪恶指数核验。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/CHHSign.png"
-    plugin_version = "3.0.5"
+    plugin_version = "3.0.6"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "chhsign_"
@@ -64,6 +64,7 @@ class CHHSign(_PluginBase):
         "cookie2",
         "proxy",
         "use_system_proxy",
+        "chh_use_proxy",
     )
 
     RETRY_DATA_KEY = "chh_attempts_today"
@@ -95,6 +96,7 @@ class CHHSign(_PluginBase):
         self._cookie2 = ""
         self._proxy = ""
         self._use_system_proxy = False
+        self._chh_use_proxy = False
         self._run_once = False
 
         if config:
@@ -114,6 +116,7 @@ class CHHSign(_PluginBase):
             self._cookie2 = str(config.get("cookie2") or "").strip()
             self._proxy = str(config.get("proxy") or "").strip()
             self._use_system_proxy = bool(config.get("use_system_proxy", False))
+            self._chh_use_proxy = bool(config.get("chh_use_proxy", False))
             self._run_once = bool(config.get("run_once", False))
 
         self._accounts = self._build_accounts()
@@ -254,6 +257,7 @@ class CHHSign(_PluginBase):
             "cookie2": str(getattr(self, "_cookie2", "") or ""),
             "proxy": str(getattr(self, "_proxy", "") or ""),
             "use_system_proxy": bool(getattr(self, "_use_system_proxy", False)),
+            "chh_use_proxy": bool(getattr(self, "_chh_use_proxy", False)),
             "run_once": False,
         }
 
@@ -568,9 +572,15 @@ class CHHSign(_PluginBase):
                 "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
                 "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
             ),
+            "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
+            "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.8",
             "Referer": chiphell.ORIGIN,
         }
-        proxies = {"http": proxy, "https": proxy} if proxy else None
+        if self._chh_use_proxy:
+            proxies = {"http": proxy, "https": proxy} if proxy else None
+        else:
+            sess.trust_env = False
+            proxies = None
 
         cache_map = self.get_data(self.DATA_CACHE_KEY)
         prev_cache = (cache_map.get(key) or {}) if isinstance(cache_map, dict) else {}

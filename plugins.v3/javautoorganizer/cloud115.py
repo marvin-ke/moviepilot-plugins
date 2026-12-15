@@ -12,6 +12,12 @@ import requests
 from .parser import extract_number, is_video_file, parse_file
 from .subtitles import SUB_EXTS
 
+try:
+    from app.log import logger  # type: ignore
+except Exception:  # pragma: no cover
+    import logging
+    logger = logging.getLogger(__name__)
+
 LIFE_HISTORY_URL = "https://life.115.com/api/1.0/web/1.0/life/life_list"
 MIN_VIDEO_SIZE_BYTES = 50 * 1024 * 1024
 
@@ -188,7 +194,9 @@ class _StorageChainOperAdapter:
 
     def move(self, item: Any, dest_dir: Path, new_name: str) -> bool:
         try:
-            return bool(self._sc.move_file(item, dest_dir, new_name))
+            if hasattr(self._sc, "move_file"):
+                return bool(self._sc.move_file(item, dest_dir, new_name))
+            return bool(self._sc.run_module("move_file", fileitem=item, target_path=dest_dir, new_name=new_name))
         except Exception as e:
             logger.debug(f"[JavOrganizer] StorageChain move_file 失败: {e}")
             return False
@@ -197,6 +205,7 @@ class _StorageChainOperAdapter:
         try:
             if hasattr(self._sc, "copy_file"):
                 return bool(self._sc.copy_file(item, dest_dir, new_name))
+            return bool(self._sc.run_module("copy_file", fileitem=item, target_path=dest_dir, new_name=new_name))
         except Exception as e:
             logger.debug(f"[JavOrganizer] StorageChain copy_file 失败: {e}")
         return False
@@ -440,6 +449,21 @@ class Cloud115Watcher:
             pass
         if "u115" not in candidates:
             candidates.append("u115")
+
+        # 1. Prefer running storage plugin instance directly (e.g. P115DiskPro / P115Disk)
+        try:
+            from app.core.plugin import PluginManager  # type: ignore
+            running = getattr(PluginManager(), "running_plugins", None) or {}
+            for sname in candidates:
+                for pinst in running.values():
+                    disk_name = str(getattr(pinst, "_disk_name", "") or "").strip()
+                    pname = str(getattr(pinst, "plugin_name", "") or "").strip()
+                    if sname and (disk_name == sname or pname == sname):
+                        api = getattr(pinst, "_p115_api", None)
+                        if api is not None:
+                            return api
+        except Exception:
+            pass
 
         for sname in candidates:
             try:

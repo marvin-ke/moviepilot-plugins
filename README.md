@@ -28,4 +28,4 @@ https://github.com/marvin-ke/moviepilot-plugins/
 | 10 | [CHH签到](plugins.v3/chhsign) | 3.0.5 |
 | 11 | [PT下载](plugins.v3/mteamtorrentfetcher) | 3.0.12 |
 | 12 | [DC助手](plugins.v3/dockercopilothelper) | 1.1.2 |
-| 13 | [DC容器助手](plugins.v3/dockercopilotpro) | 3.0.1 |
+| 13 | [DC容器助手](plugins.v3/dockercopilotpro) | 3.0.2 |

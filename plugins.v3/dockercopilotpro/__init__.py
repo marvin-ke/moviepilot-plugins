@@ -18,7 +18,7 @@ class DockerCopilotPro(_PluginBase):
     plugin_name = "DC容器助手"
     plugin_desc = "配合 DockerCopilot（原版及 l429609201 二开版），提供更新通知、自动更新、旧镜像清理与定时备份。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/DockerCopilotPro.png"
-    plugin_version = "3.0.1"
+    plugin_version = "3.0.2"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "dockercopilotpro_"
@@ -102,11 +102,11 @@ class DockerCopilotPro(_PluginBase):
         if not force_refresh and self._token_cache[0] and now < self._token_cache[1]:
             return self._token_cache[0]
 
-        # 1) 优先尝试 /api/auth 登录换取真实 Bearer JWT
+        # 1) 优先尝试 /api/auth 登录换取真实 Bearer JWT (l429609201 使用 form 表单参数 secretKey)
         if host:
             for kwargs in (
-                {"json": {"secretKey": secret}},
                 {"data": {"secretKey": secret}},
+                {"json": {"secretKey": secret}},
             ):
                 try:
                     r = requests.post(f"{host}/api/auth", timeout=8, **kwargs)
@@ -290,10 +290,10 @@ class DockerCopilotPro(_PluginBase):
                 r = self._request(
                     "POST",
                     f"/api/container/{cid}/update",
-                    json={
+                    data={
                         "containerName": cname,
                         "imageNameAndTag": c.get("usingImage") or c.get("image") or "",
-                        "delOldContainer": True,
+                        "delOldContainer": "true",
                     },
                     timeout=30,
                 )
@@ -351,7 +351,9 @@ class DockerCopilotPro(_PluginBase):
             self._lock.release()
 
     def run_backup(self, trigger: str = "cron") -> None:
-        r = self._request("POST", "/api/container/backup", timeout=30)
+        r = self._request("GET", "/api/container/backup", timeout=30)
+        if not r or r.status_code == 405:
+            r = self._request("POST", "/api/container/backup", timeout=30)
         ok = bool(r and r.status_code == 200)
         now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         if ok:

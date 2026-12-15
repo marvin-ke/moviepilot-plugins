@@ -104,7 +104,7 @@ class JavAutoOrganizer(_PluginBase):
     plugin_name = "番号刮削与整理"
     plugin_desc = "自动识别、多源刮削、本地/115 整理入库。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavAutoOrganizerV3.png"
-    plugin_version = "3.1.6"
+    plugin_version = "3.1.7"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "javautoorganizer_"
@@ -2907,10 +2907,10 @@ class JavAutoOrganizer(_PluginBase):
                             return
                         yield c, self._prepare_cloud115_candidate(*c)
                     return
-                with ThreadPoolExecutor(max_workers=3, thread_name_prefix="javorg_pre") as pool:
+                with ThreadPoolExecutor(max_workers=6, thread_name_prefix="javorg_pre") as pool:
                     pending = deque()
                     it = iter(candidates)
-                    while len(pending) < 4:
+                    while len(pending) < 7:
                         if _CLOUD115_STOP_EVENT.is_set() or not self._enabled:
                             return
                         try:

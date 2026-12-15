@@ -353,27 +353,33 @@ class Cloud115Watcher:
         if cached_target:
             return cached_target
 
-        existing = storagechain.get_item(FileItem(storage=storage_name, path=clean + "/"))
-        if existing:
-            _cache_set_folder(storage_name, clean, existing)
-            return existing
-        existing = storagechain.get_item(FileItem(storage=storage_name, path=clean))
-        if existing:
-            _cache_set_folder(storage_name, clean, existing)
-            return existing
-
         parts = [p for p in clean.split("/") if p]
+        # Walk backwards to find the deepest cached ancestor so we don't re-probe known parents
         cur_path = "/"
-        cur_item = storagechain.get_item(FileItem(storage=storage_name, path="/")) or FileItem(
-            storage=storage_name, path="/", fileid="0", type="dir"
-        )
-        for part in parts:
+        cur_item = FileItem(storage=storage_name, path="/", fileid="0", type="dir")
+        start_idx = 0
+        for idx in range(len(parts), 0, -1):
+            anc_path = "/" + "/".join(parts[:idx])
+            anc_item = _cache_get_folder(storage_name, anc_path)
+            if anc_item:
+                if idx == len(parts):
+                    return anc_item
+                cur_path = anc_path
+                cur_item = anc_item
+                start_idx = idx
+                break
+
+        if start_idx == 0:
+            existing = storagechain.get_item(FileItem(storage=storage_name, path=clean + "/"))
+            if existing:
+                _cache_set_folder(storage_name, clean, existing)
+                return existing
+
+        for part in parts[start_idx:]:
             next_path = f"{cur_path.rstrip('/')}/{part}"
             found = _cache_get_folder(storage_name, next_path)
             if not found:
-                found = storagechain.get_item(FileItem(storage=storage_name, path=next_path + "/")) or storagechain.get_item(
-                    FileItem(storage=storage_name, path=next_path)
-                )
+                found = storagechain.get_item(FileItem(storage=storage_name, path=next_path + "/"))
                 if found:
                     _cache_set_folder(storage_name, next_path, found)
             if found:

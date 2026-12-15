@@ -1,0 +1,915 @@
+import re
+import threading
+import time
+from datetime import datetime, timedelta
+from typing import Any, Dict, List, Optional, Tuple
+
+import pytz
+import requests
+from apscheduler.triggers.cron import CronTrigger
+
+from app.core.config import settings
+from app.db.site_oper import SiteOper
+from app.helper.downloader import DownloaderHelper
+from app.log import logger
+from app.plugins import _PluginBase
+from app.schemas.types import NotificationType
+
+
+class MTeamRateLimitError(Exception):
+    """M-Team API rate limit (HTTP 429 or code=4)."""
+
+
+class MTeamTorrentFetcher(_PluginBase):
+    plugin_name = "馒头按时间抓种"
+    plugin_desc = "按关键词、分类与发布时间范围搜索 M-Team 种子，并直接推送到指定下载器。"
+    plugin_icon = "mdi-cloud-download-outline"
+    plugin_version = "1.0.0"
+    plugin_author = "marvin"
+    author_url = "https://github.com/marvin-ke"
+    plugin_config_prefix = "mteamtorrentfetcher_"
+    plugin_order = 16
+    auth_level = 1
+
+    _DEFAULT_USER_AGENT = (
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+        "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+    )
+
+    def __init__(self):
+        super().__init__()
+        self._enabled = False
+        self._config: Dict[str, Any] = {}
+        self._lock = threading.Lock()
+        self._running = False
+
+    def init_plugin(self, config: dict = None):
+        self._config = dict(config or {})
+        self._enabled = bool(self._config.get("enabled", False))
+
+        if bool(self._config.get("clear_history", False)):
+            self._config["clear_history"] = False
+            self.save_data("pushed_history", {})
+            self.save_data("last_records", [])
+            self.update_config(self._config)
+            logger.info("[MTeamFetcher] 已清空历史推送记录")
+
+        if bool(self._config.get("run_once", False)):
+            self._config["run_once"] = False
+            self.update_config(self._config)
+            threading.Thread(
+                target=self.run_fetch_job,
+                kwargs={"trigger": "manual"},
+                name="MTeamFetcher-Manual",
+                daemon=True,
+            ).start()
+
+    def get_state(self) -> bool:
+        return self._enabled
+
+    @staticmethod
+    def get_command() -> List[Dict[str, Any]]:
+        return []
+
+    def get_api(self) -> List[Dict[str, Any]]:
+        return []
+
+    def get_service(self) -> List[Dict[str, Any]]:
+        cron_expr = str(self._config.get("cron") or "").strip()
+        if not self._enabled or not cron_expr:
+            return []
+        try:
+            trigger = CronTrigger.from_crontab(cron_expr)
+            return [
+                {
+                    "id": "MTeamTorrentFetcher",
+                    "name": "馒头按时间抓种定时任务",
+                    "func": self.run_fetch_job,
+                    "trigger": trigger,
+                    "kwargs": {"trigger": "cron"},
+                }
+            ]
+        except Exception as e:
+            logger.error(f"[MTeamFetcher] Cron 表达式无效 ({cron_expr}): {e}")
+            return []
+
+    # ------------------------------------------------------------------
+    # Config & Downloader Helpers
+    # ------------------------------------------------------------------
+    def _get_mteam_site_config(self) -> Tuple[str, str, bool]:
+        manual_key = str(self._config.get("manual_apikey") or "").strip()
+        manual_domain = str(self._config.get("manual_domain") or "").strip()
+        try:
+            sites = SiteOper().list() or []
+            for s in sites:
+                dom = str(getattr(s, "domain", "") or "").lower()
+                key = str(getattr(s, "apikey", "") or "").strip()
+                if "m-team" in dom and (manual_key or key) and bool(getattr(s, "is_active", True)):
+                    return (
+                        manual_key or key,
+                        manual_domain or dom or "m-team.cc",
+                        bool(getattr(s, "proxy", False)),
+                    )
+        except Exception as e:
+            logger.warn(f"[MTeamFetcher] 读取站点配置失败: {e}")
+        return manual_key, manual_domain or "m-team.cc", False
+
+    @staticmethod
+    def _fetch_downloader_options() -> List[Dict[str, str]]:
+        try:
+            cfgs = DownloaderHelper().get_configs() or {}
+            items = list(cfgs.items())
+            items.sort(key=lambda pair: (not bool(getattr(pair[1], "default", False)), pair[0]))
+            return [
+                {
+                    "title": f"{name}（默认 / {getattr(cfg, 'type', '')}）"
+                    if bool(getattr(cfg, "default", False))
+                    else f"{name}（{getattr(cfg, 'type', '')}）",
+                    "value": name,
+                }
+                for name, cfg in items
+            ]
+        except Exception as e:
+            logger.debug(f"[MTeamFetcher] 读取下载器列表失败: {e}")
+            return []
+
+    @staticmethod
+    def _resolve_downloader(name: str) -> Tuple[str, Any]:
+        services = DownloaderHelper().get_services() or {}
+        valid = {
+            k: v
+            for k, v in services.items()
+            if v and getattr(v, "instance", None) is not None
+        }
+        if not valid:
+            return "", None
+        target = str(name or "").strip()
+        if target and target in valid:
+            return target, valid[target].instance
+        # 回退到 MoviePilot 默认下载器
+        try:
+            cfgs = DownloaderHelper().get_configs() or {}
+            for k, cfg in cfgs.items():
+                if bool(getattr(cfg, "default", False)) and k in valid:
+                    return k, valid[k].instance
+        except Exception:
+            pass
+        first_name = next(iter(valid.keys()))
+        return first_name, valid[first_name].instance
+
+    # ------------------------------------------------------------------
+    # M-Team API Client
+    # ------------------------------------------------------------------
+    @staticmethod
+    def _api_hosts(domain: str) -> List[str]:
+        clean = (domain or "m-team.cc").strip().lower().replace("https://", "").replace("http://", "").strip("/")
+        if clean.startswith("api."):
+            hosts = [f"https://{clean}"]
+        else:
+            hosts = [f"https://api.{clean}"]
+        if "https://api.m-team.cc" not in hosts:
+            hosts.append("https://api.m-team.cc")
+        return hosts
+
+    def _search_mteam(
+        self,
+        apikey: str,
+        domain: str,
+        mode: str,
+        keyword: str,
+        page_number: int = 1,
+        page_size: int = 100,
+        proxies: Optional[Dict[str, str]] = None,
+    ) -> Tuple[List[Dict[str, Any]], int]:
+        headers = {
+            "x-api-key": apikey,
+            "Content-Type": "application/json",
+            "Accept": "application/json, text/plain, */*",
+            "User-Agent": self._DEFAULT_USER_AGENT,
+        }
+        payload: Dict[str, Any] = {
+            "pageNumber": int(page_number),
+            "pageSize": int(page_size),
+            "sortField": "CREATED_DATE",
+            "sortDirection": "DESC",
+        }
+        if mode and mode != "all":
+            payload["mode"] = mode
+        if keyword:
+            payload["keyword"] = keyword
+
+        last_err: Optional[Exception] = None
+        for host in self._api_hosts(domain):
+            try:
+                r = requests.post(
+                    f"{host}/api/torrent/search",
+                    json=payload,
+                    headers=headers,
+                    proxies=proxies,
+                    timeout=20,
+                )
+                if r.status_code == 429:
+                    raise MTeamRateLimitError("HTTP 429 Too Many Requests")
+                if r.status_code != 200:
+                    continue
+                body = r.json()
+                code_str = str(body.get("code"))
+                if code_str != "0":
+                    msg = str(body.get("message") or "")
+                    low_msg = msg.lower()
+                    if code_str == "4" or any(k in low_msg for k in ("頻繁", "频繁", "too many", "rate", "limit")):
+                        raise MTeamRateLimitError(f"code={code_str} {msg}".strip())
+                    logger.warn(f"[MTeamFetcher] 搜索接口返回异常 ({host}): code={code_str} msg={msg}")
+                    continue
+                data = body.get("data") or {}
+                return list(data.get("data") or []), int(data.get("totalPages") or 1)
+            except MTeamRateLimitError:
+                raise
+            except Exception as e:
+                last_err = e
+                continue
+        if last_err:
+            raise last_err
+        return [], 0
+
+    def _fetch_torrent_bytes(
+        self,
+        apikey: str,
+        domain: str,
+        torrent_id: str,
+        proxies: Optional[Dict[str, str]] = None,
+    ) -> Optional[bytes]:
+        headers = {
+            "x-api-key": apikey,
+            "Accept": "application/json, text/plain, */*",
+            "User-Agent": self._DEFAULT_USER_AGENT,
+        }
+        for host in self._api_hosts(domain):
+            try:
+                r = requests.post(
+                    f"{host}/api/torrent/genDlToken",
+                    params={"id": str(torrent_id)},
+                    headers=headers,
+                    proxies=proxies,
+                    timeout=20,
+                )
+                if r.status_code != 200:
+                    continue
+                body = r.json() or {}
+                if str(body.get("code")) != "0":
+                    continue
+                dl_url = body.get("data")
+                if not dl_url or not isinstance(dl_url, str):
+                    continue
+                tr = requests.get(
+                    dl_url,
+                    headers={"User-Agent": self._DEFAULT_USER_AGENT},
+                    proxies=proxies,
+                    timeout=30,
+                )
+                if tr.status_code == 200 and tr.content.startswith(b"d"):
+                    return tr.content
+            except Exception:
+                continue
+        return None
+
+    # ------------------------------------------------------------------
+    # Date / Filter Helpers
+    # ------------------------------------------------------------------
+    @staticmethod
+    def _parse_bound_dt(raw: str, is_end: bool = False) -> Optional[datetime]:
+        text = str(raw or "").strip()
+        if not text:
+            return None
+
+        # 支持 YYYY-MM 简写（如 2026-12）
+        m_ym = re.fullmatch(r"(\d{4})[-/](\d{1,2})", text)
+        if m_ym:
+            y, m = int(m_ym.group(1)), int(m_ym.group(2))
+            if not is_end:
+                return datetime(y, m, 1, 0, 0, 0)
+            if m == 12:
+                return datetime(y, 12, 31, 23, 59, 59)
+            return datetime(y, m + 1, 1, 0, 0, 0) - timedelta(seconds=1)
+
+        # 支持 YYYY-MM-DD
+        m_ymd = re.fullmatch(r"(\d{4})[-/](\d{1,2})[-/](\d{1,2})", text)
+        if m_ymd:
+            y, m, d = int(m_ymd.group(1)), int(m_ymd.group(2)), int(m_ymd.group(3))
+            if not is_end:
+                return datetime(y, m, d, 0, 0, 0)
+            return datetime(y, m, d, 23, 59, 59)
+
+        for fmt in ("%Y-%m-%d %H:%M:%S", "%Y/%m/%d %H:%M:%S", "%Y-%m-%d %H:%M", "%Y/%m/%d %H:%M"):
+            try:
+                return datetime.strptime(text, fmt)
+            except ValueError:
+                pass
+        try:
+            dt = datetime.fromisoformat(text.replace("Z", "+00:00"))
+            if dt.tzinfo is not None:
+                dt = dt.astimezone(pytz.timezone(settings.TZ)).replace(tzinfo=None)
+            return dt
+        except Exception:
+            return None
+
+    @staticmethod
+    def _parse_item_created_dt(item: Dict[str, Any]) -> Optional[datetime]:
+        raw = item.get("createdDate")
+        if raw is None or raw == "":
+            return None
+        tz = pytz.timezone(settings.TZ)
+        if isinstance(raw, (int, float)):
+            ts = float(raw)
+            if ts > 1e12:
+                ts /= 1000.0
+            return datetime.fromtimestamp(ts, tz).replace(tzinfo=None)
+        s = str(raw).strip()
+        if s.isdigit():
+            ts = float(s)
+            if ts > 1e12:
+                ts /= 1000.0
+            return datetime.fromtimestamp(ts, tz).replace(tzinfo=None)
+        for fmt in ("%Y-%m-%d %H:%M:%S", "%Y/%m/%d %H:%M:%S", "%Y-%m-%dT%H:%M:%S"):
+            try:
+                return datetime.strptime(s[:19], fmt)
+            except ValueError:
+                pass
+        try:
+            dt = datetime.fromisoformat(s.replace("Z", "+00:00"))
+            if dt.tzinfo is not None:
+                dt = dt.astimezone(tz).replace(tzinfo=None)
+            return dt
+        except Exception:
+            return None
+
+    @staticmethod
+    def _is_free_torrent(item: Dict[str, Any]) -> bool:
+        status = item.get("status") or {}
+        discount = str(status.get("discount") or item.get("discount") or "").upper()
+        return discount in ("FREE", "_2X_FREE", "2X_FREE")
+
+    @staticmethod
+    def _is_pinned_torrent(item: Dict[str, Any]) -> bool:
+        status = item.get("status") or {}
+        try:
+            return int(status.get("toppingLevel") or 0) > 0
+        except Exception:
+            return False
+
+    @staticmethod
+    def _format_size(size_bytes: int) -> str:
+        if size_bytes <= 0:
+            return "0 B"
+        units = ("B", "KB", "MB", "GB", "TB")
+        val = float(size_bytes)
+        for u in units:
+            if val < 1024 or u == units[-1]:
+                return f"{val:.2f} {u}"
+            val /= 1024.0
+        return f"{size_bytes} B"
+
+    # ------------------------------------------------------------------
+    # Core Job
+    # ------------------------------------------------------------------
+    def run_fetch_job(self, trigger: str = "manual") -> None:
+        if not self._lock.acquire(blocking=False):
+            logger.info("[MTeamFetcher] 已有抓种任务正在运行，跳过本次触发")
+            return
+        self._running = True
+        try:
+            self._run_fetch_job_inner(trigger=trigger)
+        except Exception as e:
+            logger.error(f"[MTeamFetcher] 任务执行异常: {e}")
+        finally:
+            self._running = False
+            self._lock.release()
+
+    def _run_fetch_job_inner(self, trigger: str = "manual") -> None:
+        apikey, domain, use_proxy = self._get_mteam_site_config()
+        if not apikey:
+            logger.error("[MTeamFetcher] 未找到有效的 M-Team API Key，请在 MoviePilot 站点配置或插件设置中填写")
+            return
+
+        proxies = settings.PROXY if use_proxy else None
+        mode = str(self._config.get("mode") or "adult").strip()
+        raw_keywords = str(self._config.get("keywords") or "").strip()
+        keywords = [k.strip() for k in re.split(r"[,，\n]+", raw_keywords) if k.strip()]
+        if not keywords:
+            keywords = [""]
+
+        start_raw = str(self._config.get("start_time") or "").strip()
+        end_raw = str(self._config.get("end_time") or "").strip()
+        start_dt = self._parse_bound_dt(start_raw, is_end=False)
+        end_dt = self._parse_bound_dt(end_raw, is_end=True)
+        if start_raw and not start_dt:
+            logger.error(f"[MTeamFetcher] 起始时间格式无法解析: {start_raw}")
+            return
+        if end_raw and not end_dt:
+            logger.error(f"[MTeamFetcher] 截止时间格式无法解析: {end_raw}")
+            return
+
+        only_free = bool(self._config.get("only_free", False))
+        skip_pushed = bool(self._config.get("skip_pushed", True))
+        dry_run = bool(self._config.get("dry_run", False))
+        is_paused = bool(self._config.get("is_paused", False))
+        notify = bool(self._config.get("notify", True))
+
+        exclude_kws = [
+            x.strip().lower()
+            for x in re.split(r"[,，\n]+", str(self._config.get("exclude_keywords") or ""))
+            if x.strip()
+        ]
+        try:
+            min_gb = float(self._config.get("min_size_gb") or 0)
+        except Exception:
+            min_gb = 0.0
+        try:
+            max_gb = float(self._config.get("max_size_gb") or 0)
+        except Exception:
+            max_gb = 0.0
+        try:
+            max_pages = max(1, min(100, int(self._config.get("max_pages") or 20)))
+        except Exception:
+            max_pages = 20
+        try:
+            max_push = max(0, int(self._config.get("max_push_per_run") or 50))
+        except Exception:
+            max_push = 50
+
+        dl_name, dl_inst = self._resolve_downloader(str(self._config.get("downloader") or ""))
+        if not dry_run and not dl_inst:
+            logger.error("[MTeamFetcher] 未找到可用的下载器，请先在 MoviePilot 中配置下载器")
+            return
+
+        download_dir = str(self._config.get("download_dir") or "").strip() or None
+        raw_tags = str(self._config.get("tags") or "").strip()
+        tags = [t.strip() for t in re.split(r"[,，]+", raw_tags) if t.strip()]
+
+        history: Dict[str, Any] = dict(self.get_data("pushed_history") or {})
+        matched_items: List[Dict[str, Any]] = []
+        seen_ids: set[str] = set()
+        total_scanned = 0
+
+        logger.info(
+            f"[MTeamFetcher] 开始抓种 ({trigger}) | 分类={mode} | 关键词={keywords} | "
+            f"时间={start_dt or '不限'} ~ {end_dt or '不限'} | 下载器={dl_name or '试运行'}"
+        )
+
+        for kw in keywords:
+            for page in range(1, max_pages + 1):
+                if page > 1:
+                    time.sleep(1.5)
+                rows, total_pages = [], 0
+                for attempt in range(3):
+                    try:
+                        rows, total_pages = self._search_mteam(
+                            apikey=apikey,
+                            domain=domain,
+                            mode=mode,
+                            keyword=kw,
+                            page_number=page,
+                            page_size=100,
+                            proxies=proxies,
+                        )
+                        break
+                    except MTeamRateLimitError as rl:
+                        wait_s = 12 * (attempt + 1)
+                        logger.warn(f"[MTeamFetcher] 触发 M-Team 限流 ({rl})，等待 {wait_s}s 后重试...")
+                        time.sleep(wait_s)
+                    except Exception as e:
+                        logger.error(f"[MTeamFetcher] 第 {page} 页搜索失败 (kw={kw}): {e}")
+                        rows = []
+                        break
+
+                if not rows:
+                    break
+
+                total_scanned += len(rows)
+                non_pinned_older_count = 0
+                non_pinned_total = 0
+
+                for item in rows:
+                    tid = str(item.get("id") or "").strip()
+                    if not tid or tid in seen_ids:
+                        continue
+                    created_dt = self._parse_item_created_dt(item)
+                    if not created_dt:
+                        continue
+
+                    pinned = self._is_pinned_torrent(item)
+                    if not pinned:
+                        non_pinned_total += 1
+                        if start_dt and created_dt < start_dt:
+                            non_pinned_older_count += 1
+
+                    if start_dt and created_dt < start_dt:
+                        continue
+                    if end_dt and created_dt > end_dt:
+                        continue
+
+                    seen_ids.add(tid)
+                    title = str(item.get("name") or "")
+                    small_descr = str(item.get("smallDescr") or "")
+                    full_text = f"{title} {small_descr}".lower()
+
+                    if exclude_kws and any(ex in full_text for ex in exclude_kws):
+                        continue
+                    if only_free and not self._is_free_torrent(item):
+                        continue
+
+                    try:
+                        size_bytes = int(item.get("size") or 0)
+                    except Exception:
+                        size_bytes = 0
+                    size_gb = size_bytes / (1024 ** 3)
+                    if min_gb > 0 and size_gb < min_gb:
+                        continue
+                    if max_gb > 0 and size_gb > max_gb:
+                        continue
+
+                    matched_items.append(
+                        {
+                            "id": tid,
+                            "name": title,
+                            "small_descr": small_descr,
+                            "created_at": created_dt.strftime("%Y-%m-%d %H:%M:%S"),
+                            "size_bytes": size_bytes,
+                            "size_str": self._format_size(size_bytes),
+                            "free": self._is_free_torrent(item),
+                        }
+                    )
+
+                # 本页全部普通种子都早于起始时间，且按发布时间倒序排列，可以提前结束翻页
+                if start_dt and non_pinned_total > 0 and non_pinned_older_count == non_pinned_total:
+                    logger.info(f"[MTeamFetcher] 关键词「{kw or '全部'}」第 {page} 页已早于起始时间 {start_dt}，提前结束翻页")
+                    break
+                if page >= total_pages:
+                    break
+
+        pushed_count = 0
+        skipped_count = 0
+        failed_count = 0
+        records: List[Dict[str, Any]] = []
+
+        for entry in matched_items:
+            tid = entry["id"]
+            if skip_pushed and tid in history:
+                skipped_count += 1
+                continue
+            if max_push > 0 and pushed_count >= max_push:
+                logger.info(f"[MTeamFetcher] 已达单次最大推送上限 ({max_push})，剩余符合条件的种子将在下次运行处理")
+                break
+
+            if dry_run:
+                pushed_count += 1
+                records.append({**entry, "downloader": dl_name or "-", "status": "试运行命中"})
+                logger.info(f"[MTeamFetcher][试运行] 命中: [{entry['created_at']}] {entry['name']} ({entry['size_str']})")
+                continue
+
+            time.sleep(0.8)
+            torrent_bytes = self._fetch_torrent_bytes(
+                apikey=apikey,
+                domain=domain,
+                torrent_id=tid,
+                proxies=proxies,
+            )
+            if not torrent_bytes:
+                failed_count += 1
+                records.append({**entry, "downloader": dl_name, "status": "获取种子失败"})
+                logger.warn(f"[MTeamFetcher] 下载 .torrent 失败: {entry['name']} (id={tid})")
+                continue
+
+            try:
+                res = dl_inst.add_torrent(
+                    content=torrent_bytes,
+                    is_paused=is_paused,
+                    download_dir=download_dir,
+                    tag=tags or None,
+                )
+                ok = bool(res[0]) if isinstance(res, tuple) else bool(res)
+            except Exception as e:
+                ok = False
+                logger.error(f"[MTeamFetcher] 推送下载器异常 ({entry['name']}): {e}")
+
+            if ok:
+                pushed_count += 1
+                now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+                history[tid] = {
+                    "name": entry["name"],
+                    "created_at": entry["created_at"],
+                    "size_str": entry["size_str"],
+                    "downloader": dl_name,
+                    "pushed_at": now_str,
+                }
+                records.append({**entry, "downloader": dl_name, "status": "已推送"})
+                logger.info(f"[MTeamFetcher] 推送成功 -> {dl_name}: [{entry['created_at']}] {entry['name']} ({entry['size_str']})")
+            else:
+                failed_count += 1
+                records.append({**entry, "downloader": dl_name, "status": "推送失败"})
+                logger.warn(f"[MTeamFetcher] 推送下载器失败: {entry['name']} (id={tid})")
+
+        if not dry_run and pushed_count > 0:
+            self.save_data("pushed_history", history)
+
+        summary = {
+            "time": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            "trigger": trigger,
+            "dry_run": dry_run,
+            "mode": mode,
+            "keywords": ", ".join(keywords) if keywords != [""] else "全部",
+            "time_range": f"{start_dt or '不限'} ~ {end_dt or '不限'}",
+            "scanned": total_scanned,
+            "matched": len(matched_items),
+            "pushed": pushed_count,
+            "skipped": skipped_count,
+            "failed": failed_count,
+            "downloader": dl_name or "-",
+        }
+        self.save_data("last_summary", summary)
+        if records:
+            self.save_data("last_records", records[:200])
+
+        logger.info(
+            f"[MTeamFetcher] 任务完成 | 扫描={total_scanned} | 符合={len(matched_items)} | "
+            f"{'试运行命中' if dry_run else '新推送'}={pushed_count} | 跳过已推={skipped_count} | 失败={failed_count}"
+        )
+
+        if notify and (pushed_count > 0 or failed_count > 0):
+            title = f"馒头按时间抓种{'（试运行）' if dry_run else ''}"
+            text = (
+                f"分类：{mode} | 关键词：{summary['keywords']}\n"
+                f"时间范围：{summary['time_range']}\n"
+                f"目标下载器：{dl_name or '-'}\n"
+                f"符合：{len(matched_items)} | {'命中' if dry_run else '推送'}：{pushed_count} | "
+                f"跳过已推：{skipped_count} | 失败：{failed_count}"
+            )
+            self.post_message(mtype=NotificationType.Plugin, title=title, text=text)
+
+    # ------------------------------------------------------------------
+    # UI Schema & Detail Page
+    # ------------------------------------------------------------------
+    def get_form(self) -> Tuple[List[dict], Dict[str, Any]]:
+        dl_options = self._fetch_downloader_options()
+
+        def _row(*cols):
+            return {"component": "VRow", "content": list(cols)}
+
+        def _col(comp, props=None, md=6):
+            return {
+                "component": "VCol",
+                "props": {"cols": 12, "md": md},
+                "content": [{"component": comp, "props": props or {}}],
+            }
+
+        form = [
+            {
+                "component": "VForm",
+                "content": [
+                    {
+                        "component": "VAlert",
+                        "props": {
+                            "type": "info",
+                            "variant": "tonal",
+                            "class": "mb-4",
+                            "text": "自动读取 MoviePilot 站点配置中的 M-Team API Key。支持按分类、关键词和发布时间范围抓种（例如：分类选「成人」，关键词填「LTX」，起始/截止时间填「2026-12」或「2026-12-01 00:00:00」~「2026-12-31 23:59:59」），直接推送到指定下载器。",
+                        },
+                    },
+                    _row(
+                        _col("VSwitch", {"model": "enabled", "label": "启用插件"}, md=3),
+                        _col("VSwitch", {"model": "run_once", "label": "立即执行一次"}, md=3),
+                        _col("VSwitch", {"model": "dry_run", "label": "试运行（仅预览不推送）"}, md=3),
+                        _col("VSwitch", {"model": "notify", "label": "推送结果通知"}, md=3),
+                    ),
+                    _row(
+                        _col(
+                            "VSelect",
+                            {
+                                "model": "mode",
+                                "label": "搜索分类",
+                                "items": [
+                                    {"title": "成人分类 (adult)", "value": "adult"},
+                                    {"title": "综合普通 (normal)", "value": "normal"},
+                                    {"title": "电影 (movie)", "value": "movie"},
+                                    {"title": "剧集 (tvshow)", "value": "tvshow"},
+                                    {"title": "音乐 (music)", "value": "music"},
+                                    {"title": "全部 (all)", "value": "all"},
+                                ],
+                            },
+                            md=4,
+                        ),
+                        _col(
+                            "VTextField",
+                            {
+                                "model": "keywords",
+                                "label": "搜索关键词（多个用逗号分隔）",
+                                "placeholder": "例如：LTX",
+                                "hint": "留空则按时间抓取该分类全部新种",
+                                "persistentHint": True,
+                            },
+                            md=8,
+                        ),
+                    ),
+                    _row(
+                        _col(
+                            "VTextField",
+                            {
+                                "model": "start_time",
+                                "label": "发布起始时间",
+                                "placeholder": "2026-12 或 2026-12-01 00:00:00",
+                                "hint": "支持 YYYY-MM、YYYY-MM-DD 或 YYYY-MM-DD HH:MM:SS，留空不限",
+                                "persistentHint": True,
+                            },
+                            md=6,
+                        ),
+                        _col(
+                            "VTextField",
+                            {
+                                "model": "end_time",
+                                "label": "发布截止时间",
+                                "placeholder": "2026-12 或 2026-12-31 23:59:59",
+                                "hint": "填 2026-12 会自动匹配到 12-31 23:59:59，留空表示直到现在",
+                                "persistentHint": True,
+                            },
+                            md=6,
+                        ),
+                    ),
+                    _row(
+                        _col(
+                            "VSelect",
+                            {
+                                "model": "downloader",
+                                "label": "指定下载器",
+                                "items": dl_options,
+                                "clearable": True,
+                                "hint": "留空自动使用 MoviePilot 默认下载器",
+                                "persistentHint": True,
+                            },
+                            md=6,
+                        ),
+                        _col(
+                            "VTextField",
+                            {
+                                "model": "download_dir",
+                                "label": "下载保存目录（可选）",
+                                "placeholder": "留空则使用下载器默认保存路径",
+                            },
+                            md=6,
+                        ),
+                    ),
+                    _row(
+                        _col(
+                            "VTextField",
+                            {
+                                "model": "tags",
+                                "label": "种子标签（可选，逗号分隔）",
+                                "placeholder": "例如：MTeam,LTX",
+                            },
+                            md=4,
+                        ),
+                        _col(
+                            "VTextField",
+                            {
+                                "model": "exclude_keywords",
+                                "label": "排除关键词（可选，逗号分隔）",
+                                "placeholder": "例如：合集,预告",
+                            },
+                            md=4,
+                        ),
+                        _col(
+                            "VTextField",
+                            {
+                                "model": "cron",
+                                "label": "定时 Cron（可选）",
+                                "placeholder": "例如：0 */2 * * *（留空仅手动运行）",
+                            },
+                            md=4,
+                        ),
+                    ),
+                    _row(
+                        _col("VTextField", {"model": "min_size_gb", "label": "最小体积 (GB)", "type": "number", "placeholder": "0"}, md=3),
+                        _col("VTextField", {"model": "max_size_gb", "label": "最大体积 (GB，0不限)", "type": "number", "placeholder": "0"}, md=3),
+                        _col("VTextField", {"model": "max_pages", "label": "最多翻页数", "type": "number", "placeholder": "20"}, md=3),
+                        _col("VTextField", {"model": "max_push_per_run", "label": "单次最多推送（0不限）", "type": "number", "placeholder": "50"}, md=3),
+                    ),
+                    _row(
+                        _col("VSwitch", {"model": "only_free", "label": "仅限免费/2x免费种子"}, md=3),
+                        _col("VSwitch", {"model": "skip_pushed", "label": "跳过已推送记录"}, md=3),
+                        _col("VSwitch", {"model": "is_paused", "label": "添加后暂停下载"}, md=3),
+                        _col("VSwitch", {"model": "clear_history", "label": "清空已推送历史"}, md=3),
+                    ),
+                    _row(
+                        _col(
+                            "VTextField",
+                            {
+                                "model": "manual_apikey",
+                                "label": "手动 M-Team API Key（可选）",
+                                "placeholder": "留空自动读取站点管理中的 M-Team 配置",
+                            },
+                            md=8,
+                        ),
+                        _col(
+                            "VTextField",
+                            {
+                                "model": "manual_domain",
+                                "label": "站点域名（可选）",
+                                "placeholder": "m-team.cc",
+                            },
+                            md=4,
+                        ),
+                    ),
+                ],
+            }
+        ]
+
+        defaults = {
+            "enabled": False,
+            "run_once": False,
+            "dry_run": False,
+            "notify": True,
+            "mode": "adult",
+            "keywords": "LTX",
+            "start_time": datetime.now().strftime("%Y-%m"),
+            "end_time": datetime.now().strftime("%Y-%m"),
+            "downloader": "",
+            "download_dir": "",
+            "tags": "MTeam",
+            "exclude_keywords": "",
+            "cron": "",
+            "min_size_gb": 0,
+            "max_size_gb": 0,
+            "max_pages": 20,
+            "max_push_per_run": 50,
+            "only_free": False,
+            "skip_pushed": True,
+            "is_paused": False,
+            "clear_history": False,
+            "manual_apikey": "",
+            "manual_domain": "",
+        }
+        return form, defaults
+
+    def get_page(self) -> List[dict]:
+        summary = self.get_data("last_summary") or {}
+        records = list(self.get_data("last_records") or [])
+        history = self.get_data("pushed_history") or {}
+
+        if summary:
+            alert_text = (
+                f"最近运行：{summary.get('time', '-')}（{summary.get('trigger', '-')}） | "
+                f"分类：{summary.get('mode', '-')} | 关键词：{summary.get('keywords', '-')} | "
+                f"时间范围：{summary.get('time_range', '-')} | "
+                f"扫描：{summary.get('scanned', 0)} | 符合：{summary.get('matched', 0)} | "
+                f"{'试运行命中' if summary.get('dry_run') else '新推送'}：{summary.get('pushed', 0)} | "
+                f"跳过已推：{summary.get('skipped', 0)} | 失败：{summary.get('failed', 0)} | "
+                f"累计已推送：{len(history)}"
+            )
+        else:
+            alert_text = f"暂未执行过抓种任务（历史已推送记录：{len(history)} 条）。请在设置中配置条件后开启「立即执行一次」并保存。"
+
+        rows = []
+        for rec in records[:100]:
+            rows.append(
+                {
+                    "component": "tr",
+                    "content": [
+                        {"component": "td", "text": str(rec.get("created_at") or "-")},
+                        {"component": "td", "text": str(rec.get("name") or "-")},
+                        {"component": "td", "text": str(rec.get("size_str") or "-")},
+                        {"component": "td", "text": str(rec.get("downloader") or "-")},
+                        {"component": "td", "text": str(rec.get("status") or "-")},
+                    ],
+                }
+            )
+
+        return [
+            {
+                "component": "VAlert",
+                "props": {"type": "info", "variant": "tonal", "class": "mb-4", "text": alert_text},
+            },
+            {
+                "component": "VTable",
+                "props": {"hover": True, "density": "compact"},
+                "content": [
+                    {
+                        "component": "thead",
+                        "content": [
+                            {
+                                "component": "tr",
+                                "content": [
+                                    {"component": "th", "text": "发布时间"},
+                                    {"component": "th", "text": "种子名称"},
+                                    {"component": "th", "text": "体积"},
+                                    {"component": "th", "text": "下载器"},
+                                    {"component": "th", "text": "状态"},
+                                ],
+                            }
+                        ],
+                    },
+                    {"component": "tbody", "content": rows},
+                ],
+            },
+        ]
+
+    def stop_service(self):
+        pass

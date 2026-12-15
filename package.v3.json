@@ -344,5 +344,21 @@
       "v3.0.1": "1) 精简 TG 汇总通知文字，去掉行内刺眼的绿色对勾图标并修复未填备注时 UID 重复显示的问题。",
       "v3.0.0": "1) 独立 CHH签到插件（CHHSign），支持双账号 Cookie/UID、每日登录 +1 邪恶指数核验、定时随机区间、失败重试、TG 机器人汇总通知与深海午夜蓝两页工作台。"
     }
+  },
+  "MTeamTorrentFetcher": {
+    "name": "馒头按时间抓种",
+    "description": "按关键词、分类与发布时间范围搜索 M-Team 种子，并直接推送到指定下载器。",
+    "labels": "M-Team,PT,种子下载,自动化",
+    "version": "1.0.0",
+    "icon": "mdi-cloud-download-outline",
+    "author": "marvin",
+    "level": 1,
+    "release": true,
+    "v3": true,
+    "system_version": ">=3.0.0",
+    "plugin_readme": "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/plugins.v3/mteamtorrentfetcher/README.md",
+    "history": {
+      "v1.0.0": "1) 新增馒头按时间抓种插件，支持按分类（默认成人）、关键词、发布时间范围（YYYY-MM / 日期 / 精确时间）、体积与免费过滤搜索 M-Team 种子，并直接推送到指定下载器，支持试运行预览与历史去重。"
+    }
   }
 }

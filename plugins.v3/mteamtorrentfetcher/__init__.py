@@ -27,7 +27,7 @@ class MTeamTorrentFetcher(_PluginBase):
     plugin_name = "馒头按时间抓种"
     plugin_desc = "按关键词、分类与发布时间范围搜索 M-Team 种子，支持直接推送下载器或保存 .torrent 到本地目录。"
     plugin_icon = "mdi-cloud-download-outline"
-    plugin_version = "3.0.9"
+    plugin_version = "3.0.10"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "mteamtorrentfetcher_"
@@ -54,9 +54,10 @@ class MTeamTorrentFetcher(_PluginBase):
             self._config["clear_history"] = False
             self.save_data("pushed_history", {})
             self.save_data("fav_history", {})
+            self.save_data("fav_checkpoints", {})
             self.save_data("last_records", [])
             self.update_config(self._config)
-            logger.info("[MTeamFetcher] 已清空历史推送与收藏记录")
+            logger.info("[MTeamFetcher] 已清空历史推送、收藏记录与时间断点")
 
         if bool(self._config.get("run_once", False)):
             self._config["run_once"] = False
@@ -116,6 +117,24 @@ class MTeamTorrentFetcher(_PluginBase):
                         "kwargs": {"trigger": "topup"},
                     }
                 )
+        if bool(self._config.get("auto_fav_enabled", False)):
+            fav_cron = str(self._config.get("auto_fav_cron") or "0 */2 * * *").strip()
+            try:
+                services.append(
+                    {
+                        "id": "MTeamTorrentFetcher-AutoFav",
+                        "name": "馒头定时增量收藏（跳过已跑时段）",
+                        "func": self.run_fetch_job,
+                        "trigger": CronTrigger.from_crontab(fav_cron),
+                        "kwargs": {
+                            "trigger": "auto_fav",
+                            "override_push_mode": "favorite",
+                            "override_only_fav": False,
+                        },
+                    }
+                )
+            except Exception as e:
+                logger.error(f"[MTeamFetcher] 定时收藏 Cron 表达式无效 ({fav_cron}): {e}")
         return services
 
     # ------------------------------------------------------------------
@@ -493,20 +512,34 @@ class MTeamTorrentFetcher(_PluginBase):
     # ------------------------------------------------------------------
     # Core Job
     # ------------------------------------------------------------------
-    def run_fetch_job(self, trigger: str = "manual") -> None:
+    def run_fetch_job(
+        self,
+        trigger: str = "manual",
+        override_push_mode: Optional[str] = None,
+        override_only_fav: Optional[bool] = None,
+    ) -> None:
         if not self._lock.acquire(blocking=False):
             logger.info("[MTeamFetcher] 已有抓种任务正在运行，跳过本次触发")
             return
         self._running = True
         try:
-            self._run_fetch_job_inner(trigger=trigger)
+            self._run_fetch_job_inner(
+                trigger=trigger,
+                override_push_mode=override_push_mode,
+                override_only_fav=override_only_fav,
+            )
         except Exception as e:
             logger.error(f"[MTeamFetcher] 任务执行异常: {e}")
         finally:
             self._running = False
             self._lock.release()
 
-    def _run_fetch_job_inner(self, trigger: str = "manual") -> None:
+    def _run_fetch_job_inner(
+        self,
+        trigger: str = "manual",
+        override_push_mode: Optional[str] = None,
+        override_only_fav: Optional[bool] = None,
+    ) -> None:
         apikey, domain, use_proxy = self._get_mteam_site_config()
         if not apikey:
             logger.error("[MTeamFetcher] 未找到有效的 M-Team API Key，请在 MoviePilot 站点配置或插件设置中填写")
@@ -531,7 +564,7 @@ class MTeamTorrentFetcher(_PluginBase):
             return
 
         only_free = bool(self._config.get("only_free", False))
-        only_fav = bool(self._config.get("only_fav", False))
+        only_fav = bool(self._config.get("only_fav", False)) if override_only_fav is None else bool(override_only_fav)
         unfav_after_push = bool(self._config.get("unfav_after_push", False))
         skip_pushed = bool(self._config.get("skip_pushed", True))
         dry_run = bool(self._config.get("dry_run", False))
@@ -586,7 +619,7 @@ class MTeamTorrentFetcher(_PluginBase):
         except Exception:
             qb_max_downloading = 0
 
-        push_mode = str(self._config.get("push_mode") or "downloader").strip().lower()
+        push_mode = str(override_push_mode or self._config.get("push_mode") or "downloader").strip().lower()
         if push_mode not in ("downloader", "local", "both", "favorite", "downloader_and_fav"):
             push_mode = "downloader"
         local_torrent_dir = str(self._config.get("local_torrent_dir") or "").strip()
@@ -632,6 +665,16 @@ class MTeamTorrentFetcher(_PluginBase):
 
         history: Dict[str, Any] = dict(self.get_data("pushed_history") or {})
         fav_history: Dict[str, Any] = dict(self.get_data("fav_history") or {})
+        fav_checkpoints: Dict[str, str] = dict(self.get_data("fav_checkpoints") or {})
+        fav_cp_scope = f"{mode}|{','.join(keywords)}|{start_raw}|{end_raw}"
+        if push_mode == "favorite" and not only_fav and skip_pushed:
+            cp_raw = fav_checkpoints.get(fav_cp_scope)
+            cp_dt = self._parse_bound_dt(cp_raw, is_end=False) if cp_raw else None
+            if cp_dt and (not start_dt or cp_dt > start_dt) and (not end_dt or cp_dt <= end_dt):
+                start_dt = cp_dt
+                logger.info(
+                    f"[MTeamFetcher] 收藏任务直接跳过上次已跑时间段，从断点 {cp_dt.strftime('%Y-%m-%d %H:%M:%S')} 之后继续"
+                )
         matched_items: List[Dict[str, Any]] = []
         seen_ids: set[str] = set()
         total_scanned = 0
@@ -928,6 +971,13 @@ class MTeamTorrentFetcher(_PluginBase):
             else:
                 self.save_data("pushed_history", history)
 
+        if not dry_run and push_mode == "favorite" and not only_fav and not rate_limited_aborted and matched_items:
+            newest_created = max(str(m.get("created_at") or "") for m in matched_items)
+            if newest_created and newest_created > str(fav_checkpoints.get(fav_cp_scope) or ""):
+                fav_checkpoints[fav_cp_scope] = newest_created
+                self.save_data("fav_checkpoints", fav_checkpoints)
+                logger.info(f"[MTeamFetcher] 已更新收藏时间断点 -> {newest_created}")
+
         summary = {
             "time": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
             "trigger": trigger,
@@ -1196,6 +1246,10 @@ class MTeamTorrentFetcher(_PluginBase):
                         _col("VTextField", {"model": "auto_topup_minutes", "label": "自动补位检查间隔（分钟，0关闭）", "type": "number", "placeholder": "5", "hint": "开启插件且未填 Cron 时，每 N 分钟自动检查缺额补位", "persistentHint": True}, md=6),
                     ),
                     _row(
+                        _col("VSwitch", {"model": "auto_fav_enabled", "label": "开启定时增量收藏（跳过已跑时段）"}, md=4),
+                        _col("VTextField", {"model": "auto_fav_cron", "label": "定时收藏 Cron", "placeholder": "0 */2 * * *", "hint": "按上方分类/关键词/时段自动收藏新种，跳过上次已跑时间段", "persistentHint": True}, md=8),
+                    ),
+                    _row(
                         _col("VSwitch", {"model": "only_fav", "label": "仅抓取馒头已收藏种子（忽略关键词/时间等限制）"}, md=4),
                         _col("VSwitch", {"model": "unfav_after_push", "label": "推送下载后取消馒头收藏"}, md=4),
                         _col("VSwitch", {"model": "only_free", "label": "仅限免费/2x免费种子"}, md=4),
@@ -1254,6 +1308,8 @@ class MTeamTorrentFetcher(_PluginBase):
             "batch_cooldown": 90,
             "qb_max_downloading": 0,
             "auto_topup_minutes": 5,
+            "auto_fav_enabled": False,
+            "auto_fav_cron": "0 */2 * * *",
             "only_fav": False,
             "unfav_after_push": False,
             "only_free": False,

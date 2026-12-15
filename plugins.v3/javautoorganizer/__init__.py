@@ -104,7 +104,7 @@ class JavAutoOrganizer(_PluginBase):
     plugin_name = "番号刮削与整理"
     plugin_desc = "自动识别、多源刮削、本地/115 整理入库。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavAutoOrganizerV3.png"
-    plugin_version = "3.1.13"
+    plugin_version = "3.1.14"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "javautoorganizer_"
@@ -2907,6 +2907,11 @@ class JavAutoOrganizer(_PluginBase):
             preserve_suffix = bool(self._config.get("preserve_suffix", False))
             clean_empty = bool(self._config.get("cloud115_clean_empty", True))
             clean_junk = bool(self._config.get("cloud115_clean_junk", True))
+            try:
+                min_year_115 = int(str(self._config.get("cloud115_min_year") or "").strip() or 0)
+            except Exception:
+                min_year_115 = 0
+            del_old_year_115 = bool(self._config.get("cloud115_delete_before_year", False))
             deleted_parent_ids: set[str] = set()
 
             def _iter_prepared_candidates():
@@ -2969,6 +2974,40 @@ class JavAutoOrganizer(_PluginBase):
                         continue
                     if self._watcher.is_processed(fkey):
                         continue
+
+                    if min_year_115 > 0:
+                        m_yr = None
+                        for raw_yr in (getattr(meta, "year", ""), getattr(meta, "release_date", "")):
+                            ym = re.search(r"(19\d{2}|20\d{2})", str(raw_yr or ""))
+                            if ym:
+                                m_yr = int(ym.group(1))
+                                break
+                        if m_yr is not None and m_yr < min_year_115:
+                            if del_old_year_115:
+                                with _U115_LOCK:
+                                    try:
+                                        if u115_oper.delete(video_item):
+                                            summary["deleted_old_year"] = summary.get("deleted_old_year", 0) + 1
+                                            logger.info(
+                                                f"[JavOrganizer] 已删除早于 {min_year_115} 年的 115 视频 ({m_yr}, {parsed.number}): {video_item.path}"
+                                            )
+                                            for sub_item in sibling_subs:
+                                                try:
+                                                    u115_oper.delete(sub_item)
+                                                except Exception:
+                                                    pass
+                                            if parent_dir_item and clean_empty:
+                                                rem = storagechain.list_files(parent_dir_item, recursion=False) or []
+                                                if is_cleanable_watch_subfolder(parent_dir_item.name, rem, clean_junk=clean_junk):
+                                                    if u115_oper.delete(parent_dir_item):
+                                                        deleted_parent_ids.add(str(getattr(parent_dir_item, "fileid", "") or parent_dir_item.path))
+                                                        logger.info(f"[JavOrganizer] 已清理早于设定年份视频的来源目录: {parent_dir_item.path}")
+                                    except Exception as ye:
+                                        logger.warning(f"[JavOrganizer] 删除早于设定年份 115 视频失败 ({video_item.path}): {ye}")
+                            else:
+                                logger.info(f"[JavOrganizer] 115 监控跳过早于 {min_year_115} 年的影片 ({m_yr}, {parsed.number}): {video_item.path}")
+                                self._watcher.mark_processed(fkey, video_item.path, "", "skipped_old_year")
+                            continue
 
                     folder_abs, file_abs, _ = build_target_paths(
                         parsed=parsed,
@@ -7743,6 +7782,17 @@ class JavAutoOrganizer(_PluginBase):
             _row(
                 _field(
                     "VTextField",
+                    "cloud115_min_year",
+                    "最早整理年份（可选）",
+                    md=6,
+                    type="number",
+                    placeholder="例如 2018（早于该年份不整理，留空不限制）",
+                ),
+                _switch("cloud115_delete_before_year", "删除早于设定年份的视频", md=6),
+            ),
+            _row(
+                _field(
+                    "VTextField",
                     "cloud115_cookie",
                     "115 Cookie（可选）",
                     md=12,
@@ -8727,6 +8777,8 @@ class JavAutoOrganizer(_PluginBase):
             "cloud115_delete_undersized": False,
             "cloud115_require_keywords": "",
             "cloud115_delete_unmatched_kw": False,
+            "cloud115_min_year": "",
+            "cloud115_delete_before_year": False,
             "cloud115_upload_delay": 0.5,
             "cloud115_clean_empty": True,
             "cloud115_clean_junk": True,

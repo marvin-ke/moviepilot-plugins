@@ -26,7 +26,7 @@ class MTeamTorrentFetcher(_PluginBase):
     plugin_name = "馒头按时间抓种"
     plugin_desc = "按关键词、分类与发布时间范围搜索 M-Team 种子，支持直接推送下载器或保存 .torrent 到本地目录。"
     plugin_icon = "mdi-cloud-download-outline"
-    plugin_version = "3.0.1"
+    plugin_version = "3.0.2"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "mteamtorrentfetcher_"
@@ -489,19 +489,29 @@ class MTeamTorrentFetcher(_PluginBase):
         is_paused = bool(self._config.get("is_paused", False))
         notify = bool(self._config.get("notify", True))
 
-        exclude_kws = [
-            x.strip().lower()
-            for x in re.split(r"[,，\n]+", str(self._config.get("exclude_keywords") or ""))
-            if x.strip()
-        ]
-        try:
-            min_gb = float(self._config.get("min_size_gb") or 0)
-        except Exception:
+        if only_fav:
+            # 仅抓取馒头已收藏种子时，忽略关键词、时间范围、排除词、体积与免费限制，直接抓取全部收藏
+            keywords = [""]
+            start_dt = None
+            end_dt = None
+            only_free = False
+            exclude_kws = []
             min_gb = 0.0
-        try:
-            max_gb = float(self._config.get("max_size_gb") or 0)
-        except Exception:
             max_gb = 0.0
+        else:
+            exclude_kws = [
+                x.strip().lower()
+                for x in re.split(r"[,，\n]+", str(self._config.get("exclude_keywords") or ""))
+                if x.strip()
+            ]
+            try:
+                min_gb = float(self._config.get("min_size_gb") or 0)
+            except Exception:
+                min_gb = 0.0
+            try:
+                max_gb = float(self._config.get("max_size_gb") or 0)
+            except Exception:
+                max_gb = 0.0
         try:
             max_pages = max(1, min(100, int(self._config.get("max_pages") or 20)))
         except Exception:
@@ -1051,7 +1061,7 @@ class MTeamTorrentFetcher(_PluginBase):
                         _col("VTextField", {"model": "batch_cooldown", "label": "分批冷却时长（秒）", "type": "number", "placeholder": "90", "hint": "每批结束后暂停冷却秒数", "persistentHint": True}, md=4),
                     ),
                     _row(
-                        _col("VSwitch", {"model": "only_fav", "label": "仅抓取馒头已收藏种子"}, md=4),
+                        _col("VSwitch", {"model": "only_fav", "label": "仅抓取馒头已收藏种子（忽略关键词/时间等限制）"}, md=4),
                         _col("VSwitch", {"model": "unfav_after_push", "label": "推送下载后取消馒头收藏"}, md=4),
                         _col("VSwitch", {"model": "only_free", "label": "仅限免费/2x免费种子"}, md=4),
                     ),

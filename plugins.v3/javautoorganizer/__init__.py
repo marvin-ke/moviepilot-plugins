@@ -84,15 +84,19 @@ if not isinstance(_RT, dict):
         "scan_local": threading.Lock(),
         "ck_alert_ts": 0.0,
         "manual_stop": threading.Event(),
+        "cloud115_stop": threading.Event(),
     }
     setattr(sys, "_javorganizer_runtime_locks", _RT)
 if "manual_stop" not in _RT:
     _RT["manual_stop"] = threading.Event()
+if "cloud115_stop" not in _RT:
+    _RT["cloud115_stop"] = threading.Event()
 _POST_LOCK = _RT["post"]
 _U115_LOCK = _RT["u115"]
 _GLOBAL_SCAN_LOCK = _RT["scan_115"]
 _GLOBAL_LOCAL_SCAN_LOCK = _RT["scan_local"]
 _MANUAL_STOP_EVENT: threading.Event = _RT["manual_stop"]
+_CLOUD115_STOP_EVENT: threading.Event = _RT["cloud115_stop"]
 _U115_DIR_CACHE: Tuple[float, List[str]] = (0.0, [])
 
 
@@ -100,7 +104,7 @@ class JavAutoOrganizer(_PluginBase):
     plugin_name = "番号刮削与整理"
     plugin_desc = "自动识别、多源刮削、本地/115 整理入库。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavAutoOrganizerV3.png"
-    plugin_version = "3.1.3"
+    plugin_version = "3.1.4"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "javautoorganizer_"
@@ -306,6 +310,19 @@ class JavAutoOrganizer(_PluginBase):
                 self._config = cfg
                 self.update_config(cfg)
                 threading.Thread(target=self.run_local_watch, daemon=True).start()
+            if bool(cfg.get("cloud115_stop_now", False)):
+                cfg["cloud115_stop_now"] = False
+                cfg["cloud115_run_once"] = False
+                self._config = cfg
+                self.update_config(cfg)
+                _CLOUD115_STOP_EVENT.set()
+                logger.info("[JavOrganizer] 已发送停止信号：停止当前 115 转存任务")
+            elif bool(cfg.get("cloud115_run_once", False)):
+                cfg["cloud115_run_once"] = False
+                self._config = cfg
+                self.update_config(cfg)
+                logger.info("[JavOrganizer] 已触发保存后立即扫描 115 转存目录")
+                threading.Thread(target=self.run_cloud115_watch, kwargs={"force": True}, daemon=True).start()
             if bool(cfg.get("mteam_run_once", False)):
                 cfg["mteam_run_once"] = False
                 self._config = cfg
@@ -2756,6 +2773,7 @@ class JavAutoOrganizer(_PluginBase):
         scan_lock = getattr(self, "_scan_lock", _GLOBAL_SCAN_LOCK)
         if not scan_lock.acquire(blocking=False):
             return {"skipped": True, "reason": "already_running"}
+        _CLOUD115_STOP_EVENT.clear()
 
         summary: Dict[str, Any] = {"scanned": 0, "processed": 0, "errors": 0, "life_events": 0, "items": [], "cleaned_dirs": []}
         try:
@@ -2806,18 +2824,24 @@ class JavAutoOrganizer(_PluginBase):
             def _iter_prepared_candidates():
                 if len(candidates) <= 1:
                     for c in candidates:
+                        if _CLOUD115_STOP_EVENT.is_set() or not self._enabled:
+                            return
                         yield c, self._prepare_cloud115_candidate(*c)
                     return
                 with ThreadPoolExecutor(max_workers=3, thread_name_prefix="javorg_pre") as pool:
                     pending = deque()
                     it = iter(candidates)
                     while len(pending) < 4:
+                        if _CLOUD115_STOP_EVENT.is_set() or not self._enabled:
+                            return
                         try:
                             c = next(it)
                             pending.append((c, pool.submit(self._prepare_cloud115_candidate, *c)))
                         except StopIteration:
                             break
                     while pending:
+                        if _CLOUD115_STOP_EVENT.is_set() or not self._enabled:
+                            return
                         c, fut = pending.popleft()
                         try:
                             nx = next(it)
@@ -2831,6 +2855,10 @@ class JavAutoOrganizer(_PluginBase):
                         yield c, prep
 
             for (video_item, sibling_subs, parent_dir_item), (parsed, meta, pre_tmp, pre_sub_res) in _iter_prepared_candidates():
+                if _CLOUD115_STOP_EVENT.is_set() or not self._enabled:
+                    logger.info("[JavOrganizer] 115 转存任务已按用户请求停止")
+                    summary["stopped"] = True
+                    break
                 try:
                     fkey = f"u115:{video_item.fileid or video_item.path}"
                     if not parsed:
@@ -7556,6 +7584,10 @@ class JavAutoOrganizer(_PluginBase):
                 _field("VCombobox", "cloud115_watch_dirs", "115 转存监控目录", md=5, items=dir_options, placeholder="/云下载（多个用逗号分隔）"),
                 _field("VTextField", "cloud115_exclude_dirs", "监控排除子目录", md=4, placeholder="remux,4k特效remux,纪录片,种子文件"),
                 _switch("cloud115_clean_junk", "清理广告垃圾文件", md=3),
+            ),
+            _row(
+                _switch("cloud115_run_once", "保存后立即扫描一次", md=4),
+                _switch("cloud115_stop_now", "停止当前 115 转存任务", md=4),
             ),
             _row(
                 _field(

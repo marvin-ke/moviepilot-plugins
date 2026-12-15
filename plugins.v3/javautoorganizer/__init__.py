@@ -100,7 +100,7 @@ class JavAutoOrganizer(_PluginBase):
     plugin_name = "番号刮削与整理"
     plugin_desc = "自动识别、多源刮削、本地/115 整理入库。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavAutoOrganizerV3.png"
-    plugin_version = "3.1.1"
+    plugin_version = "3.1.2"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "javautoorganizer_"
@@ -7021,31 +7021,12 @@ class JavAutoOrganizer(_PluginBase):
     # ------------------------------------------------------------------
     # Dynamic 115 directory options for UI form
     # ------------------------------------------------------------------
-    def _fetch_u115_dir_options(self) -> List[str]:
+    def _refresh_u115_dir_cache_bg(self, cloud_name: str) -> None:
         global _U115_DIR_CACHE
-        cloud_name = str(self._cloud_storage_name() or "u115").strip()
-        now = time.time()
-        if isinstance(_U115_DIR_CACHE, dict):
-            entry = _U115_DIR_CACHE.get(cloud_name)
-            if entry and (now - entry[0]) < 120 and entry[1]:
-                return list(entry[1])
-
-        fallback_opts = [
-            "/云下载",
-            "/媒体库/小姐姐/岛国AV/有码",
-            "/媒体库/小姐姐/岛国AV/有码中字",
-            "/媒体库/小姐姐/岛国AV/无码",
-            "/媒体库/小姐姐/岛国AV/无码破解",
-            "/媒体库/小姐姐/岛国AV/无码流出",
-            "/媒体库/小姐姐/国产传媒",
-            "/媒体库/小姐姐",
-        ]
-        real_opts: List[str] = []
         if not _U115_LOCK.acquire(blocking=False):
-            if isinstance(_U115_DIR_CACHE, dict) and _U115_DIR_CACHE.get(cloud_name):
-                return list(_U115_DIR_CACHE[cloud_name][1])
-            return fallback_opts
+            return
         try:
+            real_opts: List[str] = []
             sc = StorageChain()
             root_item = sc.get_item(FileItem(storage=cloud_name, path="/")) or FileItem(
                 storage=cloud_name, path="/", type="dir"
@@ -7082,9 +7063,59 @@ class JavAutoOrganizer(_PluginBase):
         finally:
             _U115_LOCK.release()
 
-        if real_opts:
-            return real_opts
-        return fallback_opts
+    def _fetch_u115_dir_options(self) -> List[str]:
+        global _U115_DIR_CACHE
+        cloud_name = str(self._cloud_storage_name() or "u115").strip()
+        now = time.time()
+        cached_opts: List[str] = []
+        cache_fresh = False
+        if isinstance(_U115_DIR_CACHE, dict):
+            entry = _U115_DIR_CACHE.get(cloud_name)
+            if entry and entry[1]:
+                cached_opts = list(entry[1])
+                cache_fresh = (now - entry[0]) < 1800
+
+        if not cache_fresh and not _U115_LOCK.locked():
+            threading.Thread(
+                target=self._refresh_u115_dir_cache_bg,
+                args=(cloud_name,),
+                name="JavOrg-DirPrewarm",
+                daemon=True,
+            ).start()
+
+        if cached_opts:
+            return cached_opts
+
+        fallback_opts = [
+            "/云下载",
+            "/媒体库/小姐姐/岛国AV/有码",
+            "/媒体库/小姐姐/岛国AV/有码中字",
+            "/媒体库/小姐姐/岛国AV/无码",
+            "/媒体库/小姐姐/岛国AV/无码破解",
+            "/媒体库/小姐姐/岛国AV/无码流出",
+            "/媒体库/小姐姐/国产传媒",
+            "/媒体库/小姐姐",
+        ]
+        # 优先合并当前已配置目录，确保打开设置页零网络阻塞秒开；完整目录树由目录选择器按需加载
+        merged: List[str] = []
+        for raw in (
+            list(getattr(self, "_u115_watch_dirs", []) or [])
+            + [
+                getattr(self, "_u115_target_dir", ""),
+                getattr(self, "_u115_sub_target_dir", ""),
+                getattr(self, "_u115_uncensored_target_dir", ""),
+                getattr(self, "_u115_cracked_target_dir", ""),
+                getattr(self, "_u115_leak_target_dir", ""),
+                getattr(self, "_u115_domestic_target_dir", ""),
+                getattr(self, "_u115_ltx_target_dir", ""),
+                getattr(self, "_u115_offline_save_path", ""),
+            ]
+            + fallback_opts
+        ):
+            p = str(raw or "").strip()
+            if p and p not in merged:
+                merged.append(p)
+        return merged
 
     # ------------------------------------------------------------------
     # Vue Federation / Vuetify UI Form & Detail Page

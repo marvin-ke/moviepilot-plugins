@@ -651,6 +651,26 @@ def api_115_ls(cid: int = 0):
         return {"ok": False, "message": str(e), "items": []}
 
 
+@app.get("/api/local/ls")
+def api_local_ls(path: str = "/local"):
+    target = Path(path or "/local")
+    if not target.exists() or not target.is_dir():
+        return {"ok": False, "message": f"目录不存在: {target}", "items": []}
+    items = []
+    try:
+        for entry in sorted(target.iterdir(), key=lambda p: (not p.is_dir(), p.name.lower())):
+            if entry.name.startswith(".") or entry.name == "@eaDir":
+                continue
+            try:
+                sz = "-" if entry.is_dir() else format_size(entry.stat().st_size)
+            except Exception:
+                sz = "-"
+            items.append({"name": entry.name, "is_dir": entry.is_dir(), "path": str(entry), "size_str": sz})
+        return {"ok": True, "path": str(target), "items": items[:500]}
+    except Exception as e:
+        return {"ok": False, "message": str(e), "items": []}
+
+
 @app.get("/api/status")
 def api_status():
     return {
@@ -693,19 +713,26 @@ def index():
 <meta name="viewport" content="width=device-width,initial-scale=1" />
 <title>115同步助手 - 飞牛NAS</title>
 <style>
-  :root { --bg:#0b1120; --card:#111a2e; --border:#1f2d4d; --text:#e2e8f0; --muted:#94a3b8; --accent:#38bdf8; --ok:#22c55e; --warn:#f59e0b; --err:#ef4444; }
-  *{box-sizing:border-box} body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;padding:20px}
-  .wrap{max-width:1120px;margin:0 auto}
-  .header{display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;flex-wrap:wrap;gap:12px}
-  .title{font-size:22px;font-weight:700;display:flex;align-items:center;gap:10px}
+  :root{--bg:#0d1117;--sidebar:#111622;--card:#151c2c;--border:#222c42;--text:#e2e8f0;--muted:#8b9bb4;--accent:#38bdf8;--accent-bg:rgba(56,189,248,.12);--ok:#22c55e;--warn:#f59e0b;--err:#ef4444}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;display:flex;min-height:100vh}
+  .sidebar{width:230px;background:var(--sidebar);border-right:1px solid var(--border);display:flex;flex-direction:column;flex-shrink:0;padding:16px 10px}
+  .brand{display:flex;align-items:center;gap:10px;padding:6px 10px 18px;font-size:16px;font-weight:700}
+  .nav-group{font-size:11px;color:var(--muted);padding:12px 12px 6px;letter-spacing:.5px}
+  .nav-item{display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:8px;cursor:pointer;font-size:13.5px;color:#cbd5e1;margin-bottom:2px;transition:.15s}
+  .nav-item:hover{background:#192236}
+  .nav-item.active{background:var(--accent-bg);color:var(--accent);font-weight:600}
+  .main{flex:1;min-width:0;display:flex;flex-direction:column}
+  .topbar{height:56px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;padding:0 24px;background:var(--sidebar)}
+  .content{padding:22px 24px;max-width:1100px;width:100%}
   .badge{font-size:12px;padding:3px 10px;border-radius:999px;background:#172542;color:var(--accent);border:1px solid var(--border)}
-  .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-bottom:16px}
-  .stat{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:14px}
-  .stat .k{font-size:12px;color:var(--muted)} .stat .v{font-size:19px;font-weight:700;margin-top:4px}
+  .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:14px;margin-bottom:18px}
+  .stat{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:15px}
+  .stat .k{font-size:12px;color:var(--muted)} .stat .v{font-size:20px;font-weight:700;margin-top:6px}
   .card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:18px;margin-bottom:16px}
-  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px}
   label{display:block;font-size:12px;color:var(--muted);margin-bottom:6px}
-  input,select,textarea{width:100%;background:#0a1020;border:1px solid var(--border);color:var(--text);border-radius:8px;padding:9px 11px;font-size:13px;outline:none}
+  input,select,textarea{width:100%;background:#0b101b;border:1px solid var(--border);color:var(--text);border-radius:8px;padding:9px 11px;font-size:13px;outline:none}
   input:focus,select:focus,textarea:focus{border-color:var(--accent)}
   .checks{display:flex;flex-wrap:wrap;gap:18px;margin-top:14px}
   .chk{display:flex;align-items:center;gap:7px;font-size:13px;cursor:pointer}
@@ -716,90 +743,177 @@ def index():
   .btn-ok{background:var(--ok);color:#052010}
   .btn-err{background:var(--err);color:#fff}
   .btn-ghost{background:#1b2844;color:var(--text)}
-  .logs{background:#070b15;border:1px solid var(--border);border-radius:8px;padding:12px;font-family:ui-monospace,monospace;font-size:12px;max-height:220px;overflow:auto;white-space:pre-wrap;line-height:1.5;color:#cbd5e1}
+  .logs{background:#080c16;border:1px solid var(--border);border-radius:8px;padding:12px;font-family:ui-monospace,monospace;font-size:12px;height:420px;overflow:auto;white-space:pre-wrap;line-height:1.55;color:#cbd5e1}
   table{width:100%;border-collapse:collapse;font-size:13px}
-  th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--border)}
+  th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--border)}
   th{color:var(--muted);font-weight:600}
-  .dir-row{cursor:pointer} .dir-row:hover{background:#16223b}
+  .dir-row{cursor:pointer} .dir-row:hover{background:#19233a}
+  .tab{display:none} .tab.active{display:block}
+  @media(max-width:760px){body{flex-direction:column}.sidebar{width:100%;flex-direction:row;overflow-x:auto;border-right:none;border-bottom:1px solid var(--border);padding:8px}.brand,.nav-group{display:none}.nav-item{white-space:nowrap}}
 </style>
 </head>
 <body>
-<div class="wrap">
-  <div class="header">
-    <div class="title">☁️ 115同步助手 <span class="badge" id="runBadge">空闲</span> <span class="badge" id="authBadge">未登录 115</span></div>
-    <div id="toast" style="font-size:13px;color:var(--accent)"></div>
-  </div>
+  <aside class="sidebar">
+    <div class="brand">☁️ 115同步助手</div>
+    <div class="nav-group">概览</div>
+    <div class="nav-item active" onclick="switchTab('dashboard',this)">🧭 仪表盘</div>
+    <div class="nav-group">浏览</div>
+    <div class="nav-item" onclick="switchTab('files115',this);loadDir(0,'/')">📁 115 文件</div>
+    <div class="nav-item" onclick="switchTab('filesLocal',this);loadLocal('/local')">💾 本地目录</div>
+    <div class="nav-group">管理</div>
+    <div class="nav-item" onclick="switchTab('cloud',this)">☁️ 云存储登录</div>
+    <div class="nav-item" onclick="switchTab('tasks',this)">📋 同步任务</div>
+    <div class="nav-item" onclick="switchTab('settings',this)">🛡️ 策略与通知</div>
+    <div class="nav-group">系统</div>
+    <div class="nav-item" onclick="switchTab('logs',this)">📄 运行日志</div>
+  </aside>
 
-  <div class="card">
-    <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px">
-      <div>
-        <div style="font-weight:700;margin-bottom:4px">115 网盘账号登录（无需 CD2）</div>
-        <div style="font-size:12px;color:var(--muted)" id="authInfo">请点击扫码登录或粘贴 Cookie</div>
+  <div class="main">
+    <div class="topbar">
+      <div style="display:flex;align-items:center;gap:10px">
+        <span style="font-weight:600" id="pageTitle">仪表盘</span>
+        <span class="badge" id="runBadge">空闲</span>
+        <span class="badge" id="authBadge">未登录 115</span>
       </div>
-      <div class="btns" style="margin-top:0">
-        <select id="qr_app" style="width:auto"><option value="web">Web 端</option><option value="android">Android 端</option><option value="tv">TV 端</option></select>
-        <button class="btn-primary" onclick="startQr()">115 扫码登录</button>
-        <button class="btn-ghost" onclick="logout115()">退出登录</button>
+      <div id="toast" style="font-size:13px;color:var(--accent)"></div>
+    </div>
+
+    <div class="content">
+      <!-- 仪表盘 -->
+      <div id="tab-dashboard" class="tab active">
+        <div class="stats">
+          <div class="stat"><div class="k">运行状态</div><div class="v" id="stStatus">空闲</div></div>
+          <div class="stat"><div class="k">本次已同步</div><div class="v" id="stSynced">0 个</div></div>
+          <div class="stat"><div class="k">跳过已存在</div><div class="v" id="stSkipped">0 个</div></div>
+          <div class="stat"><div class="k">失败数</div><div class="v" id="stFailed">0 个</div></div>
+        </div>
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
+            <div><b style="font-size:15px">快捷操作</b><div style="font-size:12px;color:var(--muted);margin-top:4px" id="lastRunInfo">等待首次同步</div></div>
+            <div class="btns" style="margin-top:0">
+              <button class="btn-ok" onclick="runNow()">▶ 立即同步</button>
+              <button class="btn-err" onclick="stopNow()">⏹ 停止任务</button>
+              <button class="btn-ghost" onclick="refresh()">↻ 刷新</button>
+            </div>
+          </div>
+        </div>
+        <div class="card">
+          <label>最近同步明细</label>
+          <table><thead><tr><th>时间</th><th>文件</th><th>大小</th><th>方向</th><th>状态</th></tr></thead><tbody id="recs"></tbody></table>
+        </div>
+      </div>
+
+      <!-- 115 文件浏览 -->
+      <div id="tab-files115" class="tab">
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
+            <div><b>115 网盘路径</b>：<span id="curPath" style="color:var(--accent)">/</span></div>
+            <div class="btns" style="margin-top:0">
+              <button class="btn-ghost" onclick="goUp()">⬆ 返回上一级</button>
+              <button class="btn-ghost" onclick="loadDir(0,'/')">🏠 根目录</button>
+            </div>
+          </div>
+          <table><thead><tr><th>名称</th><th>大小</th></tr></thead><tbody id="dirList"></tbody></table>
+        </div>
+      </div>
+
+      <!-- 本地目录浏览 -->
+      <div id="tab-filesLocal" class="tab">
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
+            <div><b>本地路径</b>：<span id="localPath" style="color:var(--accent)">/local</span></div>
+            <button class="btn-ghost" onclick="goUpLocal()">⬆ 返回上一级</button>
+          </div>
+          <table><thead><tr><th>名称</th><th>大小</th></tr></thead><tbody id="localList"></tbody></table>
+        </div>
+      </div>
+
+      <!-- 云存储登录 -->
+      <div id="tab-cloud" class="tab">
+        <div class="card">
+          <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px">
+            <div>
+              <div style="font-weight:700;font-size:15px;margin-bottom:4px">115 网盘账号管理（内置直连，无需 CD2）</div>
+              <div style="font-size:12px;color:var(--muted)" id="authInfo">请点击扫码登录或粘贴 Cookie</div>
+            </div>
+            <div class="btns" style="margin-top:0">
+              <select id="qr_app" style="width:auto"><option value="web">Web 端</option><option value="android">Android 端</option><option value="tv">TV 端</option></select>
+              <button class="btn-primary" onclick="startQr()">115 扫码登录</button>
+              <button class="btn-ghost" onclick="logout115()">退出登录</button>
+            </div>
+          </div>
+          <div id="qrBox" style="display:none;margin-top:16px;align-items:center;gap:16px">
+            <img id="qrImg" style="width:170px;height:170px;border-radius:10px;background:#fff;padding:6px" />
+            <div style="font-size:13px;color:var(--accent)" id="qrMsg">请使用手机 115 App 扫码...</div>
+          </div>
+          <div style="display:flex;gap:10px;margin-top:14px">
+            <input id="cookie_input" placeholder="或直接粘贴 115 Cookie (UID=...; CID=...; SEID=...)" />
+            <button class="btn-ghost" style="white-space:nowrap" onclick="saveCookie()">Cookie 登录</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 同步任务 -->
+      <div id="tab-tasks" class="tab">
+        <div class="card">
+          <div class="grid">
+            <div><label>同步方向</label><select id="sync_direction"><option value="upload">本地目录 → 115 网盘（秒传/OSS直传）</option><option value="download">115 网盘 → 本地目录（高速直链）</option></select></div>
+            <div><label>定时 Cron（留空仅手动）</label><input id="cron" placeholder="例如：0 */1 * * *" /></div>
+            <div><label>仅同步扩展名（逗号分隔，留空全部）</label><input id="include_exts" placeholder="mp4,mkv,srt,nfo" /></div>
+            <div><label>排除关键词（逗号分隔）</label><input id="exclude_keywords" placeholder="sample,预告" /></div>
+          </div>
+          <div style="margin-top:14px"><label>同步目录映射（一行一条：本地目录 => 115目录）</label><textarea id="sync_pairs" rows="5" placeholder="/local/downloads/LTX => /LTX"></textarea></div>
+          <div class="btns">
+            <button class="btn-primary" onclick="saveCfg()">💾 保存配置</button>
+            <button class="btn-ok" onclick="runNow()">▶ 立即同步</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 策略与通知 -->
+      <div id="tab-settings" class="tab">
+        <div class="card">
+          <div class="grid">
+            <div><label>文件间隔（秒）</label><input id="file_delay" type="number" step="0.1" /></div>
+            <div><label>TG Bot Token（可选）</label><input id="tg_bot_token" placeholder="留空不发 TG" /></div>
+            <div><label>TG Chat ID（可选）</label><input id="tg_chat_id" placeholder="你的 Telegram ID" /></div>
+          </div>
+          <div class="checks">
+            <label class="chk"><input type="checkbox" id="enabled" />启用定时任务</label>
+            <label class="chk"><input type="checkbox" id="skip_existing" />跳过已存在且大小一致</label>
+            <label class="chk"><input type="checkbox" id="dry_run" />试运行（仅比对不传输）</label>
+            <label class="chk"><input type="checkbox" id="delete_source" />上传后删本地源文件</label>
+            <label class="chk"><input type="checkbox" id="notify_tg" />完成后发 TG 通知</label>
+          </div>
+          <div class="btns"><button class="btn-primary" onclick="saveCfg()">💾 保存设置</button></div>
+        </div>
+      </div>
+
+      <!-- 运行日志 -->
+      <div id="tab-logs" class="tab">
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+            <b>实时运行日志（每 3 秒自动刷新）</b>
+            <button class="btn-ghost" onclick="refresh()">↻ 立即刷新</button>
+          </div>
+          <div class="logs" id="logs">加载中...</div>
+        </div>
       </div>
     </div>
-    <div id="qrBox" style="display:none;margin-top:14px;align-items:center;gap:16px">
-      <img id="qrImg" style="width:160px;height:160px;border-radius:10px;background:#fff;padding:6px" />
-      <div style="font-size:13px;color:var(--accent)" id="qrMsg">请使用手机 115 App 扫码...</div>
-    </div>
-    <div style="display:flex;gap:10px;margin-top:12px">
-      <input id="cookie_input" placeholder="或直接粘贴 115 Cookie (UID=...; CID=...; SEID=...)" />
-      <button class="btn-ghost" style="white-space:nowrap" onclick="saveCookie()">Cookie 登录</button>
-    </div>
   </div>
 
-  <div class="stats">
-    <div class="stat"><div class="k">运行状态</div><div class="v" id="stStatus">空闲</div></div>
-    <div class="stat"><div class="k">本次已同步</div><div class="v" id="stSynced">0 个</div></div>
-    <div class="stat"><div class="k">跳过已存在</div><div class="v" id="stSkipped">0 个</div></div>
-    <div class="stat"><div class="k">失败数</div><div class="v" id="stFailed">0 个</div></div>
-  </div>
-
-  <div class="card">
-    <div class="grid">
-      <div><label>同步方向</label><select id="sync_direction"><option value="upload">本地目录 → 115 网盘（秒传/OSS直传）</option><option value="download">115 网盘 → 本地目录（高速直链）</option></select></div>
-      <div><label>定时 Cron（留空仅手动）</label><input id="cron" placeholder="例如：0 */1 * * *" /></div>
-      <div><label>仅同步扩展名（逗号分隔，留空全部）</label><input id="include_exts" placeholder="mp4,mkv,srt,nfo" /></div>
-      <div><label>排除关键词（逗号分隔）</label><input id="exclude_keywords" placeholder="sample,预告" /></div>
-      <div><label>文件间隔（秒）</label><input id="file_delay" type="number" step="0.1" /></div>
-      <div><label>TG Bot Token（可选）</label><input id="tg_bot_token" placeholder="留空不发 TG" /></div>
-      <div><label>TG Chat ID（可选）</label><input id="tg_chat_id" placeholder="你的 Telegram ID" /></div>
-    </div>
-    <div style="margin-top:12px"><label>同步目录映射（一行一条：本地目录 => 115目录）</label><textarea id="sync_pairs" rows="3" placeholder="/local/downloads/LTX => /LTX"></textarea></div>
-    <div class="checks">
-      <label class="chk"><input type="checkbox" id="enabled" />启用定时</label>
-      <label class="chk"><input type="checkbox" id="skip_existing" />跳过已存在且大小一致</label>
-      <label class="chk"><input type="checkbox" id="dry_run" />试运行（仅比对不传输）</label>
-      <label class="chk"><input type="checkbox" id="delete_source" />上传后删本地源文件</label>
-      <label class="chk"><input type="checkbox" id="notify_tg" />完成后发 TG 通知</label>
-    </div>
-    <div class="btns">
-      <button class="btn-primary" onclick="saveCfg()">保存配置</button>
-      <button class="btn-ok" onclick="runNow()">立即同步</button>
-      <button class="btn-err" onclick="stopNow()">停止任务</button>
-      <button class="btn-ghost" onclick="loadDir(0,'/')">浏览 115 目录</button>
-    </div>
-  </div>
-
-  <div class="card" id="browserCard" style="display:none">
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
-      <div><b>115 网盘目录浏览</b>：<span id="curPath" style="color:var(--accent)">/</span></div>
-      <button class="btn-ghost" onclick="goUp()">返回上一级</button>
-    </div>
-    <table><thead><tr><th>名称</th><th>大小</th></tr></thead><tbody id="dirList"></tbody></table>
-  </div>
-
-  <div class="card"><label>实时运行日志</label><div class="logs" id="logs">加载中...</div></div>
-  <div class="card"><label>最近同步明细</label><table><thead><tr><th>时间</th><th>文件</th><th>大小</th><th>方向</th><th>状态</th></tr></thead><tbody id="recs"></tbody></table></div>
-</div>
 <script>
 const FIELDS = ["sync_direction","cron","include_exts","exclude_keywords","file_delay","tg_bot_token","tg_chat_id","sync_pairs"];
 const BFIELDS = ["enabled","skip_existing","dry_run","delete_source","notify_tg"];
-let loaded = false, qrTimer = null, navStack = [{cid:0, path:"/"}];
+let loaded = false, qrTimer = null, navStack = [{cid:0, path:"/"}], localCur = "/local";
+const TITLES = {dashboard:"仪表盘",files115:"115 文件浏览",filesLocal:"本地目录浏览",cloud:"云存储登录",tasks:"同步任务",settings:"策略与通知",logs:"运行日志"};
+function switchTab(id, el){
+  document.querySelectorAll(".tab").forEach(t=>t.classList.remove("active"));
+  document.querySelectorAll(".nav-item").forEach(n=>n.classList.remove("active"));
+  document.getElementById("tab-"+id).classList.add("active");
+  if(el) el.classList.add("active");
+  document.getElementById("pageTitle").textContent = TITLES[id] || "115同步助手";
+}
 function showToast(m){ const t=document.getElementById("toast"); t.textContent=m; setTimeout(()=>t.textContent="",3500); }
 async function checkAuth(){
   const r = await fetch("/api/115/info"); const d = await r.json();
@@ -831,7 +945,6 @@ async function saveCookie(){
 }
 async function logout115(){ await fetch("/api/115/logout",{method:"POST"}); checkAuth(); showToast("已退出 115 登录"); }
 async function loadDir(cid, path){
-  document.getElementById("browserCard").style.display="block";
   document.getElementById("curPath").textContent=path;
   if(navStack[navStack.length-1].cid !== cid) navStack.push({cid, path});
   const r = await fetch("/api/115/ls?cid="+cid); const d = await r.json();
@@ -844,6 +957,22 @@ async function loadDir(cid, path){
   }).join("");
 }
 function goUp(){ if(navStack.length>1){ navStack.pop(); const p=navStack[navStack.length-1]; loadDir(p.cid, p.path); } }
+async function loadLocal(path){
+  localCur = path || "/local";
+  document.getElementById("localPath").textContent = localCur;
+  const r = await fetch("/api/local/ls?path="+encodeURIComponent(localCur)); const d = await r.json();
+  if(!d.ok){ showToast(d.message); return; }
+  document.getElementById("localList").innerHTML = (d.items||[]).map(it=>
+    it.is_dir
+      ? `<tr class="dir-row" onclick="loadLocal('${it.path.replace(/'/g,"\\\\'")}')"><td>📁 ${it.name}</td><td>-</td></tr>`
+      : `<tr><td>📄 ${it.name}</td><td>${it.size_str}</td></tr>`
+  ).join("");
+}
+function goUpLocal(){
+  if(localCur === "/" || localCur === "/local") return;
+  const idx = localCur.lastIndexOf("/");
+  loadLocal(idx > 0 ? localCur.slice(0, idx) : "/local");
+}
 async function refresh(){
   const r = await fetch("/api/status"); const d = await r.json();
   document.getElementById("runBadge").textContent = d.running ? "同步中..." : "空闲";
@@ -852,6 +981,7 @@ async function refresh(){
   document.getElementById("stSynced").textContent = (s.synced||0) + " 个 (" + (s.size_str||"0 B") + ")";
   document.getElementById("stSkipped").textContent = (s.skipped||0) + " 个";
   document.getElementById("stFailed").textContent = (s.failed||0) + " 个";
+  if(s.time) document.getElementById("lastRunInfo").textContent = "最近同步：" + s.time + " · 方向：" + (s.direction||"-");
   document.getElementById("logs").textContent = (d.logs||[]).join("\\n") || "暂无日志";
   document.getElementById("recs").innerHTML = ((d.state && d.state.records) || []).slice(0,100).map(x=>`<tr><td>${x.time}</td><td>${x.file}</td><td>${x.size}</td><td>${x.dir}</td><td>${x.status}</td></tr>`).join("");
   if(!loaded && d.config){

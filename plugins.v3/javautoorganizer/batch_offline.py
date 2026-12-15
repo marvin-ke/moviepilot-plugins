@@ -512,6 +512,7 @@ class BatchOfflineManager:
         state: Dict[str, Any],
     ) -> None:
         wait_start = time.time()
+        last_drop_ts = wait_start
         last_cnt: Optional[int] = None
         stable_ticks = 0
         hard_cap = max(wait_timeout, 14400)
@@ -524,7 +525,8 @@ class BatchOfflineManager:
             except Exception:
                 organizing = False
             cur_cnt = self._count_watch_items(hdr, cid)
-            elapsed = int(time.time() - wait_start)
+            now = time.time()
+            elapsed = int(now - wait_start)
             if cur_cnt is None:
                 if not organizing and elapsed >= wait_timeout:
                     break
@@ -535,28 +537,28 @@ class BatchOfflineManager:
                 f"[JavOrganizer] 批量离线第 #{batch_no} 批等待入库消化: "
                 f"目录剩余={cur_cnt}, 转存整理={'运行中' if organizing else '空闲'}, 已等={elapsed}s"
             )
-            if organizing:
-                stable_ticks = 0
-                last_cnt = cur_cnt
-                continue
             if cur_cnt <= target_floor:
                 break
+            if last_cnt is not None and cur_cnt < last_cnt:
+                last_drop_ts = now
+                stable_ticks = 0
+            else:
+                stable_ticks += 1
+            last_cnt = cur_cnt
+
+            if organizing:
+                continue
             if elapsed >= wait_timeout:
                 logger.info(f"[JavOrganizer] 第 #{batch_no} 批等待超时 ({elapsed}s) 且转存已空闲，继续下一批")
                 break
-            if last_cnt is not None and cur_cnt >= last_cnt:
-                stable_ticks += 1
-                if stable_ticks == 2:
-                    try:
-                        threading.Thread(target=self.trigger_scan_fn, daemon=True).start()
-                    except Exception:
-                        pass
-                if stable_ticks >= 4 and elapsed >= 240:
-                    logger.info(f"[JavOrganizer] 第 #{batch_no} 批目录数稳定在 {cur_cnt} 且转存已空闲，继续下一批")
-                    break
-            else:
-                stable_ticks = 0
-            last_cnt = cur_cnt
+            if stable_ticks == 2:
+                try:
+                    threading.Thread(target=self.trigger_scan_fn, daemon=True).start()
+                except Exception:
+                    pass
+            if (now - last_drop_ts) >= 240 and stable_ticks >= 4:
+                logger.info(f"[JavOrganizer] 第 #{batch_no} 批目录数稳定在 {cur_cnt} 且转存已空闲，继续下一批")
+                break
 
     def _resolve_target_dir(self, cfg: Dict[str, Any]) -> str:
         raw = cfg.get("batch_offline_target_dir")

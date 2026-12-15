@@ -225,6 +225,7 @@ class BatchOfflineManager:
         get_owned_numbers_fn: Callable[[], Set[str]],
         trigger_scan_fn: Callable[[], Any],
         notify_fn: Optional[Callable[[str, str], None]] = None,
+        is_organizing_fn: Optional[Callable[[], bool]] = None,
     ):
         self.data_dir = Path(data_dir)
         self.data_dir.mkdir(parents=True, exist_ok=True)
@@ -234,6 +235,7 @@ class BatchOfflineManager:
         self.get_owned_numbers_fn = get_owned_numbers_fn
         self.trigger_scan_fn = trigger_scan_fn
         self.notify_fn = notify_fn
+        self.is_organizing_fn = is_organizing_fn
 
     def _load_queue(self) -> Dict[str, Any]:
         if self.queue_path.exists():
@@ -371,11 +373,11 @@ class BatchOfflineManager:
         batch_size: int = 85,
         cooldown: int = 60,
         notify: bool = True,
-        wait_timeout: int = 3600,
+        wait_timeout: int = 7200,
     ) -> Dict[str, Any]:
         batch_size = max(1, min(100, int(batch_size or 85)))
         cooldown = max(10, int(cooldown or 60))
-        wait_timeout = max(120, int(wait_timeout or 3600))
+        wait_timeout = max(120, int(wait_timeout or 7200))
 
         with _BO_RT["lock"]:
             if self.is_running():
@@ -512,17 +514,35 @@ class BatchOfflineManager:
         wait_start = time.time()
         last_cnt: Optional[int] = None
         stable_ticks = 0
-        while (time.time() - wait_start) < wait_timeout:
+        hard_cap = max(wait_timeout, 14400)
+        while (time.time() - wait_start) < hard_cap:
             if _wait_stop(stop_ev, 60):
                 return
+            organizing = False
+            try:
+                organizing = bool(self.is_organizing_fn and self.is_organizing_fn())
+            except Exception:
+                organizing = False
             cur_cnt = self._count_watch_items(hdr, cid)
+            elapsed = int(time.time() - wait_start)
             if cur_cnt is None:
+                if not organizing and elapsed >= wait_timeout:
+                    break
                 continue
             state["watch_items_now"] = cur_cnt
             self._save_state(state)
-            elapsed = int(time.time() - wait_start)
-            logger.info(f"[JavOrganizer] 批量离线第 #{batch_no} 批等待入库消化: 目录剩余={cur_cnt}, 已等={elapsed}s")
+            logger.info(
+                f"[JavOrganizer] 批量离线第 #{batch_no} 批等待入库消化: "
+                f"目录剩余={cur_cnt}, 转存整理={'运行中' if organizing else '空闲'}, 已等={elapsed}s"
+            )
+            if organizing:
+                stable_ticks = 0
+                last_cnt = cur_cnt
+                continue
             if cur_cnt <= target_floor:
+                break
+            if elapsed >= wait_timeout:
+                logger.info(f"[JavOrganizer] 第 #{batch_no} 批等待超时 ({elapsed}s) 且转存已空闲，继续下一批")
                 break
             if last_cnt is not None and cur_cnt >= last_cnt:
                 stable_ticks += 1
@@ -532,7 +552,7 @@ class BatchOfflineManager:
                     except Exception:
                         pass
                 if stable_ticks >= 4 and elapsed >= 240:
-                    logger.info(f"[JavOrganizer] 第 #{batch_no} 批目录数稳定在 {cur_cnt}，继续下一批")
+                    logger.info(f"[JavOrganizer] 第 #{batch_no} 批目录数稳定在 {cur_cnt} 且转存已空闲，继续下一批")
                     break
             else:
                 stable_ticks = 0

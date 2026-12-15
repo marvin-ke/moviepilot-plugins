@@ -104,7 +104,7 @@ class JavAutoOrganizer(_PluginBase):
     plugin_name = "番号刮削与整理"
     plugin_desc = "自动识别、多源刮削、本地/115 整理入库。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavAutoOrganizerV3.png"
-    plugin_version = "3.1.7"
+    plugin_version = "3.1.8"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "javautoorganizer_"
@@ -7078,6 +7078,7 @@ class JavAutoOrganizer(_PluginBase):
             get_owned_numbers_fn=self._collect_owned_numbers_for_batch,
             trigger_scan_fn=lambda: self.run_cloud115_watch(force=True),
             notify_fn=self._send_plugin_notify,
+            is_organizing_fn=lambda: getattr(self, "_scan_lock", _GLOBAL_SCAN_LOCK).locked(),
         )
 
     def api_batch_offline(

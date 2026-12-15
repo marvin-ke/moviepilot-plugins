@@ -26,7 +26,7 @@ class MTeamTorrentFetcher(_PluginBase):
     plugin_name = "馒头按时间抓种"
     plugin_desc = "按关键词、分类与发布时间范围搜索 M-Team 种子，支持直接推送下载器或保存 .torrent 到本地目录。"
     plugin_icon = "mdi-cloud-download-outline"
-    plugin_version = "3.0.3"
+    plugin_version = "3.0.4"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "mteamtorrentfetcher_"
@@ -849,6 +849,7 @@ class MTeamTorrentFetcher(_PluginBase):
             "time": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
             "trigger": trigger,
             "dry_run": dry_run,
+            "push_mode": push_mode,
             "mode": mode,
             "keywords": ", ".join(keywords) if keywords != [""] else "全部",
             "time_range": f"{start_dt or '不限'} ~ {end_dt or '不限'}",
@@ -857,15 +858,16 @@ class MTeamTorrentFetcher(_PluginBase):
             "pushed": pushed_count,
             "skipped": skipped_count,
             "failed": failed_count,
-            "downloader": dl_name or "-",
+            "downloader": "M-Team收藏" if push_mode == "favorite" else (dl_name or "-"),
         }
         self.save_data("last_summary", summary)
         if records:
             self.save_data("last_records", records[:200])
 
+        action_word = "试运行命中" if dry_run else ("新收藏" if push_mode == "favorite" else "新推送")
         logger.info(
             f"[MTeamFetcher] 任务完成 | 扫描={total_scanned} | 符合={len(matched_items)} | "
-            f"{'试运行命中' if dry_run else '新推送'}={pushed_count} | 跳过已推={skipped_count} | 失败={failed_count}"
+            f"{action_word}={pushed_count} | 跳过={skipped_count} | 失败={failed_count}"
         )
 
         if notify and (pushed_count > 0 or failed_count > 0):
@@ -873,9 +875,9 @@ class MTeamTorrentFetcher(_PluginBase):
             text = (
                 f"分类：{mode} | 关键词：{summary['keywords']}\n"
                 f"时间范围：{summary['time_range']}\n"
-                f"目标下载器：{dl_name or '-'}\n"
-                f"符合：{len(matched_items)} | {'命中' if dry_run else '推送'}：{pushed_count} | "
-                f"跳过已推：{skipped_count} | 失败：{failed_count}"
+                f"目标：{summary['downloader']}\n"
+                f"符合：{len(matched_items)} | {action_word}：{pushed_count} | "
+                f"跳过：{skipped_count} | 失败：{failed_count}"
             )
             if rate_limited_aborted:
                 text += "\n⚠️ 触发 M-Team 流控已自动暂停，已推送记录已保存，稍后重跑会从断点继续。"
@@ -1132,22 +1134,75 @@ class MTeamTorrentFetcher(_PluginBase):
         summary = self.get_data("last_summary") or {}
         records = list(self.get_data("last_records") or [])
         history = self.get_data("pushed_history") or {}
+        fav_history = self.get_data("fav_history") or {}
+
+        is_fav_mode = summary.get("push_mode") == "favorite"
+        action_word = "试运行命中" if summary.get("dry_run") else ("新收藏" if is_fav_mode else "新推送")
+        status_badge = "正在运行中..." if self._running else "空闲"
 
         if summary:
             alert_text = (
-                f"最近运行：{summary.get('time', '-')}（{summary.get('trigger', '-')}） | "
+                f"状态：{status_badge} | 最近运行：{summary.get('time', '-')}（{summary.get('trigger', '-')}） | "
                 f"分类：{summary.get('mode', '-')} | 关键词：{summary.get('keywords', '-')} | "
-                f"时间范围：{summary.get('time_range', '-')} | "
-                f"扫描：{summary.get('scanned', 0)} | 符合：{summary.get('matched', 0)} | "
-                f"{'试运行命中' if summary.get('dry_run') else '新推送'}：{summary.get('pushed', 0)} | "
-                f"跳过已推：{summary.get('skipped', 0)} | 失败：{summary.get('failed', 0)} | "
-                f"累计已推送：{len(history)}"
+                f"时间范围：{summary.get('time_range', '-')} | 目标：{summary.get('downloader', '-')}"
             )
         else:
-            alert_text = f"暂未执行过抓种任务（历史已推送记录：{len(history)} 条）。请在设置中配置条件后开启「立即执行一次」并保存。"
+            alert_text = f"状态：{status_badge} | 暂未执行过抓种任务。请在设置中配置条件后开启「立即执行一次」并保存。"
+
+        def _stat_card(title: str, value: str, sub: str, color: str):
+            return {
+                "component": "VCol",
+                "props": {"cols": 6, "md": 3},
+                "content": [
+                    {
+                        "component": "VCard",
+                        "props": {"variant": "tonal", "color": color, "class": "pa-3"},
+                        "content": [
+                            {"component": "div", "props": {"class": "text-caption text-medium-emphasis"}, "text": title},
+                            {"component": "div", "props": {"class": "text-h6 font-weight-bold mt-1"}, "text": value},
+                            {"component": "div", "props": {"class": "text-caption mt-1"}, "text": sub},
+                        ],
+                    }
+                ],
+            }
+
+        stats_row = {
+            "component": "VRow",
+            "props": {"class": "mb-3"},
+            "content": [
+                _stat_card("累计已收藏", f"{len(fav_history)} 个", "M-Team 收藏记录", "amber"),
+                _stat_card("累计已推送/下载", f"{len(history)} 个", "已推下载器或本地", "primary"),
+                _stat_card(
+                    f"最近{action_word}",
+                    f"{summary.get('pushed', 0)} 个" if summary else "0 个",
+                    f"跳过 {summary.get('skipped', 0)} · 失败 {summary.get('failed', 0)}",
+                    "success",
+                ),
+                _stat_card(
+                    "最近扫描 / 符合",
+                    f"{summary.get('scanned', 0)} / {summary.get('matched', 0)}",
+                    f"目标：{summary.get('downloader', '-')}",
+                    "info",
+                ),
+            ],
+        }
+
+        if not records and (fav_history or history):
+            # 无本轮明细时展示历史记录
+            merged_hist = [
+                {
+                    "created_at": v.get("created_at") or "-",
+                    "name": v.get("name") or "-",
+                    "size_str": v.get("size_str") or "-",
+                    "downloader": v.get("downloader") or "M-Team收藏",
+                    "status": "已收藏" if k in fav_history and k not in history else "已推送",
+                }
+                for k, v in list({**fav_history, **history}.items())[-200:]
+            ]
+            records = list(reversed(merged_hist))
 
         rows = []
-        for rec in records[:100]:
+        for rec in records[:200]:
             rows.append(
                 {
                     "component": "tr",
@@ -1162,6 +1217,7 @@ class MTeamTorrentFetcher(_PluginBase):
             )
 
         return [
+            stats_row,
             {
                 "component": "VAlert",
                 "props": {"type": "info", "variant": "tonal", "class": "mb-4", "text": alert_text},

@@ -26,7 +26,7 @@ class MTeamTorrentFetcher(_PluginBase):
     plugin_name = "馒头按时间抓种"
     plugin_desc = "按关键词、分类与发布时间范围搜索 M-Team 种子，支持直接推送下载器或保存 .torrent 到本地目录。"
     plugin_icon = "mdi-cloud-download-outline"
-    plugin_version = "3.0.6"
+    plugin_version = "3.0.7"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "mteamtorrentfetcher_"
@@ -873,17 +873,42 @@ class MTeamTorrentFetcher(_PluginBase):
             f"{action_word}={pushed_count} | 跳过={skipped_count} | 失败={failed_count}"
         )
 
-        if notify and (pushed_count > 0 or failed_count > 0):
+        if notify:
+            def _in_run_range(created_str: Any) -> bool:
+                if not start_dt and not end_dt:
+                    return True
+                dt = self._parse_bound_dt(str(created_str or ""), is_end=False)
+                if not dt:
+                    return False
+                if start_dt and dt < start_dt:
+                    return False
+                if end_dt and dt > end_dt:
+                    return False
+                return True
+
+            period_fav_count = sum(
+                1 for v in fav_history.values() if _in_run_range((v or {}).get("created_at"))
+            )
+            period_pushed_count = sum(
+                1 for v in history.values() if _in_run_range((v or {}).get("created_at"))
+            )
+
             title = f"馒头按时间抓种{'（试运行）' if dry_run else ''}"
+            if push_mode in ("favorite", "downloader_and_fav") or only_fav:
+                total_line = f"该时段已收藏：{period_fav_count} 部（总收藏：{len(fav_history)} 部）"
+            else:
+                total_line = f"该时段已推送：{period_pushed_count} 部（总推送：{len(history)} 部）"
+
             text = (
                 f"分类：{mode} | 关键词：{summary['keywords']}\n"
                 f"时间范围：{summary['time_range']}\n"
                 f"目标：{summary['downloader']}\n"
-                f"符合：{len(matched_items)} | {action_word}：{pushed_count} | "
-                f"跳过：{skipped_count} | 失败：{failed_count}"
+                f"符合：{len(matched_items)} 部 | {action_word}：{pushed_count} 部 | "
+                f"跳过：{skipped_count} 部 | 失败：{failed_count} 部\n"
+                f"{total_line}"
             )
             if rate_limited_aborted:
-                text += "\n⚠️ 触发 M-Team 流控已自动暂停，已推送记录已保存，稍后重跑会从断点继续。"
+                text += "\n⚠️ 触发 M-Team 流控已自动暂停，已记录进度，下次运行将自动从断点继续。"
             self.post_message(mtype=NotificationType.Plugin, title=title, text=text)
 
     # ------------------------------------------------------------------

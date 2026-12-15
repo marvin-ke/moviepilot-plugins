@@ -24,7 +24,7 @@ class MTeamTorrentFetcher(_PluginBase):
     plugin_name = "馒头按时间抓种"
     plugin_desc = "按关键词、分类与发布时间范围搜索 M-Team 种子，并直接推送到指定下载器。"
     plugin_icon = "mdi-cloud-download-outline"
-    plugin_version = "1.0.0"
+    plugin_version = "1.0.1"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "mteamtorrentfetcher_"
@@ -253,10 +253,17 @@ class MTeamTorrentFetcher(_PluginBase):
                     proxies=proxies,
                     timeout=20,
                 )
+                if r.status_code == 429:
+                    raise MTeamRateLimitError("genDlToken HTTP 429 Too Many Requests")
                 if r.status_code != 200:
                     continue
                 body = r.json() or {}
-                if str(body.get("code")) != "0":
+                code_str = str(body.get("code"))
+                if code_str != "0":
+                    msg = str(body.get("message") or "")
+                    low_msg = msg.lower()
+                    if code_str == "4" or any(k in low_msg for k in ("頻繁", "频繁", "too many", "rate", "limit")):
+                        raise MTeamRateLimitError(f"genDlToken code={code_str} {msg}".strip())
                     continue
                 dl_url = body.get("data")
                 if not dl_url or not isinstance(dl_url, str):
@@ -267,8 +274,12 @@ class MTeamTorrentFetcher(_PluginBase):
                     proxies=proxies,
                     timeout=30,
                 )
+                if tr.status_code == 429:
+                    raise MTeamRateLimitError("torrent download HTTP 429 Too Many Requests")
                 if tr.status_code == 200 and tr.content.startswith(b"d"):
                     return tr.content
+            except MTeamRateLimitError:
+                raise
             except Exception:
                 continue
         return None
@@ -436,6 +447,18 @@ class MTeamTorrentFetcher(_PluginBase):
             max_push = max(0, int(self._config.get("max_push_per_run") or 50))
         except Exception:
             max_push = 50
+        try:
+            download_delay = max(0.5, float(self._config.get("download_delay") if self._config.get("download_delay") not in (None, "") else 3.0))
+        except Exception:
+            download_delay = 3.0
+        try:
+            batch_size = max(0, int(self._config.get("batch_size") if self._config.get("batch_size") not in (None, "") else 25))
+        except Exception:
+            batch_size = 25
+        try:
+            batch_cooldown = max(0, int(self._config.get("batch_cooldown") if self._config.get("batch_cooldown") not in (None, "") else 90))
+        except Exception:
+            batch_cooldown = 90
 
         dl_name, dl_inst = self._resolve_downloader(str(self._config.get("downloader") or ""))
         if not dry_run and not dl_inst:
@@ -550,6 +573,7 @@ class MTeamTorrentFetcher(_PluginBase):
         pushed_count = 0
         skipped_count = 0
         failed_count = 0
+        rate_limited_aborted = False
         records: List[Dict[str, Any]] = []
 
         for entry in matched_items:
@@ -567,13 +591,43 @@ class MTeamTorrentFetcher(_PluginBase):
                 logger.info(f"[MTeamFetcher][试运行] 命中: [{entry['created_at']}] {entry['name']} ({entry['size_str']})")
                 continue
 
-            time.sleep(0.8)
-            torrent_bytes = self._fetch_torrent_bytes(
-                apikey=apikey,
-                domain=domain,
-                torrent_id=tid,
-                proxies=proxies,
-            )
+            if batch_size > 0 and pushed_count > 0 and (pushed_count % batch_size == 0) and batch_cooldown > 0:
+                logger.info(
+                    f"[MTeamFetcher] 本批已连续推送 {pushed_count} 个种子，暂停冷却 {batch_cooldown}s 防流控..."
+                )
+                time.sleep(batch_cooldown)
+            elif pushed_count > 0 or failed_count > 0:
+                time.sleep(download_delay)
+
+            torrent_bytes = None
+            hit_rate_limit = False
+            for rl_attempt in range(3):
+                try:
+                    torrent_bytes = self._fetch_torrent_bytes(
+                        apikey=apikey,
+                        domain=domain,
+                        torrent_id=tid,
+                        proxies=proxies,
+                    )
+                    hit_rate_limit = False
+                    break
+                except MTeamRateLimitError as rl:
+                    hit_rate_limit = True
+                    wait_s = 60 * (rl_attempt + 1)
+                    logger.warn(
+                        f"[MTeamFetcher] 取种触发 M-Team 流控 ({rl})，暂停 {wait_s}s 后第 {rl_attempt + 1}/3 次重试..."
+                    )
+                    time.sleep(wait_s)
+
+            if hit_rate_limit and not torrent_bytes:
+                rate_limited_aborted = True
+                failed_count += 1
+                records.append({**entry, "downloader": dl_name, "status": "触发流控中止"})
+                logger.error(
+                    f"[MTeamFetcher] 连续 3 次重试仍触发 M-Team 流控，已安全中止本轮（已推送 {pushed_count} 个已保存记录，下次运行将自动跳过）"
+                )
+                break
+
             if not torrent_bytes:
                 failed_count += 1
                 records.append({**entry, "downloader": dl_name, "status": "获取种子失败"})
@@ -604,6 +658,8 @@ class MTeamTorrentFetcher(_PluginBase):
                 }
                 records.append({**entry, "downloader": dl_name, "status": "已推送"})
                 logger.info(f"[MTeamFetcher] 推送成功 -> {dl_name}: [{entry['created_at']}] {entry['name']} ({entry['size_str']})")
+                if pushed_count % 10 == 0:
+                    self.save_data("pushed_history", history)
             else:
                 failed_count += 1
                 records.append({**entry, "downloader": dl_name, "status": "推送失败"})
@@ -644,6 +700,8 @@ class MTeamTorrentFetcher(_PluginBase):
                 f"符合：{len(matched_items)} | {'命中' if dry_run else '推送'}：{pushed_count} | "
                 f"跳过已推：{skipped_count} | 失败：{failed_count}"
             )
+            if rate_limited_aborted:
+                text += "\n⚠️ 触发 M-Team 流控已自动暂停，已推送记录已保存，稍后重跑会从断点继续。"
             self.post_message(mtype=NotificationType.Plugin, title=title, text=text)
 
     # ------------------------------------------------------------------
@@ -793,6 +851,11 @@ class MTeamTorrentFetcher(_PluginBase):
                         _col("VTextField", {"model": "max_push_per_run", "label": "单次最多推送（0不限）", "type": "number", "placeholder": "50"}, md=3),
                     ),
                     _row(
+                        _col("VTextField", {"model": "download_delay", "label": "单种下载间隔（秒）", "type": "number", "placeholder": "3", "hint": "每次取种等待秒数，建议 3~5 秒防流控", "persistentHint": True}, md=4),
+                        _col("VTextField", {"model": "batch_size", "label": "分批冷却阈值（个）", "type": "number", "placeholder": "25", "hint": "每连续推送多少个暂停冷却（0 不分批）", "persistentHint": True}, md=4),
+                        _col("VTextField", {"model": "batch_cooldown", "label": "分批冷却时长（秒）", "type": "number", "placeholder": "90", "hint": "每批结束后暂停冷却秒数", "persistentHint": True}, md=4),
+                    ),
+                    _row(
                         _col("VSwitch", {"model": "only_free", "label": "仅限免费/2x免费种子"}, md=3),
                         _col("VSwitch", {"model": "skip_pushed", "label": "跳过已推送记录"}, md=3),
                         _col("VSwitch", {"model": "is_paused", "label": "添加后暂停下载"}, md=3),
@@ -840,6 +903,9 @@ class MTeamTorrentFetcher(_PluginBase):
             "max_size_gb": 0,
             "max_pages": 20,
             "max_push_per_run": 50,
+            "download_delay": 3,
+            "batch_size": 25,
+            "batch_cooldown": 90,
             "only_free": False,
             "skip_pushed": True,
             "is_paused": False,

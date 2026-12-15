@@ -478,6 +478,14 @@ class Cloud115Watcher:
         min_bytes = max(0, int(min_video_size_mb or 0)) * 1024 * 1024
         candidates: List[Tuple[Any, List[Any], Optional[Any]]] = []
         self.last_cleanable_dirs = []
+        self.last_undersized_items: List[Tuple[Any, Optional[Any]]] = []
+
+        def _is_undersized_video(item: Any) -> bool:
+            if min_bytes <= 0:
+                return False
+            sz = getattr(item, "size", None)
+            sz_int = int(sz) if isinstance(sz, (int, float)) and sz is not None else None
+            return sz_int is not None and 0 < sz_int < min_bytes
 
         def _should_skip_video(item: Any) -> bool:
             sz = getattr(item, "size", None)
@@ -503,7 +511,11 @@ class Cloud115Watcher:
 
             for entry in entries:
                 if entry.type == "file":
-                    if not is_video_file(entry.name) or _should_skip_video(entry):
+                    if not is_video_file(entry.name):
+                        continue
+                    if _should_skip_video(entry):
+                        if _is_undersized_video(entry):
+                            self.last_undersized_items.append((entry, None))
                         continue
                     fkey = f"{storage_name}:{entry.fileid or entry.path}"
                     if self.is_processed(fkey):
@@ -520,7 +532,11 @@ class Cloud115Watcher:
                     sub_subs = [s for s in sub_entries if s.type == "file" and Path(s.name).suffix.lower() in SUB_EXTS]
                     found_in_sub = False
                     for sf in sub_entries:
-                        if sf.type != "file" or not is_video_file(sf.name) or _should_skip_video(sf):
+                        if sf.type != "file" or not is_video_file(sf.name):
+                            continue
+                        if _should_skip_video(sf):
+                            if _is_undersized_video(sf):
+                                self.last_undersized_items.append((sf, entry))
                             continue
                         fkey = f"{storage_name}:{sf.fileid or sf.path}"
                         if self.is_processed(fkey):

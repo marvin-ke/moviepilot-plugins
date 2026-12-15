@@ -104,7 +104,7 @@ class JavAutoOrganizer(_PluginBase):
     plugin_name = "番号刮削与整理"
     plugin_desc = "自动识别、多源刮削、本地/115 整理入库。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavAutoOrganizerV3.png"
-    plugin_version = "3.1.5"
+    plugin_version = "3.1.6"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "javautoorganizer_"
@@ -2845,6 +2845,37 @@ class JavAutoOrganizer(_PluginBase):
                     min_video_size_mb=min_mb,
                 )
                 cleanable_dirs = list(getattr(self._watcher, "last_cleanable_dirs", []) or [])
+                undersized_items = list(getattr(self._watcher, "last_undersized_items", []) or [])
+                if bool(self._config.get("cloud115_delete_undersized", False)) and min_mb > 0 and undersized_items:
+                    clean_empty_u = bool(self._config.get("cloud115_clean_empty", True))
+                    clean_junk_u = bool(self._config.get("cloud115_clean_junk", True))
+                    touched_parents: Dict[str, Any] = {}
+                    for u_item, u_parent in undersized_items:
+                        if _CLOUD115_STOP_EVENT.is_set() or not self._enabled:
+                            break
+                        try:
+                            sz_mb = float(getattr(u_item, "size", 0) or 0) / (1024 * 1024)
+                            if u115_oper.delete(u_item):
+                                summary["deleted_undersized"] = summary.get("deleted_undersized", 0) + 1
+                                logger.info(
+                                    f"[JavOrganizer] 已删除低于体积阈值 (<{min_mb}MB) 的 115 视频: {u_item.path} ({sz_mb:.1f} MB)"
+                                )
+                                if u_parent is not None:
+                                    pkey = str(getattr(u_parent, "fileid", "") or u_parent.path)
+                                    touched_parents[pkey] = u_parent
+                                time.sleep(0.4)
+                        except Exception as ue:
+                            logger.warning(f"[JavOrganizer] 删除低体积 115 视频失败 ({u_item.path}): {ue}")
+                    if clean_empty_u and touched_parents:
+                        for p_item in touched_parents.values():
+                            try:
+                                rem = storagechain.list_files(p_item, recursion=False) or []
+                                if is_cleanable_watch_subfolder(p_item.name, rem, clean_junk=clean_junk_u):
+                                    if u115_oper.delete(p_item):
+                                        logger.info(f"[JavOrganizer] 已清理删除低体积视频后的空/残留目录: {p_item.path}")
+                                        time.sleep(0.4)
+                            except Exception:
+                                pass
                 self._last_115_full_scan = time.time()
             finally:
                 _U115_LOCK.release()
@@ -7677,8 +7708,17 @@ class JavAutoOrganizer(_PluginBase):
                 _switch("cloud115_clean_junk", "清理广告垃圾文件", md=3),
             ),
             _row(
-                _switch("cloud115_run_once", "保存后立即扫描一次", md=4),
-                _switch("cloud115_stop_now", "停止当前 115 转存任务", md=4),
+                _switch("cloud115_run_once", "保存后立即扫描一次", md=3),
+                _switch("cloud115_stop_now", "停止当前 115 转存任务", md=3),
+                _field(
+                    "VTextField",
+                    "cloud115_min_size_mb",
+                    "最小视频体积(MB)",
+                    md=3,
+                    type="number",
+                    hint="低于此体积不整理，3G 填 3072",
+                ),
+                _switch("cloud115_delete_undersized", "删除低于最小体积的视频", md=3),
             ),
             _row(
                 _field(
@@ -8663,6 +8703,8 @@ class JavAutoOrganizer(_PluginBase):
             "cloud115_enabled": False,
             "cloud115_mode": "move",
             "cloud115_interval": 3,
+            "cloud115_min_size_mb": 50,
+            "cloud115_delete_undersized": False,
             "cloud115_upload_delay": 0.5,
             "cloud115_clean_empty": True,
             "cloud115_clean_junk": True,

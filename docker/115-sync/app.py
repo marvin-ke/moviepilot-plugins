@@ -774,7 +774,7 @@ def index():
 </head>
 <body>
   <aside class="sidebar">
-    <div class="brand">☁️ 115同步助手 <span style="font-size:11px;color:var(--muted);font-weight:400">v1.0.2</span></div>
+    <div class="brand">☁️ 115同步助手 <span style="font-size:11px;color:var(--muted);font-weight:400">v1.0.3</span></div>
     <div class="nav-group">概览</div>
     <div class="nav-item active" onclick="switchTab('dashboard',this)">🧭 仪表盘</div>
     <div class="nav-group">浏览</div>
@@ -827,25 +827,30 @@ def index():
       <!-- 115 文件浏览 -->
       <div id="tab-files115" class="tab">
         <div class="card">
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
-            <div><b>115 网盘路径</b>：<span id="curPath" style="color:var(--accent)">/</span></div>
-            <div class="btns" style="margin-top:0">
-              <button class="btn-ghost" onclick="goUp()">⬆ 返回上一级</button>
-              <button class="btn-ghost" onclick="loadDir(0,'/')">🏠 根目录</button>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px">
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:13.5px" id="breadcrumb115">🏠 /</div>
+            <div style="display:flex;align-items:center;gap:8px">
+              <input id="filter115" oninput="render115Table()" placeholder="筛选..." style="width:180px;padding:6px 10px" />
+              <button class="btn-ghost" onclick="refresh115Dir()">↻ 刷新</button>
+              <button class="btn-ghost" onclick="goUp()">⬆ 上一级</button>
             </div>
           </div>
-          <table><thead><tr><th>名称</th><th>大小</th></tr></thead><tbody id="dirList"></tbody></table>
+          <table><thead><tr><th>名称</th><th>大小</th><th style="width:140px;text-align:right">操作</th></tr></thead><tbody id="dirList"></tbody></table>
         </div>
       </div>
 
       <!-- 本地目录浏览 -->
       <div id="tab-filesLocal" class="tab">
         <div class="card">
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px">
             <div><b>本地路径</b>：<span id="localPath" style="color:var(--accent)">/local</span></div>
-            <button class="btn-ghost" onclick="goUpLocal()">⬆ 返回上一级</button>
+            <div style="display:flex;align-items:center;gap:8px">
+              <input id="filterLocal" oninput="renderLocalTable()" placeholder="筛选..." style="width:180px;padding:6px 10px" />
+              <button class="btn-ghost" onclick="loadLocal(localCur)">↻ 刷新</button>
+              <button class="btn-ghost" onclick="goUpLocal()">⬆ 上一级</button>
+            </div>
           </div>
-          <table><thead><tr><th>名称</th><th>大小</th></tr></thead><tbody id="localList"></tbody></table>
+          <table><thead><tr><th>名称</th><th>大小</th><th style="width:140px;text-align:right">操作</th></tr></thead><tbody id="localList"></tbody></table>
         </div>
       </div>
 
@@ -979,7 +984,7 @@ def index():
 <script>
 const FIELDS = ["sync_direction","cron","include_exts","exclude_keywords","file_delay","tg_bot_token","tg_chat_id","sync_pairs"];
 const BFIELDS = ["enabled","skip_existing","dry_run","delete_source","notify_tg"];
-let loaded = false, qrTimer = null, navStack = [{cid:0, path:"/"}], localCur = "/local";
+let loaded = false, qrTimer = null, navStack = [{cid:0, path:"/"}], localCur = "/local", cur115Items = [], cur115Path = "/", cur115Cid = 0, curLocalItems = [];
 const TITLES = {dashboard:"仪表盘",files115:"115 文件",filesLocal:"本地目录",cloud:"云存储",mounts:"挂载",tasks:"任务",backup:"备份",logs:"日志"};
 function renderMounts(){
   const raw = document.getElementById("sync_pairs").value || "";
@@ -1057,30 +1062,71 @@ async function saveCookie(){
   const d = await r.json(); showToast(d.message); checkAuth();
 }
 async function logout115(){ await fetch("/api/115/logout",{method:"POST"}); checkAuth(); showToast("已退出 115 登录"); }
+function renderBreadcrumb115(){
+  const el = document.getElementById("breadcrumb115");
+  if(!el) return;
+  el.innerHTML = navStack.map((st, idx)=>{
+    const label = idx === 0 ? "🏠 115" : st.path.split("/").pop();
+    return `<span style="cursor:pointer;color:${idx===navStack.length-1?'var(--accent)':'#cbd5e1'}" onclick="jumpStack(${idx})">${label}</span>`;
+  }).join(`<span style="color:var(--muted)"> › </span>`);
+}
+function jumpStack(idx){
+  const target = navStack[idx];
+  navStack = navStack.slice(0, idx+1);
+  loadDir(target.cid, target.path);
+}
+function refresh115Dir(){ loadDir(cur115Cid, cur115Path); }
+function pickRemote(p){
+  document.getElementById("new_remote").value = p;
+  showToast("已设为 115 目标目录: " + p);
+  switchTab("mounts", document.querySelectorAll(".nav-item")[4]);
+}
+function pickLocal(p){
+  document.getElementById("new_local").value = p;
+  showToast("已设为本地源目录: " + p);
+  switchTab("mounts", document.querySelectorAll(".nav-item")[4]);
+}
+function render115Table(){
+  const q = (document.getElementById("filter115").value || "").trim().toLowerCase();
+  const list = q ? cur115Items.filter(it=>it.name.toLowerCase().includes(q)) : cur115Items;
+  document.getElementById("dirList").innerHTML = list.map(it=>{
+    const nextPath = (cur115Path === "/" ? "" : cur115Path) + "/" + it.name;
+    const esc = nextPath.replace(/'/g,"\\\\'");
+    return it.is_dir
+      ? `<tr class="dir-row"><td onclick="loadDir(${it.cid}, '${esc}')">📁 ${it.name}</td><td>-</td><td style="text-align:right"><button class="btn-ghost" style="padding:3px 9px;font-size:11.5px" onclick="event.stopPropagation();pickRemote('${esc}')">设为同步目标</button></td></tr>`
+      : `<tr><td>📄 ${it.name}</td><td>${it.size_str}</td><td></td></tr>`;
+  }).join("") || `<tr><td colspan="3" style="color:var(--muted)">暂无内容</td></tr>`;
+}
 async function loadDir(cid, path){
-  document.getElementById("curPath").textContent=path;
+  cur115Path = path; cur115Cid = cid;
   if(path === "/") navStack = [{cid:0, path:"/"}];
   else if(navStack[navStack.length-1].path !== path) navStack.push({cid, path});
+  renderBreadcrumb115();
   const r = await fetch("/api/115/ls?cid="+cid+"&path="+encodeURIComponent(path)); const d = await r.json();
   if(!d.ok){ showToast(d.message); return; }
-  document.getElementById("dirList").innerHTML = (d.items||[]).map(it=>{
-    const nextPath = (path === "/" ? "" : path) + "/" + it.name;
-    return it.is_dir
-      ? `<tr class="dir-row" onclick="loadDir(${it.cid}, '${nextPath.replace(/'/g,"\\\\'")}')"><td>📁 ${it.name}</td><td>-</td></tr>`
-      : `<tr><td>📄 ${it.name}</td><td>${it.size_str}</td></tr>`;
-  }).join("");
+  cur115Items = d.items || [];
+  document.getElementById("filter115").value = "";
+  render115Table();
 }
 function goUp(){ if(navStack.length>1){ navStack.pop(); const p=navStack[navStack.length-1]; loadDir(p.cid, p.path); } }
+function renderLocalTable(){
+  const q = (document.getElementById("filterLocal").value || "").trim().toLowerCase();
+  const list = q ? curLocalItems.filter(it=>it.name.toLowerCase().includes(q)) : curLocalItems;
+  document.getElementById("localList").innerHTML = list.map(it=>{
+    const esc = it.path.replace(/'/g,"\\\\'");
+    return it.is_dir
+      ? `<tr class="dir-row"><td onclick="loadLocal('${esc}')">📁 ${it.name}</td><td>-</td><td style="text-align:right"><button class="btn-ghost" style="padding:3px 9px;font-size:11.5px" onclick="event.stopPropagation();pickLocal('${esc}')">设为本地源</button></td></tr>`
+      : `<tr><td>📄 ${it.name}</td><td>${it.size_str}</td><td></td></tr>`;
+  }).join("") || `<tr><td colspan="3" style="color:var(--muted)">暂无内容</td></tr>`;
+}
 async function loadLocal(path){
   localCur = path || "/local";
   document.getElementById("localPath").textContent = localCur;
   const r = await fetch("/api/local/ls?path="+encodeURIComponent(localCur)); const d = await r.json();
   if(!d.ok){ showToast(d.message); return; }
-  document.getElementById("localList").innerHTML = (d.items||[]).map(it=>
-    it.is_dir
-      ? `<tr class="dir-row" onclick="loadLocal('${it.path.replace(/'/g,"\\\\'")}')"><td>📁 ${it.name}</td><td>-</td></tr>`
-      : `<tr><td>📄 ${it.name}</td><td>${it.size_str}</td></tr>`
-  ).join("");
+  curLocalItems = d.items || [];
+  document.getElementById("filterLocal").value = "";
+  renderLocalTable();
 }
 function goUpLocal(){
   if(localCur === "/" || localCur === "/local") return;

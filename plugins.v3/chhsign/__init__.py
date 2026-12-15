@@ -1,5 +1,7 @@
 import random
 import re
+import shutil
+import subprocess
 import threading
 import time
 from datetime import datetime
@@ -40,7 +42,7 @@ class CHHSign(_PluginBase):
     plugin_name = "CHH签到"
     plugin_desc = "CHH每日自动签到，支持多账号与邪恶指数核验。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/CHHSign.png"
-    plugin_version = "3.0.7"
+    plugin_version = "3.0.8"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "chhsign_"
@@ -580,6 +582,53 @@ class CHHSign(_PluginBase):
         prev_cache = (cache_map.get(key) or {}) if isinstance(cache_map, dict) else {}
         prev_evil = prev_cache.get("evil")
 
+        def _fetch_via_curl() -> List[Dict[str, Any]]:
+            curl_bin = shutil.which("curl")
+            if not curl_bin:
+                raise RuntimeError("站点请求返回 HTTP 567")
+            cookie_hdr = "; ".join(f"{c['name']}={c['value']}" for c in cookies)
+            out_pages: List[Dict[str, Any]] = []
+            for path in chiphell.PATHS:
+                url = urljoin(chiphell.ORIGIN, path)
+                cmd = [
+                    curl_bin,
+                    "-sS",
+                    "-L",
+                    "--max-time",
+                    "25",
+                    "-A",
+                    headers["User-Agent"],
+                    "-e",
+                    headers["Referer"],
+                    "-H",
+                    f"Accept: {headers['Accept']}",
+                    "-H",
+                    f"Accept-Language: {headers['Accept-Language']}",
+                    "-H",
+                    f"Cookie: {cookie_hdr}",
+                    "-w",
+                    "\n%{http_code}",
+                ]
+                if chh_proxy:
+                    cmd.extend(["--proxy", chh_proxy])
+                else:
+                    cmd.extend(["--noproxy", "*"])
+                cmd.append(url)
+                proc = subprocess.run(cmd, capture_output=True, timeout=30)
+                if proc.returncode != 0:
+                    err_txt = proc.stderr.decode("utf-8", errors="ignore").strip()
+                    raise RuntimeError(f"curl 请求失败: {err_txt or proc.returncode}")
+                raw = proc.stdout or b""
+                body, _, code_bytes = raw.rpartition(b"\n")
+                try:
+                    code = int(code_bytes.decode("ascii", errors="ignore").strip() or "0")
+                except ValueError:
+                    code = 0
+                if code != 200:
+                    raise RuntimeError(f"站点请求返回 HTTP {code}")
+                out_pages.append({"content": body})
+            return out_pages
+
         def _fetch_chh_pages() -> List[Dict[str, Any]]:
             out_pages: List[Dict[str, Any]] = []
             try:
@@ -602,6 +651,8 @@ class CHHSign(_PluginBase):
                 with httpx.Client(**client_kw) as hclient:
                     for path in chiphell.PATHS:
                         resp = hclient.get(urljoin(chiphell.ORIGIN, path))
+                        if resp.status_code == 567:
+                            return _fetch_via_curl()
                         if resp.status_code != 200:
                             raise RuntimeError(f"站点请求返回 HTTP {resp.status_code}")
                         out_pages.append({"content": resp.content})
@@ -616,6 +667,8 @@ class CHHSign(_PluginBase):
             proxies = {"http": chh_proxy, "https": chh_proxy} if chh_proxy else None
             for path in chiphell.PATHS:
                 resp = sess.get(urljoin(chiphell.ORIGIN, path), headers=headers, proxies=proxies, timeout=25)
+                if resp.status_code == 567:
+                    return _fetch_via_curl()
                 if resp.status_code != 200:
                     raise RuntimeError(f"站点请求返回 HTTP {resp.status_code}")
                 out_pages.append({"content": resp.content})

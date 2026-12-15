@@ -26,7 +26,7 @@ class MTeamTorrentFetcher(_PluginBase):
     plugin_name = "馒头按时间抓种"
     plugin_desc = "按关键词、分类与发布时间范围搜索 M-Team 种子，支持直接推送下载器或保存 .torrent 到本地目录。"
     plugin_icon = "mdi-cloud-download-outline"
-    plugin_version = "3.0.5"
+    plugin_version = "3.0.6"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "mteamtorrentfetcher_"
@@ -652,6 +652,9 @@ class MTeamTorrentFetcher(_PluginBase):
                     break
                 if page >= total_pages:
                     break
+
+        # 按发布时间从早到晚正序处理（例如从 12 月 1 号开始往后），已收藏/已推送过的自动跳过
+        matched_items.sort(key=lambda x: str(x.get("created_at") or ""))
 
         pushed_count = 0
         skipped_count = 0

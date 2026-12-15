@@ -21,28 +21,28 @@ except ImportError:
     FileItemQueryResult = None
 
 
-class P115Disk(_PluginBase):
+class P115DiskPro(_PluginBase):
     """
-    115 网盘储存插件：更快更强的 115 网盘存储模块，支持文件列表、上传下载、快照等功能
+    115 网盘 Pro 插件：独立分离版 115 网盘存储模块，支持文件列表、上传下载、快照等功能
     """
 
     # 插件名称
-    plugin_name = "115网盘储存"
+    plugin_name = "115网盘Pro"
     # 插件描述
-    plugin_desc = "更快更强的115网盘存储模块。"
+    plugin_desc = "更快更强的独立 115 网盘存储模块。"
     # 插件图标
     plugin_icon = (
         "https://raw.githubusercontent.com/jxxghp/MoviePilot-Frontend/"
         "refs/heads/v2/src/assets/images/misc/u115.png"
     )
     # 插件版本
-    plugin_version = "3.0.4"
+    plugin_version = "3.0.0"
     # 插件作者
-    plugin_author = "DDSRem"
+    plugin_author = "marvin"
     # 作者主页
-    author_url = "https://github.com/DDSRem"
+    author_url = "https://github.com/marvin-ke"
     # 插件配置项ID前缀
-    plugin_config_prefix = "p115disk_"
+    plugin_config_prefix = "p115diskpro_"
     # 加载顺序
     plugin_order = 99
     # 可使用的用户级别
@@ -61,7 +61,7 @@ class P115Disk(_PluginBase):
         """
         super().__init__()
 
-        self._disk_name = "115网盘Plus"
+        self._disk_name = "115网盘Pro"
 
     def init_plugin(self, config: dict = None):
         """
@@ -428,7 +428,7 @@ class P115Disk(_PluginBase):
                                 "text": "清理缓存",
                                 "events": {
                                     "click": {
-                                        "api": "plugin/P115Disk/clear_cache",
+                                        "api": "plugin/P115DiskPro/clear_cache",
                                         "method": "post",
                                     },
                                 },
@@ -514,7 +514,7 @@ class P115Disk(_PluginBase):
             }
         return {
             "success": False,
-            "message": f"115网盘Plus 不支持 {action}",
+            "message": f"115网盘Pro 不支持 {action}",
             "data": None,
         }
 
@@ -834,7 +834,7 @@ class P115Disk(_PluginBase):
         try:
             fileitem = self._p115_api.get_item_strict(path)
         except StorageQueryError as e:
-            logger.warning(f"【P115Disk】快照根目录查询失败: {path} - {e}")
+            logger.warning(f"【P115DiskPro】快照根目录查询失败: {path} - {e}")
             return None
         if not fileitem:
             return {}
@@ -886,10 +886,10 @@ class P115Disk(_PluginBase):
             for cache in tuple(ID_TO_DIRNODE_CACHE.values()):
                 cache.clear()
 
-            logger.info("【P115Disk】缓存清理成功")
+            logger.info("【P115DiskPro】缓存清理成功")
             return Response(success=True, message="缓存清理成功")
         except Exception as e:
-            logger.error(f"【P115Disk】缓存清理失败: {e}", exc_info=True)
+            logger.error(f"【P115DiskPro】缓存清理失败: {e}", exc_info=True)
             return Response(success=False, message=f"缓存清理失败: {str(e)}")
 
     def stop_service(self):

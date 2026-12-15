@@ -15,7 +15,7 @@ class IdPathCache:
 
         :param maxsize: 缓存最大大小，默认128
         """
-        region = f"p115disk_id_path_cache_{uuid4().hex}"
+        region = f"p115diskpro_id_path_cache_{uuid4().hex}"
         self.id_to_dir = TTLCache(
             region=f"{region}_id_to_dir",
             maxsize=maxsize,
@@ -113,7 +113,7 @@ class ItemIdCache:
         :param maxsize: 缓存最大大小，默认128
         """
         self.id_to_item = TTLCache(
-            region=f"p115disk_item_id_cache_{uuid4().hex}",
+            region=f"p115diskpro_item_id_cache_{uuid4().hex}",
             maxsize=maxsize,
             ttl=60 * 30,
         )

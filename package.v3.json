@@ -346,11 +346,11 @@
     }
   },
   "MTeamTorrentFetcher": {
-    "name": "馒头按时间抓种",
+    "name": "PT下载",
     "description": "按关键词、分类与发布时间范围搜索 M-Team 种子，支持直接推送下载器或保存 .torrent 到本地目录。",
     "labels": "M-Team,PT,种子下载,自动化",
-    "version": "3.0.10",
-    "icon": "mdi-cloud-download-outline",
+    "version": "3.0.11",
+    "icon": "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/PTDownload.png",
     "author": "marvin",
     "level": 1,
     "release": true,
@@ -358,6 +358,7 @@
     "system_version": ">=3.0.0",
     "plugin_readme": "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/plugins.v3/mteamtorrentfetcher/README.md",
     "history": {
+      "v3.0.11": "1) 插件更名为「PT下载」并启用全新深海蓝极光下载图标（PTDownload.png）。",
       "v3.0.10": "1) 收藏任务新增时间断点记录（fav_checkpoints），再次跑收藏自动直接跳过上次已跑过的时间段，只抓该时间点之后的新种；2) 新增独立的「定时增量收藏」开关与 Cron，可与「定时抓收藏推 qB（保持 20 并发）」同时并行运行。",
       "v3.0.9": "1) 新增「下载器同时下载上限」与「自动补位检查间隔」：例如设上限 20、间隔 5 分钟并启用插件，qB 同时下载保持 20 个，完成几个自动补几个；未产生新推送时后台自动静默不刷屏。",
       "v3.0.8": "1) 美化 TG / 系统通知排版：中文分类名、精简日期区间、分隔线与项目符号分条展示符合数、新增数、跳过数及该时段/总计统计。",

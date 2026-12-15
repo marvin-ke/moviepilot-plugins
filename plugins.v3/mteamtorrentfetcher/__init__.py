@@ -24,10 +24,10 @@ class MTeamRateLimitError(Exception):
 
 
 class MTeamTorrentFetcher(_PluginBase):
-    plugin_name = "馒头按时间抓种"
+    plugin_name = "PT下载"
     plugin_desc = "按关键词、分类与发布时间范围搜索 M-Team 种子，支持直接推送下载器或保存 .torrent 到本地目录。"
-    plugin_icon = "mdi-cloud-download-outline"
-    plugin_version = "3.0.10"
+    plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/PTDownload.png"
+    plugin_version = "3.0.11"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "mteamtorrentfetcher_"
@@ -645,7 +645,7 @@ class MTeamTorrentFetcher(_PluginBase):
                     if trigger == "manual" and notify:
                         self.post_message(
                             mtype=NotificationType.Plugin,
-                            title="🧲 馒头按时间抓种",
+                            title="🧲 PT下载",
                             text=(
                                 f"目标：{dl_name}\n"
                                 f"──────────────────\n"
@@ -1039,7 +1039,7 @@ class MTeamTorrentFetcher(_PluginBase):
             kw_pretty = "全部（仅收藏）" if only_fav else summary["keywords"]
             target_pretty = "M-Team 收藏夹" if push_mode == "favorite" else summary["downloader"]
 
-            title = f"🧲 馒头按时间抓种{'（试运行）' if dry_run else ''}"
+            title = f"🧲 PT下载{'（试运行）' if dry_run else ''}"
             lines = [
                 f"分类：{mode_cn} · 关键词：{kw_pretty}",
                 f"时段：{range_pretty}",

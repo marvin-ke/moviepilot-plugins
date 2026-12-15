@@ -1,4 +1,4 @@
-# 馒头按时间抓种 (MTeamTorrentFetcher)
+# PT下载 (MTeamTorrentFetcher)
 
 按关键词、分类与发布时间范围搜索 M-Team 种子，并直接推送到指定下载器。
 

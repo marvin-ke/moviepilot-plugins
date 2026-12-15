@@ -19,7 +19,7 @@ class DockerCopilotPro(_PluginBase):
     plugin_name = "DC容器助手"
     plugin_desc = "配合 DockerCopilot（原版及 l429609201 二开版），提供更新通知、自动更新、旧镜像清理与定时备份。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/DockerCopilotPro.png"
-    plugin_version = "3.0.3"
+    plugin_version = "3.0.4"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "dockercopilotpro_"
@@ -73,7 +73,92 @@ class DockerCopilotPro(_PluginBase):
         ]
 
     def get_api(self) -> List[Dict[str, Any]]:
-        return []
+        return [
+            {
+                "path": "/update_container",
+                "endpoint": self.api_update_container,
+                "methods": ["POST"],
+                "summary": "手动立即更新指定容器",
+            },
+            {
+                "path": "/backup_now",
+                "endpoint": self.api_backup_now,
+                "methods": ["POST"],
+                "summary": "手动立即备份容器配置",
+            },
+        ]
+
+    def api_update_container(self, container_id: str = "", container_name: str = "") -> Dict[str, Any]:
+        cid = str(container_id or "").strip()
+        cname = str(container_name or "").strip()
+        if not cid and not cname:
+            return {"code": 1, "success": False, "message": "缺少容器参数"}
+
+        def _do_one():
+            if not self._lock.acquire(blocking=False):
+                logger.info(f"[DC容器助手] 已有更新任务运行中，跳过 {cname or cid}")
+                return
+            try:
+                containers = self._fetch_containers()
+                target = None
+                for c in containers:
+                    if (cid and str(c.get("id") or "") == cid) or (cname and str(c.get("name") or "") == cname):
+                        target = c
+                        break
+                if not target:
+                    logger.warn(f"[DC容器助手] 未找到容器: {cname or cid}")
+                    return
+                t_name = str(target.get("name") or cname)
+                t_id = str(target.get("id") or cid)
+                logger.info(f"[DC容器助手] 手动点击立即更新容器: {t_name}")
+                r = self._request(
+                    "POST",
+                    f"/api/container/{t_id}/update",
+                    data={
+                        "containerName": t_name,
+                        "imageNameAndTag": target.get("usingImage") or target.get("image") or "",
+                        "delOldContainer": "true",
+                    },
+                    timeout=30,
+                )
+                ok = False
+                if r and r.status_code == 200:
+                    body = r.json() or {}
+                    task_id = (body.get("data") or {}).get("taskID") if isinstance(body.get("data"), dict) else None
+                    if task_id:
+                        for _ in range(30):
+                            time.sleep(4)
+                            pr = self._request("GET", f"/api/progress/{task_id}", timeout=10)
+                            if pr and pr.status_code == 200:
+                                pdata = (pr.json() or {}).get("data") or {}
+                                if isinstance(pdata, dict) and pdata.get("isDone"):
+                                    ok = bool(pdata.get("isSuccess", True))
+                                    break
+                    else:
+                        ok = True
+                if ok and bool(self._config.get("delete_old_images", False)):
+                    for img in self._fetch_images():
+                        if img.get("inUse") is False or str(img.get("tag") or "") == "<none>":
+                            iid = str(img.get("id") or "")
+                            if iid:
+                                self._delete_image(iid)
+                self.save_data("last_update_time", datetime.now().strftime("%Y-%m-%d %H:%M:%S"))
+                self.save_data("last_containers", self._fetch_containers())
+                if bool(self._config.get("auto_update_notify", True)):
+                    self.post_message(
+                        mtype=NotificationType.Plugin,
+                        title="🐳 DC容器手动更新结果",
+                        text=f"容器：{t_name}\n状态：{'✅ 更新成功' if ok else '❌ 更新失败，请查看插件日志'}",
+                    )
+            finally:
+                self._lock.release()
+
+        threading.Thread(target=_do_one, name=f"DC-Update-{cname or cid}", daemon=True).start()
+        return {"code": 0, "success": True, "message": f"已提交更新 {cname or cid}，正在后台执行"}
+
+    def api_backup_now(self) -> Dict[str, Any]:
+        threading.Thread(target=self.run_backup, kwargs={"trigger": "manual"}, daemon=True).start()
+        return {"code": 0, "success": True, "message": "已提交容器配置备份"}
 
     def get_service(self) -> List[Dict[str, Any]]:
         if not self._enabled:
@@ -478,11 +563,17 @@ class DockerCopilotPro(_PluginBase):
 
     def get_page(self) -> List[dict]:
         containers = self._fetch_containers() or list(self.get_data("last_containers") or [])
+        containers = sorted(
+            containers,
+            key=lambda c: (not self._has_update(c), not self._is_running(c), str(c.get("name") or "")),
+        )
         total = len(containers)
         running = sum(1 for c in containers if self._is_running(c))
         updatable = sum(1 for c in containers if self._has_update(c))
-        last_check = str(self.get_data("last_check_time") or "-")
-        last_backup = str(self.get_data("last_backup_time") or "-")
+        last_check_raw = str(self.get_data("last_check_time") or "-")
+        last_backup_raw = str(self.get_data("last_backup_time") or "-")
+        last_check = last_check_raw[5:16] if len(last_check_raw) >= 16 else last_check_raw
+        last_backup = last_backup_raw[5:16] if len(last_backup_raw) >= 16 else last_backup_raw
 
         def _card(title: str, val: str, sub: str, color: str):
             return {
@@ -494,25 +585,61 @@ class DockerCopilotPro(_PluginBase):
                         "props": {"variant": "tonal", "color": color, "class": "pa-3"},
                         "content": [
                             {"component": "div", "props": {"class": "text-caption text-medium-emphasis"}, "text": title},
-                            {"component": "div", "props": {"class": "text-h6 font-weight-bold mt-1"}, "text": val},
+                            {"component": "div", "props": {"class": "text-subtitle-1 font-weight-bold mt-1"}, "text": val},
                             {"component": "div", "props": {"class": "text-caption mt-1"}, "text": sub},
                         ],
                     }
                 ],
             }
 
-        rows = [
-            {
-                "component": "tr",
-                "content": [
-                    {"component": "td", "text": str(c.get("name") or "-")},
-                    {"component": "td", "text": str(c.get("usingImage") or c.get("image") or "-")},
-                    {"component": "td", "text": "运行中" if self._is_running(c) else "已停止"},
-                    {"component": "td", "text": "有新版本" if self._has_update(c) else "最新"},
-                ],
-            }
-            for c in containers
-        ]
+        rows = []
+        for c in containers:
+            cname = str(c.get("name") or "-")
+            cid = str(c.get("id") or "")
+            has_upd = self._has_update(c)
+            if has_upd:
+                ver_cell = {
+                    "component": "td",
+                    "content": [
+                        {
+                            "component": "div",
+                            "props": {"class": "d-flex align-center ga-2"},
+                            "content": [
+                                {
+                                    "component": "VChip",
+                                    "props": {"size": "x-small", "color": "warning", "variant": "tonal"},
+                                    "text": "有新版本",
+                                },
+                                {
+                                    "component": "VBtn",
+                                    "props": {"size": "x-small", "color": "warning", "variant": "elevated"},
+                                    "text": "立即更新",
+                                    "events": {
+                                        "click": {
+                                            "api": "plugin/DockerCopilotPro/update_container",
+                                            "method": "POST",
+                                            "params": {"container_id": cid, "container_name": cname},
+                                        }
+                                    },
+                                },
+                            ],
+                        }
+                    ],
+                }
+            else:
+                ver_cell = {"component": "td", "text": "最新"}
+
+            rows.append(
+                {
+                    "component": "tr",
+                    "content": [
+                        {"component": "td", "text": cname},
+                        {"component": "td", "text": str(c.get("usingImage") or c.get("image") or "-")},
+                        {"component": "td", "text": "运行中" if self._is_running(c) else "已停止"},
+                        ver_cell,
+                    ],
+                }
+            )
 
         return [
             {

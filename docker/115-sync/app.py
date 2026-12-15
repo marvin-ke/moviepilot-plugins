@@ -761,11 +761,12 @@ def index():
     <div class="nav-item" onclick="switchTab('files115',this);loadDir(0,'/')">📁 115 文件</div>
     <div class="nav-item" onclick="switchTab('filesLocal',this);loadLocal('/local')">💾 本地目录</div>
     <div class="nav-group">管理</div>
-    <div class="nav-item" onclick="switchTab('cloud',this)">☁️ 云存储登录</div>
-    <div class="nav-item" onclick="switchTab('tasks',this)">📋 同步任务</div>
-    <div class="nav-item" onclick="switchTab('settings',this)">🛡️ 策略与通知</div>
+    <div class="nav-item" onclick="switchTab('cloud',this)">☁️ 云存储</div>
+    <div class="nav-item" onclick="switchTab('mounts',this)">💽 挂载</div>
+    <div class="nav-item" onclick="switchTab('tasks',this)">📋 任务</div>
+    <div class="nav-item" onclick="switchTab('backup',this)">🛡️ 备份</div>
     <div class="nav-group">系统</div>
-    <div class="nav-item" onclick="switchTab('logs',this)">📄 运行日志</div>
+    <div class="nav-item" onclick="switchTab('logs',this)">📄 日志</div>
   </aside>
 
   <div class="main">
@@ -828,18 +829,18 @@ def index():
         </div>
       </div>
 
-      <!-- 云存储登录 -->
+      <!-- 云存储 -->
       <div id="tab-cloud" class="tab">
         <div class="card">
           <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px">
             <div>
-              <div style="font-weight:700;font-size:15px;margin-bottom:4px">115 网盘账号管理（内置直连，无需 CD2）</div>
+              <div style="font-weight:700;font-size:15px;margin-bottom:4px">115 云存储账号（内置直连，无需 CD2）</div>
               <div style="font-size:12px;color:var(--muted)" id="authInfo">请点击扫码登录或粘贴 Cookie</div>
             </div>
             <div class="btns" style="margin-top:0">
               <select id="qr_app" style="width:auto"><option value="web">Web 端</option><option value="android">Android 端</option><option value="tv">TV 端</option></select>
               <button class="btn-primary" onclick="startQr()">115 扫码登录</button>
-              <button class="btn-ghost" onclick="logout115()">退出登录</button>
+              <button class="btn-err" onclick="logout115()">移除账号</button>
             </div>
           </div>
           <div id="qrBox" style="display:none;margin-top:16px;align-items:center;gap:16px">
@@ -853,39 +854,66 @@ def index():
         </div>
       </div>
 
-      <!-- 同步任务 -->
-      <div id="tab-tasks" class="tab">
+      <!-- 挂载 -->
+      <div id="tab-mounts" class="tab">
         <div class="card">
+          <div style="font-weight:700;font-size:15px;margin-bottom:10px">目录挂载映射（本地目录 ⇄ 115 网盘）</div>
           <div class="grid">
-            <div><label>同步方向</label><select id="sync_direction"><option value="upload">本地目录 → 115 网盘（秒传/OSS直传）</option><option value="download">115 网盘 → 本地目录（高速直链）</option></select></div>
-            <div><label>定时 Cron（留空仅手动）</label><input id="cron" placeholder="例如：0 */1 * * *" /></div>
-            <div><label>仅同步扩展名（逗号分隔，留空全部）</label><input id="include_exts" placeholder="mp4,mkv,srt,nfo" /></div>
-            <div><label>排除关键词（逗号分隔）</label><input id="exclude_keywords" placeholder="sample,预告" /></div>
+            <div><label>本地目录</label><input id="new_local" placeholder="/local/downloads/LTX" /></div>
+            <div><label>115 网盘目标目录</label><input id="new_remote" placeholder="/LTX" /></div>
           </div>
-          <div style="margin-top:14px"><label>同步目录映射（一行一条：本地目录 => 115目录）</label><textarea id="sync_pairs" rows="5" placeholder="/local/downloads/LTX => /LTX"></textarea></div>
           <div class="btns">
-            <button class="btn-primary" onclick="saveCfg()">💾 保存配置</button>
-            <button class="btn-ok" onclick="runNow()">▶ 立即同步</button>
+            <button class="btn-primary" onclick="addMount()">➕ 添加挂载映射</button>
           </div>
+          <div style="margin-top:14px">
+            <table><thead><tr><th>本地目录</th><th>115 目录</th><th>操作</th></tr></thead><tbody id="mountList"></tbody></table>
+          </div>
+          <div style="margin-top:14px"><label>高级文本编辑（一行一条：本地目录 => 115目录）</label><textarea id="sync_pairs" rows="3" placeholder="/local/downloads/LTX => /LTX"></textarea></div>
+          <div class="btns"><button class="btn-ghost" onclick="saveCfg()">💾 保存挂载配置</button></div>
         </div>
       </div>
 
-      <!-- 策略与通知 -->
-      <div id="tab-settings" class="tab">
+      <!-- 任务 -->
+      <div id="tab-tasks" class="tab">
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
+            <div><b style="font-size:15px">同步任务队列</b><div style="font-size:12px;color:var(--muted);margin-top:4px" id="taskSub">可手动启动或停止当前同步</div></div>
+            <div class="btns" style="margin-top:0">
+              <button class="btn-ok" onclick="runNow()">▶ 立即同步</button>
+              <button class="btn-err" onclick="stopNow()">⏹ 停止任务</button>
+              <button class="btn-ghost" onclick="refresh()">↻ 刷新</button>
+            </div>
+          </div>
+        </div>
+        <div class="card">
+          <label>任务传输明细</label>
+          <table><thead><tr><th>时间</th><th>文件</th><th>大小</th><th>方向</th><th>状态</th></tr></thead><tbody id="taskRecs"></tbody></table>
+        </div>
+      </div>
+
+      <!-- 备份 -->
+      <div id="tab-backup" class="tab">
         <div class="card">
           <div class="grid">
+            <div><label>备份 / 同步方向</label><select id="sync_direction"><option value="upload">本地目录 → 115 网盘（秒传/OSS直传）</option><option value="download">115 网盘 → 本地目录（高速直链）</option></select></div>
+            <div><label>定时备份 Cron（留空仅手动）</label><input id="cron" placeholder="例如：0 */1 * * *" /></div>
+            <div><label>仅备份扩展名（逗号分隔，留空全部）</label><input id="include_exts" placeholder="mp4,mkv,srt,nfo" /></div>
+            <div><label>排除关键词（逗号分隔）</label><input id="exclude_keywords" placeholder="sample,预告" /></div>
             <div><label>文件间隔（秒）</label><input id="file_delay" type="number" step="0.1" /></div>
             <div><label>TG Bot Token（可选）</label><input id="tg_bot_token" placeholder="留空不发 TG" /></div>
             <div><label>TG Chat ID（可选）</label><input id="tg_chat_id" placeholder="你的 Telegram ID" /></div>
           </div>
           <div class="checks">
-            <label class="chk"><input type="checkbox" id="enabled" />启用定时任务</label>
+            <label class="chk"><input type="checkbox" id="enabled" />启用定时备份</label>
             <label class="chk"><input type="checkbox" id="skip_existing" />跳过已存在且大小一致</label>
             <label class="chk"><input type="checkbox" id="dry_run" />试运行（仅比对不传输）</label>
             <label class="chk"><input type="checkbox" id="delete_source" />上传后删本地源文件</label>
             <label class="chk"><input type="checkbox" id="notify_tg" />完成后发 TG 通知</label>
           </div>
-          <div class="btns"><button class="btn-primary" onclick="saveCfg()">💾 保存设置</button></div>
+          <div class="btns">
+            <button class="btn-primary" onclick="saveCfg()">💾 保存备份设置</button>
+            <button class="btn-ok" onclick="runNow()">▶ 立即执行备份</button>
+          </div>
         </div>
       </div>
 
@@ -906,7 +934,35 @@ def index():
 const FIELDS = ["sync_direction","cron","include_exts","exclude_keywords","file_delay","tg_bot_token","tg_chat_id","sync_pairs"];
 const BFIELDS = ["enabled","skip_existing","dry_run","delete_source","notify_tg"];
 let loaded = false, qrTimer = null, navStack = [{cid:0, path:"/"}], localCur = "/local";
-const TITLES = {dashboard:"仪表盘",files115:"115 文件浏览",filesLocal:"本地目录浏览",cloud:"云存储登录",tasks:"同步任务",settings:"策略与通知",logs:"运行日志"};
+const TITLES = {dashboard:"仪表盘",files115:"115 文件",filesLocal:"本地目录",cloud:"云存储",mounts:"挂载",tasks:"任务",backup:"备份",logs:"日志"};
+function renderMounts(){
+  const raw = document.getElementById("sync_pairs").value || "";
+  const lines = raw.split(/\\r?\\n/).map(s=>s.trim()).filter(s=>s && !s.startsWith("#"));
+  document.getElementById("mountList").innerHTML = lines.map((line, i)=>{
+    const parts = line.split(/=>|->|\\|/);
+    const l = (parts[0]||"").trim(), r = (parts[1]||"").trim();
+    return `<tr><td>${l}</td><td>${r}</td><td><button class="btn-err" style="padding:4px 10px;font-size:12px" onclick="delMount(${i})">移除</button></td></tr>`;
+  }).join("") || `<tr><td colspan="3" style="color:var(--muted)">暂无挂载映射</td></tr>`;
+}
+function addMount(){
+  const l = document.getElementById("new_local").value.trim();
+  const r = document.getElementById("new_remote").value.trim();
+  if(!l || !r){ showToast("请填写本地目录和 115 目录"); return; }
+  const ta = document.getElementById("sync_pairs");
+  ta.value = (ta.value.trim() ? ta.value.trim() + "\\n" : "") + l + " => " + r;
+  document.getElementById("new_local").value = "";
+  document.getElementById("new_remote").value = "";
+  renderMounts();
+  saveCfg();
+}
+function delMount(idx){
+  const ta = document.getElementById("sync_pairs");
+  const lines = ta.value.split(/\\r?\\n/).map(s=>s.trim()).filter(s=>s && !s.startsWith("#"));
+  lines.splice(idx, 1);
+  ta.value = lines.join("\\n");
+  renderMounts();
+  saveCfg();
+}
 function switchTab(id, el){
   document.querySelectorAll(".tab").forEach(t=>t.classList.remove("active"));
   document.querySelectorAll(".nav-item").forEach(n=>n.classList.remove("active"));
@@ -983,10 +1039,13 @@ async function refresh(){
   document.getElementById("stFailed").textContent = (s.failed||0) + " 个";
   if(s.time) document.getElementById("lastRunInfo").textContent = "最近同步：" + s.time + " · 方向：" + (s.direction||"-");
   document.getElementById("logs").textContent = (d.logs||[]).join("\\n") || "暂无日志";
-  document.getElementById("recs").innerHTML = ((d.state && d.state.records) || []).slice(0,100).map(x=>`<tr><td>${x.time}</td><td>${x.file}</td><td>${x.size}</td><td>${x.dir}</td><td>${x.status}</td></tr>`).join("");
+  const rowsHtml = ((d.state && d.state.records) || []).slice(0,100).map(x=>`<tr><td>${x.time}</td><td>${x.file}</td><td>${x.size}</td><td>${x.dir}</td><td>${x.status}</td></tr>`).join("");
+  document.getElementById("recs").innerHTML = rowsHtml;
+  document.getElementById("taskRecs").innerHTML = rowsHtml;
   if(!loaded && d.config){
     FIELDS.forEach(k=>{ if(document.getElementById(k)) document.getElementById(k).value = d.config[k] ?? ""; });
     BFIELDS.forEach(k=>{ if(document.getElementById(k)) document.getElementById(k).checked = !!d.config[k]; });
+    renderMounts();
     loaded = true;
   }
 }

@@ -26,7 +26,7 @@ class MTeamTorrentFetcher(_PluginBase):
     plugin_name = "馒头按时间抓种"
     plugin_desc = "按关键词、分类与发布时间范围搜索 M-Team 种子，支持直接推送下载器或保存 .torrent 到本地目录。"
     plugin_icon = "mdi-cloud-download-outline"
-    plugin_version = "3.0.7"
+    plugin_version = "3.0.8"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "mteamtorrentfetcher_"
@@ -893,22 +893,42 @@ class MTeamTorrentFetcher(_PluginBase):
                 1 for v in history.values() if _in_run_range((v or {}).get("created_at"))
             )
 
-            title = f"馒头按时间抓种{'（试运行）' if dry_run else ''}"
-            if push_mode in ("favorite", "downloader_and_fav") or only_fav:
-                total_line = f"该时段已收藏：{period_fav_count} 部（总收藏：{len(fav_history)} 部）"
-            else:
-                total_line = f"该时段已推送：{period_pushed_count} 部（总推送：{len(history)} 部）"
+            mode_labels = {
+                "adult": "成人分类",
+                "normal": "综合普通",
+                "movie": "电影",
+                "tvshow": "剧集",
+                "music": "音乐",
+                "all": "全部分类",
+            }
+            mode_cn = mode_labels.get(mode, mode)
+            s_label = start_dt.strftime("%Y-%m-%d") if (start_dt and start_dt.strftime("%H:%M:%S") == "00:00:00") else (start_dt.strftime("%Y-%m-%d %H:%M") if start_dt else "不限")
+            e_label = end_dt.strftime("%Y-%m-%d") if (end_dt and end_dt.strftime("%H:%M:%S") == "23:59:59") else (end_dt.strftime("%Y-%m-%d %H:%M") if end_dt else "不限")
+            range_pretty = "全部时间" if (not start_dt and not end_dt) else f"{s_label} ~ {e_label}"
+            kw_pretty = "全部（仅收藏）" if only_fav else summary["keywords"]
+            target_pretty = "M-Team 收藏夹" if push_mode == "favorite" else summary["downloader"]
 
-            text = (
-                f"分类：{mode} | 关键词：{summary['keywords']}\n"
-                f"时间范围：{summary['time_range']}\n"
-                f"目标：{summary['downloader']}\n"
-                f"符合：{len(matched_items)} 部 | {action_word}：{pushed_count} 部 | "
-                f"跳过：{skipped_count} 部 | 失败：{failed_count} 部\n"
-                f"{total_line}"
-            )
+            title = f"🧲 馒头按时间抓种{'（试运行）' if dry_run else ''}"
+            lines = [
+                f"分类：{mode_cn} · 关键词：{kw_pretty}",
+                f"时段：{range_pretty}",
+                f"目标：{target_pretty}",
+                "──────────────────",
+                f"• 符合条件：{len(matched_items)} 部",
+                f"• 本次{action_word}：{pushed_count} 部",
+                f"• 跳过已有：{skipped_count} 部",
+            ]
+            if failed_count > 0:
+                lines.append(f"• 处理失败：{failed_count} 部")
+            if push_mode in ("favorite", "downloader_and_fav") or only_fav:
+                lines.append(f"• 该时段已收藏：{period_fav_count} 部（总计 {len(fav_history)} 部）")
+            else:
+                lines.append(f"• 该时段已推送：{period_pushed_count} 部（总计 {len(history)} 部）")
             if rate_limited_aborted:
-                text += "\n⚠️ 触发 M-Team 流控已自动暂停，已记录进度，下次运行将自动从断点继续。"
+                lines.append("──────────────────")
+                lines.append("⚠️ 触发 M-Team 流控已自动暂停，进度已保存，下次运行续传。")
+
+            text = "\n".join(lines)
             self.post_message(mtype=NotificationType.Plugin, title=title, text=text)
 
     # ------------------------------------------------------------------

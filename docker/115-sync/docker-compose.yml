@@ -1,6 +1,6 @@
 services:
   sync-115:
-    image: ghcr.io/marvin-ke/115-sync:1.0.5
+    image: ghcr.io/marvin-ke/115-sync:1.0.6
     # 如需本地构建：注释上面 image 行并取消下面 build 行注释
     # build: .
     container_name: 115-sync

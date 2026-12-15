@@ -233,9 +233,10 @@ def _parse_115_item(it: Dict[str, Any]) -> Tuple[str, bool, int, int, str]:
     name = str(it.get("n") or it.get("fn") or "")
     if "fc" in it:
         is_dir = str(it.get("fc")) == "0"
+        cid = (int(it.get("fid") or 0) or int(it.get("cid") or 0) or int(it.get("id") or 0)) if is_dir else 0
     else:
         is_dir = ("fid" not in it) or (not it.get("fid"))
-    cid = int(it.get("cid") or it.get("id") or 0) if is_dir else 0
+        cid = int(it.get("cid") or it.get("id") or 0) if is_dir else 0
     size = 0 if is_dir else int(it.get("s") or it.get("fs") or 0)
     pc = str(it.get("pc") or "")
     return name, is_dir, cid, size, pc
@@ -668,7 +669,12 @@ def api_115_ls(cid: int = 0, path: str = "/"):
     try:
         target_cid = int(cid or 0)
         if target_cid == 0 and path and path.strip("/") != "":
-            target_cid = p115_ensure_dir(client, path)
+            clean = "/" + path.strip("/")
+            try:
+                resp = client.fs_dir_getid(clean)
+                target_cid = int((resp or {}).get("id") or 0)
+            except Exception:
+                target_cid = 0
         raw = p115_list_dir(client, target_cid)
         log_msg("INFO", f"115 列目录 cid={target_cid} path={path} count={len(raw)}")
         items = []
@@ -793,7 +799,7 @@ def index():
 </head>
 <body>
   <aside class="sidebar">
-    <div class="brand">☁️ 115同步助手 <span style="font-size:11px;color:var(--muted);font-weight:400">v1.0.5</span></div>
+    <div class="brand">☁️ 115同步助手 <span style="font-size:11px;color:var(--muted);font-weight:400">v1.0.6</span></div>
     <div class="nav-group">概览</div>
     <div class="nav-item active" onclick="switchTab('dashboard',this)">🧭 仪表盘</div>
     <div class="nav-group">浏览</div>

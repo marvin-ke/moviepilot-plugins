@@ -36,7 +36,7 @@ class P115DiskPro(_PluginBase):
         "refs/heads/v2/src/assets/images/misc/u115.png"
     )
     # 插件版本
-    plugin_version = "3.0.0"
+    plugin_version = "3.0.1"
     # 插件作者
     plugin_author = "marvin"
     # 作者主页
@@ -401,45 +401,340 @@ class P115DiskPro(_PluginBase):
             "timeout_slow_write": 300,
         }
 
+    @staticmethod
+    def _fmt_bytes(size: Optional[float]) -> str:
+        if size is None:
+            return "-"
+        val = float(max(0.0, float(size)))
+        for unit in ("B", "KB", "MB", "GB", "TB", "PB"):
+            if val < 1024.0 or unit == "PB":
+                return f"{val:.2f} {unit}" if unit != "B" else f"{int(val)} B"
+            val /= 1024.0
+        return f"{val:.2f} PB"
+
+    def _extract_uid_from_cookie(self) -> str:
+        raw = str(self._cookie or "")
+        for part in raw.split(";"):
+            k, _, v = part.strip().partition("=")
+            if k.strip().upper() == "UID" and v.strip():
+                return v.strip().split("_")[0]
+        if self._client is not None:
+            try:
+                uid = getattr(self._client, "user_id", None)
+                if uid:
+                    return str(uid)
+            except Exception:
+                pass
+        return "-"
+
     def get_page(self) -> List[dict]:
         """
-        获取插件数据页面
+        获取插件数据页面（115 账户信息、空间容量、离线任务状态与缓存管理）
 
         :return List: 插件数据页面配置列表
         """
+        uid = self._extract_uid_from_cookie()
+        user_name = "-"
+        vip_text = "未知"
+        total_bytes: Optional[int] = None
+        avail_bytes: Optional[int] = None
+        used_bytes: Optional[int] = None
+        used_pct = 0.0
+        account_err = ""
+
+        offline_tasks: List[Dict[str, Any]] = []
+        offline_total = 0
+        offline_running = 0
+        offline_done = 0
+        offline_failed = 0
+        offline_err = ""
+
+        if self._enabled and self._client is not None and self._p115_api is not None:
+            # 1) 账户信息
+            try:
+                uinfo = self._client.user_info()
+                if isinstance(uinfo, dict):
+                    data = uinfo.get("data") if isinstance(uinfo.get("data"), dict) else uinfo
+                    user_name = str(data.get("user_name") or data.get("uname") or "-")
+                    vip_flag = data.get("is_vip") or data.get("vip")
+                    if vip_flag:
+                        vip_text = "VIP 会员"
+                    elif vip_flag is not None:
+                        vip_text = "普通用户"
+            except Exception:
+                pass
+
+            # 2) 存储空间
+            try:
+                usage = self._p115_api.usage()
+                if usage is not None:
+                    total_bytes = int(usage.total or 0)
+                    avail_bytes = int(usage.available or 0)
+                    used_bytes = max(0, total_bytes - avail_bytes)
+                    used_pct = round((used_bytes * 100.0) / total_bytes, 1) if total_bytes > 0 else 0.0
+                else:
+                    account_err = "未能获取空间容量，请检查 Cookie 是否有效"
+            except Exception as e:
+                account_err = f"获取空间容量异常: {e}"
+
+            # 3) 115 离线任务状态
+            try:
+                ol = self._client.offline_list({"page": 1})
+                if isinstance(ol, dict):
+                    tasks = ol.get("tasks") or []
+                    offline_total = int(ol.get("count") or len(tasks) or 0)
+                    for t in tasks:
+                        st_code = int(t.get("status", 0) or 0)
+                        if st_code == 2:
+                            offline_done += 1
+                        elif st_code < 0:
+                            offline_failed += 1
+                        else:
+                            offline_running += 1
+                    for t in tasks[:8]:
+                        st_code = int(t.get("status", 0) or 0)
+                        pct = round(float(t.get("percentDone", 0) or 0), 1)
+                        if st_code == 2:
+                            st_label, st_color = "已完成", "success"
+                        elif st_code < 0:
+                            st_label, st_color = "失败", "error"
+                        elif st_code == 1:
+                            st_label, st_color = f"下载中 {pct}%", "info"
+                        else:
+                            st_label, st_color = f"等待中 {pct}%", "warning"
+                        offline_tasks.append(
+                            {
+                                "name": str(t.get("name") or "-"),
+                                "size": self._fmt_bytes(t.get("size")),
+                                "label": st_label,
+                                "color": st_color,
+                            }
+                        )
+            except Exception as e:
+                offline_err = f"获取 115 离线任务失败: {e}"
+        else:
+            account_err = "插件未启用或尚未配置有效的 115 Cookie"
+
+        dir_cache_cnt = 0
+        try:
+            dir_cache_cnt = len(ID_TO_DIRNODE_CACHE)
+        except Exception:
+            pass
+
+        task_rows = []
+        for item in offline_tasks:
+            task_rows.append(
+                {
+                    "component": "tr",
+                    "content": [
+                        {
+                            "component": "td",
+                            "props": {"class": "text-body-2", "style": "max-width:340px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"},
+                            "text": item["name"],
+                        },
+                        {
+                            "component": "td",
+                            "props": {"class": "text-body-2"},
+                            "text": item["size"],
+                        },
+                        {
+                            "component": "td",
+                            "content": [
+                                {
+                                    "component": "VChip",
+                                    "props": {"size": "x-small", "color": item["color"], "variant": "tonal"},
+                                    "text": item["label"],
+                                }
+                            ],
+                        },
+                    ],
+                }
+            )
+        if not task_rows:
+            task_rows.append(
+                {
+                    "component": "tr",
+                    "content": [
+                        {
+                            "component": "td",
+                            "props": {"colspan": 3, "class": "text-center text-caption text-medium-emphasis py-4"},
+                            "text": offline_err or "暂无 115 离线任务",
+                        }
+                    ],
+                }
+            )
+
         return [
             {
-                "component": "VCard",
-                "props": {"variant": "outlined"},
+                "component": "VRow",
                 "content": [
                     {
-                        "component": "VCardText",
-                        "props": {"class": "pa-6 d-flex flex-column align-center"},
+                        "component": "VCol",
+                        "props": {"cols": 12, "md": 6},
                         "content": [
                             {
-                                "component": "VBtn",
-                                "props": {
-                                    "color": "primary",
-                                    "variant": "elevated",
-                                    "size": "large",
-                                    "prepend-icon": "mdi-delete-sweep",
-                                    "class": "mb-3",
-                                },
-                                "text": "清理缓存",
-                                "events": {
-                                    "click": {
-                                        "api": "plugin/P115DiskPro/clear_cache",
-                                        "method": "post",
+                                "component": "VCard",
+                                "props": {"variant": "outlined", "class": "h-100"},
+                                "content": [
+                                    {
+                                        "component": "VCardTitle",
+                                        "props": {"class": "d-flex align-center justify-space-between text-subtitle-1"},
+                                        "content": [
+                                            {"component": "span", "text": "115 账户信息"},
+                                            {
+                                                "component": "VChip",
+                                                "props": {
+                                                    "size": "small",
+                                                    "color": "success" if (self._enabled and not account_err) else "warning",
+                                                    "variant": "tonal",
+                                                },
+                                                "text": "在线" if (self._enabled and not account_err) else "未就绪",
+                                            },
+                                        ],
                                     },
-                                },
-                            },
-                            {
-                                "component": "div",
-                                "props": {"class": "text-caption text-medium-emphasis"},
-                                "text": "清理115网盘文件路径ID缓存、文件详情ID缓存和 P115Client 目录节点缓存",
-                            },
+                                    {
+                                        "component": "VCardText",
+                                        "content": [
+                                            {
+                                                "component": "div",
+                                                "props": {"class": "text-body-2 mb-1"},
+                                                "text": f"存储模块：{self._disk_name} | 用户：{user_name}（UID: {uid}）",
+                                            },
+                                            {
+                                                "component": "div",
+                                                "props": {"class": "text-body-2 mb-3"},
+                                                "text": f"会员状态：{vip_text} | 目录节点缓存：{dir_cache_cnt} 条",
+                                            },
+                                            {
+                                                "component": "div",
+                                                "props": {"class": "text-caption text-medium-emphasis mb-1"},
+                                                "text": (
+                                                    f"空间使用：{self._fmt_bytes(used_bytes)} / {self._fmt_bytes(total_bytes)}（剩余 {self._fmt_bytes(avail_bytes)}，{used_pct}%）"
+                                                    if total_bytes is not None
+                                                    else (account_err or "暂无空间数据")
+                                                ),
+                                            },
+                                            {
+                                                "component": "VProgressLinear",
+                                                "props": {
+                                                    "model-value": used_pct,
+                                                    "color": "primary",
+                                                    "height": 8,
+                                                    "rounded": True,
+                                                },
+                                            },
+                                        ],
+                                    },
+                                ],
+                            }
                         ],
                     },
+                    {
+                        "component": "VCol",
+                        "props": {"cols": 12, "md": 6},
+                        "content": [
+                            {
+                                "component": "VCard",
+                                "props": {"variant": "outlined", "class": "h-100"},
+                                "content": [
+                                    {
+                                        "component": "VCardTitle",
+                                        "props": {"class": "d-flex align-center justify-space-between text-subtitle-1"},
+                                        "content": [
+                                            {"component": "span", "text": "任务与缓存状态"},
+                                            {
+                                                "component": "VChip",
+                                                "props": {
+                                                    "size": "small",
+                                                    "color": "info" if offline_running > 0 else "default",
+                                                    "variant": "tonal",
+                                                },
+                                                "text": f"进行中 {offline_running} / 总计 {offline_total}",
+                                            },
+                                        ],
+                                    },
+                                    {
+                                        "component": "VCardText",
+                                        "content": [
+                                            {
+                                                "component": "div",
+                                                "props": {"class": "text-body-2 mb-3"},
+                                                "text": f"离线任务统计：总计 {offline_total} | 进行中 {offline_running} | 已完成 {offline_done} | 失败 {offline_failed}",
+                                            },
+                                            {
+                                                "component": "VBtn",
+                                                "props": {
+                                                    "color": "primary",
+                                                    "variant": "elevated",
+                                                    "size": "small",
+                                                    "prepend-icon": "mdi-delete-sweep",
+                                                    "class": "mb-2",
+                                                },
+                                                "text": "清理缓存",
+                                                "events": {
+                                                    "click": {
+                                                        "api": "plugin/P115DiskPro/clear_cache",
+                                                        "method": "post",
+                                                    },
+                                                },
+                                            },
+                                            {
+                                                "component": "div",
+                                                "props": {"class": "text-caption text-medium-emphasis"},
+                                                "text": "清理115网盘文件路径ID缓存、文件详情ID缓存和 P115Client 目录节点缓存",
+                                            },
+                                        ],
+                                    },
+                                ],
+                            }
+                        ],
+                    },
+                ],
+            },
+            {
+                "component": "VRow",
+                "props": {"class": "mt-2"},
+                "content": [
+                    {
+                        "component": "VCol",
+                        "props": {"cols": 12},
+                        "content": [
+                            {
+                                "component": "VCard",
+                                "props": {"variant": "outlined"},
+                                "content": [
+                                    {
+                                        "component": "VCardTitle",
+                                        "props": {"class": "text-subtitle-1"},
+                                        "text": "115 离线任务列表（最近 8 条）",
+                                    },
+                                    {
+                                        "component": "VTable",
+                                        "props": {"density": "compact"},
+                                        "content": [
+                                            {
+                                                "component": "thead",
+                                                "content": [
+                                                    {
+                                                        "component": "tr",
+                                                        "content": [
+                                                            {"component": "th", "text": "任务名称"},
+                                                            {"component": "th", "text": "大小"},
+                                                            {"component": "th", "text": "状态"},
+                                                        ],
+                                                    }
+                                                ],
+                                            },
+                                            {
+                                                "component": "tbody",
+                                                "content": task_rows,
+                                            },
+                                        ],
+                                    },
+                                ],
+                            }
+                        ],
+                    }
                 ],
             },
         ]

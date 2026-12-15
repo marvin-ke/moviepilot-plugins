@@ -438,7 +438,7 @@
     "name": "115网盘Pro",
     "description": "更快更强的独立 115 网盘存储模块。",
     "labels": "云盘,115",
-    "version": "3.0.0",
+    "version": "3.0.1",
     "release": true,
     "v3": true,
     "icon": "https://raw.githubusercontent.com/jxxghp/MoviePilot-Frontend/refs/heads/v2/src/assets/images/misc/u115.png",
@@ -446,6 +446,7 @@
     "system_version": ">=3.2.12",
     "level": 1,
     "history": {
+      "v3.0.1": "1) 在「查看数据」页面新增 115 账户信息（UID、用户名、VIP 状态、空间容量及使用率进度条）与任务状态展示（离线任务统计与最近 8 条离线任务列表、目录节点缓存数及清理缓存入口）。",
       "v3.0.0": "1) 独立分离版 115 网盘存储模块（P115DiskPro / 存储名「115网盘Pro」），与原版 P115Disk 完全隔离不冲突，支持文件列表、上传下载、快照及清理缓存。"
     }
   }

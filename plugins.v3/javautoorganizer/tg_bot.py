@@ -31,6 +31,7 @@ class TgOfflineBot:
         get_watch_dir: Optional[Callable[[], str]] = None,
         get_logs: Optional[Callable[[int], str]] = None,
         get_scrape_progress: Optional[Callable[[], str]] = None,
+        get_cloud115_progress: Optional[Callable[[], str]] = None,
         get_manual_progress: Optional[Callable[[], str]] = None,
         trigger_manual_scrape: Optional[Callable[[], str]] = None,
         stop_manual_scrape: Optional[Callable[[], str]] = None,
@@ -52,6 +53,7 @@ class TgOfflineBot:
         self._get_watch_dir = get_watch_dir
         self._get_logs = get_logs
         self._get_scrape_progress = get_scrape_progress
+        self._get_cloud115_progress = get_cloud115_progress
         self._get_manual_progress = get_manual_progress
         self._trigger_manual_scrape = trigger_manual_scrape
         self._stop_manual_scrape = stop_manual_scrape
@@ -443,18 +445,24 @@ class TgOfflineBot:
             nxt = int(st.get("next_index", 0) or 0)
             status_val = str(st.get("status") or "idle")
             is_active = bool(st.get("running")) or (status_val in ("paused", "paused_reload") and total > 0)
-            if not is_active:
-                self._send_message(chat_id, "📭 暂无运行中的 115 批量离线任务。")
-                return
-            pct = round((nxt / total) * 100, 1) if total > 0 else 0.0
-            self._send_message(
-                chat_id,
-                f"📊 115 批量离线进度\n"
-                f"状态: {status_val} | 运行中: {'是' if st.get('running') else '否'}\n"
-                f"队列进度: {nxt}/{total}（{pct}%，第 {st.get('batches_done', 0)}/{st.get('total_batches', 0)} 批）\n"
-                f"已提交: {st.get('submitted', 0)} | 115已有: {st.get('already_in_115', 0)} | 失败: {st.get('failed_count', 0)}"
-                + (f"\n暂停原因: {st.get('paused_reason')}" if st.get("paused_reason") else ""),
-            )
+            if is_active:
+                pct = round((nxt / total) * 100, 1) if total > 0 else 0.0
+                msg = (
+                    f"📊 115 批量离线进度\n"
+                    f"状态: {status_val} | 运行中: {'是' if st.get('running') else '否'}\n"
+                    f"队列进度: {nxt}/{total}（{pct}%，第 {st.get('batches_done', 0)}/{st.get('total_batches', 0)} 批）\n"
+                    f"已提交: {st.get('submitted', 0)} | 115已有: {st.get('already_in_115', 0)} | 失败: {st.get('failed_count', 0)}"
+                    + (f"\n暂停原因: {st.get('paused_reason')}" if st.get("paused_reason") else "")
+                )
+            else:
+                msg = "📭 暂无运行中的 115 批量离线任务。"
+            progress_fn = self._get_cloud115_progress or self._get_scrape_progress
+            if progress_fn:
+                try:
+                    msg += "\n\n" + progress_fn()
+                except Exception:
+                    pass
+            self._send_message(chat_id, msg)
             return
 
         if low_arg in ("pause", "暂停"):

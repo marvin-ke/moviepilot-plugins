@@ -104,7 +104,7 @@ class JavAutoOrganizer(_PluginBase):
     plugin_name = "番号刮削与整理"
     plugin_desc = "自动识别、多源刮削、本地/115 整理入库。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavAutoOrganizerV3.png"
-    plugin_version = "3.1.4"
+    plugin_version = "3.1.5"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "javautoorganizer_"
@@ -262,6 +262,7 @@ class JavAutoOrganizer(_PluginBase):
                 get_watch_dir=tg_watch_dir_fn,
                 get_logs=self._tg_get_logs,
                 get_scrape_progress=self._tg_get_scrape_progress,
+                get_cloud115_progress=self._tg_get_cloud115_progress,
                 get_manual_progress=self._tg_get_manual_progress,
                 trigger_manual_scrape=self._tg_trigger_manual_scrape,
                 stop_manual_scrape=self._tg_stop_manual_scrape,
@@ -283,6 +284,7 @@ class JavAutoOrganizer(_PluginBase):
                 get_watch_dir=tg_watch_dir_fn,
                 get_logs=self._tg_get_logs,
                 get_scrape_progress=self._tg_get_scrape_progress,
+                get_cloud115_progress=self._tg_get_cloud115_progress,
                 get_manual_progress=self._tg_get_manual_progress,
                 trigger_manual_scrape=self._tg_trigger_manual_scrape,
                 stop_manual_scrape=self._tg_stop_manual_scrape,
@@ -1342,6 +1344,38 @@ class JavAutoOrganizer(_PluginBase):
                 lines.append(f"• {r.get('number', '?')} | {r.get('status', '')} | {r.get('created_at', '')}")
         return "\n".join(lines)
 
+    def _tg_get_cloud115_progress(self) -> str:
+        """Return formatted 115-transfer scraping progress and recent 5 items for Telegram bot."""
+        st = dict(_RT.get("cloud115_watch_status") or {})
+        running = bool(st.get("running", False))
+        scanned = int(st.get("scanned", 0) or 0)
+        done = int(st.get("done", 0) or 0)
+        processed = int(st.get("processed", 0) or 0)
+        errors = int(st.get("errors", 0) or 0)
+        current = str(st.get("current") or "").strip()
+        updated_at = str(st.get("updated_at") or "").strip()
+        pct = round(min(100.0, (done * 100.0) / max(1, scanned)), 1) if scanned > 0 else 0.0
+        state_txt = "运行中" if running else ("已完成" if scanned > 0 else "空闲")
+
+        lines = [
+            "🎬 115 转存刮削进度",
+            "━━━━━━━━━━━━━━",
+            f"状态：{state_txt}" + (f" | 本轮进度：{done}/{scanned}（{pct}%）" if scanned > 0 else ""),
+            f"成功：{processed} | 失败：{errors}",
+        ]
+        if running and current:
+            lines.append(f"当前：{current}")
+        if updated_at:
+            lines.append(f"更新：{updated_at}")
+
+        rows = self._get_history(limit=5, entry_type="115转存")
+        if rows:
+            lines.append("━━━━━━━━━━━━━━")
+            lines.append("📌 最近 5 条 115 转存刮削：")
+            for r in rows:
+                lines.append(f"• {r.get('number', '?')} | {r.get('status', '')} | {r.get('created_at', '')}")
+        return "\n".join(lines)
+
     def _tg_get_scrape_progress(self) -> str:
         """Return formatted scraping & organization progress for Telegram bot."""
         summary = self._get_history_summary()
@@ -1352,13 +1386,16 @@ class JavAutoOrganizer(_PluginBase):
         mr_running = bool(mr.get("running", False))
         mr_pct = round(min(100.0, (mr_done * 100.0) / max(1, mr_total)), 1) if mr_total > 0 else 0.0
         mr_state = "进行中" if mr_running else ("已完成" if mr_total > 0 else "空闲")
+        scan_lock = getattr(self, "_scan_lock", _GLOBAL_SCAN_LOCK)
+        c115_running = scan_lock.locked()
+        c115_state = "运行中" if c115_running else ("已开启" if self._config.get("cloud115_enabled") else "未开启")
         rows = self._get_history(limit=5)
         lines = [
-            "🎬 刮削整理进度",
+            "🎬 监控刮削进度",
             "━━━━━━━━━━━━━━",
             f"• 今日入库：{summary.get('today_ok', 0)} 部",
             f"• 累计入库：{summary.get('total_ok', 0)} 部（失败 {summary.get('fail_count', 0)}）",
-            f"• 115 监控扫描：{'已开启' if self._config.get('cloud115_enabled') else '未开启'} | 离线目录待处理：{bo.get('watch_items_now', 0)} 项",
+            f"• 115 监控扫描：{c115_state} | 离线目录待处理：{bo.get('watch_items_now', 0)} 项",
             f"• 本地监控扫描：{'已开启' if self._config.get('local_watch_enabled') else '未开启'}",
             f"• 手动整理：{mr_state}" + (f" ({mr_done}/{mr_total}, {mr_pct}%, 成功 {int(mr.get('ok', 0) or 0)}/跳过 {int(mr.get('skipped', 0) or 0)}/失败 {int(mr.get('failed', 0) or 0)})" if mr_total > 0 or mr_running else ""),
         ]
@@ -1366,9 +1403,11 @@ class JavAutoOrganizer(_PluginBase):
             lines.append(f"• 当前处理：{mr.get('current')}")
         if rows:
             lines.append("━━━━━━━━━━━━━━")
-            lines.append("📌 最近 5 条整理记录：")
+            lines.append("📌 最近 5 条刮削信息：")
             for r in rows:
-                lines.append(f"• {r.get('number', '?')} | {r.get('status', '')} | {r.get('created_at', '')}")
+                etype = r.get("entry_type") or ""
+                epart = f" | {etype}" if etype else ""
+                lines.append(f"• {r.get('number', '?')}{epart} | {r.get('status', '')} | {r.get('created_at', '')}")
         return "\n".join(lines)
 
     def _get_manual_resume_info(self) -> Dict[str, Any]:
@@ -2810,6 +2849,15 @@ class JavAutoOrganizer(_PluginBase):
             finally:
                 _U115_LOCK.release()
             summary["scanned"] = len(candidates)
+            _RT["cloud115_watch_status"] = {
+                "running": True,
+                "scanned": len(candidates),
+                "done": 0,
+                "processed": 0,
+                "errors": 0,
+                "current": "",
+                "updated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            }
             if candidates:
                 self._send_plugin_notify(
                     "▶️ JavOrganizer 开始 115 转存任务",
@@ -2854,11 +2902,23 @@ class JavAutoOrganizer(_PluginBase):
                             prep = (None, None, None, None)
                         yield c, prep
 
+            done_cnt = 0
             for (video_item, sibling_subs, parent_dir_item), (parsed, meta, pre_tmp, pre_sub_res) in _iter_prepared_candidates():
                 if _CLOUD115_STOP_EVENT.is_set() or not self._enabled:
                     logger.info("[JavOrganizer] 115 转存任务已按用户请求停止")
                     summary["stopped"] = True
                     break
+                done_cnt += 1
+                cur_label = (parsed.number if parsed and getattr(parsed, "number", None) else None) or getattr(video_item, "name", "") or ""
+                _RT["cloud115_watch_status"] = {
+                    "running": True,
+                    "scanned": len(candidates),
+                    "done": done_cnt,
+                    "processed": summary["processed"],
+                    "errors": summary["errors"],
+                    "current": cur_label,
+                    "updated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+                }
                 try:
                     fkey = f"u115:{video_item.fileid or video_item.path}"
                     if not parsed:
@@ -3021,6 +3081,11 @@ class JavAutoOrganizer(_PluginBase):
 
                     summary["processed"] += 1
                     summary["items"].append({"number": parsed.number, "dest": final_file_abs})
+                    st_rt = _RT.get("cloud115_watch_status") or {}
+                    st_rt["processed"] = summary["processed"]
+                    st_rt["errors"] = summary["errors"]
+                    st_rt["updated_at"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+                    _RT["cloud115_watch_status"] = st_rt
                 finally:
                     if pre_tmp and pre_tmp.exists():
                         shutil.rmtree(pre_tmp, ignore_errors=True)
@@ -3045,6 +3110,14 @@ class JavAutoOrganizer(_PluginBase):
                         except Exception:
                             pass
         finally:
+            st_rt = dict(_RT.get("cloud115_watch_status") or {})
+            if st_rt:
+                st_rt["running"] = False
+                st_rt["processed"] = summary.get("processed", st_rt.get("processed", 0))
+                st_rt["errors"] = summary.get("errors", st_rt.get("errors", 0))
+                st_rt["current"] = ""
+                st_rt["updated_at"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+                _RT["cloud115_watch_status"] = st_rt
             scan_lock.release()
         if summary.get("processed", 0) > 0 or summary.get("errors", 0) > 0:
             self._send_plugin_notify(
@@ -3636,6 +3709,15 @@ class JavAutoOrganizer(_PluginBase):
                     candidates.append(f)
 
             summary["scanned"] = len(candidates)
+            _RT["cloud115_watch_status"] = {
+                "running": True,
+                "scanned": len(candidates),
+                "done": 0,
+                "processed": 0,
+                "errors": 0,
+                "current": "",
+                "updated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            }
             if candidates:
                 self._send_plugin_notify(
                     "▶️ JavOrganizer 开始 115 转存任务",
@@ -3706,6 +3788,15 @@ class JavAutoOrganizer(_PluginBase):
                     candidates.append(f)
 
             summary["scanned"] = len(candidates)
+            _RT["cloud115_watch_status"] = {
+                "running": True,
+                "scanned": len(candidates),
+                "done": 0,
+                "processed": 0,
+                "errors": 0,
+                "current": "",
+                "updated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            }
             if candidates:
                 self._send_plugin_notify(
                     "▶️ JavOrganizer 开始 115 转存任务",

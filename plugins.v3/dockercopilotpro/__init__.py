@@ -9,16 +9,17 @@ import requests
 from apscheduler.triggers.cron import CronTrigger
 
 from app.core.config import settings
+from app.core.event import eventmanager, Event
 from app.log import logger
 from app.plugins import _PluginBase
-from app.schemas.types import NotificationType
+from app.schemas.types import EventType, NotificationType
 
 
 class DockerCopilotPro(_PluginBase):
     plugin_name = "DC容器助手"
     plugin_desc = "配合 DockerCopilot（原版及 l429609201 二开版），提供更新通知、自动更新、旧镜像清理与定时备份。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/DockerCopilotPro.png"
-    plugin_version = "3.0.2"
+    plugin_version = "3.0.3"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "dockercopilotpro_"
@@ -31,8 +32,10 @@ class DockerCopilotPro(_PluginBase):
         self._config: Dict[str, Any] = {}
         self._lock = threading.Lock()
         self._token_cache: Tuple[str, float] = ("", 0.0)
+        self._defer_timer: Optional[threading.Timer] = None
 
     def init_plugin(self, config: dict = None):
+        self.stop_service()
         self._config = dict(config or {})
         self._enabled = bool(self._config.get("enabled", False))
         self._token_cache = ("", 0.0)
@@ -52,7 +55,22 @@ class DockerCopilotPro(_PluginBase):
 
     @staticmethod
     def get_command() -> List[Dict[str, Any]]:
-        return []
+        return [
+            {
+                "cmd": "/dc_check",
+                "event": EventType.PluginAction,
+                "desc": "DC检测容器更新",
+                "category": "Docker",
+                "data": {"action": "dc_check"},
+            },
+            {
+                "cmd": "/dc_update",
+                "event": EventType.PluginAction,
+                "desc": "DC立即更新可更新容器",
+                "category": "Docker",
+                "data": {"action": "dc_update"},
+            },
+        ]
 
     def get_api(self) -> List[Dict[str, Any]]:
         return []
@@ -251,15 +269,28 @@ class DockerCopilotPro(_PluginBase):
                         lines.append(f"• {c.get('name')}（{c.get('usingImage') or c.get('image') or '-'}）")
                 else:
                     lines.append("• 所有关注容器均为最新版本")
+                buttons = None
+                if updatable:
+                    buttons = [
+                        [
+                            {"text": "🚀 立即更新", "callback_data": "[PLUGIN]DockerCopilotPro|update"},
+                            {"text": "⏰ 稍后更新(2h)", "callback_data": "[PLUGIN]DockerCopilotPro|later"},
+                        ],
+                        [
+                            {"text": "💾 立即备份", "callback_data": "[PLUGIN]DockerCopilotPro|backup"},
+                            {"text": "🔄 重新检测", "callback_data": "[PLUGIN]DockerCopilotPro|check"},
+                        ],
+                    ]
                 self.post_message(
                     mtype=NotificationType.Plugin,
                     title="🐳 DC容器更新检测",
                     text="\n".join(lines),
+                    buttons=buttons,
                 )
         finally:
             self._lock.release()
 
-    def run_auto_update(self, trigger: str = "cron") -> None:
+    def run_auto_update(self, trigger: str = "cron", force_all_updatable: bool = False) -> None:
         if not self._lock.acquire(blocking=False):
             logger.info("[DC容器助手] 已有任务运行中，跳过本次自动更新")
             return
@@ -268,7 +299,7 @@ class DockerCopilotPro(_PluginBase):
             if not containers:
                 return
             self.save_data("last_containers", containers)
-            target_names = set(self._config.get("auto_update_list") or [])
+            target_names = set() if force_all_updatable else set(self._config.get("auto_update_list") or [])
             to_update = [
                 c for c in containers
                 if self._has_update(c) and (not target_names or c.get("name") in target_names)
@@ -517,5 +548,92 @@ class DockerCopilotPro(_PluginBase):
             },
         ]
 
+    @eventmanager.register(EventType.PluginAction)
+    def handle_plugin_action(self, event: Event) -> None:
+        if not self._enabled or not event or not event.event_data:
+            return
+        action = str(event.event_data.get("action") or "").strip()
+        if action not in ("dc_check", "dc_update"):
+            return
+        channel = event.event_data.get("channel")
+        source = event.event_data.get("source")
+        userid = event.event_data.get("user")
+        if action == "dc_check":
+            self.post_message(channel=channel, source=source, userid=userid, title="🐳 DC容器助手", text="🔍 正在检测容器更新，请稍候...")
+            threading.Thread(target=self.run_check_updates, kwargs={"trigger": "manual"}, daemon=True).start()
+        elif action == "dc_update":
+            self.post_message(channel=channel, source=source, userid=userid, title="🐳 DC容器助手", text="🚀 正在更新可更新容器，完成后将发送结果通知...")
+            threading.Thread(target=self.run_auto_update, kwargs={"trigger": "command", "force_all_updatable": True}, daemon=True).start()
+
+    @eventmanager.register(EventType.MessageAction)
+    def handle_message_action(self, event: Event) -> None:
+        if not event or not event.event_data:
+            return
+        data = event.event_data
+        raw = str(data.get("text") or data.get("callback_data") or "").strip()
+        prefix = "[PLUGIN]DockerCopilotPro|"
+        if not raw.startswith(prefix):
+            return
+        cmd = raw[len(prefix):].strip()
+        channel = data.get("channel")
+        source = data.get("source")
+        userid = data.get("userid")
+
+        if cmd == "update":
+            self.post_message(
+                channel=channel,
+                source=source,
+                userid=userid,
+                title="🐳 DC容器助手",
+                text="🚀 已确认立即更新，正在后台拉取最新镜像并重建容器，完成后通知你。",
+            )
+            threading.Thread(
+                target=self.run_auto_update,
+                kwargs={"trigger": "button", "force_all_updatable": True},
+                daemon=True,
+            ).start()
+        elif cmd == "later":
+            if self._defer_timer:
+                try:
+                    self._defer_timer.cancel()
+                except Exception:
+                    pass
+            self._defer_timer = threading.Timer(
+                7200,
+                lambda: self.run_check_updates(trigger="manual"),
+            )
+            self._defer_timer.daemon = True
+            self._defer_timer.start()
+            self.post_message(
+                channel=channel,
+                source=source,
+                userid=userid,
+                title="🐳 DC容器助手",
+                text="⏰ 已选择稍后更新，将在 2 小时后再次检测并发送提醒。",
+            )
+        elif cmd == "backup":
+            self.post_message(
+                channel=channel,
+                source=source,
+                userid=userid,
+                title="🐳 DC容器助手",
+                text="💾 正在执行容器配置备份，请稍候...",
+            )
+            threading.Thread(target=self.run_backup, kwargs={"trigger": "button"}, daemon=True).start()
+        elif cmd == "check":
+            self.post_message(
+                channel=channel,
+                source=source,
+                userid=userid,
+                title="🐳 DC容器助手",
+                text="🔄 正在重新检测容器更新，请稍候...",
+            )
+            threading.Thread(target=self.run_check_updates, kwargs={"trigger": "manual"}, daemon=True).start()
+
     def stop_service(self):
-        pass
+        if self._defer_timer:
+            try:
+                self._defer_timer.cancel()
+            except Exception:
+                pass
+            self._defer_timer = None

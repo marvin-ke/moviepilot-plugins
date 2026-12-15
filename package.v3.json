@@ -394,7 +394,7 @@
     "name": "DC容器助手",
     "description": "全新独立版容器管理助手，兼容原版 DockerCopilot 与 l429609201 二开版，支持更新通知、自动更新、旧镜像清理、定时备份与实时容器面板。",
     "labels": "Docker,容器管理,自动更新,备份",
-    "version": "3.0.2",
+    "version": "3.0.3",
     "icon": "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/DockerCopilotPro.png",
     "author": "marvin",
     "level": 1,
@@ -403,6 +403,7 @@
     "system_version": ">=3.0.0",
     "plugin_readme": "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/plugins.v3/dockercopilotpro/README.md",
     "history": {
+      "v3.0.3": "1) 在容器更新检测通知上新增 Telegram 内联交互按钮：「立即更新」「稍后更新(2h)」「立即备份」「重新检测」，点击即可直接回调执行；2) 新增 /dc_check 与 /dc_update 机器人指令。",
       "v3.0.2": "1) 对照 l429609201/dockerCopilot 源码精确适配：/api/auth 与 /api/container/{id}/update 改为 form 表单提交，/api/container/backup 改为 GET（兼容 POST 回退）。",
       "v3.0.1": "1) 补充 /api/auth 与 /api/containers 详细状态码与返回体诊断日志，便于快速定位 401 鉴权或 DockerCopilot 容器列表为空的原因。",
       "v3.0.0": "1) 全新独立插件（DockerCopilotPro），版本自 3.0.0 起；2) 兼容原版与 l429609201 二开版 DockerCopilot 双模式鉴权（/api/auth + HS256 JWT 自动回退）；3) 支持更新检测通知、自动更新与旧镜像清理、定时备份及实时容器状态面板。"

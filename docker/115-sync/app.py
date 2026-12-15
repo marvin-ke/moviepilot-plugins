@@ -228,15 +228,28 @@ def p115_ensure_dir(client: P115Client, remote_path: str) -> int:
     return cur_cid
 
 
+def _parse_115_item(it: Dict[str, Any]) -> Tuple[str, bool, int, int, str]:
+    """Return (name, is_dir, cid, size, pickcode) from either fs_files or fs_files_app."""
+    name = str(it.get("n") or it.get("fn") or "")
+    if "fc" in it:
+        is_dir = str(it.get("fc")) == "0"
+    else:
+        is_dir = ("fid" not in it) or (not it.get("fid"))
+    cid = int(it.get("cid") or it.get("id") or 0) if is_dir else 0
+    size = 0 if is_dir else int(it.get("s") or it.get("fs") or 0)
+    pc = str(it.get("pc") or "")
+    return name, is_dir, cid, size, pc
+
+
 def p115_list_dir(client: P115Client, cid: int = 0) -> List[Dict[str, Any]]:
     items: List[Dict[str, Any]] = []
     offset = 0
     while True:
         payload = {"cid": cid, "limit": 1150, "offset": offset, "show_dir": 1, "fc_mix": 0}
         try:
-            resp = client.fs_files_app(payload)
-        except Exception:
             resp = client.fs_files(payload)
+        except Exception:
+            resp = client.fs_files_app(payload)
         if not isinstance(resp, dict):
             break
         data = resp.get("data") or []
@@ -260,17 +273,14 @@ def p115_walk_files(client: P115Client, remote_root: str) -> List[Tuple[str, int
         for item in p115_list_dir(client, cur_cid):
             if _STOP_EVENT.is_set():
                 break
-            name = str(item.get("n") or "")
+            name, is_dir, sub_cid, sz, pc = _parse_115_item(item)
             if not name:
                 continue
             rel = f"{prefix}/{name}".lstrip("/")
-            if "fid" not in item:
-                sub_cid = int(item.get("cid") or 0)
+            if is_dir:
                 if sub_cid > 0:
                     queue.append((sub_cid, rel))
             else:
-                sz = int(item.get("s") or 0)
-                pc = str(item.get("pc") or "")
                 results.append((rel, sz, pc))
     return results
 
@@ -663,14 +673,15 @@ def api_115_ls(cid: int = 0, path: str = "/"):
         log_msg("INFO", f"115 列目录 cid={target_cid} path={path} count={len(raw)}")
         items = []
         for it in raw:
-            is_dir = "fid" not in it
-            item_cid = int(it.get("cid") or it.get("id") or 0) if is_dir else 0
+            name, is_dir, item_cid, sz, _ = _parse_115_item(it)
+            if not name:
+                continue
             items.append(
                 {
-                    "name": str(it.get("n") or ""),
+                    "name": name,
                     "is_dir": is_dir,
                     "cid": item_cid,
-                    "size_str": "-" if is_dir else format_size(int(it.get("s") or 0)),
+                    "size_str": "-" if is_dir else format_size(sz),
                 }
             )
         items.sort(key=lambda x: (not x["is_dir"], x["name"]))
@@ -782,7 +793,7 @@ def index():
 </head>
 <body>
   <aside class="sidebar">
-    <div class="brand">☁️ 115同步助手 <span style="font-size:11px;color:var(--muted);font-weight:400">v1.0.4</span></div>
+    <div class="brand">☁️ 115同步助手 <span style="font-size:11px;color:var(--muted);font-weight:400">v1.0.5</span></div>
     <div class="nav-group">概览</div>
     <div class="nav-item active" onclick="switchTab('dashboard',this)">🧭 仪表盘</div>
     <div class="nav-group">浏览</div>

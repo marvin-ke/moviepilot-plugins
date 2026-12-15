@@ -18,7 +18,7 @@ class DockerCopilotPro(_PluginBase):
     plugin_name = "DC容器助手"
     plugin_desc = "配合 DockerCopilot（原版及 l429609201 二开版），提供更新通知、自动更新、旧镜像清理与定时备份。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/DockerCopilotPro.png"
-    plugin_version = "3.0.0"
+    plugin_version = "3.0.1"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "dockercopilotpro_"
@@ -123,8 +123,11 @@ class DockerCopilotPro(_PluginBase):
                             bearer = tok if tok.startswith("Bearer ") else f"Bearer {tok}"
                             self._token_cache = (bearer, now + 36000)
                             return bearer
-                except Exception:
-                    pass
+                        logger.debug(f"[DC容器助手] /api/auth 200 但未包含 token: {str(body)[:200]}")
+                    else:
+                        logger.debug(f"[DC容器助手] /api/auth 返回 HTTP {r.status_code}: {r.text[:200]}")
+                except Exception as e:
+                    logger.debug(f"[DC容器助手] /api/auth 请求失败: {e}")
 
         # 2) 回退本地 HS256 JWT 签发（原版 DockerCopilot 模式）
         tz = pytz.timezone(settings.TZ)
@@ -160,15 +163,24 @@ class DockerCopilotPro(_PluginBase):
 
     def _fetch_containers(self) -> List[Dict[str, Any]]:
         r = self._request("GET", "/api/containers", timeout=10)
-        if not r or r.status_code != 200:
+        if not r:
+            return []
+        if r.status_code != 200:
+            logger.warn(f"[DC容器助手] /api/containers 返回 HTTP {r.status_code}: {r.text[:200]}")
             return []
         try:
             body = r.json() or {}
             data = body.get("data")
             if isinstance(data, list):
+                if not data:
+                    logger.warn(f"[DC容器助手] /api/containers 返回空列表 (code={body.get('code')}, msg={body.get('msg') or body.get('message')})")
                 return data
             if isinstance(data, dict):
-                return list(data.get("containers") or data.get("list") or [])
+                items = list(data.get("containers") or data.get("list") or [])
+                if not items:
+                    logger.warn(f"[DC容器助手] /api/containers 返回空列表: {str(body)[:200]}")
+                return items
+            logger.warn(f"[DC容器助手] /api/containers 返回结构异常: {str(body)[:200]}")
         except Exception as e:
             logger.warn(f"[DC容器助手] 解析容器列表失败: {e}")
         return []

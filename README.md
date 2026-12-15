@@ -29,3 +29,4 @@ https://github.com/marvin-ke/moviepilot-plugins/
 | 11 | [PT下载](plugins.v3/mteamtorrentfetcher) | 3.0.12 |
 | 12 | [DC助手](plugins.v3/dockercopilothelper) | 1.1.2 |
 | 13 | [DC容器助手](plugins.v3/dockercopilotpro) | 3.0.7 |
+| 14 | [CD2同步助手](plugins.v3/clouddrive2sync) | 3.0.0 |

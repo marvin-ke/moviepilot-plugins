@@ -104,7 +104,7 @@ class JavAutoOrganizer(_PluginBase):
     plugin_name = "番号刮削与整理"
     plugin_desc = "自动识别、多源刮削、本地/115 整理入库。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavAutoOrganizerV3.png"
-    plugin_version = "3.1.9"
+    plugin_version = "3.1.10"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "javautoorganizer_"
@@ -994,23 +994,15 @@ class JavAutoOrganizer(_PluginBase):
     def _fetch_storage_options(self) -> List[dict]:
         opts: List[dict] = [
             {"title": "本地存储 (local，无需 115)", "value": "local"},
-            {"title": "115 网盘 (u115)", "value": "u115"},
+            {"title": "115网盘Pro", "value": "115网盘Pro"},
         ]
-        seen = {"local", "u115"}
+        seen = {"local", "115网盘Pro"}
+        skip = {"u115", "115网盘Plus"}
         for stype, sname in self._iter_mp_storages():
-            if not stype or stype in seen:
+            if not stype or stype in seen or stype in skip:
                 continue
             opts.append({"title": f"{sname} ({stype})" if sname != stype else stype, "value": stype})
             seen.add(stype)
-        if "115网盘Plus" not in seen:
-            opts.append({"title": "115网盘Plus (第三方存储插件)", "value": "115网盘Plus"})
-            seen.add("115网盘Plus")
-        if "115网盘Pro" not in seen:
-            opts.append({"title": "115网盘Pro (独立存储插件)", "value": "115网盘Pro"})
-            seen.add("115网盘Pro")
-        cur = str((getattr(self, "_config", None) or {}).get("target_storage") or "").strip()
-        if cur and cur not in seen:
-            opts.append({"title": cur, "value": cur})
         return opts
 
     def _local_transfer_mode(self) -> str:

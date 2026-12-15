@@ -1,7 +1,9 @@
+import os
 import re
 import threading
 import time
 from datetime import datetime, timedelta
+from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 import pytz
@@ -22,9 +24,9 @@ class MTeamRateLimitError(Exception):
 
 class MTeamTorrentFetcher(_PluginBase):
     plugin_name = "馒头按时间抓种"
-    plugin_desc = "按关键词、分类与发布时间范围搜索 M-Team 种子，并直接推送到指定下载器。"
+    plugin_desc = "按关键词、分类与发布时间范围搜索 M-Team 种子，支持直接推送下载器或保存 .torrent 到本地目录。"
     plugin_icon = "mdi-cloud-download-outline"
-    plugin_version = "1.0.1"
+    plugin_version = "3.0.0"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "mteamtorrentfetcher_"
@@ -380,6 +382,20 @@ class MTeamTorrentFetcher(_PluginBase):
             val /= 1024.0
         return f"{size_bytes} B"
 
+    @staticmethod
+    def _save_torrent_local(local_dir: str, torrent_id: str, title: str, torrent_bytes: bytes) -> Optional[str]:
+        try:
+            target_dir = Path(local_dir)
+            target_dir.mkdir(parents=True, exist_ok=True)
+            safe_title = re.sub(r'[\\/:*?"<>|\r\n]+', "_", str(title or "")).strip(" ._")[:120]
+            fname = f"{safe_title} [{torrent_id}].torrent" if safe_title else f"{torrent_id}.torrent"
+            fpath = target_dir / fname
+            fpath.write_bytes(torrent_bytes)
+            return str(fpath)
+        except Exception as e:
+            logger.error(f"[MTeamFetcher] 保存种子到本地目录失败 ({local_dir}): {e}")
+            return None
+
     # ------------------------------------------------------------------
     # Core Job
     # ------------------------------------------------------------------
@@ -460,9 +476,17 @@ class MTeamTorrentFetcher(_PluginBase):
         except Exception:
             batch_cooldown = 90
 
+        push_mode = str(self._config.get("push_mode") or "downloader").strip().lower()
+        if push_mode not in ("downloader", "local", "both"):
+            push_mode = "downloader"
+        local_torrent_dir = str(self._config.get("local_torrent_dir") or "").strip()
+
         dl_name, dl_inst = self._resolve_downloader(str(self._config.get("downloader") or ""))
-        if not dry_run and not dl_inst:
+        if not dry_run and push_mode in ("downloader", "both") and not dl_inst:
             logger.error("[MTeamFetcher] 未找到可用的下载器，请先在 MoviePilot 中配置下载器")
+            return
+        if not dry_run and push_mode in ("local", "both") and not local_torrent_dir:
+            logger.error("[MTeamFetcher] 已选择保存种子到本地目录，但未填写「本地种子保存目录」")
             return
 
         download_dir = str(self._config.get("download_dir") or "").strip() or None
@@ -634,17 +658,36 @@ class MTeamTorrentFetcher(_PluginBase):
                 logger.warn(f"[MTeamFetcher] 下载 .torrent 失败: {entry['name']} (id={tid})")
                 continue
 
-            try:
-                res = dl_inst.add_torrent(
-                    content=torrent_bytes,
-                    is_paused=is_paused,
-                    download_dir=download_dir,
-                    tag=tags or None,
-                )
-                ok = bool(res[0]) if isinstance(res, tuple) else bool(res)
-            except Exception as e:
-                ok = False
-                logger.error(f"[MTeamFetcher] 推送下载器异常 ({entry['name']}): {e}")
+            local_ok = False
+            local_path: Optional[str] = None
+            if push_mode in ("local", "both"):
+                local_path = self._save_torrent_local(local_torrent_dir, tid, entry["name"], torrent_bytes)
+                local_ok = bool(local_path)
+
+            dl_ok = False
+            if push_mode in ("downloader", "both"):
+                try:
+                    res = dl_inst.add_torrent(
+                        content=torrent_bytes,
+                        is_paused=is_paused,
+                        download_dir=download_dir,
+                        tag=tags or None,
+                    )
+                    dl_ok = bool(res[0]) if isinstance(res, tuple) else bool(res)
+                except Exception as e:
+                    dl_ok = False
+                    logger.error(f"[MTeamFetcher] 推送下载器异常 ({entry['name']}): {e}")
+
+            ok = (
+                (dl_ok and local_ok)
+                if push_mode == "both"
+                else (local_ok if push_mode == "local" else dl_ok)
+            )
+            dest_label = (
+                f"{dl_name} + 本地"
+                if push_mode == "both"
+                else (local_torrent_dir if push_mode == "local" else dl_name)
+            )
 
             if ok:
                 pushed_count += 1
@@ -653,17 +696,25 @@ class MTeamTorrentFetcher(_PluginBase):
                     "name": entry["name"],
                     "created_at": entry["created_at"],
                     "size_str": entry["size_str"],
-                    "downloader": dl_name,
+                    "downloader": dest_label,
                     "pushed_at": now_str,
                 }
-                records.append({**entry, "downloader": dl_name, "status": "已推送"})
-                logger.info(f"[MTeamFetcher] 推送成功 -> {dl_name}: [{entry['created_at']}] {entry['name']} ({entry['size_str']})")
+                status_text = (
+                    "已推送+保存本地"
+                    if push_mode == "both"
+                    else ("已保存本地" if push_mode == "local" else "已推送")
+                )
+                records.append({**entry, "downloader": dest_label, "status": status_text})
+                logger.info(
+                    f"[MTeamFetcher] {status_text} -> {dest_label}: [{entry['created_at']}] {entry['name']} ({entry['size_str']})"
+                    + (f" ({local_path})" if local_path else "")
+                )
                 if pushed_count % 10 == 0:
                     self.save_data("pushed_history", history)
             else:
                 failed_count += 1
-                records.append({**entry, "downloader": dl_name, "status": "推送失败"})
-                logger.warn(f"[MTeamFetcher] 推送下载器失败: {entry['name']} (id={tid})")
+                records.append({**entry, "downloader": dest_label, "status": "处理失败"})
+                logger.warn(f"[MTeamFetcher] 处理失败 ({push_mode}): {entry['name']} (id={tid})")
 
         if not dry_run and pushed_count > 0:
             self.save_data("pushed_history", history)
@@ -796,6 +847,32 @@ class MTeamTorrentFetcher(_PluginBase):
                         _col(
                             "VSelect",
                             {
+                                "model": "push_mode",
+                                "label": "抓种处理方式",
+                                "items": [
+                                    {"title": "推送到指定下载器", "value": "downloader"},
+                                    {"title": "仅保存 .torrent 到本地目录", "value": "local"},
+                                    {"title": "同时推送下载器 + 保存到本地目录", "value": "both"},
+                                ],
+                            },
+                            md=6,
+                        ),
+                        _col(
+                            "VTextField",
+                            {
+                                "model": "local_torrent_dir",
+                                "label": "本地种子保存目录（仅保存本地/同时时必填）",
+                                "placeholder": "例如：/config/torrents 或 /downloads/torrents",
+                                "hint": "将 .torrent 种子文件直接下载到该本地目录",
+                                "persistentHint": True,
+                            },
+                            md=6,
+                        ),
+                    ),
+                    _row(
+                        _col(
+                            "VSelect",
+                            {
                                 "model": "downloader",
                                 "label": "指定下载器",
                                 "items": dl_options,
@@ -809,7 +886,7 @@ class MTeamTorrentFetcher(_PluginBase):
                             "VTextField",
                             {
                                 "model": "download_dir",
-                                "label": "下载保存目录（可选）",
+                                "label": "下载器保存目录（可选）",
                                 "placeholder": "留空则使用下载器默认保存路径",
                             },
                             md=6,
@@ -894,6 +971,8 @@ class MTeamTorrentFetcher(_PluginBase):
             "keywords": "LTX",
             "start_time": datetime.now().strftime("%Y-%m"),
             "end_time": datetime.now().strftime("%Y-%m"),
+            "push_mode": "downloader",
+            "local_torrent_dir": "",
             "downloader": "",
             "download_dir": "",
             "tags": "MTeam",

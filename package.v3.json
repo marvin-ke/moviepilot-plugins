@@ -347,9 +347,9 @@
   },
   "MTeamTorrentFetcher": {
     "name": "馒头按时间抓种",
-    "description": "按关键词、分类与发布时间范围搜索 M-Team 种子，并直接推送到指定下载器。",
+    "description": "按关键词、分类与发布时间范围搜索 M-Team 种子，支持直接推送下载器或保存 .torrent 到本地目录。",
     "labels": "M-Team,PT,种子下载,自动化",
-    "version": "1.0.1",
+    "version": "3.0.0",
     "icon": "mdi-cloud-download-outline",
     "author": "marvin",
     "level": 1,
@@ -358,6 +358,7 @@
     "system_version": ">=3.0.0",
     "plugin_readme": "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/plugins.v3/mteamtorrentfetcher/README.md",
     "history": {
+      "v3.0.0": "1) 规范版本号自 3.0.0 起；2) 新增「仅保存 .torrent 到本地目录」与「同时推送下载器 + 保存到本地目录」两种处理方式及本地种子保存目录配置。",
       "v1.0.1": "1) 针对 M-Team 连续取种约 50 个易触发流控问题：新增单种下载间隔（默认 3 秒）、分批冷却（默认每 25 个暂停 90 秒）、genDlToken/下载限流自动退避重试（60/120/180 秒）及每 10 个增量保存已推送历史，触发流控时安全中止不丢进度。",
       "v1.0.0": "1) 新增馒头按时间抓种插件，支持按分类（默认成人）、关键词、发布时间范围（YYYY-MM / 日期 / 精确时间）、体积与免费过滤搜索 M-Team 种子，并直接推送到指定下载器，支持试运行预览与历史去重。"
     }

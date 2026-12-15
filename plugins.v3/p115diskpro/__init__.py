@@ -36,7 +36,7 @@ class P115DiskPro(_PluginBase):
         "refs/heads/v2/src/assets/images/misc/u115.png"
     )
     # 插件版本
-    plugin_version = "3.0.1"
+    plugin_version = "3.0.2"
     # 插件作者
     plugin_author = "marvin"
     # 作者主页
@@ -479,7 +479,25 @@ class P115DiskPro(_PluginBase):
 
             # 3) 115 离线任务状态
             try:
-                ol = self._client.offline_list({"page": 1})
+                ol = None
+                for mname in ("offline_list", "offline_task_list"):
+                    fn = getattr(self._client, mname, None)
+                    if callable(fn):
+                        ol = fn({"page": 1})
+                        break
+                if ol is None:
+                    import httpx
+                    r_ol = httpx.get(
+                        "https://115.com/web/lixian/?ct=lixian&ac=task_lists",
+                        params={"page": 1},
+                        headers={
+                            "Cookie": str(self._cookie or ""),
+                            "User-Agent": "Mozilla/5.0",
+                            "Referer": "https://115.com/",
+                        },
+                        timeout=10,
+                    )
+                    ol = r_ol.json()
                 if isinstance(ol, dict):
                     tasks = ol.get("tasks") or []
                     offline_total = int(ol.get("count") or len(tasks) or 0)

@@ -2109,7 +2109,7 @@ const _export_sfc = (sfc, props) => {
   return target;
 };
 
-const {resolveComponent:_resolveComponent$1,createVNode:_createVNode,toDisplayString:_toDisplayString$1,createElementVNode:_createElementVNode,openBlock:_openBlock$1,createElementBlock:_createElementBlock$1,createCommentVNode:_createCommentVNode$1,normalizeClass:_normalizeClass,renderList:_renderList$1,Fragment:_Fragment$1,vModelText:_vModelText,withDirectives:_withDirectives,createTextVNode:_createTextVNode$1,withCtx:_withCtx$1,withModifiers:_withModifiers,Teleport:_Teleport,createBlock:_createBlock$1} = await importShared('vue');
+const {resolveComponent:_resolveComponent$1,createVNode:_createVNode,toDisplayString:_toDisplayString$1,createElementVNode:_createElementVNode,openBlock:_openBlock$1,createElementBlock:_createElementBlock$1,createCommentVNode:_createCommentVNode$1,normalizeClass:_normalizeClass,renderList:_renderList$1,Fragment:_Fragment$1,vModelText:_vModelText,withDirectives:_withDirectives,createTextVNode:_createTextVNode$1,withCtx:_withCtx$1,createBlock:_createBlock$1,withModifiers:_withModifiers,Teleport:_Teleport} = await importShared('vue');
 
 
 const _hoisted_1$1 = ["aria-label"];
@@ -2146,9 +2146,11 @@ const _hoisted_14 = {
 };
 const _hoisted_15 = ["onClick"];
 const _hoisted_16 = { class: "jav-dir-name" };
-const _hoisted_17 = { class: "jav-dir-footer" };
-const _hoisted_18 = ["title"];
-const _hoisted_19 = { class: "d-flex align-center ga-2" };
+const _hoisted_17 = ["onClick"];
+const _hoisted_18 = { class: "jav-dir-name" };
+const _hoisted_19 = { class: "jav-dir-footer" };
+const _hoisted_20 = ["title"];
+const _hoisted_21 = { class: "d-flex align-center ga-2" };
 
 const {computed: computed$1,ref: ref$1,watch} = await importShared('vue');
 
@@ -2181,6 +2183,10 @@ const _sfc_main$1 = {
     type: Boolean,
     default: false,
   },
+  includeFiles: {
+    type: Boolean,
+    default: false,
+  },
 },
   emits: ['update:modelValue', 'select'],
   setup(__props, { emit: __emit }) {
@@ -2193,6 +2199,7 @@ const currentPath = ref$1('/');
 const activeStorage = ref$1('');
 const selectedStorage = ref$1('');
 const dirs = ref$1([]);
+const files = ref$1([]);
 const loading = ref$1(false);
 const errorMsg = ref$1('');
 const keyword = ref$1('');
@@ -2215,6 +2222,12 @@ const filteredDirs = computed$1(() => {
   return dirs.value.filter((d) => d.name.toLowerCase().includes(kw))
 });
 
+const filteredFiles = computed$1(() => {
+  const kw = keyword.value.trim().toLowerCase();
+  if (!kw) return files.value
+  return files.value.filter((f) => f.name.toLowerCase().includes(kw))
+});
+
 async function navigateTo(path) {
   const target = '/' + String(path || '/').replace(/^\/+|\/+$/g, '');
   const normalized = target === '/' ? '/' : target;
@@ -2227,6 +2240,7 @@ async function navigateTo(path) {
       params: {
         path: normalized,
         storage: selectedStorage.value || '',
+        include_files: props.includeFiles ? 1 : 0,
       },
     });
     if (!res?.success) {
@@ -2242,8 +2256,18 @@ async function navigateTo(path) {
         name: segs[segs.length - 1] || clean,
       }
     });
+    const flist = Array.isArray(res.files) ? res.files : [];
+    files.value = flist.map((p) => {
+      const clean = '/' + String(p || '').replace(/^\/+|\/+$/g, '');
+      const segs = clean.split('/').filter(Boolean);
+      return {
+        path: clean,
+        name: segs[segs.length - 1] || clean,
+      }
+    });
   } catch (err) {
     dirs.value = [];
+    files.value = [];
     errorMsg.value = err?.message || '无法读取网盘目录，请检查 115 存储配置或登录状态';
   } finally {
     loading.value = false;
@@ -2377,8 +2401,8 @@ return (_ctx, _cache) => {
                   ]))
                 : (errorMsg.value)
                   ? (_openBlock$1(), _createElementBlock$1("div", _hoisted_12, _toDisplayString$1(errorMsg.value), 1))
-                  : (!filteredDirs.value.length)
-                    ? (_openBlock$1(), _createElementBlock$1("div", _hoisted_13, _toDisplayString$1(dirs.value.length ? '没有匹配筛选关键词的子目录' : '此目录下暂无子文件夹'), 1))
+                  : (!filteredDirs.value.length && !filteredFiles.value.length)
+                    ? (_openBlock$1(), _createElementBlock$1("div", _hoisted_13, _toDisplayString$1(dirs.value.length || files.value.length ? '没有匹配筛选关键词的内容' : '此目录下暂无子文件夹'), 1))
                     : (_openBlock$1(), _createElementBlock$1("div", _hoisted_14, [
                         (_openBlock$1(true), _createElementBlock$1(_Fragment$1, null, _renderList$1(filteredDirs.value, (dir) => {
                           return (_openBlock$1(), _createElementBlock$1("div", {
@@ -2403,14 +2427,48 @@ return (_ctx, _cache) => {
                                 class: "jav-dir-arrow"
                               })
                             ], 8, _hoisted_15),
+                            (!__props.includeFiles)
+                              ? (_openBlock$1(), _createBlock$1(_component_v_btn, {
+                                  key: 0,
+                                  size: "x-small",
+                                  color: "primary",
+                                  variant: "tonal",
+                                  onClick: $event => (selectPath(dir.path))
+                                }, {
+                                  default: _withCtx$1(() => [...(_cache[7] || (_cache[7] = [
+                                    _createTextVNode$1(" 选择 ", -1)
+                                  ]))]),
+                                  _: 1
+                                }, 8, ["onClick"]))
+                              : _createCommentVNode$1("", true)
+                          ]))
+                        }), 128)),
+                        (_openBlock$1(true), _createElementBlock$1(_Fragment$1, null, _renderList$1(filteredFiles.value, (file) => {
+                          return (_openBlock$1(), _createElementBlock$1("div", {
+                            key: file.path,
+                            class: "jav-dir-row"
+                          }, [
+                            _createElementVNode("button", {
+                              type: "button",
+                              class: "jav-dir-enter",
+                              onClick: $event => (selectPath(file.path))
+                            }, [
+                              _createVNode(_component_v_icon, {
+                                icon: file.name.toLowerCase().endsWith('.zip') ? 'mdi-zip-box-outline' : 'mdi-file-document-outline',
+                                size: "18",
+                                color: "info",
+                                class: "flex-shrink-0"
+                              }, null, 8, ["icon"]),
+                              _createElementVNode("span", _hoisted_18, _toDisplayString$1(file.name), 1)
+                            ], 8, _hoisted_17),
                             _createVNode(_component_v_btn, {
                               size: "x-small",
                               color: "primary",
                               variant: "tonal",
-                              onClick: $event => (selectPath(dir.path))
+                              onClick: $event => (selectPath(file.path))
                             }, {
-                              default: _withCtx$1(() => [...(_cache[7] || (_cache[7] = [
-                                _createTextVNode$1(" 选择 ", -1)
+                              default: _withCtx$1(() => [...(_cache[8] || (_cache[8] = [
+                                _createTextVNode$1(" 选择文件 ", -1)
                               ]))]),
                               _: 1
                             }, 8, ["onClick"])
@@ -2418,21 +2476,21 @@ return (_ctx, _cache) => {
                         }), 128))
                       ]))
             ]),
-            _createElementVNode("div", _hoisted_17, [
+            _createElementVNode("div", _hoisted_19, [
               _createElementVNode("div", {
                 class: "jav-dir-curpath",
                 title: currentPath.value
               }, [
-                _cache[8] || (_cache[8] = _createTextVNode$1(" 当前：", -1)),
+                _cache[9] || (_cache[9] = _createTextVNode$1(" 当前：", -1)),
                 _createElementVNode("code", null, _toDisplayString$1(currentPath.value), 1)
-              ], 8, _hoisted_18),
-              _createElementVNode("div", _hoisted_19, [
+              ], 8, _hoisted_20),
+              _createElementVNode("div", _hoisted_21, [
                 _createVNode(_component_v_btn, {
                   size: "small",
                   variant: "text",
                   onClick: close
                 }, {
-                  default: _withCtx$1(() => [...(_cache[9] || (_cache[9] = [
+                  default: _withCtx$1(() => [...(_cache[10] || (_cache[10] = [
                     _createTextVNode$1("取消", -1)
                   ]))]),
                   _: 1
@@ -2444,7 +2502,7 @@ return (_ctx, _cache) => {
                   "prepend-icon": "mdi-check",
                   onClick: _cache[4] || (_cache[4] = $event => (selectPath(currentPath.value)))
                 }, {
-                  default: _withCtx$1(() => [...(_cache[10] || (_cache[10] = [
+                  default: _withCtx$1(() => [...(_cache[11] || (_cache[11] = [
                     _createTextVNode$1(" 选择当前目录 ", -1)
                   ]))]),
                   _: 1
@@ -2459,7 +2517,7 @@ return (_ctx, _cache) => {
 }
 
 };
-const CloudDirPicker = /*#__PURE__*/_export_sfc(_sfc_main$1, [['__scopeId',"data-v-fe06c9ae"]]);
+const CloudDirPicker = /*#__PURE__*/_export_sfc(_sfc_main$1, [['__scopeId',"data-v-a551cf1f"]]);
 
 const {openBlock:_openBlock,createElementBlock:_createElementBlock,createCommentVNode:_createCommentVNode,toDisplayString:_toDisplayString,createTextVNode:_createTextVNode,Fragment:_Fragment,renderList:_renderList,resolveComponent:_resolveComponent,createBlock:_createBlock,resolveDynamicComponent:_resolveDynamicComponent,toHandlers:_toHandlers,mergeProps:_mergeProps,withCtx:_withCtx} = await importShared('vue');
 
@@ -2497,6 +2555,7 @@ const CLOUD_DIR_MODELS = new Set([
   'dup_move_dir',
   'cloud115_watch_dirs',
   'batch_offline_target_dir',
+  'batch_offline_file',
   'clean_junk_dir',
   'manual_rescrape_dir',
 ]);
@@ -2662,12 +2721,13 @@ return (_ctx, _cache) => {
           modelValue: dirPickerOpen.value,
           "onUpdate:modelValue": _cache[0] || (_cache[0] = $event => ((dirPickerOpen).value = $event)),
           api: __props.api,
-          storage: String(__props.form.cloud115_storage || __props.form.target_storage || ''),
+          storage: modelKey.value === 'batch_offline_file' ? 'local' : String(__props.form.cloud115_storage || __props.form.target_storage || ''),
           "initial-path": String(__props.form[modelKey.value] || '/'),
           title: String(__props.node?.props?.label || '选择网盘目录'),
-          "allow-local": modelKey.value === 'manual_rescrape_dir' || modelKey.value === 'dup_move_dir',
+          "allow-local": modelKey.value === 'manual_rescrape_dir' || modelKey.value === 'dup_move_dir' || modelKey.value === 'batch_offline_file',
+          "include-files": modelKey.value === 'batch_offline_file',
           onSelect: onDirSelected
-        }, null, 8, ["modelValue", "api", "storage", "initial-path", "title", "allow-local"]))
+        }, null, 8, ["modelValue", "api", "storage", "initial-path", "title", "allow-local", "include-files"]))
       : _createCommentVNode("", true)
   ], 64))
 }

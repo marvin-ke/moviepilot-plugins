@@ -100,7 +100,7 @@ class JavAutoOrganizer(_PluginBase):
     plugin_name = "番号刮削与整理"
     plugin_desc = "自动识别、多源刮削、本地/115 整理入库。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavAutoOrganizerV3.png"
-    plugin_version = "3.1.2"
+    plugin_version = "3.1.3"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "javautoorganizer_"
@@ -3711,23 +3711,48 @@ class JavAutoOrganizer(_PluginBase):
     def api_scan_local(self):
         return {"success": True, "data": self.run_local_watch()}
 
-    def api_list_115_dirs(self, path: str = "/", storage: str = ""):
+    def api_list_115_dirs(self, path: str = "/", storage: str = "", include_files: int = 0):
         sc = StorageChain()
         cloud_name = str(storage or "").strip()
         if not cloud_name:
             cloud_name = self._cloud_storage_name()
         raw = str(path or "/").strip()
         clean = "/" + raw.strip("/") if raw and raw != "/" else "/"
+        want_files = bool(int(include_files or 0))
+        dirs: List[str] = []
+        files: List[str] = []
+
+        if cloud_name == "local" and os.path.isfile(clean):
+            clean = os.path.dirname(clean) or "/"
+        if cloud_name == "local" and os.path.isdir(clean):
+            try:
+                for entry in sorted(os.scandir(clean), key=lambda e: e.name.lower()):
+                    if entry.name.startswith("."):
+                        continue
+                    p = "/" + os.path.join(clean, entry.name).strip("/")
+                    if entry.is_dir():
+                        if p != "/" and p not in dirs:
+                            dirs.append(p)
+                    elif want_files and entry.is_file():
+                        if entry.name.lower().endswith((".txt", ".zip")):
+                            files.append(p)
+                return {"success": True, "storage": cloud_name, "path": clean, "data": dirs, "files": files}
+            except Exception:
+                pass
+
         item = sc.get_item(FileItem(storage=cloud_name, path=clean)) or FileItem(
             storage=cloud_name, path=clean if clean == "/" else clean + "/", type="dir"
         )
-        dirs: List[str] = []
         for f in sc.list_files(item, recursion=False) or []:
             if f.type == "dir":
                 p = "/" + str(f.path or f.name or "").strip("/")
                 if p != "/" and p not in dirs:
                     dirs.append(p)
-        return {"success": True, "storage": cloud_name, "path": clean, "data": dirs}
+            elif want_files and f.type == "file":
+                p = "/" + str(f.path or f.name or "").strip("/")
+                if p.lower().endswith((".txt", ".zip")) and p not in files:
+                    files.append(p)
+        return {"success": True, "storage": cloud_name, "path": clean, "data": dirs, "files": files}
 
     def api_history(self, limit: int = 30):
         return {"success": True, "data": self._get_history(limit=limit)}
@@ -7974,11 +7999,10 @@ class JavAutoOrganizer(_PluginBase):
             ),
             _row(
                 _field(
-                    "VPathField",
+                    "VTextField",
                     "batch_offline_file",
                     "或选择 .txt / .zip 链接文件（可选）",
                     md=8,
-                    storage="local",
                     placeholder="/config/plugins/JavOrganizer/links.zip",
                 ),
                 _field(

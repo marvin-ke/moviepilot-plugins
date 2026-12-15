@@ -72,8 +72,8 @@
           <div v-else-if="errorMsg" class="jav-dir-empty text-error">
             {{ errorMsg }}
           </div>
-          <div v-else-if="!filteredDirs.length" class="jav-dir-empty">
-            {{ dirs.length ? '没有匹配筛选关键词的子目录' : '此目录下暂无子文件夹' }}
+          <div v-else-if="!filteredDirs.length && !filteredFiles.length" class="jav-dir-empty">
+            {{ dirs.length || files.length ? '没有匹配筛选关键词的内容' : '此目录下暂无子文件夹' }}
           </div>
           <div v-else class="jav-dir-items">
             <div
@@ -91,12 +91,40 @@
                 <v-icon icon="mdi-chevron-right" size="16" class="jav-dir-arrow" />
               </button>
               <v-btn
+                v-if="!includeFiles"
                 size="x-small"
                 color="primary"
                 variant="tonal"
                 @click="selectPath(dir.path)"
               >
                 选择
+              </v-btn>
+            </div>
+            <div
+              v-for="file in filteredFiles"
+              :key="file.path"
+              class="jav-dir-row"
+            >
+              <button
+                type="button"
+                class="jav-dir-enter"
+                @click="selectPath(file.path)"
+              >
+                <v-icon
+                  :icon="file.name.toLowerCase().endsWith('.zip') ? 'mdi-zip-box-outline' : 'mdi-file-document-outline'"
+                  size="18"
+                  color="info"
+                  class="flex-shrink-0"
+                />
+                <span class="jav-dir-name">{{ file.name }}</span>
+              </button>
+              <v-btn
+                size="x-small"
+                color="primary"
+                variant="tonal"
+                @click="selectPath(file.path)"
+              >
+                选择文件
               </v-btn>
             </div>
           </div>
@@ -153,6 +181,10 @@ const props = defineProps({
     type: Boolean,
     default: false,
   },
+  includeFiles: {
+    type: Boolean,
+    default: false,
+  },
 })
 
 const emit = defineEmits(['update:modelValue', 'select'])
@@ -161,6 +193,7 @@ const currentPath = ref('/')
 const activeStorage = ref('')
 const selectedStorage = ref('')
 const dirs = ref([])
+const files = ref([])
 const loading = ref(false)
 const errorMsg = ref('')
 const keyword = ref('')
@@ -183,6 +216,12 @@ const filteredDirs = computed(() => {
   return dirs.value.filter((d) => d.name.toLowerCase().includes(kw))
 })
 
+const filteredFiles = computed(() => {
+  const kw = keyword.value.trim().toLowerCase()
+  if (!kw) return files.value
+  return files.value.filter((f) => f.name.toLowerCase().includes(kw))
+})
+
 async function navigateTo(path) {
   const target = '/' + String(path || '/').replace(/^\/+|\/+$/g, '')
   const normalized = target === '/' ? '/' : target
@@ -195,6 +234,7 @@ async function navigateTo(path) {
       params: {
         path: normalized,
         storage: selectedStorage.value || '',
+        include_files: props.includeFiles ? 1 : 0,
       },
     })
     if (!res?.success) {
@@ -210,8 +250,18 @@ async function navigateTo(path) {
         name: segs[segs.length - 1] || clean,
       }
     })
+    const flist = Array.isArray(res.files) ? res.files : []
+    files.value = flist.map((p) => {
+      const clean = '/' + String(p || '').replace(/^\/+|\/+$/g, '')
+      const segs = clean.split('/').filter(Boolean)
+      return {
+        path: clean,
+        name: segs[segs.length - 1] || clean,
+      }
+    })
   } catch (err) {
     dirs.value = []
+    files.value = []
     errorMsg.value = err?.message || '无法读取网盘目录，请检查 115 存储配置或登录状态'
   } finally {
     loading.value = false

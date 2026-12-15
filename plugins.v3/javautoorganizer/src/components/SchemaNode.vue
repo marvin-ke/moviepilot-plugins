@@ -25,10 +25,11 @@
     v-if="isCloudDirField && api"
     v-model="dirPickerOpen"
     :api="api"
-    :storage="String(form.cloud115_storage || form.target_storage || '')"
+    :storage="modelKey === 'batch_offline_file' ? 'local' : String(form.cloud115_storage || form.target_storage || '')"
     :initial-path="String(form[modelKey] || '/')"
     :title="String(node?.props?.label || '选择网盘目录')"
-    :allow-local="modelKey === 'manual_rescrape_dir' || modelKey === 'dup_move_dir'"
+    :allow-local="modelKey === 'manual_rescrape_dir' || modelKey === 'dup_move_dir' || modelKey === 'batch_offline_file'"
+    :include-files="modelKey === 'batch_offline_file'"
     @select="onDirSelected"
   />
 </template>
@@ -44,6 +45,7 @@ const CLOUD_DIR_MODELS = new Set([
   'dup_move_dir',
   'cloud115_watch_dirs',
   'batch_offline_target_dir',
+  'batch_offline_file',
   'clean_junk_dir',
   'manual_rescrape_dir',
 ])

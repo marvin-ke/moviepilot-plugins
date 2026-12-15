@@ -104,7 +104,7 @@ class JavAutoOrganizer(_PluginBase):
     plugin_name = "番号刮削与整理"
     plugin_desc = "自动识别、多源刮削、本地/115 整理入库。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavAutoOrganizerV3.png"
-    plugin_version = "3.1.10"
+    plugin_version = "3.1.11"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "javautoorganizer_"
@@ -1935,7 +1935,7 @@ class JavAutoOrganizer(_PluginBase):
 
                 self._safe_post_process("qB整理", parsed, local_file, target_item, dest_dir)
                 self._reconcile_mp_transfer_history(local_file, parsed, meta, target_item, dest_dir)
-                res_out = {"success": True, "number": parsed.number, "dest": file_abs, "storage": "u115"}
+                res_out = {"success": True, "number": parsed.number, "dest": file_abs, "storage": self._cloud_storage_name()}
                 return res_out
         except Exception as e:
             logger.error(f"[JavOrganizer] 自动接管整理异常 ({src_path}): {e}", exc_info=True)
@@ -2838,6 +2838,7 @@ class JavAutoOrganizer(_PluginBase):
                     watch_dirs=self._cloud115_watch_dirs(),
                     exclude_dirs=self._cloud115_exclude_dirs(),
                     min_video_size_mb=min_mb,
+                    storage_name=self._cloud_storage_name(),
                 )
                 cleanable_dirs = list(getattr(self._watcher, "last_cleanable_dirs", []) or [])
                 undersized_items = list(getattr(self._watcher, "last_undersized_items", []) or [])
@@ -3958,7 +3959,7 @@ class JavAutoOrganizer(_PluginBase):
                             elif it.type == "file":
                                 sz = getattr(it, "size", None)
                                 if is_junk_ad_file(it.name, sz):
-                                    rec = {"path": it.path, "name": it.name, "size": sz, "storage": "u115"}
+                                    rec = {"path": it.path, "name": it.name, "size": sz, "storage": self._cloud_storage_name()}
                                     found.append(rec)
                                     if not dry_run:
                                         try:
@@ -4005,7 +4006,7 @@ class JavAutoOrganizer(_PluginBase):
 
         return {
             "success": True,
-            "storage": "local" if use_local else "u115",
+            "storage": "local" if use_local else self._cloud_storage_name(),
             "dry_run": bool(dry_run),
             "dir": clean_path,
             "max_depth": depth,
@@ -6935,7 +6936,7 @@ class JavAutoOrganizer(_PluginBase):
 
                 if sync_emby and bool(self._config.get("emby_refresh_enabled", False)):
                     self._sync_emby_item_metadata(
-                        FileItem(storage="local" if is_local_item else "u115", path=dest_path, name=dest_p.name, type="file"),
+                        FileItem(storage="local" if is_local_item else self._cloud_storage_name(), path=dest_path, name=dest_p.name, type="file"),
                         meta,
                     )
 

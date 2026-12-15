@@ -2,13 +2,14 @@
   "JavAutoOrganizer": {
     "name": "番号刮削与整理",
     "description": "自动识别、多源刮削、本地/115 整理入库。",
-    "version": "3.1.10",
+    "version": "3.1.11",
     "icon": "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavAutoOrganizerV3.png",
     "author": "marvin",
     "level": 1,
     "v3": true,
     "system_version": ">=3.0.0",
     "history": {
+      "v3.1.11": "1) 修复 `run_cloud115_watch` 调用 `scan_watch_dirs` 时未传入 `storage_name=self._cloud_storage_name()` 导致误走内置 `u115`（报「请先扫码登录」）的问题，同步修正其余硬编码 `u115` 存储名处为当前所选存储（如 `115网盘Pro`）。",
       "v3.1.10": "1) 精简入库存储位置选项，移除 `u115` 与 `115网盘Plus`，只保留「本地存储」与「115网盘Pro」。",
       "v3.1.9": "1) 在「基础设置 → 目标存储」下拉选项中新增「115网盘Pro (独立存储插件)」，可直接对接 P115DiskPro 进行 115 转存整理与上传。",
       "v3.1.8": "1) 严格串行批次节奏：115 批量离线等待入库消化时，只要 115 转存整理仍在运行中就绝不提前放行下一批，必须等本批整理完成且转存空闲后再继续下一批。",

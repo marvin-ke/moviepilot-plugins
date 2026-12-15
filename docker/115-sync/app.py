@@ -232,14 +232,21 @@ def p115_list_dir(client: P115Client, cid: int = 0) -> List[Dict[str, Any]]:
     items: List[Dict[str, Any]] = []
     offset = 0
     while True:
-        resp = client.fs_files({"cid": cid, "limit": 1000, "offset": offset, "show_dir": 1})
-        data = (resp or {}).get("data") or []
+        payload = {"cid": cid, "limit": 1150, "offset": offset, "show_dir": 1, "fc_mix": 0}
+        try:
+            resp = client.fs_files_app(payload)
+        except Exception:
+            resp = client.fs_files(payload)
+        if not isinstance(resp, dict):
+            break
+        data = resp.get("data") or []
         if not data:
             break
         items.extend(data)
-        if len(data) < 1000:
-            break
+        total = int(resp.get("count") or 0)
         offset += len(data)
+        if (total and offset >= total) or len(data) < 100:
+            break
     return items
 
 
@@ -653,6 +660,7 @@ def api_115_ls(cid: int = 0, path: str = "/"):
         if target_cid == 0 and path and path.strip("/") != "":
             target_cid = p115_ensure_dir(client, path)
         raw = p115_list_dir(client, target_cid)
+        log_msg("INFO", f"115 列目录 cid={target_cid} path={path} count={len(raw)}")
         items = []
         for it in raw:
             is_dir = "fid" not in it
@@ -774,7 +782,7 @@ def index():
 </head>
 <body>
   <aside class="sidebar">
-    <div class="brand">☁️ 115同步助手 <span style="font-size:11px;color:var(--muted);font-weight:400">v1.0.3</span></div>
+    <div class="brand">☁️ 115同步助手 <span style="font-size:11px;color:var(--muted);font-weight:400">v1.0.4</span></div>
     <div class="nav-group">概览</div>
     <div class="nav-item active" onclick="switchTab('dashboard',this)">🧭 仪表盘</div>
     <div class="nav-group">浏览</div>

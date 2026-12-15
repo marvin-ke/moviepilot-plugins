@@ -88,6 +88,54 @@ class P115Api:
         self._rename_rate_limiter = RateLimiter(
             max_calls=1, time_window=2.0, name="rename"
         )
+
+    @staticmethod
+    def _is_transient_error(exc: Exception) -> bool:
+        msg = str(exc or "").lower()
+        return any(
+            k in msg
+            for k in (
+                "502",
+                "503",
+                "504",
+                "bad gateway",
+                "gateway timeout",
+                "temporarily unavailable",
+                "timed out",
+                "timeout",
+                "connection reset",
+                "remote end closed",
+            )
+        )
+
+    def _retry_transient(self, fn, attempts: int = 3):
+        last_exc: Optional[Exception] = None
+        for idx in range(max(1, attempts)):
+            try:
+                return fn()
+            except (FileNotFoundError, NotADirectoryError):
+                raise
+            except Exception as e:
+                last_exc = e
+                if idx + 1 >= attempts or not self._is_transient_error(e):
+                    raise
+                wait_s = 1.0 * (idx + 1)
+                logger.warning(f"【P115DiskPro】115 接口瞬时异常 ({e})，{wait_s:.0f}s 后重试 ({idx + 1}/{attempts - 1})")
+                sleep(wait_s)
+        if last_exc is not None:
+            raise last_exc
+
+    @staticmethod
+    def _has_u115_fallback() -> bool:
+        try:
+            from app.helper.storage import StorageHelper
+            conf = StorageHelper().get_storage("u115")
+            if not conf:
+                return False
+            cfg = getattr(conf, "config", None) or {}
+            return bool(cfg.get("cookies") or cfg.get("refresh_token") or cfg.get("access_token"))
+        except Exception:
+            return False
         self._move_rate_limiter = RateLimiter(max_calls=1, time_window=2.0, name="move")
         self._copy_rate_limiter = RateLimiter(max_calls=1, time_window=2.0, name="copy")
         self._list_rate_limiter = RateLimiter(max_calls=1, time_window=2.0, name="list")
@@ -259,9 +307,14 @@ class P115Api:
 
         items = []
         try:
-            for data in fs_files_iter(
-                self.client, file_id, cooldown=1.5, **get_ios_ua_app(app=False)
-            ):
+            pages = self._retry_transient(
+                lambda: list(
+                    fs_files_iter(
+                        self.client, file_id, cooldown=1.5, **get_ios_ua_app(app=False)
+                    )
+                )
+            )
+            for data in pages:
                 logger.debug(f"【P115DiskPro】浏览目录 {data}")
                 for item in data.get("data", []):
                     item = normalize_attr(item)
@@ -304,6 +357,8 @@ class P115Api:
                     self._id_item_cache.remove(id=int(file_id))
                 except Exception:
                     pass
+            if not self._has_u115_fallback():
+                return None
             try:
                 storage_chain = StorageChain()
                 fallback_dict = fileitem.model_dump(exclude={"storage"})
@@ -524,7 +579,7 @@ class P115Api:
         self._get_item_rate_limiter.acquire()
 
         try:
-            return self._query_item(path)
+            return self._retry_transient(lambda: self._query_item(path))
         except FileNotFoundError:
             self._record_get_item_failure(path_str, now)
             return None
@@ -551,10 +606,14 @@ class P115Api:
                 return cached_item
 
             self._get_item_rate_limiter.acquire()
-            return self._query_item(path)
+            return self._retry_transient(lambda: self._query_item(path))
         except (FileNotFoundError, NotADirectoryError):
             return None
         except Exception as e:
+            if not self._has_u115_fallback():
+                raise StorageQueryError(
+                    f"【P115DiskPro】查询文件信息失败: {path} - {e}"
+                ) from e
             try:
                 file_item = self._get_u115_item(path)
             except Exception as fallback_error:
@@ -579,6 +638,8 @@ class P115Api:
 
         :return FileItem: 文件项，未查询到时返回 None
         """
+        if not self._has_u115_fallback():
+            return None
         file_item = StorageChain().get_file_item(storage="u115", path=path)
         if not file_item:
             return None
@@ -774,6 +835,8 @@ class P115Api:
             return True
         except Exception as e:
             logger.warn(f"【P115DiskPro】删除文件错误: {e}")
+            if not self._has_u115_fallback():
+                return False
             storage_chain = StorageChain()
             fileitem = FileItem(
                 storage="u115",

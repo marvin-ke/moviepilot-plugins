@@ -104,7 +104,7 @@ class JavAutoOrganizer(_PluginBase):
     plugin_name = "番号刮削与整理"
     plugin_desc = "自动识别、多源刮削、本地/115 整理入库。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavAutoOrganizerV3.png"
-    plugin_version = "3.1.12"
+    plugin_version = "3.1.13"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "javautoorganizer_"
@@ -2833,45 +2833,58 @@ class JavAutoOrganizer(_PluginBase):
                     return {**summary, "skipped": True, "reason": "u115_not_configured"}
 
                 min_mb = max(0, int(self._config.get("cloud115_min_size_mb", 50) or 50))
+                req_kws = [
+                    x.strip()
+                    for x in str(self._config.get("cloud115_require_keywords") or "").replace("，", ",").split(",")
+                    if x.strip()
+                ]
                 candidates = self._watcher.scan_watch_dirs(
                     storagechain=storagechain,
                     watch_dirs=self._cloud115_watch_dirs(),
                     exclude_dirs=self._cloud115_exclude_dirs(),
                     min_video_size_mb=min_mb,
                     storage_name=self._cloud_storage_name(),
+                    require_keywords=req_kws,
                 )
                 cleanable_dirs = list(getattr(self._watcher, "last_cleanable_dirs", []) or [])
                 undersized_items = list(getattr(self._watcher, "last_undersized_items", []) or [])
-                if bool(self._config.get("cloud115_delete_undersized", False)) and min_mb > 0 and undersized_items:
+                unmatched_kw_items = list(getattr(self._watcher, "last_unmatched_kw_items", []) or [])
+
+                def _delete_skipped_115_items(items_to_del: List[Tuple[Any, Any]], reason_desc: str, stat_key: str) -> None:
+                    if not items_to_del:
+                        return
                     clean_empty_u = bool(self._config.get("cloud115_clean_empty", True))
                     clean_junk_u = bool(self._config.get("cloud115_clean_junk", True))
                     touched_parents: Dict[str, Any] = {}
-                    for u_item, u_parent in undersized_items:
+                    for u_item, u_parent in items_to_del:
                         if _CLOUD115_STOP_EVENT.is_set() or not self._enabled:
                             break
                         try:
                             sz_mb = float(getattr(u_item, "size", 0) or 0) / (1024 * 1024)
                             if u115_oper.delete(u_item):
-                                summary["deleted_undersized"] = summary.get("deleted_undersized", 0) + 1
-                                logger.info(
-                                    f"[JavOrganizer] 已删除低于体积阈值 (<{min_mb}MB) 的 115 视频: {u_item.path} ({sz_mb:.1f} MB)"
-                                )
+                                summary[stat_key] = summary.get(stat_key, 0) + 1
+                                logger.info(f"[JavOrganizer] 已删除{reason_desc}的 115 视频: {u_item.path} ({sz_mb:.1f} MB)")
                                 if u_parent is not None:
                                     pkey = str(getattr(u_parent, "fileid", "") or u_parent.path)
                                     touched_parents[pkey] = u_parent
                                 time.sleep(0.4)
                         except Exception as ue:
-                            logger.warning(f"[JavOrganizer] 删除低体积 115 视频失败 ({u_item.path}): {ue}")
+                            logger.warning(f"[JavOrganizer] 删除{reason_desc} 115 视频失败 ({u_item.path}): {ue}")
                     if clean_empty_u and touched_parents:
                         for p_item in touched_parents.values():
                             try:
                                 rem = storagechain.list_files(p_item, recursion=False) or []
                                 if is_cleanable_watch_subfolder(p_item.name, rem, clean_junk=clean_junk_u):
                                     if u115_oper.delete(p_item):
-                                        logger.info(f"[JavOrganizer] 已清理删除低体积视频后的空/残留目录: {p_item.path}")
+                                        logger.info(f"[JavOrganizer] 已清理删除视频后的空/残留目录: {p_item.path}")
                                         time.sleep(0.4)
                             except Exception:
                                 pass
+
+                if bool(self._config.get("cloud115_delete_undersized", False)) and min_mb > 0:
+                    _delete_skipped_115_items(undersized_items, f"低于体积阈值 (<{min_mb}MB)", "deleted_undersized")
+                if bool(self._config.get("cloud115_delete_unmatched_kw", False)) and req_kws:
+                    _delete_skipped_115_items(unmatched_kw_items, f"不含关键词 ({','.join(req_kws)})", "deleted_unmatched_kw")
                 self._last_115_full_scan = time.time()
             finally:
                 _U115_LOCK.release()
@@ -7720,6 +7733,16 @@ class JavAutoOrganizer(_PluginBase):
             _row(
                 _field(
                     "VTextField",
+                    "cloud115_require_keywords",
+                    "转存必须包含关键词（可选）",
+                    md=6,
+                    placeholder="例如 LTX（多个用逗号分隔，留空不限制）",
+                ),
+                _switch("cloud115_delete_unmatched_kw", "删除不含关键词的视频", md=6),
+            ),
+            _row(
+                _field(
+                    "VTextField",
                     "cloud115_cookie",
                     "115 Cookie（可选）",
                     md=12,
@@ -8702,6 +8725,8 @@ class JavAutoOrganizer(_PluginBase):
             "cloud115_interval": 3,
             "cloud115_min_size_mb": 50,
             "cloud115_delete_undersized": False,
+            "cloud115_require_keywords": "",
+            "cloud115_delete_unmatched_kw": False,
             "cloud115_upload_delay": 0.5,
             "cloud115_clean_empty": True,
             "cloud115_clean_junk": True,

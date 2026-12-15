@@ -497,6 +497,7 @@ class Cloud115Watcher:
         exclude_dirs: List[str],
         min_video_size_mb: int = 50,
         storage_name: str = "u115",
+        require_keywords: Optional[List[str]] = None,
     ) -> List[Tuple[Any, List[Any], Optional[Any]]]:
         """
         Scan custom 115 watch directories (top-level + 1 sub-level) for unprocessed JAV videos.
@@ -505,10 +506,18 @@ class Cloud115Watcher:
         from app.schemas import FileItem  # type: ignore
 
         exclude_set = {e.strip().lower() for e in exclude_dirs if e.strip()}
+        req_kws = [k.strip().lower() for k in (require_keywords or []) if str(k).strip()]
         min_bytes = max(0, int(min_video_size_mb or 0)) * 1024 * 1024
         candidates: List[Tuple[Any, List[Any], Optional[Any]]] = []
         self.last_cleanable_dirs = []
         self.last_undersized_items: List[Tuple[Any, Optional[Any]]] = []
+        self.last_unmatched_kw_items: List[Tuple[Any, Optional[Any]]] = []
+
+        def _matches_req_keywords(item: Any, parent_name: str = "") -> bool:
+            if not req_kws:
+                return True
+            hay = f"{parent_name} {getattr(item, 'name', '')}".lower()
+            return any(k in hay for k in req_kws)
 
         def _is_undersized_video(item: Any) -> bool:
             if min_bytes <= 0:
@@ -547,6 +556,9 @@ class Cloud115Watcher:
                         if _is_undersized_video(entry):
                             self.last_undersized_items.append((entry, None))
                         continue
+                    if not _matches_req_keywords(entry):
+                        self.last_unmatched_kw_items.append((entry, None))
+                        continue
                     fkey = f"{storage_name}:{entry.fileid or entry.path}"
                     if self.is_processed(fkey):
                         continue
@@ -567,6 +579,9 @@ class Cloud115Watcher:
                         if _should_skip_video(sf):
                             if _is_undersized_video(sf):
                                 self.last_undersized_items.append((sf, entry))
+                            continue
+                        if not _matches_req_keywords(sf, entry.name or ""):
+                            self.last_unmatched_kw_items.append((sf, entry))
                             continue
                         fkey = f"{storage_name}:{sf.fileid or sf.path}"
                         if self.is_processed(fkey):

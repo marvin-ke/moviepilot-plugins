@@ -40,7 +40,7 @@ class CHHSign(_PluginBase):
     plugin_name = "CHH签到"
     plugin_desc = "CHH每日自动签到，支持多账号与邪恶指数核验。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/CHHSign.png"
-    plugin_version = "3.0.6"
+    plugin_version = "3.0.7"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "chhsign_"
@@ -564,9 +564,6 @@ class CHHSign(_PluginBase):
             self._append_record(res)
             return res
 
-        sess = requests.Session()
-        for c in cookies:
-            sess.cookies.set(c["name"], c["value"], domain=c["domain"], path=c.get("path") or "/")
         headers = {
             "User-Agent": (
                 "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
@@ -576,24 +573,59 @@ class CHHSign(_PluginBase):
             "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.8",
             "Referer": chiphell.ORIGIN,
         }
-        if self._chh_use_proxy:
-            proxies = {"http": proxy, "https": proxy} if proxy else None
-        else:
-            sess.trust_env = False
-            proxies = None
+        chh_proxy = proxy if self._chh_use_proxy else None
+        cookie_jar = {c["name"]: c["value"] for c in cookies}
 
         cache_map = self.get_data(self.DATA_CACHE_KEY)
         prev_cache = (cache_map.get(key) or {}) if isinstance(cache_map, dict) else {}
         prev_evil = prev_cache.get("evil")
 
-        try:
-            pages = []
-            detected_uid = expected_uid
+        def _fetch_chh_pages() -> List[Dict[str, Any]]:
+            out_pages: List[Dict[str, Any]] = []
+            try:
+                import httpx  # type: ignore
+                try:
+                    import h2  # noqa: F401
+                    use_h2 = True
+                except Exception:
+                    use_h2 = False
+                client_kw: Dict[str, Any] = {
+                    "http2": use_h2,
+                    "headers": headers,
+                    "cookies": cookie_jar,
+                    "follow_redirects": True,
+                    "timeout": 25.0,
+                    "trust_env": bool(self._chh_use_proxy),
+                }
+                if chh_proxy:
+                    client_kw["proxy"] = chh_proxy
+                with httpx.Client(**client_kw) as hclient:
+                    for path in chiphell.PATHS:
+                        resp = hclient.get(urljoin(chiphell.ORIGIN, path))
+                        if resp.status_code != 200:
+                            raise RuntimeError(f"站点请求返回 HTTP {resp.status_code}")
+                        out_pages.append({"content": resp.content})
+                return out_pages
+            except ImportError:
+                pass
+            sess = requests.Session()
+            for c in cookies:
+                sess.cookies.set(c["name"], c["value"], domain=c["domain"], path=c.get("path") or "/")
+            if not self._chh_use_proxy:
+                sess.trust_env = False
+            proxies = {"http": chh_proxy, "https": chh_proxy} if chh_proxy else None
             for path in chiphell.PATHS:
                 resp = sess.get(urljoin(chiphell.ORIGIN, path), headers=headers, proxies=proxies, timeout=25)
                 if resp.status_code != 200:
                     raise RuntimeError(f"站点请求返回 HTTP {resp.status_code}")
-                parsed = chiphell.parse_page(resp.content)
+                out_pages.append({"content": resp.content})
+            return out_pages
+
+        try:
+            pages = []
+            detected_uid = expected_uid
+            for raw_page in _fetch_chh_pages():
+                parsed = chiphell.parse_page(raw_page["content"])
                 if not parsed.get("logged_in"):
                     raise RuntimeError("Cookie 已失效或未登录，请重新获取")
                 uid = str(parsed.get("uid") or "")

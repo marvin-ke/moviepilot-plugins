@@ -1,15 +1,11 @@
-# 115同步助手（飞牛NAS / Docker 独立版）
+# 115同步助手（飞牛NAS 独立版 · 内置 115 登录与秒传）
 
-轻量级 Docker 容器，支持通过 **CloudDrive2 本地挂载** 或 **CD2 WebDAV** 实现本地目录与 115 网盘的双向增量同步，自带中文暗色 Web 管理界面（端口 `18115`）与 TG 机器人通知。
+完全脱离 CloudDrive2，内置 **115 App 扫码登录 / Cookie 登录**、**115 秒传 + OSS 直传**、**115 目录浏览** 与 **本地 ↔ 115 双向增量同步**。
 
-## 飞牛NAS 部署步骤
+## 飞牛NAS 部署
 
-1. 在飞牛NAS「文件管理」中新建目录，例如 `/vol1/1000/docker/115-sync`。
-2. 打开飞牛NAS **Docker → Compose → 新增项目**：
-   - 项目名称填 `115-sync`
-   - 粘贴 [docker-compose.yml](docker-compose.yml) 内容（按需修改 `/vol1/1000/downloads` 为你的本地目录；若用 WebDAV 模式无需挂载 CD2 目录）
-   - 启动项目。
-3. 浏览器打开 `http://你的飞牛NAS_IP:18115`：
-   - 选连接方式（推荐 **CD2 WebDAV**：填 `http://飞牛IP:19798/dav` + CD2 账号密码，免挂载最省心）
-   - 填同步映射（例如 `/local/downloads/LTX => /115/LTX`）
-   - 点 **保存配置 → 立即同步** 即可。
+1. 在飞牛NAS **Docker → Compose → 新增项目**，项目名填 `115-sync`，粘贴 [docker-compose.yml](docker-compose.yml) 并启动。
+2. 浏览器打开 `http://你的飞牛NAS_IP:18115`：
+   - 点击 **「115 扫码登录」**（或粘贴 Cookie），用手机 115 App 扫码即可完成登录并自动保存凭证；
+   - 可直接在页面下方浏览 115 网盘目录；
+   - 填写同步规则（如 `/local/downloads/LTX => /LTX`），点 **保存配置 → 立即同步** 即可。

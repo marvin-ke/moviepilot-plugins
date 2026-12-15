@@ -754,7 +754,7 @@ def index():
 </head>
 <body>
   <aside class="sidebar">
-    <div class="brand">☁️ 115同步助手</div>
+    <div class="brand">☁️ 115同步助手 <span style="font-size:11px;color:var(--muted);font-weight:400">v3.0.0</span></div>
     <div class="nav-group">概览</div>
     <div class="nav-item active" onclick="switchTab('dashboard',this)">🧭 仪表盘</div>
     <div class="nav-group">浏览</div>

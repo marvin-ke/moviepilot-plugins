@@ -26,7 +26,7 @@ class MTeamTorrentFetcher(_PluginBase):
     plugin_name = "馒头按时间抓种"
     plugin_desc = "按关键词、分类与发布时间范围搜索 M-Team 种子，支持直接推送下载器或保存 .torrent 到本地目录。"
     plugin_icon = "mdi-cloud-download-outline"
-    plugin_version = "3.0.2"
+    plugin_version = "3.0.3"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "mteamtorrentfetcher_"
@@ -665,7 +665,7 @@ class MTeamTorrentFetcher(_PluginBase):
             if skip_pushed and tid in active_hist:
                 skipped_count += 1
                 continue
-            if max_push > 0 and pushed_count >= max_push:
+            if push_mode != "favorite" and max_push > 0 and pushed_count >= max_push:
                 logger.info(f"[MTeamFetcher] 已达单次最大推送上限 ({max_push})，剩余符合条件的种子将在下次运行处理")
                 break
 
@@ -1053,7 +1053,7 @@ class MTeamTorrentFetcher(_PluginBase):
                         _col("VTextField", {"model": "min_size_gb", "label": "最小体积 (GB)", "type": "number", "placeholder": "0"}, md=3),
                         _col("VTextField", {"model": "max_size_gb", "label": "最大体积 (GB，0不限)", "type": "number", "placeholder": "0"}, md=3),
                         _col("VTextField", {"model": "max_pages", "label": "最多翻页数", "type": "number", "placeholder": "20"}, md=3),
-                        _col("VTextField", {"model": "max_push_per_run", "label": "单次最多推送（0不限）", "type": "number", "placeholder": "50"}, md=3),
+                        _col("VTextField", {"model": "max_push_per_run", "label": "单次最多推送（0不限，纯收藏不限）", "type": "number", "placeholder": "50"}, md=3),
                     ),
                     _row(
                         _col("VTextField", {"model": "download_delay", "label": "单种下载间隔（秒）", "type": "number", "placeholder": "3", "hint": "每次取种等待秒数，建议 3~5 秒防流控", "persistentHint": True}, md=4),

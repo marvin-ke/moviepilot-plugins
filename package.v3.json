@@ -349,7 +349,7 @@
     "name": "馒头按时间抓种",
     "description": "按关键词、分类与发布时间范围搜索 M-Team 种子，支持直接推送下载器或保存 .torrent 到本地目录。",
     "labels": "M-Team,PT,种子下载,自动化",
-    "version": "3.0.4",
+    "version": "3.0.5",
     "icon": "mdi-cloud-download-outline",
     "author": "marvin",
     "level": 1,
@@ -358,6 +358,7 @@
     "system_version": ">=3.0.0",
     "plugin_readme": "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/plugins.v3/mteamtorrentfetcher/README.md",
     "history": {
+      "v3.0.5": "1) 「查看数据」页面的已收藏数、已推送数及明细表自动按当前设置选定的发布时间范围（如 2026-12 / 2026-01）实时汇总展示。",
       "v3.0.4": "1) 优化「查看数据」页面汇总展示：新增累计已收藏、累计已推送/下载、最近新收藏/新推送、最近扫描与符合数 4 个汇总卡片，并区分显示「新收藏」与「新推送」。",
       "v3.0.3": "1) 修复选择「仅收藏到 M-Team」时仍受「单次最多推送 (50)」限制的问题，纯收藏模式自动不限数量，一次收藏全部符合条件的种子。",
       "v3.0.2": "1) 开启「仅抓取馒头已收藏种子」时自动忽略关键词、发布时间范围、排除词、体积及免费等限制，直接抓取当前分类下的全部收藏种子推送下载。",

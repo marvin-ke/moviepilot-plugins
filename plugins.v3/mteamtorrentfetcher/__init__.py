@@ -26,7 +26,7 @@ class MTeamTorrentFetcher(_PluginBase):
     plugin_name = "馒头按时间抓种"
     plugin_desc = "按关键词、分类与发布时间范围搜索 M-Team 种子，支持直接推送下载器或保存 .torrent 到本地目录。"
     plugin_icon = "mdi-cloud-download-outline"
-    plugin_version = "3.0.4"
+    plugin_version = "3.0.5"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "mteamtorrentfetcher_"
@@ -1136,18 +1136,52 @@ class MTeamTorrentFetcher(_PluginBase):
         history = self.get_data("pushed_history") or {}
         fav_history = self.get_data("fav_history") or {}
 
+        # 按当前设置选定的发布时间范围过滤统计与明细
+        cfg_start_raw = str((self._config or {}).get("start_time") or "").strip()
+        cfg_end_raw = str((self._config or {}).get("end_time") or "").strip()
+        cfg_start_dt = self._parse_bound_dt(cfg_start_raw, is_end=False)
+        cfg_end_dt = self._parse_bound_dt(cfg_end_raw, is_end=True)
+
+        if cfg_start_raw or cfg_end_raw:
+            if cfg_start_raw and cfg_start_raw == cfg_end_raw:
+                period_label = cfg_start_raw
+            else:
+                period_label = f"{cfg_start_raw or '不限'} ~ {cfg_end_raw or '不限'}"
+        else:
+            period_label = "全部时间"
+
+        def _in_cfg_range(created_str: Any) -> bool:
+            if not cfg_start_dt and not cfg_end_dt:
+                return True
+            dt = self._parse_bound_dt(str(created_str or ""), is_end=False)
+            if not dt:
+                return False
+            if cfg_start_dt and dt < cfg_start_dt:
+                return False
+            if cfg_end_dt and dt > cfg_end_dt:
+                return False
+            return True
+
+        filtered_fav = {
+            k: v for k, v in fav_history.items() if _in_cfg_range((v or {}).get("created_at"))
+        }
+        filtered_pushed = {
+            k: v for k, v in history.items() if _in_cfg_range((v or {}).get("created_at"))
+        }
+
         is_fav_mode = summary.get("push_mode") == "favorite"
         action_word = "试运行命中" if summary.get("dry_run") else ("新收藏" if is_fav_mode else "新推送")
         status_badge = "正在运行中..." if self._running else "空闲"
 
         if summary:
             alert_text = (
-                f"状态：{status_badge} | 最近运行：{summary.get('time', '-')}（{summary.get('trigger', '-')}） | "
+                f"状态：{status_badge} | 当前查看时段：{period_label} | "
+                f"最近运行：{summary.get('time', '-')}（{summary.get('trigger', '-')}） | "
                 f"分类：{summary.get('mode', '-')} | 关键词：{summary.get('keywords', '-')} | "
-                f"时间范围：{summary.get('time_range', '-')} | 目标：{summary.get('downloader', '-')}"
+                f"目标：{summary.get('downloader', '-')}"
             )
         else:
-            alert_text = f"状态：{status_badge} | 暂未执行过抓种任务。请在设置中配置条件后开启「立即执行一次」并保存。"
+            alert_text = f"状态：{status_badge} | 当前查看时段：{period_label} | 暂未执行过抓种任务。"
 
         def _stat_card(title: str, value: str, sub: str, color: str):
             return {
@@ -1170,8 +1204,18 @@ class MTeamTorrentFetcher(_PluginBase):
             "component": "VRow",
             "props": {"class": "mb-3"},
             "content": [
-                _stat_card("累计已收藏", f"{len(fav_history)} 个", "M-Team 收藏记录", "amber"),
-                _stat_card("累计已推送/下载", f"{len(history)} 个", "已推下载器或本地", "primary"),
+                _stat_card(
+                    f"已收藏（{period_label}）",
+                    f"{len(filtered_fav)} 个",
+                    f"全时段总收藏 {len(fav_history)} 个",
+                    "amber",
+                ),
+                _stat_card(
+                    f"已推送/下载（{period_label}）",
+                    f"{len(filtered_pushed)} 个",
+                    f"全时段总推送 {len(history)} 个",
+                    "primary",
+                ),
                 _stat_card(
                     f"最近{action_word}",
                     f"{summary.get('pushed', 0)} 个" if summary else "0 个",
@@ -1187,22 +1231,24 @@ class MTeamTorrentFetcher(_PluginBase):
             ],
         }
 
-        if not records and (fav_history or history):
-            # 无本轮明细时展示历史记录
+        # 明细表同步按当前选定时间范围展示（优先历史记录按时间过滤，无过滤结果时回退本轮明细）
+        filtered_records = [r for r in records if _in_cfg_range(r.get("created_at"))]
+        if not filtered_records and (filtered_fav or filtered_pushed):
             merged_hist = [
                 {
                     "created_at": v.get("created_at") or "-",
                     "name": v.get("name") or "-",
                     "size_str": v.get("size_str") or "-",
                     "downloader": v.get("downloader") or "M-Team收藏",
-                    "status": "已收藏" if k in fav_history and k not in history else "已推送",
+                    "status": "已收藏" if k in filtered_fav and k not in filtered_pushed else "已推送",
                 }
-                for k, v in list({**fav_history, **history}.items())[-200:]
+                for k, v in list({**filtered_fav, **filtered_pushed}.items())
             ]
-            records = list(reversed(merged_hist))
+            merged_hist.sort(key=lambda x: str(x.get("created_at") or ""), reverse=True)
+            filtered_records = merged_hist[:200]
 
         rows = []
-        for rec in records[:200]:
+        for rec in filtered_records[:200]:
             rows.append(
                 {
                     "component": "tr",

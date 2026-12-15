@@ -19,7 +19,7 @@ class DockerCopilotPro(_PluginBase):
     plugin_name = "DC容器助手"
     plugin_desc = "配合 DockerCopilot（原版及 l429609201 二开版），提供更新通知、自动更新、旧镜像清理与定时备份。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/DockerCopilotPro.png"
-    plugin_version = "3.0.4"
+    plugin_version = "3.0.5"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "dockercopilotpro_"
@@ -78,12 +78,14 @@ class DockerCopilotPro(_PluginBase):
                 "path": "/update_container",
                 "endpoint": self.api_update_container,
                 "methods": ["POST"],
+                "auth": "bear",
                 "summary": "手动立即更新指定容器",
             },
             {
                 "path": "/backup_now",
                 "endpoint": self.api_backup_now,
                 "methods": ["POST"],
+                "auth": "bear",
                 "summary": "手动立即备份容器配置",
             },
         ]

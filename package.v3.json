@@ -394,7 +394,7 @@
     "name": "DC容器助手",
     "description": "全新独立版容器管理助手，兼容原版 DockerCopilot 与 l429609201 二开版，支持更新通知、自动更新、旧镜像清理、定时备份与实时容器面板。",
     "labels": "Docker,容器管理,自动更新,备份",
-    "version": "3.0.4",
+    "version": "3.0.5",
     "icon": "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/DockerCopilotPro.png",
     "author": "marvin",
     "level": 1,
@@ -403,6 +403,7 @@
     "system_version": ">=3.0.0",
     "plugin_readme": "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/plugins.v3/dockercopilotpro/README.md",
     "history": {
+      "v3.0.5": "1) 修复点击「立即更新」按钮时因接口缺少 auth=bear 声明导致返回 401、触发 MoviePilot 跳转登录页的问题。",
       "v3.0.4": "1) 「查看数据」容器列表自动将「有新版本」的容器置顶，并在状态旁新增可点击的「立即更新」按钮，点击即可在后台更新该容器；2) 优化顶部统计卡片时间显示不换行遮挡。",
       "v3.0.3": "1) 在容器更新检测通知上新增 Telegram 内联交互按钮：「立即更新」「稍后更新(2h)」「立即备份」「重新检测」，点击即可直接回调执行；2) 新增 /dc_check 与 /dc_update 机器人指令。",
       "v3.0.2": "1) 对照 l429609201/dockerCopilot 源码精确适配：/api/auth 与 /api/container/{id}/update 改为 form 表单提交，/api/container/backup 改为 GET（兼容 POST 回退）。",

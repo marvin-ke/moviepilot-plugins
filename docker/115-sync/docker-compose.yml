@@ -1,0 +1,18 @@
+services:
+  sync-115:
+    image: ghcr.io/marvin-ke/115-sync:latest
+    # 如果需要本地源码构建，请注释上面 image 行并取消下面 build 行注释：
+    # build: .
+    container_name: 115-sync
+    restart: unless-stopped
+    ports:
+      - "18115:18115"
+    environment:
+      - TZ=Asia/Shanghai
+    volumes:
+      # 持久化配置与同步日志（飞牛NAS 可改成你的实际路径，如 /vol1/1000/docker/115-sync）
+      - ./config:/config
+      # 挂载你的本地媒体/下载目录
+      - /vol1/1000/downloads:/local/downloads
+      # 如果使用「CD2 本地挂载模式」，请把飞牛NAS 上的 CD2 挂载目录映射进来（WebDAV 模式可省略此行）
+      # - /vol1/1000/CloudNAS:/CloudNAS:rslave

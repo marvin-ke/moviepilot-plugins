@@ -26,7 +26,7 @@ class MTeamTorrentFetcher(_PluginBase):
     plugin_name = "馒头按时间抓种"
     plugin_desc = "按关键词、分类与发布时间范围搜索 M-Team 种子，支持直接推送下载器或保存 .torrent 到本地目录。"
     plugin_icon = "mdi-cloud-download-outline"
-    plugin_version = "3.0.0"
+    plugin_version = "3.0.1"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "mteamtorrentfetcher_"
@@ -52,9 +52,10 @@ class MTeamTorrentFetcher(_PluginBase):
         if bool(self._config.get("clear_history", False)):
             self._config["clear_history"] = False
             self.save_data("pushed_history", {})
+            self.save_data("fav_history", {})
             self.save_data("last_records", [])
             self.update_config(self._config)
-            logger.info("[MTeamFetcher] 已清空历史推送记录")
+            logger.info("[MTeamFetcher] 已清空历史推送与收藏记录")
 
         if bool(self._config.get("run_once", False)):
             self._config["run_once"] = False
@@ -181,6 +182,7 @@ class MTeamTorrentFetcher(_PluginBase):
         keyword: str,
         page_number: int = 1,
         page_size: int = 100,
+        only_fav: bool = False,
         proxies: Optional[Dict[str, str]] = None,
     ) -> Tuple[List[Dict[str, Any]], int]:
         headers = {
@@ -199,6 +201,8 @@ class MTeamTorrentFetcher(_PluginBase):
             payload["mode"] = mode
         if keyword:
             payload["keyword"] = keyword
+        if only_fav:
+            payload["onlyFav"] = 1
 
         last_err: Optional[Exception] = None
         for host in self._api_hosts(domain):
@@ -285,6 +289,47 @@ class MTeamTorrentFetcher(_PluginBase):
             except Exception:
                 continue
         return None
+
+    def _set_torrent_collection(
+        self,
+        apikey: str,
+        domain: str,
+        torrent_id: str,
+        make: bool = True,
+        proxies: Optional[Dict[str, str]] = None,
+    ) -> bool:
+        headers = {
+            "x-api-key": apikey,
+            "Accept": "application/json, text/plain, */*",
+            "User-Agent": self._DEFAULT_USER_AGENT,
+        }
+        data = {"id": str(torrent_id), "make": "true" if make else "false"}
+        for host in self._api_hosts(domain):
+            try:
+                r = requests.post(
+                    f"{host}/api/torrent/collection",
+                    data=data,
+                    headers=headers,
+                    proxies=proxies,
+                    timeout=20,
+                )
+                if r.status_code == 429:
+                    raise MTeamRateLimitError("collection HTTP 429 Too Many Requests")
+                if r.status_code != 200:
+                    continue
+                body = r.json() or {}
+                code_str = str(body.get("code"))
+                if code_str == "0":
+                    return True
+                msg = str(body.get("message") or "")
+                low_msg = msg.lower()
+                if code_str == "4" or any(k in low_msg for k in ("頻繁", "频繁", "too many", "rate", "limit")):
+                    raise MTeamRateLimitError(f"collection code={code_str} {msg}".strip())
+            except MTeamRateLimitError:
+                raise
+            except Exception:
+                continue
+        return False
 
     # ------------------------------------------------------------------
     # Date / Filter Helpers
@@ -437,6 +482,8 @@ class MTeamTorrentFetcher(_PluginBase):
             return
 
         only_free = bool(self._config.get("only_free", False))
+        only_fav = bool(self._config.get("only_fav", False))
+        unfav_after_push = bool(self._config.get("unfav_after_push", False))
         skip_pushed = bool(self._config.get("skip_pushed", True))
         dry_run = bool(self._config.get("dry_run", False))
         is_paused = bool(self._config.get("is_paused", False))
@@ -477,12 +524,12 @@ class MTeamTorrentFetcher(_PluginBase):
             batch_cooldown = 90
 
         push_mode = str(self._config.get("push_mode") or "downloader").strip().lower()
-        if push_mode not in ("downloader", "local", "both"):
+        if push_mode not in ("downloader", "local", "both", "favorite", "downloader_and_fav"):
             push_mode = "downloader"
         local_torrent_dir = str(self._config.get("local_torrent_dir") or "").strip()
 
         dl_name, dl_inst = self._resolve_downloader(str(self._config.get("downloader") or ""))
-        if not dry_run and push_mode in ("downloader", "both") and not dl_inst:
+        if not dry_run and push_mode in ("downloader", "both", "downloader_and_fav") and not dl_inst:
             logger.error("[MTeamFetcher] 未找到可用的下载器，请先在 MoviePilot 中配置下载器")
             return
         if not dry_run and push_mode in ("local", "both") and not local_torrent_dir:
@@ -494,13 +541,14 @@ class MTeamTorrentFetcher(_PluginBase):
         tags = [t.strip() for t in re.split(r"[,，]+", raw_tags) if t.strip()]
 
         history: Dict[str, Any] = dict(self.get_data("pushed_history") or {})
+        fav_history: Dict[str, Any] = dict(self.get_data("fav_history") or {})
         matched_items: List[Dict[str, Any]] = []
         seen_ids: set[str] = set()
         total_scanned = 0
 
         logger.info(
-            f"[MTeamFetcher] 开始抓种 ({trigger}) | 分类={mode} | 关键词={keywords} | "
-            f"时间={start_dt or '不限'} ~ {end_dt or '不限'} | 下载器={dl_name or '试运行'}"
+            f"[MTeamFetcher] 开始抓种 ({trigger}) | 分类={mode} | 仅收藏={only_fav} | 方式={push_mode} | "
+            f"关键词={keywords} | 时间={start_dt or '不限'} ~ {end_dt or '不限'} | 下载器={dl_name or '试运行'}"
         )
 
         for kw in keywords:
@@ -517,6 +565,7 @@ class MTeamTorrentFetcher(_PluginBase):
                             keyword=kw,
                             page_number=page,
                             page_size=100,
+                            only_fav=only_fav,
                             proxies=proxies,
                         )
                         break
@@ -602,7 +651,8 @@ class MTeamTorrentFetcher(_PluginBase):
 
         for entry in matched_items:
             tid = entry["id"]
-            if skip_pushed and tid in history:
+            active_hist = fav_history if push_mode == "favorite" else history
+            if skip_pushed and tid in active_hist:
                 skipped_count += 1
                 continue
             if max_push > 0 and pushed_count >= max_push:
@@ -613,6 +663,49 @@ class MTeamTorrentFetcher(_PluginBase):
                 pushed_count += 1
                 records.append({**entry, "downloader": dl_name or "-", "status": "试运行命中"})
                 logger.info(f"[MTeamFetcher][试运行] 命中: [{entry['created_at']}] {entry['name']} ({entry['size_str']})")
+                continue
+
+            if push_mode == "favorite":
+                if pushed_count > 0 or failed_count > 0:
+                    time.sleep(min(download_delay, 1.5))
+                fav_ok = False
+                hit_rl = False
+                for rl_attempt in range(3):
+                    try:
+                        fav_ok = self._set_torrent_collection(
+                            apikey=apikey,
+                            domain=domain,
+                            torrent_id=tid,
+                            make=True,
+                            proxies=proxies,
+                        )
+                        hit_rl = False
+                        break
+                    except MTeamRateLimitError as rl:
+                        hit_rl = True
+                        wait_s = 30 * (rl_attempt + 1)
+                        logger.warn(f"[MTeamFetcher] 收藏触发限流 ({rl})，等待 {wait_s}s 后重试...")
+                        time.sleep(wait_s)
+                if hit_rl and not fav_ok:
+                    rate_limited_aborted = True
+                    failed_count += 1
+                    records.append({**entry, "downloader": "M-Team收藏", "status": "触发流控中止"})
+                    break
+                if fav_ok:
+                    pushed_count += 1
+                    fav_history[tid] = {
+                        "name": entry["name"],
+                        "created_at": entry["created_at"],
+                        "size_str": entry["size_str"],
+                        "pushed_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+                    }
+                    records.append({**entry, "downloader": "M-Team收藏", "status": "已收藏"})
+                    logger.info(f"[MTeamFetcher] 已收藏到 M-Team: [{entry['created_at']}] {entry['name']}")
+                    if pushed_count % 20 == 0:
+                        self.save_data("fav_history", fav_history)
+                else:
+                    failed_count += 1
+                    records.append({**entry, "downloader": "M-Team收藏", "status": "收藏失败"})
                 continue
 
             if batch_size > 0 and pushed_count > 0 and (pushed_count % batch_size == 0) and batch_cooldown > 0:
@@ -665,7 +758,7 @@ class MTeamTorrentFetcher(_PluginBase):
                 local_ok = bool(local_path)
 
             dl_ok = False
-            if push_mode in ("downloader", "both"):
+            if push_mode in ("downloader", "both", "downloader_and_fav"):
                 try:
                     res = dl_inst.add_torrent(
                         content=torrent_bytes,
@@ -677,6 +770,15 @@ class MTeamTorrentFetcher(_PluginBase):
                 except Exception as e:
                     dl_ok = False
                     logger.error(f"[MTeamFetcher] 推送下载器异常 ({entry['name']}): {e}")
+
+            fav_extra_ok = True
+            if push_mode == "downloader_and_fav" and dl_ok:
+                try:
+                    fav_extra_ok = self._set_torrent_collection(
+                        apikey=apikey, domain=domain, torrent_id=tid, make=True, proxies=proxies
+                    )
+                except Exception:
+                    fav_extra_ok = False
 
             ok = (
                 (dl_ok and local_ok)
@@ -690,6 +792,13 @@ class MTeamTorrentFetcher(_PluginBase):
             )
 
             if ok:
+                if unfav_after_push and push_mode != "downloader_and_fav":
+                    try:
+                        self._set_torrent_collection(
+                            apikey=apikey, domain=domain, torrent_id=tid, make=False, proxies=proxies
+                        )
+                    except Exception:
+                        pass
                 pushed_count += 1
                 now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
                 history[tid] = {
@@ -700,9 +809,13 @@ class MTeamTorrentFetcher(_PluginBase):
                     "pushed_at": now_str,
                 }
                 status_text = (
-                    "已推送+保存本地"
-                    if push_mode == "both"
-                    else ("已保存本地" if push_mode == "local" else "已推送")
+                    "已推送+收藏"
+                    if (push_mode == "downloader_and_fav" and fav_extra_ok)
+                    else (
+                        "已推送+保存本地"
+                        if push_mode == "both"
+                        else ("已保存本地" if push_mode == "local" else "已推送")
+                    )
                 )
                 records.append({**entry, "downloader": dest_label, "status": status_text})
                 logger.info(
@@ -717,7 +830,10 @@ class MTeamTorrentFetcher(_PluginBase):
                 logger.warn(f"[MTeamFetcher] 处理失败 ({push_mode}): {entry['name']} (id={tid})")
 
         if not dry_run and pushed_count > 0:
-            self.save_data("pushed_history", history)
+            if push_mode == "favorite":
+                self.save_data("fav_history", fav_history)
+            else:
+                self.save_data("pushed_history", history)
 
         summary = {
             "time": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
@@ -851,6 +967,8 @@ class MTeamTorrentFetcher(_PluginBase):
                                 "label": "抓种处理方式",
                                 "items": [
                                     {"title": "推送到指定下载器", "value": "downloader"},
+                                    {"title": "仅收藏到 M-Team（不下载，不占流控额度）", "value": "favorite"},
+                                    {"title": "推送到下载器 + 同时收藏到 M-Team", "value": "downloader_and_fav"},
                                     {"title": "仅保存 .torrent 到本地目录", "value": "local"},
                                     {"title": "同时推送下载器 + 保存到本地目录", "value": "both"},
                                 ],
@@ -933,10 +1051,14 @@ class MTeamTorrentFetcher(_PluginBase):
                         _col("VTextField", {"model": "batch_cooldown", "label": "分批冷却时长（秒）", "type": "number", "placeholder": "90", "hint": "每批结束后暂停冷却秒数", "persistentHint": True}, md=4),
                     ),
                     _row(
-                        _col("VSwitch", {"model": "only_free", "label": "仅限免费/2x免费种子"}, md=3),
-                        _col("VSwitch", {"model": "skip_pushed", "label": "跳过已推送记录"}, md=3),
-                        _col("VSwitch", {"model": "is_paused", "label": "添加后暂停下载"}, md=3),
-                        _col("VSwitch", {"model": "clear_history", "label": "清空已推送历史"}, md=3),
+                        _col("VSwitch", {"model": "only_fav", "label": "仅抓取馒头已收藏种子"}, md=4),
+                        _col("VSwitch", {"model": "unfav_after_push", "label": "推送下载后取消馒头收藏"}, md=4),
+                        _col("VSwitch", {"model": "only_free", "label": "仅限免费/2x免费种子"}, md=4),
+                    ),
+                    _row(
+                        _col("VSwitch", {"model": "skip_pushed", "label": "跳过已推送记录"}, md=4),
+                        _col("VSwitch", {"model": "is_paused", "label": "添加后暂停下载"}, md=4),
+                        _col("VSwitch", {"model": "clear_history", "label": "清空已推送历史"}, md=4),
                     ),
                     _row(
                         _col(
@@ -985,6 +1107,8 @@ class MTeamTorrentFetcher(_PluginBase):
             "download_delay": 3,
             "batch_size": 25,
             "batch_cooldown": 90,
+            "only_fav": False,
+            "unfav_after_push": False,
             "only_free": False,
             "skip_pushed": True,
             "is_paused": False,

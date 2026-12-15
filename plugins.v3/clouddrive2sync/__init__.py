@@ -17,10 +17,10 @@ from app.schemas.types import NotificationType
 
 
 class CloudDrive2Sync(_PluginBase):
-    plugin_name = "CD2同步助手"
+    plugin_name = "115同步助手"
     plugin_desc = "通过 CloudDrive2 本地挂载或 WebDAV 接口，实现本地目录与 115 网盘的增量同步与备份。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/CD2Sync.png"
-    plugin_version = "3.0.0"
+    plugin_version = "3.0.1"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "clouddrive2sync_"
@@ -509,7 +509,7 @@ class CloudDrive2Sync(_PluginBase):
                 lines.append(f"• 失败：{failed_count} 个")
             self.post_message(
                 mtype=NotificationType.Plugin,
-                title=f"☁️ CD2同步助手{'（试运行）' if dry_run else ''}",
+                title=f"☁️ 115同步助手{'（试运行）' if dry_run else ''}",
                 text="\n".join(lines),
             )
 

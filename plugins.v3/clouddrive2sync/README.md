@@ -1,4 +1,4 @@
-# CD2同步助手 (CloudDrive2Sync)
+# 115同步助手 (CloudDrive2Sync)
 
 通过 CloudDrive2 本地挂载或 WebDAV 接口，实现本地目录与 115 网盘的增量同步与备份。
 

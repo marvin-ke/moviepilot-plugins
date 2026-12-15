@@ -104,7 +104,7 @@ class JavAutoOrganizer(_PluginBase):
     plugin_name = "番号刮削与整理"
     plugin_desc = "自动识别、多源刮削、本地/115 整理入库。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavAutoOrganizerV3.png"
-    plugin_version = "3.1.8"
+    plugin_version = "3.1.9"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "javautoorganizer_"
@@ -1005,6 +1005,9 @@ class JavAutoOrganizer(_PluginBase):
         if "115网盘Plus" not in seen:
             opts.append({"title": "115网盘Plus (第三方存储插件)", "value": "115网盘Plus"})
             seen.add("115网盘Plus")
+        if "115网盘Pro" not in seen:
+            opts.append({"title": "115网盘Pro (独立存储插件)", "value": "115网盘Pro"})
+            seen.add("115网盘Pro")
         cur = str((getattr(self, "_config", None) or {}).get("target_storage") or "").strip()
         if cur and cur not in seen:
             opts.append({"title": cur, "value": cur})
@@ -7586,7 +7589,7 @@ class JavAutoOrganizer(_PluginBase):
                     "入库存储位置",
                     md=6,
                     items=storage_options,
-                    hint="没有 115 网盘请选择「本地存储」；已配置 115 网盘 / 115网盘Plus 等云存储可直接在此选择",
+                    hint="没有 115 网盘请选择「本地存储」；已配置 115 网盘 / 115网盘Plus / 115网盘Pro 等云存储可直接在此选择",
                     persistentHint=True,
                 ),
                 _field(

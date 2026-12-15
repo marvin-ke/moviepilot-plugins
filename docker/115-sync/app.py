@@ -644,25 +644,29 @@ def api_115_qr_status():
 
 
 @app.get("/api/115/ls")
-def api_115_ls(cid: int = 0):
+def api_115_ls(cid: int = 0, path: str = "/"):
     client = get_115_client()
     if not client:
         return {"ok": False, "message": "未登录 115", "items": []}
     try:
-        raw = p115_list_dir(client, cid)
+        target_cid = int(cid or 0)
+        if target_cid == 0 and path and path.strip("/") != "":
+            target_cid = p115_ensure_dir(client, path)
+        raw = p115_list_dir(client, target_cid)
         items = []
         for it in raw:
             is_dir = "fid" not in it
+            item_cid = int(it.get("cid") or it.get("id") or 0) if is_dir else 0
             items.append(
                 {
                     "name": str(it.get("n") or ""),
                     "is_dir": is_dir,
-                    "cid": int(it.get("cid") or 0),
+                    "cid": item_cid,
                     "size_str": "-" if is_dir else format_size(int(it.get("s") or 0)),
                 }
             )
         items.sort(key=lambda x: (not x["is_dir"], x["name"]))
-        return {"ok": True, "items": items}
+        return {"ok": True, "cid": target_cid, "items": items}
     except Exception as e:
         return {"ok": False, "message": str(e), "items": []}
 
@@ -770,7 +774,7 @@ def index():
 </head>
 <body>
   <aside class="sidebar">
-    <div class="brand">☁️ 115同步助手 <span style="font-size:11px;color:var(--muted);font-weight:400">v1.0.1</span></div>
+    <div class="brand">☁️ 115同步助手 <span style="font-size:11px;color:var(--muted);font-weight:400">v1.0.2</span></div>
     <div class="nav-group">概览</div>
     <div class="nav-item active" onclick="switchTab('dashboard',this)">🧭 仪表盘</div>
     <div class="nav-group">浏览</div>
@@ -847,6 +851,18 @@ def index():
 
       <!-- 云存储 -->
       <div id="tab-cloud" class="tab">
+        <div class="card" id="cloudCardBtn" style="display:none;cursor:pointer;border-color:#26466d" onclick="open115Root()">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap">
+            <div style="display:flex;align-items:center;gap:14px">
+              <div style="width:48px;height:48px;border-radius:12px;background:linear-gradient(135deg,#0ea5e9,#2563eb);display:flex;align-items:center;justify-content:center;font-size:20px;font-weight:800;color:#fff;flex-shrink:0">115</div>
+              <div>
+                <div style="font-weight:700;font-size:15px" id="cloudCardName">115 网盘</div>
+                <div style="font-size:12px;color:var(--accent);margin-top:3px">点击进入 115 网盘目录 →</div>
+              </div>
+            </div>
+            <span class="badge" style="background:rgba(34,197,94,.14);color:#4ade80;border-color:rgba(34,197,94,.3)">已连接</span>
+          </div>
+        </div>
         <div class="card">
           <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px">
             <div>
@@ -877,8 +893,8 @@ def index():
             <img id="qrImg" style="width:170px;height:170px;border-radius:10px;background:#fff;padding:6px" />
             <div style="font-size:13px;color:var(--accent)" id="qrMsg">请使用手机 115 App 扫码...</div>
           </div>
-          <div style="display:flex;gap:10px;margin-top:14px">
-            <input id="cookie_input" placeholder="或直接粘贴 115 Cookie (UID=...; CID=...; SEID=...)" />
+          <div style="display:flex;gap:10px;margin-top:14px;flex-wrap:wrap">
+            <input id="cookie_input" style="flex:1;min-width:220px" placeholder="或直接粘贴 115 Cookie (UID=...; CID=...; SEID=...)" />
             <button class="btn-ghost" style="white-space:nowrap" onclick="saveCookie()">Cookie 登录</button>
           </div>
         </div>
@@ -1005,6 +1021,17 @@ async function checkAuth(){
   const r = await fetch("/api/115/info"); const d = await r.json();
   document.getElementById("authBadge").textContent = d.logged_in ? ("已登录: " + d.user_name) : "未登录 115";
   document.getElementById("authInfo").textContent = d.logged_in ? ("当前账号: " + d.user_name + (d.vip ? " (VIP)" : "")) : "请点击扫码登录或粘贴 Cookie";
+  const cb = document.getElementById("cloudCardBtn");
+  if(cb){
+    cb.style.display = d.logged_in ? "block" : "none";
+    if(d.logged_in) document.getElementById("cloudCardName").textContent = "115 网盘 (" + d.user_name + (d.vip ? " · VIP" : "") + ")";
+  }
+}
+function open115Root(){
+  navStack = [{cid:0, path:"/"}];
+  const nav = document.querySelectorAll(".nav-item")[1];
+  switchTab("files115", nav);
+  loadDir(0, "/");
 }
 async function startQr(){
   const app = document.getElementById("qr_app").value;
@@ -1032,8 +1059,9 @@ async function saveCookie(){
 async function logout115(){ await fetch("/api/115/logout",{method:"POST"}); checkAuth(); showToast("已退出 115 登录"); }
 async function loadDir(cid, path){
   document.getElementById("curPath").textContent=path;
-  if(navStack[navStack.length-1].cid !== cid) navStack.push({cid, path});
-  const r = await fetch("/api/115/ls?cid="+cid); const d = await r.json();
+  if(path === "/") navStack = [{cid:0, path:"/"}];
+  else if(navStack[navStack.length-1].path !== path) navStack.push({cid, path});
+  const r = await fetch("/api/115/ls?cid="+cid+"&path="+encodeURIComponent(path)); const d = await r.json();
   if(!d.ok){ showToast(d.message); return; }
   document.getElementById("dirList").innerHTML = (d.items||[]).map(it=>{
     const nextPath = (path === "/" ? "" : path) + "/" + it.name;

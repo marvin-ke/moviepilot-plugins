@@ -7,7 +7,7 @@ import jwt
 import pytz
 import requests
 from apscheduler.triggers.cron import CronTrigger
-from fastapi import Body
+from pydantic import BaseModel
 
 from app.core.config import settings
 from app.core.event import eventmanager, Event
@@ -16,11 +16,16 @@ from app.plugins import _PluginBase
 from app.schemas.types import EventType, NotificationType
 
 
+class UpdateContainerReq(BaseModel):
+    container_id: str = ""
+    container_name: str = ""
+
+
 class DockerCopilotPro(_PluginBase):
     plugin_name = "DC容器助手"
     plugin_desc = "配合 DockerCopilot（原版及 l429609201 二开版），提供更新通知、自动更新、旧镜像清理与定时备份。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/DockerCopilotPro.png"
-    plugin_version = "3.0.6"
+    plugin_version = "3.0.7"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "dockercopilotpro_"
@@ -78,30 +83,24 @@ class DockerCopilotPro(_PluginBase):
             {
                 "path": "/update_container",
                 "endpoint": self.api_update_container,
-                "methods": ["GET", "POST"],
+                "methods": ["POST"],
                 "auth": "bear",
                 "summary": "手动立即更新指定容器",
             },
             {
                 "path": "/backup_now",
                 "endpoint": self.api_backup_now,
-                "methods": ["GET", "POST"],
+                "methods": ["POST"],
                 "auth": "bear",
                 "summary": "手动立即备份容器配置",
             },
         ]
 
-    def api_update_container(
-        self,
-        container_id: str = "",
-        container_name: str = "",
-        payload: Optional[Dict[str, Any]] = Body(default=None),
-    ) -> Dict[str, Any]:
-        body_dict = payload if isinstance(payload, dict) else {}
-        cid = str(container_id or body_dict.get("container_id") or "").strip()
-        cname = str(container_name or body_dict.get("container_name") or "").strip()
+    def api_update_container(self, req: UpdateContainerReq) -> Dict[str, Any]:
+        cid = str(req.container_id or "").strip()
+        cname = str(req.container_name or "").strip()
         if not cid and not cname:
-            return {"success": False, "message": "缺少容器参数"}
+            return {"success": False, "message": "缺少容器参数", "data": {}}
 
         def _do_one():
             if not self._lock.acquire(blocking=False):
@@ -163,11 +162,11 @@ class DockerCopilotPro(_PluginBase):
                 self._lock.release()
 
         threading.Thread(target=_do_one, name=f"DC-Update-{cname or cid}", daemon=True).start()
-        return {"success": True, "message": f"已提交更新 {cname or cid}，正在后台执行"}
+        return {"success": True, "message": f"已提交更新 {cname or cid}，正在后台执行", "data": {}}
 
     def api_backup_now(self) -> Dict[str, Any]:
         threading.Thread(target=self.run_backup, kwargs={"trigger": "manual"}, daemon=True).start()
-        return {"success": True, "message": "已提交容器配置备份"}
+        return {"success": True, "message": "已提交容器配置备份", "data": {}}
 
     def get_service(self) -> List[Dict[str, Any]]:
         if not self._enabled:

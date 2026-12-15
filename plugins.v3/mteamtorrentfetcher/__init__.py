@@ -9,6 +9,7 @@ from typing import Any, Dict, List, Optional, Tuple
 import pytz
 import requests
 from apscheduler.triggers.cron import CronTrigger
+from apscheduler.triggers.interval import IntervalTrigger
 
 from app.core.config import settings
 from app.db.site_oper import SiteOper
@@ -26,7 +27,7 @@ class MTeamTorrentFetcher(_PluginBase):
     plugin_name = "馒头按时间抓种"
     plugin_desc = "按关键词、分类与发布时间范围搜索 M-Team 种子，支持直接推送下载器或保存 .torrent 到本地目录。"
     plugin_icon = "mdi-cloud-download-outline"
-    plugin_version = "3.0.8"
+    plugin_version = "3.0.9"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "mteamtorrentfetcher_"
@@ -78,23 +79,44 @@ class MTeamTorrentFetcher(_PluginBase):
         return []
 
     def get_service(self) -> List[Dict[str, Any]]:
+        if not self._enabled:
+            return []
+        services: List[Dict[str, Any]] = []
         cron_expr = str(self._config.get("cron") or "").strip()
-        if not self._enabled or not cron_expr:
-            return []
-        try:
-            trigger = CronTrigger.from_crontab(cron_expr)
-            return [
-                {
-                    "id": "MTeamTorrentFetcher",
-                    "name": "馒头按时间抓种定时任务",
-                    "func": self.run_fetch_job,
-                    "trigger": trigger,
-                    "kwargs": {"trigger": "cron"},
-                }
-            ]
-        except Exception as e:
-            logger.error(f"[MTeamFetcher] Cron 表达式无效 ({cron_expr}): {e}")
-            return []
+        if cron_expr:
+            try:
+                trigger = CronTrigger.from_crontab(cron_expr)
+                services.append(
+                    {
+                        "id": "MTeamTorrentFetcher",
+                        "name": "馒头按时间抓种定时任务",
+                        "func": self.run_fetch_job,
+                        "trigger": trigger,
+                        "kwargs": {"trigger": "cron"},
+                    }
+                )
+            except Exception as e:
+                logger.error(f"[MTeamFetcher] Cron 表达式无效 ({cron_expr}): {e}")
+        else:
+            try:
+                qb_cap = max(0, int(self._config.get("qb_max_downloading") or 0))
+            except Exception:
+                qb_cap = 0
+            try:
+                topup_min = max(0, int(self._config.get("auto_topup_minutes") if self._config.get("auto_topup_minutes") not in (None, "") else 5))
+            except Exception:
+                topup_min = 5
+            if qb_cap > 0 and topup_min > 0:
+                services.append(
+                    {
+                        "id": "MTeamTorrentFetcher-TopUp",
+                        "name": "馒头抓种队列自动补位",
+                        "func": self.run_fetch_job,
+                        "trigger": IntervalTrigger(minutes=topup_min),
+                        "kwargs": {"trigger": "topup"},
+                    }
+                )
+        return services
 
     # ------------------------------------------------------------------
     # Config & Downloader Helpers
@@ -135,6 +157,33 @@ class MTeamTorrentFetcher(_PluginBase):
         except Exception as e:
             logger.debug(f"[MTeamFetcher] 读取下载器列表失败: {e}")
             return []
+
+    @staticmethod
+    def _count_active_downloading(dl_inst: Any) -> Optional[int]:
+        try:
+            res = dl_inst.get_torrents()
+            torrents = res[0] if isinstance(res, tuple) else res
+            if torrents is None:
+                return None
+            count = 0
+            for t in torrents:
+                if isinstance(t, dict):
+                    prog = float(t.get("progress") or 0.0)
+                    state = str(t.get("state") or "").lower()
+                else:
+                    prog = float(getattr(t, "progress", 1.0) or 0.0)
+                    state = str(getattr(t, "state", "") or "").lower()
+                if prog >= 0.999:
+                    continue
+                if state in ("uploading", "stalledup", "queuedup", "checkingup", "forcedup", "pausedup", "stoppedup", "seeding"):
+                    continue
+                if state in ("pauseddl", "stoppeddl", "error", "missingfiles"):
+                    continue
+                count += 1
+            return count
+        except Exception as e:
+            logger.warn(f"[MTeamFetcher] 读取下载器当前下载数失败: {e}")
+            return None
 
     @staticmethod
     def _resolve_downloader(name: str) -> Tuple[str, Any]:
@@ -532,6 +581,10 @@ class MTeamTorrentFetcher(_PluginBase):
             batch_cooldown = max(0, int(self._config.get("batch_cooldown") if self._config.get("batch_cooldown") not in (None, "") else 90))
         except Exception:
             batch_cooldown = 90
+        try:
+            qb_max_downloading = max(0, int(self._config.get("qb_max_downloading") or 0))
+        except Exception:
+            qb_max_downloading = 0
 
         push_mode = str(self._config.get("push_mode") or "downloader").strip().lower()
         if push_mode not in ("downloader", "local", "both", "favorite", "downloader_and_fav"):
@@ -545,6 +598,33 @@ class MTeamTorrentFetcher(_PluginBase):
         if not dry_run and push_mode in ("local", "both") and not local_torrent_dir:
             logger.error("[MTeamFetcher] 已选择保存种子到本地目录，但未填写「本地种子保存目录」")
             return
+
+        # qB 并发下载队列控制：达到上限则暂停推送，有空位按缺额自动补位
+        if not dry_run and push_mode in ("downloader", "both", "downloader_and_fav") and qb_max_downloading > 0:
+            active_dl = self._count_active_downloading(dl_inst)
+            if active_dl is not None:
+                allowed_slots = max(0, qb_max_downloading - active_dl)
+                if allowed_slots <= 0:
+                    logger.info(
+                        f"[MTeamFetcher] 下载器 [{dl_name}] 当前已有 {active_dl} 个任务下载中"
+                        f"（上限 {qb_max_downloading}），本次暂停推送，等待完成后自动补位"
+                    )
+                    if trigger == "manual" and notify:
+                        self.post_message(
+                            mtype=NotificationType.Plugin,
+                            title="🧲 馒头按时间抓种",
+                            text=(
+                                f"目标：{dl_name}\n"
+                                f"──────────────────\n"
+                                f"• 当前下载中：{active_dl} / {qb_max_downloading} 个\n"
+                                f"• 状态：已达并发上限，本次暂停推送，完成后自动补位"
+                            ),
+                        )
+                    return
+                max_push = min(max_push, allowed_slots) if max_push > 0 else allowed_slots
+                logger.info(
+                    f"[MTeamFetcher] 下载器 [{dl_name}] 当前下载中 {active_dl}/{qb_max_downloading}，本次最多补位 {allowed_slots} 个"
+                )
 
         download_dir = str(self._config.get("download_dir") or "").strip() or None
         raw_tags = str(self._config.get("tags") or "").strip()
@@ -873,7 +953,8 @@ class MTeamTorrentFetcher(_PluginBase):
             f"{action_word}={pushed_count} | 跳过={skipped_count} | 失败={failed_count}"
         )
 
-        if notify:
+        should_notify = notify and (trigger == "manual" or pushed_count > 0 or failed_count > 0)
+        if should_notify:
             def _in_run_range(created_str: Any) -> bool:
                 if not start_dt and not end_dt:
                     return True
@@ -1111,6 +1192,10 @@ class MTeamTorrentFetcher(_PluginBase):
                         _col("VTextField", {"model": "batch_cooldown", "label": "分批冷却时长（秒）", "type": "number", "placeholder": "90", "hint": "每批结束后暂停冷却秒数", "persistentHint": True}, md=4),
                     ),
                     _row(
+                        _col("VTextField", {"model": "qb_max_downloading", "label": "下载器同时下载上限（个，0不限）", "type": "number", "placeholder": "0", "hint": "例如填 20：保持 qB 同时下载 20 个，完成几个自动补几个", "persistentHint": True}, md=6),
+                        _col("VTextField", {"model": "auto_topup_minutes", "label": "自动补位检查间隔（分钟，0关闭）", "type": "number", "placeholder": "5", "hint": "开启插件且未填 Cron 时，每 N 分钟自动检查缺额补位", "persistentHint": True}, md=6),
+                    ),
+                    _row(
                         _col("VSwitch", {"model": "only_fav", "label": "仅抓取馒头已收藏种子（忽略关键词/时间等限制）"}, md=4),
                         _col("VSwitch", {"model": "unfav_after_push", "label": "推送下载后取消馒头收藏"}, md=4),
                         _col("VSwitch", {"model": "only_free", "label": "仅限免费/2x免费种子"}, md=4),
@@ -1167,6 +1252,8 @@ class MTeamTorrentFetcher(_PluginBase):
             "download_delay": 3,
             "batch_size": 25,
             "batch_cooldown": 90,
+            "qb_max_downloading": 0,
+            "auto_topup_minutes": 5,
             "only_fav": False,
             "unfav_after_push": False,
             "only_free": False,

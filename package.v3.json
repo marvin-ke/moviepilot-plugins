@@ -349,7 +349,7 @@
     "name": "馒头按时间抓种",
     "description": "按关键词、分类与发布时间范围搜索 M-Team 种子，支持直接推送下载器或保存 .torrent 到本地目录。",
     "labels": "M-Team,PT,种子下载,自动化",
-    "version": "3.0.8",
+    "version": "3.0.9",
     "icon": "mdi-cloud-download-outline",
     "author": "marvin",
     "level": 1,
@@ -358,6 +358,7 @@
     "system_version": ">=3.0.0",
     "plugin_readme": "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/plugins.v3/mteamtorrentfetcher/README.md",
     "history": {
+      "v3.0.9": "1) 新增「下载器同时下载上限」与「自动补位检查间隔」：例如设上限 20、间隔 5 分钟并启用插件，qB 同时下载保持 20 个，完成几个自动补几个；未产生新推送时后台自动静默不刷屏。",
       "v3.0.8": "1) 美化 TG / 系统通知排版：中文分类名、精简日期区间、分隔线与项目符号分条展示符合数、新增数、跳过数及该时段/总计统计。",
       "v3.0.7": "1) 每次任务执行完成均发送结果通知（即使全部跳过无新增也通知），并在通知中显示：新增数、跳过数、失败数、当前时段已收藏/已推送部数及总收藏/总推送部数。",
       "v3.0.6": "1) 抓取与收藏顺序改为按发布时间从早到晚正序执行（例如从 12 月 1 号开始往后处理），已收藏或已推送过的种子自动跳过不重复请求。",

@@ -26,4 +26,4 @@ https://github.com/marvin-ke/moviepilot-plugins/
 | 8 | [影颠签到](plugins.v3/yingdiansign) | 3.0.18 |
 | 9 | [98堂签到](plugins.v3/sehuatangsign) | 3.0.31 |
 | 10 | [CHH签到](plugins.v3/chhsign) | 3.0.5 |
-| 11 | [PT下载](plugins.v3/mteamtorrentfetcher) | 3.0.11 |
+| 11 | [PT下载](plugins.v3/mteamtorrentfetcher) | 3.0.12 |

@@ -349,7 +349,7 @@
     "name": "PT下载",
     "description": "按关键词、分类与发布时间范围搜索 M-Team 种子，支持直接推送下载器或保存 .torrent 到本地目录。",
     "labels": "M-Team,PT,种子下载,自动化",
-    "version": "3.0.11",
+    "version": "3.0.12",
     "icon": "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/PTDownload.png",
     "author": "marvin",
     "level": 1,
@@ -358,6 +358,7 @@
     "system_version": ">=3.0.0",
     "plugin_readme": "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/plugins.v3/mteamtorrentfetcher/README.md",
     "history": {
+      "v3.0.12": "1) 将「排除关键词」移至顶部「搜索关键词」旁更醒目，支持同时匹配标题、副标题与 M-Team 标签（如 合集/预告/4K），且在「仅抓取收藏」模式下也继续生效。",
       "v3.0.11": "1) 插件更名为「PT下载」并启用全新深海蓝极光下载图标（PTDownload.png）。",
       "v3.0.10": "1) 收藏任务新增时间断点记录（fav_checkpoints），再次跑收藏自动直接跳过上次已跑过的时间段，只抓该时间点之后的新种；2) 新增独立的「定时增量收藏」开关与 Cron，可与「定时抓收藏推 qB（保持 20 并发）」同时并行运行。",
       "v3.0.9": "1) 新增「下载器同时下载上限」与「自动补位检查间隔」：例如设上限 20、间隔 5 分钟并启用插件，qB 同时下载保持 20 个，完成几个自动补几个；未产生新推送时后台自动静默不刷屏。",

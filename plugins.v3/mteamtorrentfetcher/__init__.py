@@ -27,7 +27,7 @@ class MTeamTorrentFetcher(_PluginBase):
     plugin_name = "PT下载"
     plugin_desc = "按关键词、分类与发布时间范围搜索 M-Team 种子，支持直接推送下载器或保存 .torrent 到本地目录。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/PTDownload.png"
-    plugin_version = "3.0.11"
+    plugin_version = "3.0.12"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "mteamtorrentfetcher_"
@@ -571,21 +571,20 @@ class MTeamTorrentFetcher(_PluginBase):
         is_paused = bool(self._config.get("is_paused", False))
         notify = bool(self._config.get("notify", True))
 
+        exclude_kws = [
+            x.strip().lower()
+            for x in re.split(r"[,，\n]+", str(self._config.get("exclude_keywords") or ""))
+            if x.strip()
+        ]
         if only_fav:
-            # 仅抓取馒头已收藏种子时，忽略关键词、时间范围、排除词、体积与免费限制，直接抓取全部收藏
+            # 仅抓取馒头已收藏种子时，忽略关键词、时间范围、体积与免费限制（排除关键词仍生效）
             keywords = [""]
             start_dt = None
             end_dt = None
             only_free = False
-            exclude_kws = []
             min_gb = 0.0
             max_gb = 0.0
         else:
-            exclude_kws = [
-                x.strip().lower()
-                for x in re.split(r"[,，\n]+", str(self._config.get("exclude_keywords") or ""))
-                if x.strip()
-            ]
             try:
                 min_gb = float(self._config.get("min_size_gb") or 0)
             except Exception:
@@ -740,7 +739,8 @@ class MTeamTorrentFetcher(_PluginBase):
                     seen_ids.add(tid)
                     title = str(item.get("name") or "")
                     small_descr = str(item.get("smallDescr") or "")
-                    full_text = f"{title} {small_descr}".lower()
+                    labels_text = " ".join(str(x) for x in (item.get("labelsNew") or []))
+                    full_text = f"{title} {small_descr} {labels_text}".lower()
 
                     if exclude_kws and any(ex in full_text for ex in exclude_kws):
                         continue
@@ -1112,7 +1112,7 @@ class MTeamTorrentFetcher(_PluginBase):
                                     {"title": "全部 (all)", "value": "all"},
                                 ],
                             },
-                            md=4,
+                            md=3,
                         ),
                         _col(
                             "VTextField",
@@ -1123,7 +1123,18 @@ class MTeamTorrentFetcher(_PluginBase):
                                 "hint": "留空则按时间抓取该分类全部新种",
                                 "persistentHint": True,
                             },
-                            md=8,
+                            md=5,
+                        ),
+                        _col(
+                            "VTextField",
+                            {
+                                "model": "exclude_keywords",
+                                "label": "排除关键词（标题/副标题/标签）",
+                                "placeholder": "例如：合集,预告,4K",
+                                "hint": "命中任一排除词则跳过不抓（收藏/下载均生效）",
+                                "persistentHint": True,
+                            },
+                            md=4,
                         ),
                     ),
                     _row(
@@ -1209,16 +1220,7 @@ class MTeamTorrentFetcher(_PluginBase):
                                 "label": "种子标签（可选，逗号分隔）",
                                 "placeholder": "例如：MTeam,LTX",
                             },
-                            md=4,
-                        ),
-                        _col(
-                            "VTextField",
-                            {
-                                "model": "exclude_keywords",
-                                "label": "排除关键词（可选，逗号分隔）",
-                                "placeholder": "例如：合集,预告",
-                            },
-                            md=4,
+                            md=6,
                         ),
                         _col(
                             "VTextField",
@@ -1227,7 +1229,7 @@ class MTeamTorrentFetcher(_PluginBase):
                                 "label": "定时 Cron（可选）",
                                 "placeholder": "例如：0 */2 * * *（留空仅手动运行）",
                             },
-                            md=4,
+                            md=6,
                         ),
                     ),
                     _row(

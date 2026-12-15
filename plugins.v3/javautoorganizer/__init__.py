@@ -104,7 +104,7 @@ class JavAutoOrganizer(_PluginBase):
     plugin_name = "番号刮削与整理"
     plugin_desc = "自动识别、多源刮削、本地/115 整理入库。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavAutoOrganizerV3.png"
-    plugin_version = "3.1.14"
+    plugin_version = "3.1.15"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "javautoorganizer_"
@@ -380,6 +380,25 @@ class JavAutoOrganizer(_PluginBase):
                     kwargs={"clean_empty": dedup_empty, "dry_run": dedup_dry},
                     daemon=True,
                 ).start()
+            if bool(cfg.get("dedup_old_year_run_once", False)):
+                dedup_dirs = str(cfg.get("dedup_scan_dir", "") or "").strip() or self._default_target_root()
+                dedup_dry = bool(cfg.get("dedup_dry_run", False))
+                try:
+                    old_yr = int(str(cfg.get("dedup_old_year", "") or "").strip() or 0)
+                except Exception:
+                    old_yr = 0
+                cfg["dedup_old_year_run_once"] = False
+                self._config = cfg
+                self.update_config(cfg)
+                if old_yr >= 1900:
+                    threading.Thread(
+                        target=self.run_clean_old_year_library,
+                        args=(dedup_dirs,),
+                        kwargs={"min_year": old_yr, "dry_run": dedup_dry},
+                        daemon=True,
+                    ).start()
+                else:
+                    logger.warning("[JavOrganizer] 请先填写有效的「清理早于设定年份」（例如 2018）")
             if bool(cfg.get("batch_retranslate_run_once", False)):
                 bt_since = str(cfg.get("batch_retranslate_since", "2026-12-01 19:30:00") or "2026-12-01 19:30:00").strip()
                 bt_rescrape = bool(cfg.get("batch_retranslate_rescrape_missing", True))
@@ -4805,6 +4824,157 @@ class JavAutoOrganizer(_PluginBase):
                 continue
         return None
 
+    @staticmethod
+    def _parse_year_from_nfo_text(nfo_text: str) -> Optional[int]:
+        if not nfo_text:
+            return None
+        for tag in ("year", "premiered", "releasedate"):
+            m = re.search(rf"<{tag}>\s*(19\d{{2}}|20\d{{2}})", nfo_text, re.I)
+            if m:
+                return int(m.group(1))
+        return None
+
+    def run_clean_old_year_library(
+        self,
+        scan_dirs_text: str,
+        min_year: int = 2018,
+        dry_run: bool = False,
+    ) -> Dict[str, Any]:
+        """Scan local or 115 media library folders, read .nfo year/premiered, and delete folders earlier than min_year."""
+        raw_dirs = [d.strip() for d in str(scan_dirs_text or "").replace("\n", ",").split(",") if d.strip()]
+        if not raw_dirs:
+            raw_dirs = [self._default_target_root()]
+
+        logger.info(
+            f"[JavOrganizer] 开始按 NFO 年份清理已入库老片: dirs={raw_dirs}, min_year={min_year}, dry_run={dry_run}"
+        )
+        req_delay = max(0.0, float((self._config or {}).get("dedup_115_delay", 0.5) or 0.5))
+        try:
+            max_dirs = max(0, int((self._config or {}).get("dedup_max_dirs", 200) or 0))
+        except Exception:
+            max_dirs = 200
+
+        scanned_dirs = 0
+        matched = 0
+        deleted = 0
+        failed = 0
+        samples: List[str] = []
+
+        for raw_dir in raw_dirs:
+            clean = "/" + raw_dir.strip().strip("/")
+            lp = Path(clean)
+            if lp.exists() and lp.is_dir():
+                root_resolved = lp.resolve()
+                for dirpath, _dirnames, filenames in os.walk(str(root_resolved), topdown=False):
+                    if not self._enabled:
+                        break
+                    cur_p = Path(dirpath)
+                    if cur_p.resolve() == root_resolved:
+                        continue
+                    nfos = [fn for fn in filenames if fn.lower().endswith(".nfo") and fn.lower() not in ("tvshow.nfo", "movie.nfo")]
+                    if not nfos:
+                        continue
+                    scanned_dirs += 1
+                    yr = None
+                    for nfn in nfos:
+                        try:
+                            yr = self._parse_year_from_nfo_text((cur_p / nfn).read_text(encoding="utf-8", errors="ignore"))
+                            if yr is not None:
+                                break
+                        except Exception:
+                            pass
+                    if yr is not None and yr < min_year:
+                        matched += 1
+                        if len(samples) < 10:
+                            samples.append(f"[{yr}] {cur_p}")
+                        if dry_run:
+                            logger.info(f"[JavOrganizer][试运行] 命中早于 {min_year} 年目录 ({yr}): {cur_p}")
+                        else:
+                            try:
+                                shutil.rmtree(cur_p)
+                                deleted += 1
+                                logger.info(f"[JavOrganizer] 已删除早于 {min_year} 年的已入库目录 ({yr}): {cur_p}")
+                            except Exception as e:
+                                failed += 1
+                                logger.warning(f"[JavOrganizer] 删除老片目录失败 ({cur_p}): {e}")
+                continue
+
+            # 115 cloud library scan
+            sc = StorageChain()
+            storage_name = self._cloud_storage_name()
+            u115_oper = Cloud115Watcher.get_u115_oper(sc, storage_name)
+            root_item = sc.get_item(FileItem(storage=storage_name, path=clean + "/")) or sc.get_item(
+                FileItem(storage=storage_name, path=clean)
+            )
+            if not root_item:
+                logger.warning(f"[JavOrganizer] 未找到 115 目录: {clean}")
+                continue
+            queue: deque = deque([root_item])
+            root_norm = clean.rstrip("/")
+            while queue and self._enabled:
+                if max_dirs > 0 and scanned_dirs >= max_dirs:
+                    logger.info(f"[JavOrganizer] 已达单次最大扫描目录数上限 ({max_dirs})，停止继续遍历")
+                    break
+                cur_item = queue.popleft()
+                scanned_dirs += 1
+                if req_delay > 0:
+                    time.sleep(req_delay)
+                try:
+                    entries = sc.list_files(cur_item, recursion=False) or []
+                except Exception as e:
+                    logger.warning(f"[JavOrganizer] 列目录失败 ({getattr(cur_item, 'path', '')}): {e}")
+                    continue
+                nfos = [
+                    it for it in entries
+                    if getattr(it, "type", "") == "file"
+                    and str(getattr(it, "name", "")).lower().endswith(".nfo")
+                    and str(getattr(it, "name", "")).lower() not in ("tvshow.nfo", "movie.nfo")
+                ]
+                cur_norm = "/" + str(getattr(cur_item, "path", "") or "").strip("/")
+                if nfos and cur_norm != root_norm:
+                    yr = None
+                    with tempfile.TemporaryDirectory(prefix="javorg_nfo_") as td:
+                        for nfo_it in nfos[:2]:
+                            try:
+                                local_nfo = sc.download_file(nfo_it, Path(td))
+                                if local_nfo and Path(local_nfo).is_file():
+                                    yr = self._parse_year_from_nfo_text(Path(local_nfo).read_text(encoding="utf-8", errors="ignore"))
+                                    if yr is not None:
+                                        break
+                            except Exception:
+                                pass
+                    if yr is not None and yr < min_year:
+                        matched += 1
+                        if len(samples) < 10:
+                            samples.append(f"[{yr}] {cur_norm}")
+                        if dry_run:
+                            logger.info(f"[JavOrganizer][试运行] 命中早于 {min_year} 年 115 目录 ({yr}): {cur_norm}")
+                        else:
+                            try:
+                                if u115_oper and u115_oper.delete(cur_item):
+                                    deleted += 1
+                                    logger.info(f"[JavOrganizer] 已删除早于 {min_year} 年的 115 已入库目录 ({yr}): {cur_norm}")
+                                else:
+                                    failed += 1
+                            except Exception as e:
+                                failed += 1
+                                logger.warning(f"[JavOrganizer] 删除 115 老片目录失败 ({cur_norm}): {e}")
+                        continue
+                for sub in entries:
+                    if getattr(sub, "type", "") == "dir":
+                        queue.append(sub)
+
+        mode_txt = "试运行预览" if dry_run else "正式清理"
+        logger.info(
+            f"[JavOrganizer] 按年份清理老片完成 ({mode_txt}) | 阈值=<{min_year} | 扫描目录={scanned_dirs} | 命中={matched} | 已删除={deleted} | 失败={failed}"
+        )
+        self._send_plugin_notify(
+            f"🧹 JavOrganizer 按年份清理老片完成（{mode_txt}）",
+            f"• 年份阈值：早于 {min_year} 年\n• 扫描目录：{scanned_dirs} 个\n• 命中：{matched} 部 | 已删除：{deleted} 部 | 失败：{failed}"
+            + ("\n• 示例：\n" + "\n".join(samples[:5]) if samples else ""),
+        )
+        return {"scanned_dirs": scanned_dirs, "matched": matched, "deleted": deleted, "failed": failed, "dry_run": dry_run}
+
     def run_local_dedup_and_clean_empty(
         self,
         scan_dirs_text: str,
@@ -8315,6 +8485,17 @@ class JavAutoOrganizer(_PluginBase):
                 _switch("dedup_dry_run", "仅试运行预览（不实际删除）", md=4),
                 _switch("dedup_run_once", "保存后立即执行去重与空目录清理", md=4),
             ),
+            _row(
+                _field(
+                    "VTextField",
+                    "dedup_old_year",
+                    "清理早于设定年份的已入库影片（可选）",
+                    md=6,
+                    type="number",
+                    placeholder="例如 2018（读取 NFO 年份，早于该年份整部删除）",
+                ),
+                _switch("dedup_old_year_run_once", "保存后立即按年份清理老片", md=6),
+            ),
         ]
 
         tgbot_tab_panel = [
@@ -8808,6 +8989,8 @@ class JavAutoOrganizer(_PluginBase):
             "dedup_clean_empty_dirs": True,
             "dedup_dry_run": False,
             "dedup_run_once": False,
+            "dedup_old_year": "",
+            "dedup_old_year_run_once": False,
             "tg_bot_enabled": False,
             "tg_bot_test_run_once": False,
             "tg_bot_token": "",

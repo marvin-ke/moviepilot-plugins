@@ -476,6 +476,9 @@ class TgOfflineBot:
                 batch_size=int(opts.get("batch_size", 85) or 85),
                 cooldown=int(opts.get("cooldown_sec", 60) or 60),
                 notify=bool(opts.get("notify", True)),
+                download_only=bool(opts.get("download_only", False)),
+                suffix=str(opts.get("suffix", "") or "").strip(),
+                clean_junk=bool(opts.get("clean_junk", True)),
             )
             self._send_message(chat_id, f"▶️ {res.get('message', '已触发继续运行')}")
             return
@@ -546,6 +549,9 @@ class TgOfflineBot:
             batch_size=int(opts.get("batch_size", 85) or 85),
             cooldown=int(opts.get("cooldown_sec", 60) or 60),
             notify=bool(opts.get("notify", True)),
+            download_only=bool(opts.get("download_only", False)),
+            suffix=str(opts.get("suffix", "") or "").strip(),
+            clean_junk=bool(opts.get("clean_junk", True)),
         )
         queue_pos = max(1, int(before_st.get("total_items", 0) or 0) - int(before_st.get("next_index", 0) or 0))
         self._send_message(

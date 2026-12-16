@@ -2622,6 +2622,18 @@ const boundProps = computed(() => {
       };
       continue
     }
+    if (k === 'onUpdate:modelValue' && typeof v === 'string' && v.trim()) {
+      const expr = v.trim();
+      raw['onUpdate:modelValue'] = (val) => {
+        try {
+          const fn = new Function('model', 'val', `const _cb = (${expr}); return typeof _cb === 'function' ? _cb(val) : undefined;`);
+          fn(props.form, val);
+        } catch {
+          // ignore
+        }
+      };
+      continue
+    }
     if (typeof v === 'string' && v.includes('{{')) {
       raw[k] = evalTemplate(v, props.form);
     }

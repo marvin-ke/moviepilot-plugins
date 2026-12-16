@@ -106,11 +106,18 @@ const TAB_STORAGE_KEY = 'jav_organizer_active_tab'
 const ONE_SHOT_KEYS = [
   'local_watch_run_once',
   'cloud115_run_once',
+  'cloud115_stop_now',
   'manual_rescrape_run_once',
   'manual_rescrape_stop_now',
+  'manual_rescrape_resume_now',
+  'manual_rescrape_retry_uploads',
+  'dedup_run_once',
+  'dedup_old_year_run_once',
   'batch_retranslate_run_once',
   'batch_retranslate_reset_checkpoint',
   'mteam_run_once',
+  'tg_bot_test_run_once',
+  'dict_pack_sync_now',
 ]
 
 function readSavedTab() {
@@ -224,6 +231,8 @@ async function saveConfig() {
   try {
     const payload = { ...form }
     if (typeof props.api?.put === 'function') {
+      const hadUpload = Boolean(payload.batch_offline_upload_b64)
+      const prevAction = payload.batch_offline_action
       const res = await props.api.put('plugin/JavAutoOrganizer', payload)
       if (res && res.success === false) {
         throw new Error(res.message || '保存失败')
@@ -231,8 +240,15 @@ async function saveConfig() {
       for (const k of ONE_SHOT_KEYS) {
         if (k in form) form[k] = false
       }
+      if ((prevAction === 'start' || prevAction === 'import') && 'batch_offline_links' in form) {
+        form.batch_offline_links = ''
+      }
       if ('batch_offline_action' in form) form.batch_offline_action = 'none'
       if ('clean_junk_action' in form) form.clean_junk_action = 'none'
+      if ('batch_offline_upload_b64' in form) form.batch_offline_upload_b64 = ''
+      if ('batch_offline_upload_name' in form) form.batch_offline_upload_name = ''
+      if ('_bo_upload_tip' in form) form._bo_upload_tip = ''
+      if (hadUpload) await fetchSchema()
       showSaveNotice('✓ 已保存设置（留在当前页面）')
       return
     }

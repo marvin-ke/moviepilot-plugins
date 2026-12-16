@@ -1,5 +1,5 @@
 import { importShared } from './__federation_fn_import-JrT3xvdd.js';
-import { _ as _export_sfc, a as _sfc_main$1 } from './SchemaNode-Cbx8Huy9.js';
+import { _ as _export_sfc, a as _sfc_main$1 } from './SchemaNode-DyazszGh.js';
 
 const {resolveComponent:_resolveComponent,createVNode:_createVNode,createElementVNode:_createElementVNode,openBlock:_openBlock,createElementBlock:_createElementBlock,createCommentVNode:_createCommentVNode,toDisplayString:_toDisplayString,createTextVNode:_createTextVNode,withCtx:_withCtx,createBlock:_createBlock,renderList:_renderList,Fragment:_Fragment,normalizeClass:_normalizeClass} = await importShared('vue');
 
@@ -49,11 +49,18 @@ const emit = __emit;
 const ONE_SHOT_KEYS = [
   'local_watch_run_once',
   'cloud115_run_once',
+  'cloud115_stop_now',
   'manual_rescrape_run_once',
   'manual_rescrape_stop_now',
+  'manual_rescrape_resume_now',
+  'manual_rescrape_retry_uploads',
+  'dedup_run_once',
+  'dedup_old_year_run_once',
   'batch_retranslate_run_once',
   'batch_retranslate_reset_checkpoint',
   'mteam_run_once',
+  'tg_bot_test_run_once',
+  'dict_pack_sync_now',
 ];
 
 function readSavedTab() {
@@ -167,6 +174,8 @@ async function saveConfig() {
   try {
     const payload = { ...form };
     if (typeof props.api?.put === 'function') {
+      const hadUpload = Boolean(payload.batch_offline_upload_b64);
+      const prevAction = payload.batch_offline_action;
       const res = await props.api.put('plugin/JavAutoOrganizer', payload);
       if (res && res.success === false) {
         throw new Error(res.message || '保存失败')
@@ -174,8 +183,15 @@ async function saveConfig() {
       for (const k of ONE_SHOT_KEYS) {
         if (k in form) form[k] = false;
       }
+      if ((prevAction === 'start' || prevAction === 'import') && 'batch_offline_links' in form) {
+        form.batch_offline_links = '';
+      }
       if ('batch_offline_action' in form) form.batch_offline_action = 'none';
       if ('clean_junk_action' in form) form.clean_junk_action = 'none';
+      if ('batch_offline_upload_b64' in form) form.batch_offline_upload_b64 = '';
+      if ('batch_offline_upload_name' in form) form.batch_offline_upload_name = '';
+      if ('_bo_upload_tip' in form) form._bo_upload_tip = '';
+      if (hadUpload) await fetchSchema();
       showSaveNotice('✓ 已保存设置（留在当前页面）');
       return
     }
@@ -328,6 +344,6 @@ return (_ctx, _cache) => {
 }
 
 };
-const Config = /*#__PURE__*/_export_sfc(_sfc_main, [['__scopeId',"data-v-dbd0c004"]]);
+const Config = /*#__PURE__*/_export_sfc(_sfc_main, [['__scopeId',"data-v-d65fdc57"]]);
 
 export { Config as default };

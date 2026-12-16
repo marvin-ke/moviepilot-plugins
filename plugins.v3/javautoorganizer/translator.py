@@ -1,6 +1,7 @@
 """Chinese translator defaulting to Google Gemini API with Google Translate fallback."""
 from __future__ import annotations
 
+import ipaddress
 import json
 import os
 import re
@@ -12,7 +13,93 @@ import requests
 from .models import JavMetadata
 
 DEFAULT_GEMINI_MODEL = "gemini-4-hydrogen"
+DEFAULT_SAKURA_MODEL = "Sakura-GalTransl-14B-v3.8"
 DEPRECATED_GEMINI_PREFIXES = ("gemini-2.5", "gemini-2.0", "gemini-1.5", "gemini-1.0")
+SAKURA_V3_SYSTEM_PROMPT = (
+    "你是一个视觉小说翻译模型，可以通顺地使用给定的术语表以指定的风格将日文翻译成简体中文，"
+    "并联系上下文正确使用人称代词，注意不要混淆使役态和被动态的主语和宾语，"
+    "不要擅自添加原文中没有的特殊符号，也不要擅自增加或减少换行。"
+)
+SAKURA_BUILTIN_GLOSSARY: List[Tuple[str, str, str]] = [
+    ("口が裂けても言えません", "打死也不能说", "惯用语"),
+    ("口が裂けても", "打死也", "惯用语"),
+    ("固定バイブ", "固定震动棒", ""),
+    ("デカチン", "大肉棒", ""),
+    ("巨根", "巨根大肉棒", ""),
+    ("膣イキ", "阴道高潮", ""),
+    ("中イキ", "阴道内高潮", ""),
+    ("クリイキ", "阴蒂高潮", ""),
+    ("足ガク", "双腿发软发抖", ""),
+    ("腰砕け", "腿软无力", ""),
+    ("エビ反り", "弓背挺腰", ""),
+    ("痙攣", "痉挛抽搐", ""),
+    ("生中出し", "无套中出", ""),
+    ("中出し", "中出", ""),
+    ("アクメ", "绝顶高潮", ""),
+    ("絶頂", "绝顶高潮", ""),
+    ("イキ狂う", "高潮到发狂", ""),
+    ("イキまくり", "连续高潮", ""),
+    ("理性崩壊", "理智崩溃", ""),
+    ("潮吹き", "潮吹", ""),
+    ("パイズリ", "乳交", ""),
+    ("フェラチオ", "口交", ""),
+    ("フェラ", "口交", ""),
+    ("イラマチオ", "深喉口交", ""),
+    ("クンニ", "舔阴", ""),
+    ("手コキ", "手交", ""),
+    ("足コキ", "足交", ""),
+    ("素股", "素股摩擦", ""),
+    ("顔射", "颜射", ""),
+    ("口内射精", "口爆", ""),
+    ("ごっくん", "吞精", ""),
+    ("ぶっかけ", "颜射喷精", ""),
+    ("ハメ撮り", "自拍性爱", ""),
+    ("寝取られ", "绿帽NTR", ""),
+    ("NTR", "NTR", ""),
+    ("美熟女", "美熟女", ""),
+    ("熟女", "熟女", ""),
+    ("人妻", "人妻", ""),
+    ("巨乳", "巨乳", ""),
+    ("爆乳", "爆乳", ""),
+    ("美乳", "美乳", ""),
+    ("スレンダー", "苗条纤细", ""),
+    ("パイパン", "白虎无毛", ""),
+    ("女子校生", "女高中生", ""),
+    ("お姉さん", "大姐姐", ""),
+    ("筆おろし", "破处", ""),
+    ("童貞", "处男", ""),
+    ("絶倫", "精力旺盛", ""),
+    ("媚薬", "催情药", ""),
+    ("キメセク", "嗑药性爱", ""),
+    ("拘束", "束缚", ""),
+    ("調教", "调教", ""),
+    ("輪姦", "轮奸", ""),
+    ("乱交", "群交", ""),
+    ("アナル", "后庭肛交", ""),
+    ("騎乗位", "骑乘位", ""),
+    ("立ちバック", "站立后入", ""),
+    ("バック", "后入", ""),
+    ("正常位", "传教士体位", ""),
+    ("種付けプレス", "压榨式内射", ""),
+    ("ローター", "跳蛋", ""),
+    ("電マ", "电动按摩棒", ""),
+    ("バイブ", "震动棒", ""),
+    ("ディルド", "假阳具", ""),
+    ("オナニー", "自慰", ""),
+    ("手マン", "指交", ""),
+    ("痴漢", "痴汉骚扰", ""),
+    ("相部屋", "合住一间房", ""),
+    ("義父", "公公", ""),
+    ("義母", "继母", ""),
+    ("義姉", "嫂子", ""),
+    ("幼馴染", "青梅竹马", ""),
+    ("悪友", "损友", ""),
+    ("AV DEBUT", "AV出道", ""),
+    ("AVデビュー", "AV出道", ""),
+    ("専属", "专属", ""),
+    ("完全主観", "完全第一视角", ""),
+    ("ドキュメント", "纪实纪录片", ""),
+]
 
 _AI_REFUSAL_RE = re.compile(
     r"(?:抱歉.{0,12}(?:无法|不能).{0,12}(?:翻译|完成|处理|生成)"
@@ -55,6 +142,67 @@ def _normalize_gemini_model(model: str) -> str:
     return m
 
 
+def _is_private_or_local_url(url: str) -> bool:
+    """Return True if url points to localhost, .local/.lan hostnames, or a private/loopback IP."""
+    raw = (url or "").strip()
+    if not raw:
+        return False
+    if "://" not in raw:
+        raw = f"http://{raw}"
+    try:
+        host = (urllib.parse.urlparse(raw).hostname or "").strip().lower().rstrip(".")
+    except Exception:
+        return False
+    if not host:
+        return False
+    if host == "localhost" or host.endswith(".local") or host.endswith(".lan"):
+        return True
+    try:
+        ip = ipaddress.ip_address(host)
+        return bool(ip.is_private or ip.is_loopback or ip.is_link_local)
+    except ValueError:
+        return False
+
+
+def _build_sakura_chat_url(base_url: str) -> str:
+    """Normalize Sakura/llama.cpp base URL to the /v1/chat/completions endpoint."""
+    base = (base_url or "").strip().rstrip("/")
+    if not base:
+        return ""
+    if base.endswith("/chat/completions"):
+        return base
+    if base.endswith("/v1"):
+        return f"{base}/chat/completions"
+    return f"{base}/v1/chat/completions"
+
+
+def parse_custom_glossary(raw: str) -> List[Tuple[str, str, str]]:
+    """Parse multiline Sakura glossary entries in `src->dst #note` or `src=dst #note` format."""
+    entries: List[Tuple[str, str, str]] = []
+    if not raw or not raw.strip():
+        return entries
+    for raw_line in raw.splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#"):
+            continue
+        note = ""
+        if "#" in line:
+            head, tail = line.split("#", 1)
+            line = head.strip()
+            note = tail.strip()
+        if "->" in line:
+            src, dst = line.split("->", 1)
+        elif "=" in line:
+            src, dst = line.split("=", 1)
+        else:
+            continue
+        src_clean = src.strip()
+        dst_clean = dst.strip()
+        if src_clean and dst_clean:
+            entries.append((src_clean, dst_clean, note))
+    return entries
+
+
 class Translator:
     """Translates titles, plots, and subtitles to Simplified Chinese."""
 
@@ -68,16 +216,76 @@ class Translator:
         use_mp_proxy: bool = True,
         plot_translate_mode: str = "follow_ai",
         dict_pack: Optional[Any] = None,
+        custom_glossary: str = "",
     ):
         self.provider = (provider or "gemini").lower().strip()
         self.api_key = (api_key or "").strip()
-        self.model = _normalize_gemini_model(model) if self.provider == "gemini" else (model or "deepseek-chat").strip()
+        if self.provider == "gemini":
+            self.model = _normalize_gemini_model(model)
+        elif self.provider == "sakura":
+            self.model = (model or DEFAULT_SAKURA_MODEL).strip()
+        else:
+            self.model = (model or "deepseek-chat").strip()
         self.base_url = (base_url or "").strip()
         self.proxy = self._resolve_proxy(proxy, use_mp_proxy)
         mode = (plot_translate_mode or "follow_ai").lower().strip()
         self.plot_translate_mode = mode if mode in ("follow_ai", "google", "off") else "follow_ai"
         self.dict_pack = dict_pack
+        self.custom_glossary_entries = parse_custom_glossary(custom_glossary)
         self.last_ai_error: str = ""
+
+    def build_sakura_glossary(
+        self,
+        text: str,
+        extra_entries: Optional[List[Tuple[str, str, str]]] = None,
+        max_entries: int = 30,
+    ) -> str:
+        """Select matching glossary terms for the input text with custom entries overriding built-ins."""
+        src_text = (text or "").strip()
+        if not src_text:
+            return ""
+        merged: Dict[str, Tuple[str, str, str]] = {}
+        for group in (SAKURA_BUILTIN_GLOSSARY, extra_entries or [], self.custom_glossary_entries):
+            for s, d, n in group:
+                if s and d and s in src_text:
+                    merged[s] = (s, d, n)
+        if not merged:
+            return ""
+        ordered = sorted(merged.values(), key=lambda x: len(x[0]), reverse=True)[:max_entries]
+        lines = [f"{s}->{d} #{n}" if n else f"{s}->{d}" for s, d, n in ordered]
+        return "\n".join(lines)
+
+    def _extract_actress_glossary(self, actors: Optional[List[str]]) -> List[Tuple[str, str, str]]:
+        """Lookup Chinese actress names from dict_pack before metadata actors are rewritten."""
+        dp = getattr(self, "dict_pack", None)
+        if not dp or not getattr(dp, "enabled", False) or not actors:
+            return []
+        out: List[Tuple[str, str, str]] = []
+        seen: set[str] = set()
+        for raw_name in actors:
+            orig = str(raw_name or "").strip()
+            if not orig or orig in seen:
+                continue
+            seen.add(orig)
+            try:
+                zh_name = dp.lookup_actress(orig)
+            except Exception:
+                zh_name = None
+            if zh_name:
+                zh_simp = to_simplified(zh_name.strip())
+                if zh_simp and zh_simp != orig:
+                    out.append((orig, zh_simp, "女优名"))
+        return out
+
+    def is_ai_ready(self) -> bool:
+        """Return True when the configured AI translation provider has sufficient credentials/endpoint."""
+        if self.provider == "gemini":
+            return bool(self.api_key)
+        if self.provider == "openai":
+            return bool(self.api_key or (self.base_url and _is_private_or_local_url(self.base_url)))
+        if self.provider == "sakura":
+            return bool(self.base_url)
+        return False
 
     @staticmethod
     def _resolve_proxy(proxy: Optional[str], use_mp_proxy: bool) -> str:
@@ -201,16 +409,25 @@ class Translator:
                     pass
 
     def _translate_openai(self, prompt: str) -> str:
-        if not self.api_key:
+        target_base = self.base_url or "https://api.deepseek.com"
+        is_local = _is_private_or_local_url(target_base)
+        if not self.api_key and not is_local:
+            self.last_ai_error = "missing_api_key"
             return ""
+        http_client = None
         try:
             import httpx
             from openai import OpenAI  # type: ignore
 
-            http_client = httpx.Client(proxy=self.proxy, timeout=30) if self.proxy else None
+            if is_local:
+                http_client = httpx.Client(trust_env=False, timeout=httpx.Timeout(60.0, connect=3.0))
+                api_key = self.api_key or "sk-local"
+            else:
+                http_client = httpx.Client(proxy=self.proxy, timeout=30) if self.proxy else None
+                api_key = self.api_key
             client = OpenAI(
-                api_key=self.api_key,
-                base_url=self.base_url or "https://api.deepseek.com",
+                api_key=api_key,
+                base_url=target_base,
                 http_client=http_client,
             )
             resp = client.chat.completions.create(
@@ -226,9 +443,104 @@ class Translator:
                 self.last_ai_error = "safety_refusal"
                 self._log_warn(f"[JavOrganizer] OpenAI/兼容模型触发安全拒答 ({self.model})，已放弃该结果并自动降级: {out_txt[:80]}")
                 return ""
+            if out_txt:
+                self.last_ai_error = ""
             return out_txt
-        except Exception:
+        except Exception as e:
+            err = f"{type(e).__name__}: {str(e)[:120]}"
+            self.last_ai_error = err
+            self._log_warn(f"[JavOrganizer] OpenAI/兼容调用异常 ({self.model}): {err}")
             return ""
+        finally:
+            if http_client is not None:
+                try:
+                    http_client.close()
+                except Exception:
+                    pass
+
+    def _translate_sakura(
+        self,
+        text: str,
+        glossary: str = "",
+        history: str = "",
+        extra_glossary: Optional[List[Tuple[str, str, str]]] = None,
+    ) -> str:
+        """Translate Japanese text using Sakura-GalTransl v3 prompt template via llama.cpp/OpenAI HTTP API."""
+        src = (text or "").strip()
+        if not src:
+            return ""
+        url = _build_sakura_chat_url(self.base_url)
+        if not url:
+            self.last_ai_error = "missing_base_url"
+            return ""
+
+        effective_glossary = glossary.strip() if glossary and glossary.strip() else self.build_sakura_glossary(src, extra_entries=extra_glossary)
+
+        parts: List[str] = []
+        if history and history.strip():
+            parts.append(f"历史翻译：{history.strip()}\n")
+        parts.append("参考以下术语表（可为空，格式为src->dst #备注）：")
+        if effective_glossary:
+            parts.append(effective_glossary)
+        parts.append("根据以上术语表的对应关系和备注，结合历史剧情和上下文，将下面的文本从日文翻译成简体中文：")
+        parts.append(src)
+        user_prompt = "\n".join(parts)
+
+        is_local = _is_private_or_local_url(url)
+        headers: Dict[str, str] = {"Content-Type": "application/json"}
+        if self.api_key:
+            headers["Authorization"] = f"Bearer {self.api_key}"
+        payload = {
+            "model": self.model or DEFAULT_SAKURA_MODEL,
+            "messages": [
+                {"role": "system", "content": SAKURA_V3_SYSTEM_PROMPT},
+                {"role": "user", "content": user_prompt},
+            ],
+            "temperature": 0.3,
+            "top_p": 0.8,
+            "frequency_penalty": 0.05,
+            "max_tokens": min(2048, max(256, len(src) * 3)),
+        }
+
+        sess = None
+        try:
+            sess = requests.Session()
+            if is_local:
+                sess.trust_env = False
+                proxies = None
+                req_timeout = (3.0, 90.0)
+            else:
+                proxies = {"http": self.proxy, "https": self.proxy} if self.proxy else None
+                req_timeout = (10.0, 90.0)
+            r = sess.post(url, json=payload, headers=headers, proxies=proxies, timeout=req_timeout)
+            if r.status_code != 200:
+                self.last_ai_error = f"http_{r.status_code}"
+                self._log_warn(f"[JavOrganizer] Sakura 接口返回异常状态 {r.status_code} ({self.model}): {r.text[:120]}")
+                return ""
+            data = r.json() or {}
+            choices = data.get("choices") or []
+            msg = choices[0].get("message") if choices and isinstance(choices[0], dict) else {}
+            out_txt = str((msg or {}).get("content") or "").strip()
+            if out_txt and is_ai_refusal(out_txt):
+                self.last_ai_error = "safety_refusal"
+                self._log_warn(f"[JavOrganizer] Sakura 触发安全拒答 ({self.model})，已放弃: {out_txt[:80]}")
+                return ""
+            if out_txt:
+                self.last_ai_error = ""
+                return out_txt
+            self.last_ai_error = "empty_response"
+            return ""
+        except Exception as e:
+            err = f"{type(e).__name__}: {str(e)[:120]}"
+            self.last_ai_error = err
+            self._log_warn(f"[JavOrganizer] Sakura 调用异常 ({url}): {err}")
+            return ""
+        finally:
+            if sess is not None:
+                try:
+                    sess.close()
+                except Exception:
+                    pass
 
     def _lookup_dict_title(self, text: str) -> str:
         dp = getattr(self, "dict_pack", None)
@@ -241,7 +553,12 @@ class Translator:
                 return ""
         return ""
 
-    def translate_text(self, text: str, kind: str = "title") -> str:
+    def translate_text(
+        self,
+        text: str,
+        kind: str = "title",
+        extra_glossary: Optional[List[Tuple[str, str, str]]] = None,
+    ) -> str:
         if not text or not text.strip():
             return ""
         if kind == "title":
@@ -251,7 +568,11 @@ class Translator:
         if self.provider == "off":
             return to_simplified(text)
 
-        if self.provider in ("gemini", "openai") and self.api_key:
+        if self.provider == "sakura" and self.is_ai_ready():
+            out = self._translate_sakura(text, extra_glossary=extra_glossary)
+            if out:
+                return to_simplified(out)
+        elif self.provider in ("gemini", "openai") and self.is_ai_ready():
             if kind == "title":
                 prompt = f"将以下日本成人影片标题精准翻译为自然流畅的简体中文，只输出译文：\n{text}"
             else:
@@ -264,16 +585,21 @@ class Translator:
         g_out = self._translate_google(text)
         return to_simplified(g_out or text)
 
-    def translate_plot(self, plot: str) -> str:
+    def translate_plot(
+        self,
+        plot: str,
+        extra_glossary: Optional[List[Tuple[str, str, str]]] = None,
+    ) -> str:
         if not plot or not plot.strip():
             return ""
         if self.plot_translate_mode == "off":
             return ""
         if self.plot_translate_mode == "google":
             return to_simplified(self._translate_google(plot) or plot)
-        return self.translate_text(plot, kind="plot")
+        return self.translate_text(plot, kind="plot", extra_glossary=extra_glossary)
 
     def translate_metadata(self, meta: JavMetadata) -> JavMetadata:
+        actress_glossary = self._extract_actress_glossary(list(meta.actors or [])) if meta.category != "domestic" else []
         dp = getattr(self, "dict_pack", None)
         if dp and getattr(dp, "enabled", False) and meta.category != "domestic":
             dp.apply_to_metadata(meta)
@@ -307,12 +633,24 @@ class Translator:
             if dict_hit:
                 meta.title_zh = dict_hit
             else:
-                meta.title_zh = self.translate_text(meta.title_zh or meta.title or meta.original_title, kind="title")
+                meta.title_zh = self.translate_text(
+                    meta.title_zh or meta.title or meta.original_title,
+                    kind="title",
+                    extra_glossary=actress_glossary,
+                )
 
         if self.plot_translate_mode == "off":
             meta.plot_zh = ""
         elif meta.plot and not meta.plot_zh:
-            meta.plot_zh = self.translate_plot(meta.plot)
+            if self.provider == "sakura" and self.is_ai_ready() and self.plot_translate_mode == "follow_ai":
+                p_raw = self._translate_sakura(
+                    meta.plot,
+                    history=meta.title_zh or "",
+                    extra_glossary=actress_glossary,
+                )
+                meta.plot_zh = to_simplified(p_raw) if p_raw else to_simplified(self._translate_google(meta.plot) or meta.plot)
+            else:
+                meta.plot_zh = self.translate_plot(meta.plot, extra_glossary=actress_glossary)
 
         return meta
 
@@ -321,6 +659,7 @@ class Translator:
         title: str,
         plot: str = "",
         fallback_google_on_block: bool = False,
+        extra_glossary: Optional[List[Tuple[str, str, str]]] = None,
     ) -> Tuple[str, str, bool]:
         """Translate title and optional plot in one structured AI JSON request. Returns (title_zh, plot_zh, used_ai)."""
         src_title = (title or "").strip()
@@ -333,7 +672,12 @@ class Translator:
                 return dict_title, "", True
             out_plot = ""
             used_plot_ai = False
-            if self.provider in ("gemini", "openai") and self.api_key:
+            if self.provider == "sakura" and self.is_ai_ready():
+                p_raw = self._translate_sakura(src_plot, history=dict_title, extra_glossary=extra_glossary)
+                if p_raw:
+                    out_plot = to_simplified(p_raw)
+                    used_plot_ai = True
+            elif self.provider in ("gemini", "openai") and self.is_ai_ready():
                 p_prompt = f"将以下日本成人影片剧情简介精准翻译为自然流畅的简体中文，只输出译文：\n{src_plot}"
                 p_raw = self._translate_gemini(p_prompt) if self.provider == "gemini" else self._translate_openai(p_prompt)
                 if p_raw:
@@ -343,13 +687,31 @@ class Translator:
                 out_plot = to_simplified(self._translate_google(src_plot) or "")
             return dict_title, out_plot, used_plot_ai
 
-        if self.provider not in ("gemini", "openai") or not self.api_key or not src_title:
+        if not self.is_ai_ready() or not src_title:
             if fallback_google_on_block and src_title:
                 t_g = to_simplified(self._translate_google(src_title) or "")
                 p_g = to_simplified(self._translate_google(src_plot) or "") if want_plot else ""
                 if t_g:
                     return t_g, p_g, False
             return "", "", False
+
+        if self.provider == "sakura":
+            t_raw = self._translate_sakura(src_title, extra_glossary=extra_glossary)
+            if not t_raw:
+                if fallback_google_on_block:
+                    t_g = to_simplified(self._translate_google(src_title) or "")
+                    p_g = to_simplified(self._translate_google(src_plot) or "") if want_plot else ""
+                    if t_g:
+                        return t_g, p_g, False
+                return "", "", False
+            out_title = to_simplified(t_raw)
+            out_plot = ""
+            if want_plot:
+                p_raw = self._translate_sakura(src_plot, history=out_title, extra_glossary=extra_glossary)
+                out_plot = to_simplified(p_raw) if p_raw else ""
+                if not out_plot and fallback_google_on_block:
+                    out_plot = to_simplified(self._translate_google(src_plot) or "")
+            return out_title, out_plot, True
 
         payload: Dict[str, str] = {"title": src_title}
         if want_plot:
@@ -411,6 +773,29 @@ class Translator:
             return srt_text
 
         translated_lines: List[str] = []
+        if self.provider == "sakura" and self.is_ai_ready():
+            sub_batch = max(1, min(batch_size, 8))
+            prev_tail = ""
+            for i in range(0, len(parsed_blocks), sub_batch):
+                chunk = parsed_blocks[i : i + sub_batch]
+                flat_inputs = [re.sub(r"\r?\n+", " \\n ", orig_txt.strip()) for _, _, orig_txt in chunk]
+                raw = self._translate_sakura("\n".join(flat_inputs), history=prev_tail)
+                out_lines = [ln.strip() for ln in raw.splitlines() if ln.strip()] if raw else []
+                batch_zh: List[str] = []
+                if len(out_lines) == len(chunk):
+                    batch_zh = [to_simplified(ln.replace(" \\n ", "\n").replace("\\n", "\n")) for ln in out_lines]
+                else:
+                    for _, _, orig_txt in chunk:
+                        one = self._translate_sakura(orig_txt, history=prev_tail)
+                        if one:
+                            batch_zh.append(to_simplified(one))
+                        else:
+                            batch_zh.append(to_simplified(self._translate_google(orig_txt) or orig_txt))
+                prev_tail = "\n".join(batch_zh[-3:])
+                for (seq, ts, _), zh_txt in zip(chunk, batch_zh):
+                    translated_lines.append(f"{seq}\n{ts}\n{zh_txt}")
+            return "\n\n".join(translated_lines) + "\n"
+
         for i in range(0, len(parsed_blocks), batch_size):
             chunk = parsed_blocks[i : i + batch_size]
             payload = {str(idx): txt for idx, (_, _, txt) in enumerate(chunk)}
@@ -421,9 +806,9 @@ class Translator:
             )
             res_map: Optional[Dict[str, str]] = None
             raw = ""
-            if self.provider == "gemini" and self.api_key:
+            if self.provider == "gemini" and self.is_ai_ready():
                 raw = self._translate_gemini(prompt)
-            elif self.provider == "openai" and self.api_key:
+            elif self.provider == "openai" and self.is_ai_ready():
                 raw = self._translate_openai(prompt)
             if raw:
                 cleaned = re.sub(r"^```json\s*|\s*```$", "", raw.strip(), flags=re.IGNORECASE)

@@ -1,6 +1,7 @@
 """MoviePilot v3 plugin: JavOrganizer (成人电影刮削整理)."""
 from __future__ import annotations
 
+import base64
 import json
 import os
 import re
@@ -104,7 +105,7 @@ class JavAutoOrganizer(_PluginBase):
     plugin_name = "番号刮削与整理"
     plugin_desc = "自动识别、多源刮削、本地/115 整理入库。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavAutoOrganizerV3.png"
-    plugin_version = "3.1.16"
+    plugin_version = "3.1.17"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "javautoorganizer_"
@@ -201,6 +202,7 @@ class JavAutoOrganizer(_PluginBase):
             use_mp_proxy=use_mp_proxy,
             plot_translate_mode=str(cfg.get("plot_translate_mode", "follow_ai") or "follow_ai"),
             dict_pack=self._dict_pack,
+            custom_glossary=str(cfg.get("sakura_custom_glossary", "") or ""),
         )
         self._sub_finder = SubtitleFinder(
             local_sub_dir=str(cfg.get("local_sub_dir", "") or "").strip(),
@@ -258,6 +260,9 @@ class JavAutoOrganizer(_PluginBase):
                     "cooldown_sec": int((self._config or {}).get("batch_offline_cooldown", 60) or 60),
                     "zip_pwd": str((self._config or {}).get("batch_offline_zip_pwd", "") or ""),
                     "keywords": str((self._config or {}).get("batch_offline_keywords", "") or ""),
+                    "download_only": bool((self._config or {}).get("batch_offline_download_only", False)),
+                    "suffix": str((self._config or {}).get("batch_offline_suffix", "") or "").strip(),
+                    "clean_junk": bool((self._config or {}).get("batch_offline_clean_junk", True)),
                 },
                 get_watch_dir=tg_watch_dir_fn,
                 get_logs=self._tg_get_logs,
@@ -423,13 +428,41 @@ class JavAutoOrganizer(_PluginBase):
 
             bo_action = str(cfg.get("batch_offline_action", "none") or "none").strip().lower()
             bo_links = str(cfg.get("batch_offline_links", "") or "").strip()
-            bo_file = str(cfg.get("batch_offline_file", "") or "").strip()
+            bo_file_raw = cfg.get("batch_offline_file", "")
+            if isinstance(bo_file_raw, dict):
+                bo_file_raw = bo_file_raw.get("value") or bo_file_raw.get("title") or ""
+            bo_file = str(bo_file_raw or "").strip()
+            bo_up_name = str(cfg.get("batch_offline_upload_name", "") or "").strip()
+            bo_up_b64 = str(cfg.get("batch_offline_upload_b64", "") or "").strip()
             bo_pwd = str(cfg.get("batch_offline_zip_pwd", "") or "")
             bo_ed2k_only = bool(cfg.get("batch_offline_ed2k_only", True))
             bo_dedup = bool(cfg.get("batch_offline_dedup", True))
             bo_notify = bool(cfg.get("batch_offline_notify", True))
+            bo_download_only = bool(cfg.get("batch_offline_download_only", False))
+            bo_clean_junk = bool(cfg.get("batch_offline_clean_junk", True))
+            bo_suffix_raw = cfg.get("batch_offline_suffix", "")
+            if isinstance(bo_suffix_raw, dict):
+                bo_suffix_raw = bo_suffix_raw.get("value") or bo_suffix_raw.get("title") or ""
+            bo_suffix = str(bo_suffix_raw or "").strip()
             bo_batch_size = max(1, min(100, int(cfg.get("batch_offline_batch_size", 85) or 85)))
             bo_cooldown = max(10, int(cfg.get("batch_offline_cooldown", 60) or 60))
+
+            if bo_up_b64:
+                try:
+                    saved_up = self._save_uploaded_batch_offline_file(bo_up_name, bo_up_b64)
+                    if saved_up is not None:
+                        bo_file = str(saved_up)
+                        cfg["batch_offline_file"] = bo_file
+                        logger.info(f"[JavOrganizer] 已接收上传的批量离线文件: {bo_file}")
+                except Exception as ue:
+                    logger.warning(f"[JavOrganizer] 保存上传的批量离线文件失败: {ue}")
+                    self._send_plugin_notify("⚠️ JavOrganizer 批量离线文件上传失败", str(ue))
+                finally:
+                    cfg["batch_offline_upload_b64"] = ""
+                    cfg["batch_offline_upload_name"] = ""
+                    cfg["_bo_upload_tip"] = ""
+                    self._config = cfg
+                    self.update_config(cfg)
 
             if bo_action and bo_action != "none":
                 cfg["batch_offline_action"] = "none"
@@ -458,6 +491,9 @@ class JavAutoOrganizer(_PluginBase):
                                     batch_size=bo_batch_size,
                                     cooldown=bo_cooldown,
                                     notify=bo_notify,
+                                    download_only=bo_download_only,
+                                    suffix=bo_suffix,
+                                    clean_junk=bo_clean_junk,
                                 )
                         except Exception as boe:
                             logger.warning(f"[JavOrganizer] 启动 115 批量离线失败: {boe}")
@@ -470,6 +506,9 @@ class JavAutoOrganizer(_PluginBase):
                         batch_size=bo_batch_size,
                         cooldown=bo_cooldown,
                         notify=bo_notify,
+                        download_only=bo_download_only,
+                        suffix=bo_suffix,
+                        clean_junk=bo_clean_junk,
                     )
 
     def get_state(self) -> bool:
@@ -7016,8 +7055,8 @@ class JavAutoOrganizer(_PluginBase):
         """Batch re-translate organized movies using the current AI provider/key with checkpointing and 115 lock."""
         if not self._scraper or not self._translator:
             self.init_plugin(self._config)
-        if self._translator.provider in ("off", "google") or not self._translator.api_key:
-            return {"success": False, "message": "当前未配置有效的 AI 翻译引擎或 API Key"}
+        if not self._translator.is_ai_ready():
+            return {"success": False, "message": "当前未配置有效的 AI 翻译引擎或 API Key（使用本地 Sakura 请填写 Base URL）"}
 
         if not self._batch_retranslate_lock.acquire(blocking=False):
             return {"success": False, "message": "已有批量重译任务正在运行中", "status": dict(self._batch_retranslate_status)}
@@ -7095,13 +7134,18 @@ class JavAutoOrganizer(_PluginBase):
                     continue
 
                 src_title = meta.original_title or meta.title or u_num
+                actress_glossary = (
+                    self._translator._extract_actress_glossary(list(meta.actors or []))
+                    if (meta.category or parsed.category) != "domestic"
+                    else []
+                )
                 title_zh, plot_zh, used_ai = self._translator.translate_title_and_plot(
-                    src_title, meta.plot, fallback_google_on_block=True
+                    src_title, meta.plot, fallback_google_on_block=True, extra_glossary=actress_glossary
                 )
                 if not used_ai and not title_zh:
                     time.sleep(5)
                     title_zh, plot_zh, used_ai = self._translator.translate_title_and_plot(
-                        src_title, meta.plot, fallback_google_on_block=True
+                        src_title, meta.plot, fallback_google_on_block=True, extra_glossary=actress_glossary
                     )
                 if not title_zh:
                     status["failed"] += 1
@@ -7310,7 +7354,10 @@ class JavAutoOrganizer(_PluginBase):
         notify: bool = True,
         batch_size: int = 85,
         cooldown: int = 60,
-        wait_timeout: int = 3600,
+        wait_timeout: int = 7200,
+        download_only: Optional[bool] = None,
+        suffix: Optional[str] = None,
+        clean_junk: Optional[bool] = None,
     ) -> Dict[str, Any]:
         mgr = getattr(self, "_batch_offline", None) or self._build_batch_offline_manager()
         self._batch_offline = mgr
@@ -7337,11 +7384,17 @@ class JavAutoOrganizer(_PluginBase):
                     return {"success": False, "message": str(e)}
             if act == "import":
                 return {"success": True, "imported": imported, "status": mgr.get_status()}
+            dl_only = bool((self._config or {}).get("batch_offline_download_only", False)) if download_only is None else bool(download_only)
+            suf_val = str((self._config or {}).get("batch_offline_suffix", "") or "").strip() if suffix is None else str(suffix or "").strip()
+            clean_val = bool((self._config or {}).get("batch_offline_clean_junk", True)) if clean_junk is None else bool(clean_junk)
             res = mgr.start(
                 batch_size=batch_size,
                 cooldown=cooldown,
                 notify=notify,
                 wait_timeout=wait_timeout,
+                download_only=dl_only,
+                suffix=suf_val,
+                clean_junk=clean_val,
             )
             if imported is not None:
                 res["imported"] = imported
@@ -7412,6 +7465,68 @@ class JavAutoOrganizer(_PluginBase):
         st = dp.get_status() if dp else {"enabled": False, "ready": False}
         return {"ok": True, **st}
 
+    def _list_batch_offline_files(self) -> List[str]:
+        """List existing .txt/.zip link files under plugin data_dir/uploads, data_dir, and /downloads."""
+        allowed = {".txt", ".zip", ".list", ".urls", ".csv"}
+        candidates: List[Tuple[float, str]] = []
+        seen: set[str] = set()
+        data_dir = getattr(self, "_data_dir", Path("/config/plugins/JavOrganizer"))
+        scan_dirs = [data_dir / "uploads", data_dir, Path("/downloads")]
+        for d in scan_dirs:
+            try:
+                if not d.is_dir():
+                    continue
+                for p in d.iterdir():
+                    if not p.is_file():
+                        continue
+                    name = p.name
+                    if name.startswith(".") or p.suffix.lower() not in allowed:
+                        continue
+                    p_str = str(p)
+                    if p_str in seen:
+                        continue
+                    seen.add(p_str)
+                    try:
+                        mt = p.stat().st_mtime
+                    except OSError:
+                        mt = 0.0
+                    candidates.append((mt, p_str))
+            except OSError:
+                continue
+        candidates.sort(key=lambda x: x[0], reverse=True)
+        return [p for _, p in candidates[:30]]
+
+    def _save_uploaded_batch_offline_file(self, filename: str, b64_data: str) -> Optional[Path]:
+        """Decode and store browser-uploaded .txt/.zip link pack safely under <data_dir>/uploads."""
+        raw_s = str(b64_data or "").strip()
+        if not raw_s:
+            return None
+        if "," in raw_s and raw_s.lower().startswith("data:"):
+            raw_s = raw_s.split(",", 1)[1].strip()
+        raw_bytes = base64.b64decode(raw_s, validate=True)
+        if not raw_bytes:
+            raise ValueError("上传文件内容为空")
+        if len(raw_bytes) > 20 * 1024 * 1024:
+            raise ValueError("上传文件超过 20MB 限制")
+
+        allowed = {".txt", ".zip", ".list", ".urls", ".csv"}
+        base_name = Path(str(filename or "links.txt").replace("\\", "/")).name
+        safe_name = re.sub(r"[^\w.\-\u4e00-\u9fff]+", "_", base_name).strip("._")
+        if not safe_name:
+            safe_name = f"upload_{int(time.time())}.txt"
+        suf = Path(safe_name).suffix.lower()
+        if suf not in allowed:
+            safe_name = f"{safe_name}.txt"
+
+        data_dir = getattr(self, "_data_dir", Path("/config/plugins/JavOrganizer"))
+        up_dir = data_dir / "uploads"
+        up_dir.mkdir(parents=True, exist_ok=True)
+        dest = up_dir / safe_name
+        tmp = dest.with_name(f".{safe_name}.{os.getpid()}.tmp")
+        tmp.write_bytes(raw_bytes)
+        os.replace(tmp, dest)
+        return dest
+
     # ------------------------------------------------------------------
     # Dynamic 115 directory options for UI form
     # ------------------------------------------------------------------
@@ -7469,7 +7584,9 @@ class JavAutoOrganizer(_PluginBase):
                 cached_opts = list(entry[1])
                 cache_fresh = (now - entry[0]) < 1800
 
-        if not cache_fresh and not _U115_LOCK.locked():
+        u115_locked_fn = getattr(_U115_LOCK, "locked", None)
+        u115_busy = bool(u115_locked_fn()) if callable(u115_locked_fn) else False
+        if not cache_fresh and not u115_busy:
             threading.Thread(
                 target=self._refresh_u115_dir_cache_bg,
                 args=(cloud_name,),
@@ -7997,7 +8114,7 @@ class JavAutoOrganizer(_PluginBase):
             )
 
         scrape_ai_tab_panel = [
-            *_section_header("刮削与翻译", "配置 Gemini / OpenAI 中文精译标题与剧情简介、JavDB 凭据，以及可选离线中文词典包。"),
+            *_section_header("刮削与翻译", "配置 Gemini / OpenAI / Sakura 本地大模型中文精译标题与剧情简介、JavDB 凭据，以及可选离线中文词典包。"),
             _row(
                 _field(
                     "VSelect",
@@ -8007,11 +8124,26 @@ class JavAutoOrganizer(_PluginBase):
                     items=[
                         {"title": "Google Gemini (默认)", "value": "gemini"},
                         {"title": "OpenAI / DeepSeek 兼容", "value": "openai"},
+                        {"title": "Sakura / GalTransl (本地大模型日译中)", "value": "sakura"},
                         {"title": "仅免费 Google 翻译", "value": "google"},
                         {"title": "关闭翻译", "value": "off"},
                     ],
                 ),
-                _field("VCombobox", "ai_model", "AI 模型", md=4, autocomplete="off", items=["gemini-4-hydrogen", "gemini-3.5-flash-lite", "gemini-4-argon", "deepseek-chat"]),
+                _field(
+                    "VCombobox",
+                    "ai_model",
+                    "AI 模型",
+                    md=4,
+                    autocomplete="off",
+                    items=[
+                        "gemini-4-hydrogen",
+                        "gemini-3.5-flash-lite",
+                        "gemini-4-argon",
+                        "deepseek-chat",
+                        "Sakura-GalTransl-14B-v3.8",
+                        "Sakura-GalTransl-7B-v3.7",
+                    ],
+                ),
                 _field(
                     "VSelect",
                     "plot_translate_mode",
@@ -8025,8 +8157,18 @@ class JavAutoOrganizer(_PluginBase):
                 ),
             ),
             _row(
-                _field("VTextField", "ai_api_key", "AI API Key", md=6, type="password", autocomplete="new-password", placeholder="Gemini Key 或 OpenAI sk-..."),
-                _field("VTextField", "ai_base_url", "自定义 Base URL（可选）", md=6, placeholder="OpenAI / DeepSeek 兼容接口地址，Gemini 留空"),
+                _field("VTextField", "ai_api_key", "AI API Key", md=6, type="password", autocomplete="new-password", placeholder="Gemini Key / OpenAI sk-...（本地 Sakura 可留空）"),
+                _field("VTextField", "ai_base_url", "自定义 Base URL（可选）", md=6, placeholder="OpenAI / DeepSeek / 本地 Sakura 地址，如 http://192.168.0.30:8080/v1"),
+            ),
+            _row(
+                _field(
+                    "VTextarea",
+                    "sakura_custom_glossary",
+                    "Sakura 自定义术语表（可选）",
+                    md=12,
+                    rows=3,
+                    placeholder="每行一条，格式：原文->译文 #备注（已内置常见 JAV 术语及离线词典女优名自动注入，此处仅作额外补充或覆盖）\n例：口が裂けても言えません->打死也不能说 #惯用语",
+                ),
             ),
             _row(
                 _field("VTextField", "javdb_cookie", "JavDB Cookie（可选）", md=12, type="password", autocomplete="new-password", placeholder="仅需登录才可见的条目使用"),
@@ -8365,48 +8507,95 @@ class JavAutoOrganizer(_PluginBase):
             ),
         ]
 
+        offline_file_options = self._list_batch_offline_files()
+        bo_mgr_form = getattr(self, "_batch_offline", None)
+        if bo_mgr_form is None and hasattr(self, "_data_dir"):
+            bo_mgr_form = self._build_batch_offline_manager()
+        bo_st_form = bo_mgr_form.get_status() if bo_mgr_form is not None else {}
+        bo_f_status = str(bo_st_form.get("status") or "idle")
+        bo_f_total = int(bo_st_form.get("total_items") or 0)
+        bo_f_idx = int(bo_st_form.get("next_index") or 0)
+        bo_f_chip_color = (
+            "primary" if bo_f_status == "running"
+            else ("warning" if bo_f_status == "paused" else ("success" if bo_f_status == "completed" else "secondary"))
+        )
+        bo_f_chips = [
+            {
+                "component": "VChip",
+                "props": {"size": "small", "variant": "tonal", "color": bo_f_chip_color},
+                "text": f"状态: {bo_f_status} ({bo_f_idx}/{bo_f_total})" if bo_f_total > 0 else "队列: 空闲",
+            },
+        ]
+        if bo_st_form.get("paused_reason"):
+            bo_f_chips.append(
+                {
+                    "component": "VChip",
+                    "props": {"size": "small", "variant": "tonal", "color": "warning"},
+                    "text": str(bo_st_form["paused_reason"])[:60],
+                }
+            )
+
+        bo_upload_handler = (
+            "(val) => { "
+            "const f = Array.isArray(val) ? val[0] : val; "
+            "if (!f) { model.batch_offline_upload_name = ''; model.batch_offline_upload_b64 = ''; model._bo_upload_tip = ''; return; } "
+            "if (f.size > 20 * 1024 * 1024) { model._bo_upload_tip = '文件超过 20MB，请压缩成 .zip 或改用服务器路径'; return; } "
+            "model._bo_upload_tip = '正在读取 ' + f.name + ' ...'; "
+            "const r = new FileReader(); "
+            "r.onload = () => { "
+            "const s = String(r.result || ''); "
+            "model.batch_offline_upload_name = f.name; "
+            "model.batch_offline_upload_b64 = s.includes(',') ? s.split(',')[1] : s; "
+            "model._bo_upload_tip = '已就绪: ' + f.name + ' (' + Math.max(1, Math.round(f.size / 1024)) + ' KB)，请点击右下角「保存」上传并导入'; "
+            "}; "
+            "r.readAsDataURL(f); "
+            "}"
+        )
+
         offline_tab_panel = [
-            *_section_header("115 批量离线入库", "支持粘贴 ed2k / 磁力链接或选择 .txt / .zip 压缩包，自动双重去重、分批提交与流控断点续跑。"),
+            *_section_header("115 批量离线入库", "直接从电脑/手机上传 .txt / .zip 链接包、从下拉选服务器已有文件或直接粘贴链接，支持双重去重、分批提交与流控断点续跑。"),
+            {
+                "component": "VCard",
+                "props": {"variant": "outlined", "rounded": "lg", "class": "pa-3 mb-3"},
+                "content": [
+                    {
+                        "component": "div",
+                        "props": {"class": "d-flex align-center justify-space-between flex-wrap ga-2"},
+                        "content": [
+                            {
+                                "component": "div",
+                                "props": {"class": "d-flex align-center flex-wrap ga-2"},
+                                "content": [
+                                    {"component": "VIcon", "props": {"icon": "mdi-cloud-upload-outline", "color": "primary", "size": "small"}},
+                                    {"component": "span", "props": {"class": "text-body-2 font-weight-medium"}, "text": "当前批量离线队列"},
+                                    *bo_f_chips,
+                                ],
+                            },
+                            {"component": "span", "props": {"class": "text-caption text-medium-emphasis"}, "text": f"服务器可选文件: {len(offline_file_options)} 个"},
+                        ],
+                    }
+                ],
+            },
             _row(
-                _field(
-                    "VCombobox",
-                    "batch_offline_target_dir",
-                    "115 离线转存目录（可选）",
-                    md=6,
-                    items=dir_options,
-                    placeholder="留空则默认使用「115 网盘 -> 115 转存监控目录」（当前默认 /云下载）",
-                    hint="可下拉选择或手填 115 目录；留空时与「115 网盘」的转存监控目录一致，TG 机器人离线也会同步使用此目录",
-                    persistentHint=True,
-                ),
-                _field(
-                    "VTextField",
-                    "batch_offline_keywords",
-                    "关键词筛选（可选，多个用逗号分隔）",
-                    md=6,
-                    placeholder="如：LTX,破解,中字（留空不筛选）",
-                    hint="仅保留文件名或链接中包含任意关键词的条目（不区分大小写）；同时适用于批量离线与 TG 机器人",
-                    persistentHint=True,
-                ),
-            ),
-            _row(
-                _field(
-                    "VTextarea",
-                    "batch_offline_links",
-                    "粘贴离线链接（每行一条，可选）",
-                    md=12,
-                    rows=4,
-                    placeholder="ed2k://|file|...\nmagnet:?xt=urn:btih:...",
-                    hint="保存启动后将自动清空此输入框；大数据包建议用下方文件/压缩包路径",
-                    persistentHint=True,
-                ),
-            ),
-            _row(
-                _field(
-                    "VTextField",
-                    "batch_offline_file",
-                    "或选择 .txt / .zip 链接文件（可选）",
+                _col(
+                    {
+                        "component": "VFileInput",
+                        "props": {
+                            "label": "直接上传 .txt / .zip 链接文件（电脑/手机直选，最大 20MB）",
+                            "accept": ".txt,.zip,.list,.urls,.csv",
+                            "prependIcon": "",
+                            "prependInnerIcon": "mdi-file-upload-outline",
+                            "variant": "outlined",
+                            "density": "comfortable",
+                            "clearable": True,
+                            "showSize": True,
+                            "persistentHint": True,
+                            "hideDetails": False,
+                            "hint": "{{ _bo_upload_tip || '选择本地 .txt / .zip 文件后，选好下方操作并点右下角「保存」即上传导入' }}",
+                            "onUpdate:modelValue": bo_upload_handler,
+                        },
+                    },
                     md=8,
-                    placeholder="/config/plugins/JavOrganizer/links.zip",
                 ),
                 _field(
                     "VTextField",
@@ -8419,9 +8608,61 @@ class JavAutoOrganizer(_PluginBase):
                 ),
             ),
             _row(
-                _switch("batch_offline_ed2k_only", "仅提交秒离线率最高的 ed2k", md=4),
-                _switch("batch_offline_dedup", "包内 + 已有库双重去重", md=4),
-                _switch("batch_offline_notify", "CK 失效 / 进度 TG 通知", md=4),
+                _field(
+                    "VCombobox",
+                    "batch_offline_file",
+                    "或选择服务器已有 .txt / .zip 文件（支持右侧文件夹图标浏览）",
+                    md=12,
+                    items=offline_file_options,
+                    clearable=True,
+                    placeholder="/config/plugins/JavOrganizer/uploads/links.zip",
+                    hint="已自动扫描 /config/plugins/JavOrganizer/（含 uploads/）与 /downloads 下的 .txt/.zip 文件；也可点右侧图标浏览本地目录或直接粘贴上传后填入",
+                    persistentHint=True,
+                ),
+            ),
+            _row(
+                _field(
+                    "VTextarea",
+                    "batch_offline_links",
+                    "粘贴离线链接（每行一条，可选）",
+                    md=12,
+                    rows=3,
+                    placeholder="ed2k://|file|...\nmagnet:?xt=urn:btih:...",
+                    hint="保存启动后将自动清空此输入框；大数据包建议直接上传或选上方文件",
+                    persistentHint=True,
+                ),
+            ),
+            _row(
+                _field(
+                    "VCombobox",
+                    "batch_offline_target_dir",
+                    "115 离线转存目录（可选）",
+                    md=4,
+                    items=dir_options,
+                    placeholder="留空默认与 115 监控目录一致（不存在自动创建）",
+                    hint="可下拉或点右侧图标选 115 目录；不存在时会自动创建",
+                    persistentHint=True,
+                ),
+                _field(
+                    "VCombobox",
+                    "batch_offline_suffix",
+                    "自动添加后缀（可选）",
+                    md=4,
+                    items=["LTX", "LTX-C", "UC", "U", "C", "4K"],
+                    clearable=True,
+                    placeholder="如 LTX（原文件缺后缀时自动补齐防入错库）",
+                    hint="自动补到文件名末尾；原名缺失后缀时避免分类错库",
+                    persistentHint=True,
+                ),
+                _field(
+                    "VTextField",
+                    "batch_offline_keywords",
+                    "关键词筛选（可选，逗号分隔）",
+                    md=4,
+                    placeholder="如：LTX,破解,中字（留空不筛选）",
+                    hint="仅保留文件名或链接中包含任意关键词的条目；同步适用于 TG 机器人",
+                    persistentHint=True,
+                ),
             ),
             _row(
                 _field("VTextField", "batch_offline_batch_size", "每批链接数（1~100）", md=4, type="number"),
@@ -8440,6 +8681,26 @@ class JavAutoOrganizer(_PluginBase):
                     ],
                     hint="操作触发后会自动重置为「不操作」",
                     persistentHint=True,
+                ),
+            ),
+            {"component": "VDivider", "props": {"class": "my-3"}},
+            _row(
+                _switch("batch_offline_ed2k_only", "仅提交秒离线率最高的 ed2k", md=4, tip="过滤磁力只保留秒离线率更高的 ed2k"),
+                _switch("batch_offline_dedup", "包内 + 已有库双重去重", md=4, tip="包内按番号留最优版本并排除库内已入库影片"),
+                _switch("batch_offline_notify", "CK 失效 / 进度 TG 通知", md=4, tip="Cookie 失效、风控或离线完成时推送告警通知"),
+            ),
+            _row(
+                _switch(
+                    "batch_offline_clean_junk",
+                    "离线后清理广告垃圾",
+                    md=4,
+                    tip="提交后顺手将该批次伴生的 .url / .html / .lnk / 广告图与小广告片移入 115 回收站，保留正片与字幕",
+                ),
+                _switch(
+                    "batch_offline_download_only",
+                    "仅离线下载（不刮削）",
+                    md=4,
+                    tip="仅分批提交 115 离线，不触发刮削扫描也不等待目录消化（按冷却间隔连续推）；建议上方转存目录填非监控目录（如 /离线下载）",
                 ),
             ),
         ]
@@ -8914,6 +9175,7 @@ class JavAutoOrganizer(_PluginBase):
             "ai_model": DEFAULT_GEMINI_MODEL,
             "ai_api_key": "",
             "ai_base_url": "",
+            "sakura_custom_glossary": "",
             "plot_translate_mode": "follow_ai",
             "dict_pack_enabled": False,
             "dict_pack_url": "",
@@ -9009,13 +9271,19 @@ class JavAutoOrganizer(_PluginBase):
             "batch_retranslate_reset_checkpoint": False,
             "batch_retranslate_run_once": False,
             "batch_offline_target_dir": "",
+            "batch_offline_suffix": "",
             "batch_offline_keywords": "",
             "batch_offline_links": "",
             "batch_offline_file": "",
+            "batch_offline_upload_name": "",
+            "batch_offline_upload_b64": "",
+            "_bo_upload_tip": "",
             "batch_offline_zip_pwd": "",
             "batch_offline_ed2k_only": True,
             "batch_offline_dedup": True,
             "batch_offline_notify": True,
+            "batch_offline_clean_junk": True,
+            "batch_offline_download_only": False,
             "batch_offline_batch_size": 85,
             "batch_offline_cooldown": 60,
             "batch_offline_action": "none",

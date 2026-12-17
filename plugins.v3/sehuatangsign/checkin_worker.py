@@ -232,12 +232,14 @@ def execute(payload):
                 'amount':ev.get('reward_amount') if ev.get('reward_confirmed') else (system_parsed.get('reward_amount') or rule_parsed.get('rule_amount')),
                 'time':system_parsed.get('reward_time'),
                 'total':ev.get('total'),
+                'today_credit_reward':ev.get('today_credit_reward'),
             }
         except Exception:pass
         result['checkin_login_reward_confirmed']=bool(login_info.get('confirmed') or login_coin_delta>0)
         result['checkin_login_reward_amount']=login_info.get('amount') if login_info.get('amount') is not None else (login_coin_delta if login_coin_delta>0 else None)
         result['checkin_login_reward_time']=login_info.get('time')
         result['checkin_total_after']=login_info.get('total')
+        result['checkin_today_credit_reward']=login_info.get('today_credit_reward')
         result['checkin_captcha_types']=stages
         decision=getattr(solver,'last_decision',{}) if 'solver' in locals() else {}
         if decision:

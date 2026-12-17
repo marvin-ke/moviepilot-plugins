@@ -238,7 +238,9 @@ export function workbenchFromResponse(value: unknown): Workbench {
     const signedToday = todayRows.some((row) => row.success);
     const failedToday = todayRows.some((row) => !row.success);
     const lastRow = acctRows[0];
-    const lastSuccess = acctRows.find((row) => row.success && !row.already);
+    const lastSuccess =
+      acctRows.find((row) => row.success && row.award !== null && row.award > 0) ??
+      acctRows.find((row) => row.success && !row.already);
     const latestMoney =
       acct?.money ?? acctRows.find((row) => row.balance !== null)?.balance ?? null;
 

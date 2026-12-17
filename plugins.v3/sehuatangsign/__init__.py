@@ -42,7 +42,7 @@ class SehuatangSign(_PluginBase):
     plugin_name = "98堂签到"
     plugin_desc = "98堂每日自动签到，支持多账号与点选验证码识别。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/SehuatangSignV4.png"
-    plugin_version = "3.0.32"
+    plugin_version = "3.0.33"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "sehuatangsign_"
@@ -342,7 +342,8 @@ class SehuatangSign(_PluginBase):
         if not isinstance(cache_map, dict):
             cache_map = {}
         raw_recs = self.get_data(self.DATA_RECORDS_KEY)
-        records = [r for r in raw_recs if isinstance(r, dict)] if isinstance(raw_recs, list) else []
+        records = [dict(r) for r in raw_recs if isinstance(r, dict)] if isinstance(raw_recs, list) else []
+        records = self._with_inferred_awards(records)
         records.sort(key=lambda r: (str(r.get("date") or ""), str(r.get("time") or "")), reverse=True)
 
         accounts_snap: List[Dict[str, Any]] = []
@@ -724,10 +725,23 @@ class SehuatangSign(_PluginBase):
             if isinstance(money_after, int) and isinstance(day_base_money, int)
             else None
         )
+        reply_reward = addition.get("reply_reward_amount")
+        credit_reward = addition.get("checkin_today_credit_reward")
+        if confirmed:
+            if isinstance(today_net, int) and today_net > 0 and (award is None or today_net > award):
+                award = today_net
+            elif award is None:
+                fallback_amt = (login_award if login_confirmed and login_award > 0 else 0) + (
+                    int(reply_reward) if isinstance(reply_reward, int) and reply_reward > 0 else 0
+                )
+                if isinstance(credit_reward, int) and credit_reward > fallback_amt:
+                    fallback_amt = credit_reward
+                if fallback_amt > 0:
+                    award = fallback_amt
 
         if confirmed:
             if already:
-                msg = "今日已签到"
+                msg = f"今日已签到（今日 +{award} 金钱）" if isinstance(award, int) and award > 0 else "今日已签到"
             elif award is not None:
                 msg = f"签到成功（+{award} 金钱）"
             else:
@@ -828,15 +842,65 @@ class SehuatangSign(_PluginBase):
         cache_map[key] = prev
         self.save_data(self.DATA_CACHE_KEY, cache_map)
 
+    @staticmethod
+    def _with_inferred_awards(records: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+        by_acct: Dict[str, List[Dict[str, Any]]] = {}
+        for rec in records:
+            by_acct.setdefault(str(rec.get("account_key") or ""), []).append(rec)
+        for acct_recs in by_acct.values():
+            acct_recs.sort(key=lambda r: (str(r.get("date") or ""), str(r.get("time") or "")))
+            prev_with_bal: Optional[Dict[str, Any]] = None
+            for rec in acct_recs:
+                cur_bal = rec.get("balance")
+                cur_award = rec.get("award")
+                if rec.get("success") and (cur_award is None or cur_award == 0) and prev_with_bal is not None:
+                    prev_bal = prev_with_bal.get("balance")
+                    if isinstance(cur_bal, int) and isinstance(prev_bal, int):
+                        delta = cur_bal - prev_bal
+                        prev_days = prev_with_bal.get("days")
+                        cur_days = rec.get("days")
+                        progressed = (
+                            (isinstance(prev_days, int) and isinstance(cur_days, int) and cur_days > prev_days)
+                            or (str(rec.get("date") or "") > str(prev_with_bal.get("date") or ""))
+                        )
+                        if progressed and 0 < delta <= 50:
+                            rec["award"] = delta
+                if isinstance(cur_bal, int):
+                    prev_with_bal = rec
+        return records
+
     def _append_record(self, res: Dict[str, Any]):
         recs = self.get_data(self.DATA_RECORDS_KEY)
         recs = [r for r in recs if isinstance(r, dict)] if isinstance(recs, list) else []
         key = str(res.get("account_key") or "")
         day = str(res.get("date") or "")
+        prev_today = next(
+            (r for r in recs if str(r.get("account_key") or "") == key and str(r.get("date") or "") == day),
+            None,
+        )
         recs = [
             r for r in recs
             if not (str(r.get("account_key") or "") == key and str(r.get("date") or "") == day)
         ]
+
+        new_award = res.get("award")
+        new_already = bool(res.get("already"))
+        new_msg = str(res.get("msg") or "")
+        if isinstance(prev_today, dict):
+            prev_award = prev_today.get("award")
+            if isinstance(prev_award, int) and prev_award > 0:
+                if not isinstance(new_award, int) or new_award < prev_award:
+                    new_award = prev_award
+            if prev_today.get("success") and not prev_today.get("already") and new_already:
+                new_already = False
+                prev_msg = str(prev_today.get("message") or prev_today.get("msg") or "").strip()
+                reply_sum = str(res.get("reply_summary") or "").strip()
+                if prev_msg:
+                    if reply_sum and reply_sum not in prev_msg:
+                        new_msg = f"{prev_msg.split(' · fid=')[0].split(' · 回帖未完成')[0]} · {reply_sum}"
+                    else:
+                        new_msg = prev_msg
+
         recs.insert(0, {
             "account_key": key,
             "label": res.get("label") or "",
@@ -844,11 +908,11 @@ class SehuatangSign(_PluginBase):
             "date": day,
             "time": res.get("time") or "",
             "success": bool(res.get("ok")),
-            "already": bool(res.get("already")),
-            "award": res.get("award"),
+            "already": new_already,
+            "award": new_award,
             "balance": res.get("balance"),
             "days": res.get("days"),
-            "message": res.get("msg") or "",
+            "message": new_msg,
         })
         self.save_data(self.DATA_RECORDS_KEY, recs[:300])
 

@@ -84,7 +84,7 @@ def parse_page(body):
     logged = bool(logout and uid and uid != '0' and own_link and '您需要先登录' not in text)
     result = {'logged_in': logged, 'uid': uid if logged else None, 'total': None,
               'money': None, 'reward_time': None, 'reward_amount': None, 'reward_count': None,
-              'rule_daily': False, 'rule_amount': None, 'rule_max': None}
+              'rule_daily': False, 'rule_amount': None, 'rule_max': None, 'credit_logs': []}
     if not logged:
         return result
     for node in document.xpath('//a[contains(@href,"ac=credit")]'):
@@ -106,6 +106,18 @@ def parse_page(body):
             if len(cells) != len(headers):
                 continue
             row = dict(zip(headers, cells))
+            if {'总次数', '周期次数', '金钱', '最后奖励时间'} <= row.keys():
+                if re.fullmatch(r'[+-]?\d+', row['金钱']) and row['周期次数'].isdigit():
+                    try:
+                        datetime.strptime(row['最后奖励时间'], '%Y-%m-%d %H:%M')
+                        result['credit_logs'].append({
+                            'action': row.get('动作名称') or '',
+                            'time': row['最后奖励时间'],
+                            'amount': int(row['金钱']),
+                            'cycle_count': int(row['周期次数']),
+                        })
+                    except Exception:
+                        pass
             if row.get('动作名称') != '每天登录':
                 continue
             if {'周期范围', '周期内最多奖励次数', '金钱'} <= row.keys():
@@ -134,6 +146,17 @@ def evaluate(pages, ended):
     confirmed = bool(when and when.date() == ended.date() and when <= ended
                      and rule['rule_daily'] and rule['rule_max'] == 1 and rule['rule_amount'] == 1
                      and system['reward_amount'] == 1 and system['reward_count'] == 1)
+    today_credit_reward = 0
+    for item in (system.get('credit_logs') or []):
+        try:
+            item_when = stamp(item.get('time'))
+            if item_when.date() == ended.date() and item_when <= ended:
+                amt = int(item.get('amount') or 0)
+                if amt > 0:
+                    today_credit_reward += amt
+        except Exception:
+            pass
     return {'total': base['total'], 'money': base['money'], 'reward_time': system['reward_time'],
             'reward_amount': system['reward_amount'], 'reward_confirmed': confirmed,
+            'today_credit_reward': today_credit_reward if today_credit_reward > 0 else None,
             'reward_evidence': '每日规则及系统奖励记录' if confirmed else None}

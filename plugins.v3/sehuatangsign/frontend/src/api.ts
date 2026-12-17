@@ -27,6 +27,9 @@ export const DEFAULT_CONFIG: PluginConfig = {
   cookie2: '',
   proxy: '',
   use_system_proxy: true,
+  auto_reply_enabled: false,
+  auto_reply_fid: '141',
+  auto_reply_messages: '',
   run_once: false,
 };
 

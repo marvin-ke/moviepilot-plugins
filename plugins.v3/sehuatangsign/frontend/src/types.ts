@@ -16,6 +16,9 @@ export type PluginConfig = Record<string, unknown> & {
   cookie2?: string;
   proxy?: string;
   use_system_proxy?: boolean;
+  auto_reply_enabled?: boolean;
+  auto_reply_fid?: string;
+  auto_reply_messages?: string;
   run_once?: boolean;
 };
 

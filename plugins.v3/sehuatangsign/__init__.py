@@ -42,7 +42,7 @@ class SehuatangSign(_PluginBase):
     plugin_name = "98堂签到"
     plugin_desc = "98堂每日自动签到，支持多账号与点选验证码识别。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/SehuatangSignV4.png"
-    plugin_version = "3.0.31"
+    plugin_version = "3.0.32"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "sehuatangsign_"
@@ -67,6 +67,9 @@ class SehuatangSign(_PluginBase):
         "cookie2",
         "proxy",
         "use_system_proxy",
+        "auto_reply_enabled",
+        "auto_reply_fid",
+        "auto_reply_messages",
     )
 
     RETRY_DATA_KEY = "sht_attempts_today"
@@ -100,6 +103,9 @@ class SehuatangSign(_PluginBase):
         self._cookie2 = ""
         self._proxy = ""
         self._use_system_proxy = True
+        self._auto_reply_enabled = False
+        self._auto_reply_fid = "141"
+        self._auto_reply_messages = ""
         self._run_once = False
 
         if config:
@@ -120,6 +126,10 @@ class SehuatangSign(_PluginBase):
             self._cookie2 = str(config.get("cookie2") or "").strip()
             self._proxy = str(config.get("proxy") or "").strip()
             self._use_system_proxy = bool(config.get("use_system_proxy", True))
+            self._auto_reply_enabled = bool(config.get("auto_reply_enabled", False))
+            raw_fid = str(config.get("auto_reply_fid") or "141").strip()
+            self._auto_reply_fid = raw_fid if raw_fid.isdigit() else "141"
+            self._auto_reply_messages = str(config.get("auto_reply_messages") or "").strip()
             self._run_once = bool(config.get("run_once", False))
 
         self._accounts = self._build_accounts()
@@ -265,6 +275,9 @@ class SehuatangSign(_PluginBase):
             "cookie2": str(getattr(self, "_cookie2", "") or ""),
             "proxy": str(getattr(self, "_proxy", "") or ""),
             "use_system_proxy": bool(getattr(self, "_use_system_proxy", True)),
+            "auto_reply_enabled": bool(getattr(self, "_auto_reply_enabled", False)),
+            "auto_reply_fid": str(getattr(self, "_auto_reply_fid", "141") or "141"),
+            "auto_reply_messages": str(getattr(self, "_auto_reply_messages", "") or ""),
             "run_once": False,
         }
 
@@ -626,14 +639,24 @@ class SehuatangSign(_PluginBase):
             "number": attempt_no,
         }
         try:
+            reply_cfg = (
+                {
+                    "enabled": True,
+                    "fid": str(getattr(self, "_auto_reply_fid", "141") or "141"),
+                    "messages_text": str(getattr(self, "_auto_reply_messages", "") or ""),
+                }
+                if getattr(self, "_auto_reply_enabled", False)
+                else None
+            )
             addition = checkin.run_worker(
                 candidate,
                 uid,
                 proxy,
                 should_stop=lambda: self._stopped,
-                timeout=180,
+                timeout=240 if reply_cfg else 180,
                 read_only=False,
                 retry_permit=retry_permit,
+                reply_config=reply_cfg,
             )
         except Exception as exc:
             err = str(exc) or type(exc).__name__
@@ -728,7 +751,26 @@ class SehuatangSign(_PluginBase):
             time_hint = login_time[5:] if len(login_time) >= 16 else login_time
             login_summary = "每日登录未加金币" + (f"（上次 {time_hint}）" if time_hint else "")
 
+        reply_summary = ""
+        reply_confirmed = bool(addition.get("reply_confirmed"))
+        reply_status = str(addition.get("reply_status") or "")
+        reply_fid = str(addition.get("reply_fid") or getattr(self, "_auto_reply_fid", "141") or "141")
+        reply_tid = str(addition.get("reply_tid") or "").strip()
+        reply_reward = addition.get("reply_reward_amount")
+        reply_err = str(addition.get("reply_error") or "").strip()
+        if addition.get("reply_enabled"):
+            if reply_status == "already_replied":
+                reply_summary = f"fid={reply_fid} 今日已回帖" + (f"（#{reply_tid}）" if reply_tid else "")
+            elif reply_confirmed:
+                reply_summary = f"fid={reply_fid} 已回帖" + (f" #{reply_tid}" if reply_tid else "")
+                if isinstance(reply_reward, int) and reply_reward > 0:
+                    reply_summary += f"（+{reply_reward} 金钱）"
+            else:
+                reply_summary = f"回帖未完成（{reply_err or '详见日志'}）"
+
         log_extra = login_summary
+        if reply_summary:
+            log_extra += f" · {reply_summary}"
         if today_net is not None:
             log_extra += f" · 今日总变动 {'+' if today_net >= 0 else ''}{today_net}"
         if isinstance(money_after, int):
@@ -745,6 +787,9 @@ class SehuatangSign(_PluginBase):
             "login_award": login_award,
             "login_time": login_time,
             "login_summary": login_summary,
+            "reply_summary": reply_summary,
+            "reply_confirmed": reply_confirmed,
+            "reply_tid": reply_tid or None,
             "today_net": today_net,
             "balance": money_after,
             "total": total_points,
@@ -752,7 +797,7 @@ class SehuatangSign(_PluginBase):
             "reward_total": reward_total,
             "date": today,
             "time": now_time,
-            "msg": msg,
+            "msg": f"{msg} · {reply_summary}" if reply_summary else msg,
         }
 
         self._save_account_cache(key, {
@@ -764,6 +809,8 @@ class SehuatangSign(_PluginBase):
             "days": days,
             "reward_total": reward_total,
             "last_signin_date": today if confirmed else None,
+            "last_reply_date": today if reply_confirmed else None,
+            "last_reply_tid": reply_tid or None,
         })
         self._append_record(res)
         logger.info(f"98堂账号 [{label}]：{msg}；{log_extra}")
@@ -832,6 +879,9 @@ class SehuatangSign(_PluginBase):
             lines = [head, line2]
             if login_summary:
                 lines.append(f"  · 登录：{login_summary}")
+            reply_summary = str(r.get("reply_summary") or "").strip()
+            if reply_summary:
+                lines.append(f"  · 回帖：{reply_summary}")
             lines.append(line3)
             blocks.append("\n".join(lines))
         sep = "────────────────"

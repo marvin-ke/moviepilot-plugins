@@ -74,7 +74,7 @@ def can_submit(snapshot,checkpoint,day,uid,*,now=None,permit=None):
         return now-prior>=timedelta(hours=1)
     except (KeyError,TypeError,ValueError):return False
 
-def allowed_request(url,method,*,read_only=False,authorised=False,counts=None):
+def allowed_request(url,method,*,read_only=False,authorised=False,counts=None,reply_authorized=False,reply_fid=None,reply_tid=None):
     u=urlsplit(url);q=parse_qs(u.query)
     if u.scheme!='https' or u.hostname not in ('sehuatang.org','www.sehuatang.org'):return False
     protected=q.get('mod')==['captcha'] or (u.path=='/plugin.php' and q.get('ac')==['sign_v2'])
@@ -84,7 +84,17 @@ def allowed_request(url,method,*,read_only=False,authorised=False,counts=None):
         key='captcha_requests' if method=='GET' else 'captcha_submissions'
         if counts.get(key,0)>=1:return False
     if q.get('ac')==['sign_v2'] and counts.get('sign_requests',0)>=1:return False
-    if q.get('mod')==['post'] or q.get('action') in (['reply'],['newthread'],['logout']):return False
+    is_reply_post=(u.path=='/forum.php' and q.get('mod')==['post'] and q.get('action')==['reply'])
+    if q.get('action') in (['newthread'],['logout']):return False
+    if q.get('mod')==['post'] and not is_reply_post:return False
+    if is_reply_post:
+        if method=='GET':
+            return bool(reply_authorized and not read_only)
+        if not (reply_authorized and not read_only):return False
+        if counts.get('reply_submissions',0)>=1:return False
+        if reply_fid and q.get('fid') and q.get('fid')!=[str(reply_fid)]:return False
+        if reply_tid and q.get('tid') and q.get('tid')!=[str(reply_tid)]:return False
+        return True
     if method not in ('GET','HEAD'):
         return bool(u.path=='/misc.php' and q.get('mod')==['captcha'] and q.get('action')==['check'] and authorised and not read_only)
     return True
@@ -100,13 +110,13 @@ def recognition_failure_reason(decision,server_failure,actions):
     return '签到后未核验到金钱增加，且未能确认今日已签到'
 
 
-def run_worker(candidate,uid,proxy,should_stop=None,timeout=180,read_only=False,retry_permit=None):
+def run_worker(candidate,uid,proxy,should_stop=None,timeout=180,read_only=False,retry_permit=None,reply_config=None):
     args=[sys.executable,str(Path(__file__).with_name('checkin_worker.py'))]
     debug=Path('/config/sehuatangsign/checkin-worker-last.log')
     debug.parent.mkdir(mode=0o700,exist_ok=True)
     debug_handle=open(debug,'w');os.chmod(debug,0o600)
     process=subprocess.Popen(args,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=debug_handle,text=True,start_new_session=True)
-    pending=json.dumps({'candidate':candidate,'uid':str(uid),'proxy':proxy,'timeout':timeout,'read_only':bool(read_only),'retry_permit':retry_permit})
+    pending=json.dumps({'candidate':candidate,'uid':str(uid),'proxy':proxy,'timeout':timeout,'read_only':bool(read_only),'retry_permit':retry_permit,'reply_config':reply_config or {}})
     end=time.monotonic()+timeout
     try:
         while True:
@@ -118,7 +128,7 @@ def run_worker(candidate,uid,proxy,should_stop=None,timeout=180,read_only=False,
             except subprocess.TimeoutExpired:pending=None
         if process.returncode or len(output)>65536:raise RuntimeError('worker failed')
         result=json.loads(output)
-        allowed={'day','uid','checkin_checked_at','checkin_confirmed','checkin_reward_confirmed','checkin_reward_amount','checkin_money_before','checkin_money_after','checkin_money_change','checkin_days','checkin_reward_total','checkin_source','checkin_status','checkin_evidence','checkin_captcha_types','checkin_error_type','checkin_error_stage','checkin_proofs','checkin_read_only','checkin_captcha_requests','checkin_captcha_submissions','checkin_sign_requests','checkin_proof_status','checkin_provenance','checkin_failure_reason','checkin_stop_for_day','checkin_recognition'}
+        allowed={'day','uid','checkin_checked_at','checkin_confirmed','checkin_reward_confirmed','checkin_reward_amount','checkin_money_before','checkin_money_after','checkin_money_change','checkin_days','checkin_reward_total','checkin_source','checkin_status','checkin_evidence','checkin_captcha_types','checkin_error_type','checkin_error_stage','checkin_proofs','checkin_read_only','checkin_captcha_requests','checkin_captcha_submissions','checkin_sign_requests','checkin_proof_status','checkin_provenance','checkin_failure_reason','checkin_stop_for_day','checkin_recognition','reply_enabled','reply_status','reply_confirmed','reply_fid','reply_tid','reply_thread_title','reply_message','reply_reward_amount','reply_error','reply_evidence'}
         return {k:v for k,v in result.items() if k in allowed}
     finally:
         try:os.killpg(process.pid,signal.SIGKILL)

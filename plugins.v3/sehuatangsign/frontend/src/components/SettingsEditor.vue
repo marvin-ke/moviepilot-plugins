@@ -70,6 +70,11 @@ function submit(event: Event): void {
     localError.value = '定时表达式应包含 5 段 Cron 字段。';
     return;
   }
+  const replyFid = String(draft.value.auto_reply_fid ?? '141').trim() || '141';
+  if (draft.value.auto_reply_enabled && !/^\d+$/.test(replyFid)) {
+    localError.value = '目标版块 FID 必须是纯数字（默认 141）。';
+    return;
+  }
   localError.value = '';
   emit('save', {
     ...cloneConfig(props.initialConfig),
@@ -78,6 +83,7 @@ function submit(event: Event): void {
     retry,
     retry_interval: interval,
     cron: cron || '0 12 * * *',
+    auto_reply_fid: /^\d+$/.test(replyFid) ? replyFid : '141',
   });
 }
 
@@ -337,6 +343,48 @@ function reset(): void {
               </button>
             </div>
             <small>与账号 1 独立执行，并合并至同一条汇总通知。</small>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel settings-card forum-sht">
+        <div class="section-heading">
+          <div>
+            <span class="section-kicker">03 · AUTO REPLY</span>
+            <h2>每日自动回帖</h2>
+            <p>签到完成后自动在指定版块最新帖子中随机挑选 1 贴发送随机回复，每日每账号最多 1 次。</p>
+          </div>
+          <span class="badge badge-forum">每日 1 次</span>
+        </div>
+        <div class="config-grid">
+          <label class="setting-row"
+            ><span
+              ><strong>启用每日自动回帖</strong
+              ><small>仅在目标版块按最新发帖抓取普通帖并限制当日最多回复 1 次。</small></span
+            ><input
+              v-model="draft.auto_reply_enabled"
+              name="auto_reply_enabled"
+              type="checkbox"
+              role="switch" /><i class="switch"
+          /></label>
+          <div class="form-field config-field">
+            <label for="sht-reply-fid">目标版块 FID</label
+            ><input
+              id="sht-reply-fid"
+              v-model="draft.auto_reply_fid"
+              name="auto_reply_fid"
+              type="text"
+              placeholder="141"
+            /><small>对应 URL 中的 <code>fid=141</code>，自动跳过置顶帖、关闭帖及近期已回帖。</small>
+          </div>
+          <div class="form-field config-field config-wide">
+            <label for="sht-reply-msgs">随机回复文案（每行一条，可选）</label
+            ><textarea
+              id="sht-reply-msgs"
+              v-model="draft.auto_reply_messages"
+              name="auto_reply_messages"
+              placeholder="感谢分享，内容很赞，先收藏慢慢看。&#10;辛苦整理分享了，支持一下。&#10;留空将自动使用内置 16 条自然回复词库"
+            /><small>每行一条随机选取，自动避开近期刚发过的句子；留空则使用内置默认词库。</small>
           </div>
         </div>
       </section>

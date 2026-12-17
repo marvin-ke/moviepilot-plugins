@@ -1,10 +1,39 @@
 """Site-specific identity and reward evidence; no independent MP plugin."""
+import random
 import re
 from datetime import datetime
 from urllib.parse import urlsplit, parse_qs
 from lxml import html
 
 ORIGIN = 'https://sehuatang.org/'
+DEFAULT_REPLY_POOL = (
+    '感谢分享，内容很赞，先收藏慢慢看。',
+    '辛苦整理分享了，支持一下。',
+    '路过顶一贴，画质和观感都挺不错的。',
+    '好帖帮顶，感谢大佬分享资源。',
+    '先马克一下，晚点回来细看，谢谢分享。',
+    '感觉很不错，谢谢楼主热心分享。',
+    '支持一下好内容，期待后续更多更新。',
+    '看起来挺给力的，感谢分享出来。',
+    '每日逛帖打卡，顺便感谢楼主分享。',
+    '内容很有看点，辛苦楼主搬运整理。',
+    '顶起来，感谢分享这么实用的帖子。',
+    '不错不错，路过支持一下楼主。',
+    '很合胃口，感谢分享，祝好！',
+    '逛版块正好看到，感谢楼主分享好资源。',
+    '支持好帖，先收藏备用。',
+    '多谢分享，辛苦了！',
+)
+
+
+def pick_reply_message(custom_text='', recent_messages=None):
+    pool = [ln.strip() for ln in str(custom_text or '').splitlines() if ln.strip()]
+    if not pool:
+        pool = list(DEFAULT_REPLY_POOL)
+    recent = {str(x).strip() for x in (recent_messages or ()) if str(x).strip()}
+    fresh = [msg for msg in pool if msg not in recent]
+    candidates = fresh or pool
+    return random.choice(candidates)
 PATHS = ('forum.php', 'home.php?mod=spacecp&ac=credit&op=base',
          'home.php?mod=spacecp&ac=credit&op=rule',
          'home.php?mod=spacecp&ac=credit&op=log&suboperation=creditrulelog')

@@ -4,7 +4,10 @@ import json
 import logging
 import os
 from pathlib import Path
+import random
+import re
 import sys
+import tempfile
 import time
 from datetime import datetime
 from urllib.parse import urlsplit,parse_qs
@@ -21,24 +24,45 @@ def request_window(start_day, deadline, now, monotonic):
 def quota_exhausted(text):
     return any(word in str(text) for word in ('次数已用完','次数超限','验证码获取次数超限','今日验证码已达上限'))
 
-def route_request(route,checkin,*,read_only,captcha_authorized,actions,server_failure,start_day,deadline,current,monotonic):
+def route_request(route,checkin,*,read_only,captcha_authorized,actions,server_failure,start_day,deadline,current,monotonic,reply_ctx=None):
     req=route.request;u=urlsplit(req.url);q=parse_qs(u.query)
     if u.scheme in ('data','blob'):return route.continue_()
-    protected=q.get('mod')==['captcha'] or q.get('ac')==['sign_v2']
+    is_reply_post=(u.path=='/forum.php' and q.get('mod')==['post'] and q.get('action')==['reply'])
+    protected=q.get('mod')==['captcha'] or q.get('ac')==['sign_v2'] or is_reply_post
     if protected:
         reason=request_window(start_day,deadline,current,monotonic)
         if reason:
             server_failure.update(reason=reason);return route.abort()
-    allowed=checkin.allowed_request(req.url,req.method,read_only=read_only,authorised=captcha_authorized,counts=actions)
+    r_auth=bool(reply_ctx and reply_ctx.get('authorized'))
+    r_fid=reply_ctx.get('fid') if reply_ctx else None
+    r_tid=reply_ctx.get('tid') if reply_ctx else None
+    allowed=checkin.allowed_request(
+        req.url,req.method,
+        read_only=read_only,authorised=captcha_authorized,counts=actions,
+        reply_authorized=r_auth,reply_fid=r_fid,reply_tid=r_tid,
+    )
     if allowed:
         if q.get('mod')==['captcha']:
             actions['captcha_requests' if req.method=='GET' else 'captcha_submissions']+=1
         if q.get('ac')==['sign_v2']:actions['sign_requests']+=1
+        if is_reply_post and req.method not in ('GET','HEAD'):
+            actions['reply_submissions']=actions.get('reply_submissions',0)+1
         return route.continue_()
     return route.abort()
 
+def _atomic_write_json(path,data):
+    path.parent.mkdir(mode=0o700,exist_ok=True)
+    with tempfile.NamedTemporaryFile(mode='w',encoding='utf-8',dir=path.parent,prefix='.tmp-',delete=False) as handle:
+        os.chmod(handle.name,0o600)
+        json.dump(data,handle,ensure_ascii=False)
+        handle.flush()
+        os.fsync(handle.fileno())
+        tmp_name=handle.name
+    os.replace(tmp_name,path)
+
 def execute(payload):
     sys.path.insert(0,str(DEPS))
+    sys.path.insert(0,str(Path(__file__).resolve().parent))
     import checkin
     import sehuatang
     from captcha_solver import CaptchaSolver
@@ -47,10 +71,14 @@ def execute(payload):
     if not uid.isdigit() or not proxy:raise ValueError('required account/proxy missing')
     origin=sehuatang.origin_for_cookies(candidate['cookies'])
     read_only=bool(payload.get('read_only'));captcha_authorized=False;permit=payload.get('retry_permit') or {}
+    reply_cfg=payload.get('reply_config') or {}
+    reply_enabled=bool(reply_cfg.get('enabled'))
+    reply_fid=str(reply_cfg.get('fid') or '141').strip() or '141'
+    if not reply_fid.isdigit():reply_fid='141'
     checkpoint_path=Path(f'/config/sehuatangsign/checkin-checkpoint-{uid}.json')
     checkpoint=json.loads(checkpoint_path.read_text()) if checkpoint_path.exists() else {}
     if not isinstance(checkpoint,dict):raise ValueError('invalid checkpoint')
-    start_day=datetime.now(TZ).date().isoformat();deadline=time.monotonic()+min(170,int(payload.get('timeout',180))-8)
+    start_day=datetime.now(TZ).date().isoformat();deadline=time.monotonic()+min(230,int(payload.get('timeout',180))-8)
     stages=[];browser=None;context=None;before=None;money_before=None;stage='launch'
     def now():return datetime.now(TZ)
     def check_deadline():
@@ -72,9 +100,10 @@ def execute(payload):
         parsed=sehuatang.parse_page(page.content().encode())
         if not parsed['logged_in'] or parsed['uid']!=uid:raise ValueError('balance account not verified')
         return parsed['money']
-    actions={'captcha_requests':0,'captcha_submissions':0,'sign_requests':0};server_failure={}
+    actions={'captcha_requests':0,'captcha_submissions':0,'sign_requests':0,'reply_submissions':0};server_failure={}
+    reply_ctx={'authorized':False,'fid':reply_fid,'tid':None,'response_status':None,'response_text':''}
     def route(route):
-        return route_request(route,checkin,read_only=read_only,captcha_authorized=captcha_authorized,actions=actions,server_failure=server_failure,start_day=start_day,deadline=deadline,current=now(),monotonic=time.monotonic())
+        return route_request(route,checkin,read_only=read_only,captcha_authorized=captcha_authorized,actions=actions,server_failure=server_failure,start_day=start_day,deadline=deadline,current=now(),monotonic=time.monotonic(),reply_ctx=reply_ctx)
     try:
         if not read_only:
             stage='recognition_setup';solver=CaptchaSolver();solver.prepare_click_recognizer()
@@ -85,6 +114,13 @@ def execute(payload):
         def response_observed(response):
             u=urlsplit(response.url);q=parse_qs(u.query)
             if u.hostname not in ('sehuatang.org','www.sehuatang.org'):return
+            if u.path=='/forum.php' and q.get('mod')==['post'] and q.get('action')==['reply']:
+                reply_ctx['response_status']=response.status
+                try:
+                    reply_ctx['response_text']=response.text()[:2500]
+                except Exception:
+                    pass
+                return
             if not (q.get('mod')==['captcha'] or q.get('ac')==['sign_v2']):return
             if response.status!=200:
                 server_failure['reason']='验证码或签到接口 HTTP '+str(response.status)
@@ -232,6 +268,206 @@ def execute(payload):
                 target=proof/(stem+'-balance.png');page.screenshot(path=str(target));target.chmod(0o600);paths.append(str(target))
             except Exception:result['checkin_proof_status']='unavailable'
             result['checkin_proofs']=paths
+
+        if reply_enabled and not read_only and not server_failure.get('stop'):
+            reply_info={'reply_enabled':True,'reply_status':'skipped','reply_confirmed':False,'reply_fid':reply_fid}
+            reply_ckpt_path=Path(f'/config/sehuatangsign/reply-checkpoint-{uid}.json')
+            reply_hist_path=Path(f'/config/sehuatangsign/reply-history-{uid}.json')
+            try:
+                reply_ckpt=json.loads(reply_ckpt_path.read_text()) if reply_ckpt_path.exists() else {}
+                if not isinstance(reply_ckpt,dict):reply_ckpt={}
+            except Exception:
+                reply_ckpt={}
+            try:
+                reply_hist=json.loads(reply_hist_path.read_text()) if reply_hist_path.exists() else {}
+                if not isinstance(reply_hist,dict):reply_hist={}
+            except Exception:
+                reply_hist={}
+            recent_tids=[str(x) for x in (reply_hist.get('tids') or []) if str(x).isdigit()]
+            recent_msgs=[str(x) for x in (reply_hist.get('messages') or []) if str(x).strip()]
+
+            if reply_ckpt.get('day')==start_day and reply_ckpt.get('uid')==uid and (reply_ckpt.get('confirmed') or reply_ckpt.get('submission_started')):
+                reply_info.update({
+                    'reply_status':'already_replied',
+                    'reply_confirmed':bool(reply_ckpt.get('confirmed',True)),
+                    'reply_tid':reply_ckpt.get('tid'),
+                    'reply_thread_title':reply_ckpt.get('thread_title'),
+                    'reply_message':reply_ckpt.get('message'),
+                    'reply_evidence':'今日已回帖（本地记录核验），跳过重复发帖',
+                })
+            else:
+                try:
+                    check_deadline()
+                    money_before_reply=money_after if isinstance(money_after,int) else money_before
+                    visit(page,f'forum.php?mod=forumdisplay&fid={reply_fid}&filter=author&orderby=dateline')
+                    threads=page.evaluate('''() => {
+                        const out = [];
+                        const rows = document.querySelectorAll('tbody[id^="normalthread_"]');
+                        for (const tb of rows) {
+                            const tid = (tb.id || '').replace('normalthread_', '').trim();
+                            if (!/^\\d+$/.test(tid)) continue;
+                            const html = tb.innerHTML || '';
+                            if (html.includes('folder_lock') || /已关闭|关闭的主题/.test(html)) continue;
+                            const a = tb.querySelector('th a.s.xst') || tb.querySelector('th a[href*="viewthread"]') || tb.querySelector('th a[href*="thread-"]');
+                            if (!a) continue;
+                            const title = (a.textContent || '').replace(/\\s+/g, ' ').trim();
+                            if (!title) continue;
+                            out.push({tid, title: title.slice(0, 80)});
+                            if (out.length >= 15) break;
+                        }
+                        return out;
+                    }''')
+                    if not isinstance(threads,list) or not threads:
+                        reply_info.update({'reply_status':'failed','reply_error':f'版块 fid={reply_fid} 未找到可回复的最新帖子'})
+                    else:
+                        recent_set=set(recent_tids)
+                        fresh_threads=[t for t in threads if str(t.get('tid')) not in recent_set]
+                        pool=fresh_threads[:3] if fresh_threads else threads[:3]
+                        random.shuffle(pool)
+                        pool=pool+[t for t in threads if t not in pool][:4]
+                        chosen_msg=sehuatang.pick_reply_message(reply_cfg.get('messages_text',''),recent_msgs)
+                        attempted_submit=False
+                        explicit_reject=False
+                        last_reply_err=''
+                        for cand in pool:
+                            check_deadline()
+                            cand_tid=str(cand.get('tid') or '').strip()
+                            cand_title=str(cand.get('title') or '').strip()
+                            if not cand_tid.isdigit():continue
+                            reply_ctx['tid']=cand_tid
+                            visit(page,f'forum.php?mod=viewthread&tid={cand_tid}')
+                            form_ok=page.evaluate('''() => {
+                                const f = document.querySelector('#fastpostform');
+                                const msg = document.querySelector('#fastpostmessage');
+                                const btn = document.querySelector('#fastpostsubmit');
+                                return Boolean(f && msg && btn && !msg.disabled && !btn.disabled);
+                            }''')
+                            if not form_ok:
+                                last_reply_err=f'帖子 #{cand_tid} 暂无快速回复框或需要回复权限'
+                                continue
+                            msg_box=page.locator('#fastpostmessage').first
+                            msg_box.click(timeout=5000)
+                            page.wait_for_timeout(600)
+                            msg_box.fill(chosen_msg)
+                            page.wait_for_timeout(800)
+
+                            cap_state=page.evaluate('''() => {
+                                const f = document.querySelector('#fastpostform');
+                                if (!f) return {seccode: false};
+                                const inputs = f.querySelectorAll('input[name="seccodeverify"], input[name="secanswer"]');
+                                for (const inp of inputs) {
+                                    const st = window.getComputedStyle(inp);
+                                    if (st.display !== 'none' && st.visibility !== 'hidden' && inp.offsetParent !== null) {
+                                        return {seccode: true, name: inp.name};
+                                    }
+                                }
+                                return {seccode: false};
+                            }''')
+                            if isinstance(cap_state,dict) and cap_state.get('seccode'):
+                                reply_info.update({'reply_status':'captcha_required','reply_tid':cand_tid,'reply_thread_title':cand_title,'reply_error':'该版块回帖触发了图形验证码或验证问答，暂未自动提交'})
+                                break
+
+                            try:
+                                if page.locator('#captcha-wrap').is_visible():
+                                    r_kind=solver.detect_captcha_type(page)
+                                    if r_kind!='none':
+                                        methods={'slider':solver.solve_slider_captcha,'drag_tile':solver.solve_slider_captcha,'click':solver.solve_click_captcha,'icon_click':solver.solve_icon_click_captcha,'rotate':solver.solve_rotate_captcha}
+                                        if r_kind in methods:
+                                            captcha_authorized=True
+                                            try:
+                                                methods[r_kind](page);page.wait_for_timeout(1200)
+                                            finally:
+                                                captcha_authorized=False
+                            except Exception:
+                                captcha_authorized=False
+
+                            _atomic_write_json(reply_ckpt_path,{
+                                'day':start_day,'uid':uid,'tid':cand_tid,'thread_title':cand_title,
+                                'message':chosen_msg,'submission_started':True,'confirmed':False,
+                                'created_at':now().strftime('%Y-%m-%d %H:%M:%S'),
+                            })
+                            reply_ctx['response_status']=None
+                            reply_ctx['response_text']=''
+                            reply_ctx['authorized']=True
+                            attempted_submit=True
+                            try:
+                                page.locator('#fastpostsubmit').first.click(timeout=5000)
+                                for _ in range(15):
+                                    page.wait_for_timeout(300)
+                                    if reply_ctx.get('response_status') is not None:
+                                        page.wait_for_timeout(800)
+                                        break
+                            finally:
+                                reply_ctx['authorized']=False
+
+                            resp_txt=str(reply_ctx.get('response_text') or '')
+                            dom_info=page.evaluate('''(snippet) => {
+                                const ret = document.querySelector('#fastpostreturn');
+                                const msgEl = document.querySelector('#messagetext');
+                                const postList = document.querySelector('#postlist');
+                                return {
+                                    retText: ret ? (ret.textContent || '').trim() : '',
+                                    msgText: msgEl ? (msgEl.textContent || '').trim() : '',
+                                    hasSnippet: Boolean(postList && snippet && (postList.textContent || '').includes(snippet)),
+                                };
+                            }''',chosen_msg[:12])
+                            ret_txt=str((dom_info or {}).get('retText') or '')
+                            msg_txt=str((dom_info or {}).get('msgText') or '')
+                            combined_txt=' '.join([resp_txt,ret_txt,msg_txt])
+                            has_err=('errorhandle_fastpost' in resp_txt) or any(w in combined_txt for w in ('抱歉','您两次发表间隔','验证码','验证问答','没有权限','无权','主题已关闭','禁止','字数'))
+                            has_ok=('succeedhandle_fastpost' in resp_txt) or any(w in combined_txt for w in ('回复发布成功','非常感谢')) or (bool((dom_info or {}).get('hasSnippet')) and actions.get('reply_submissions',0)>=1 and not has_err)
+
+                            if has_err:
+                                m_err=re.search(r"errorhandle_fastpost\([^,]+,\s*'([^']+)'",resp_txt)
+                                last_reply_err=(m_err.group(1) if m_err else (ret_txt or msg_txt or '回帖被站点拒绝'))[:120]
+                                explicit_reject=True
+                                reply_info.update({'reply_status':'failed','reply_tid':cand_tid,'reply_thread_title':cand_title,'reply_error':last_reply_err})
+                            elif has_ok:
+                                reply_reward=None
+                                try:
+                                    money_after_reply=balance(page)
+                                    if isinstance(money_before_reply,int) and isinstance(money_after_reply,int):
+                                        d=money_after_reply-money_before_reply
+                                        if d>0:
+                                            reply_reward=d
+                                            result['checkin_money_after']=money_after_reply
+                                            if isinstance(result.get('checkin_money_before'),int):
+                                                result['checkin_money_change']=money_after_reply-result['checkin_money_before']
+                                except Exception:
+                                    pass
+                                _atomic_write_json(reply_ckpt_path,{
+                                    'day':start_day,'uid':uid,'tid':cand_tid,'thread_title':cand_title,
+                                    'message':chosen_msg,'submission_started':True,'confirmed':True,
+                                    'reward_amount':reply_reward,'created_at':now().strftime('%Y-%m-%d %H:%M:%S'),
+                                })
+                                recent_tids=[x for x in recent_tids if x!=cand_tid]+[cand_tid]
+                                recent_msgs=[x for x in recent_msgs if x!=chosen_msg]+[chosen_msg]
+                                _atomic_write_json(reply_hist_path,{'tids':recent_tids[-200:],'messages':recent_msgs[-20:]})
+                                reply_info.update({
+                                    'reply_status':'confirmed','reply_confirmed':True,
+                                    'reply_tid':cand_tid,'reply_thread_title':cand_title,
+                                    'reply_message':chosen_msg,'reply_reward_amount':reply_reward,
+                                    'reply_evidence':f'已在版块 fid={reply_fid} 帖子 #{cand_tid} 提交随机回复并核验成功',
+                                })
+                            else:
+                                reply_info.update({'reply_status':'failed','reply_tid':cand_tid,'reply_thread_title':cand_title,'reply_error':f'未获取到回帖成功回执 (HTTP {reply_ctx.get("response_status")})'})
+                            break
+
+                        if not attempted_submit and reply_info.get('reply_status')=='skipped':
+                            reply_info.update({'reply_status':'failed','reply_error':last_reply_err or f'版块 fid={reply_fid} 候选帖均不可回复'})
+                        if (actions.get('reply_submissions',0)==0 or explicit_reject) and not reply_info.get('reply_confirmed'):
+                            try:
+                                reply_ckpt_path.unlink(missing_ok=True)
+                            except Exception:
+                                pass
+                except Exception as r_exc:
+                    reply_info.update({'reply_status':'failed','reply_error':f'{type(r_exc).__name__}: {str(r_exc)[:100]}'})
+                    if actions.get('reply_submissions',0)==0:
+                        try:
+                            reply_ckpt_path.unlink(missing_ok=True)
+                        except Exception:
+                            pass
+            result.update(reply_info)
         return result
     except Exception as exc:
         if not read_only and (

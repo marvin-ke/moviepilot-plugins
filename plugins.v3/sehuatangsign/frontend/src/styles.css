@@ -76,7 +76,8 @@
 }
 .shtsign-root button,
 .shtsign-root input,
-.shtsign-root select {
+.shtsign-root select,
+.shtsign-root textarea {
   font: inherit;
 }
 .shtsign-root button {
@@ -112,7 +113,7 @@
   stroke-linejoin: round;
   flex-shrink: 0;
 }
-.shtsign-root :is(button, input, select, a):focus-visible {
+.shtsign-root :is(button, input, select, textarea, a):focus-visible {
   outline: 3px solid var(--primary);
   outline-offset: 3px;
 }
@@ -642,7 +643,7 @@
   color: var(--muted);
   line-height: 1.7;
 }
-.shtsign-root .config-field :is(input, select) {
+.shtsign-root .config-field :is(input, select, textarea) {
   background: var(--surface-raised);
   color: var(--text);
   border: 1px solid var(--line);
@@ -651,6 +652,11 @@
   padding: 9px 12px;
   min-width: 0;
   width: 100%;
+}
+.shtsign-root .config-field textarea {
+  min-height: 108px;
+  resize: vertical;
+  line-height: 1.6;
 }
 .shtsign-root .setting-row {
   display: flex;

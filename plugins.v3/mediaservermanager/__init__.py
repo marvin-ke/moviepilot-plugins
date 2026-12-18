@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import re
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
+from apscheduler.triggers.combining import OrTrigger
+from apscheduler.triggers.cron import CronTrigger
 from apscheduler.triggers.interval import IntervalTrigger
 from app.schemas.types import MessageType
 from app.sdk.logging import logger
@@ -20,7 +23,7 @@ class MediaServerManager(MediaServerMetaCore, _PluginBase):
     plugin_name = "元数据刷新"
     plugin_desc = "定时或立即执行 Emby / Jellyfin / Plex 媒体库元数据刷新，支持按最新入库天数仅补全缺失，不扫全库。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/MediaServerManager.png"
-    plugin_version = "3.0.12"
+    plugin_version = "3.0.13"
     NOTIFY_BANNER_IMAGE = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/MediaServerManagerBanner.jpg?v=3.0.11"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
@@ -32,20 +35,52 @@ class MediaServerManager(MediaServerMetaCore, _PluginBase):
         _PluginBase.__init__(self)
         self._initialize_core()
 
+    def _build_meta_refresh_trigger(self) -> Optional[Any]:
+        """构建定时元数据刷新触发器：优先解析指定时间（HH:MM 列表）或 5 位 Cron，留空则回退间隔小时。"""
+        raw_cron = str(getattr(self, "_meta_refresh_cron", "") or "").strip()
+        if raw_cron:
+            normalized = raw_cron.replace("：", ":").replace("，", ",")
+            parts = [p.strip() for p in normalized.split(",") if p.strip()]
+            if parts and all(re.fullmatch(r"\d{1,2}:\d{2}", p) for p in parts):
+                times: List[Tuple[int, int]] = []
+                valid = True
+                for p in parts:
+                    h_s, m_s = p.split(":", 1)
+                    h, m = int(h_s), int(m_s)
+                    if not (0 <= h <= 23 and 0 <= m <= 59):
+                        valid = False
+                        break
+                    if (h, m) not in times:
+                        times.append((h, m))
+                if valid and times:
+                    if len(times) == 1:
+                        return CronTrigger(hour=times[0][0], minute=times[0][1])
+                    if len({m for _, m in times}) == 1:
+                        return CronTrigger(hour=",".join(str(h) for h, _ in times), minute=times[0][1])
+                    return OrTrigger([CronTrigger(hour=h, minute=m) for h, m in times])
+            else:
+                try:
+                    return CronTrigger.from_crontab(raw_cron)
+                except Exception as err:
+                    logger.warning(f"【元数据刷新】定时执行时间/Cron 格式无效（{raw_cron}）：{err}，尝试回退到间隔小时")
+
+        interval_hours = int(getattr(self, "_meta_refresh_interval", 0) or 0)
+        if interval_hours > 0:
+            return IntervalTrigger(hours=max(1, interval_hours))
+        return None
+
     def get_service(self) -> List[Dict[str, Any]]:
         services: List[Dict[str, Any]] = []
-        if (
-            self._enabled
-            and getattr(self, "_meta_refresh_enabled", False)
-            and int(getattr(self, "_meta_refresh_interval", 0) or 0) > 0
-        ):
-            services.append({
-                "id": "MediaServerManagerMetaRefresh",
-                "name": "媒体库元数据定时刷新",
-                "trigger": IntervalTrigger(hours=max(1, int(self._meta_refresh_interval))),
-                "func": self.run_meta_refresh,
-                "kwargs": {},
-            })
+        if self._enabled and getattr(self, "_meta_refresh_enabled", False):
+            trigger = self._build_meta_refresh_trigger()
+            if trigger is not None:
+                services.append({
+                    "id": "MediaServerManagerMetaRefresh",
+                    "name": "媒体库元数据定时刷新",
+                    "trigger": trigger,
+                    "func": self.run_meta_refresh,
+                    "kwargs": {},
+                })
         return services
 
     @staticmethod

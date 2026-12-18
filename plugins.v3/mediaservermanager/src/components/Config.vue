@@ -76,7 +76,7 @@ function saveConfig() {
           <div class="setting-row">
             <div>
               <strong>启用定时元数据刷新</strong>
-              <span>按下方间隔自动触发元数据补缺/刷新</span>
+              <span>按下方指定时间或间隔自动触发元数据补缺/刷新</span>
             </div>
             <VSwitch v-model="draft.meta_refresh_enabled" color="primary" hide-details />
           </div>
@@ -140,10 +140,20 @@ function saveConfig() {
             type="number"
             min="0"
             variant="outlined"
-            hint="填 0 表示不开启定时，仅在需要时手动触发"
+            hint="填 0 表示不按间隔定时（可改用下方指定时间/Cron）"
             persistent-hint
           />
         </div>
+
+        <VTextField
+          v-model="draft.meta_refresh_cron"
+          label="定时执行时间 / Cron（可选）"
+          placeholder="例如：03:00 或 03:00,15:00 或 0 3 * * *"
+          variant="outlined"
+          clearable
+          hint="支持填写具体时间（如 03:00、03:00,15:00）或 5 位 Cron（如 0 3 * * *）；填写后优先按指定时间执行，留空则按上方间隔小时执行"
+          persistent-hint
+        />
 
         <div class="settings-grid">
           <VSelect

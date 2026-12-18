@@ -45,6 +45,7 @@ class MediaServerMetaCore:
         self._meta_refresh_days = 3
         self._meta_refresh_mode = "missing"
         self._meta_refresh_interval = 24
+        self._meta_refresh_cron = ""
         self._meta_refresh_libraries: Any = ""
         self._meta_refresh_notify = True
         self._tg_bot_token = ""
@@ -68,6 +69,7 @@ class MediaServerMetaCore:
             self._meta_refresh_days = max(1, int(config.get("meta_refresh_days") or 3))
             self._meta_refresh_mode = str(config.get("meta_refresh_mode") or "missing")
             self._meta_refresh_interval = max(0, int(config.get("meta_refresh_interval") or 0))
+            self._meta_refresh_cron = str(config.get("meta_refresh_cron") or "").strip()
             self._meta_refresh_libraries = config.get("meta_refresh_libraries") or ""
             self._meta_refresh_notify = bool(config.get("meta_refresh_notify", True))
             self._tg_bot_token = str(config.get("tg_bot_token") or "").strip()
@@ -107,6 +109,7 @@ class MediaServerMetaCore:
             "meta_refresh_days": 3,
             "meta_refresh_mode": "missing",
             "meta_refresh_interval": 24,
+            "meta_refresh_cron": "",
             "meta_refresh_libraries": "",
             "meta_refresh_notify": True,
             "meta_refresh_run_once": False,

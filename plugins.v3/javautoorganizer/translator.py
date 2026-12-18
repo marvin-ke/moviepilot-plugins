@@ -25,18 +25,18 @@ SAKURA_BUILTIN_GLOSSARY: List[Tuple[str, str, str]] = [
     ("口が裂けても", "打死也", "惯用语"),
     ("固定バイブ", "固定震动棒", ""),
     ("デカチン", "大肉棒", ""),
-    ("巨根", "巨根大肉棒", ""),
+    ("巨根", "巨根", ""),
     ("膣イキ", "阴道高潮", ""),
     ("中イキ", "阴道内高潮", ""),
     ("クリイキ", "阴蒂高潮", ""),
-    ("足ガク", "双腿发软发抖", ""),
+    ("足ガク", "腿软发抖", ""),
     ("腰砕け", "腿软无力", ""),
     ("エビ反り", "弓背挺腰", ""),
-    ("痙攣", "痉挛抽搐", ""),
+    ("痙攣", "痉挛", ""),
     ("生中出し", "无套中出", ""),
     ("中出し", "中出", ""),
-    ("アクメ", "绝顶高潮", ""),
-    ("絶頂", "绝顶高潮", ""),
+    ("アクメ", "高潮", ""),
+    ("絶頂", "绝顶", ""),
     ("イキ狂う", "高潮到发狂", ""),
     ("イキまくり", "连续高潮", ""),
     ("理性崩壊", "理智崩溃", ""),
@@ -52,9 +52,8 @@ SAKURA_BUILTIN_GLOSSARY: List[Tuple[str, str, str]] = [
     ("顔射", "颜射", ""),
     ("口内射精", "口爆", ""),
     ("ごっくん", "吞精", ""),
-    ("ぶっかけ", "颜射喷精", ""),
+    ("ぶっかけ", "颜射", ""),
     ("ハメ撮り", "自拍性爱", ""),
-    ("寝取られ", "绿帽NTR", ""),
     ("NTR", "NTR", ""),
     ("美熟女", "美熟女", ""),
     ("熟女", "熟女", ""),
@@ -62,8 +61,8 @@ SAKURA_BUILTIN_GLOSSARY: List[Tuple[str, str, str]] = [
     ("巨乳", "巨乳", ""),
     ("爆乳", "爆乳", ""),
     ("美乳", "美乳", ""),
-    ("スレンダー", "苗条纤细", ""),
-    ("パイパン", "白虎无毛", ""),
+    ("スレンダー", "苗条", ""),
+    ("パイパン", "白虎", ""),
     ("女子校生", "女高中生", ""),
     ("お姉さん", "大姐姐", ""),
     ("筆おろし", "破处", ""),
@@ -75,12 +74,15 @@ SAKURA_BUILTIN_GLOSSARY: List[Tuple[str, str, str]] = [
     ("調教", "调教", ""),
     ("輪姦", "轮奸", ""),
     ("乱交", "群交", ""),
-    ("アナル", "后庭肛交", ""),
+    ("アナルセックス", "肛交", ""),
+    ("アナルファック", "肛交", ""),
+    ("アナルFUCK", "肛交", ""),
+    ("アナル", "肛门", ""),
     ("騎乗位", "骑乘位", ""),
     ("立ちバック", "站立后入", ""),
     ("バック", "后入", ""),
     ("正常位", "传教士体位", ""),
-    ("種付けプレス", "压榨式内射", ""),
+    ("種付けプレス", "压榨内射", ""),
     ("ローター", "跳蛋", ""),
     ("電マ", "电动按摩棒", ""),
     ("バイブ", "震动棒", ""),
@@ -98,8 +100,88 @@ SAKURA_BUILTIN_GLOSSARY: List[Tuple[str, str, str]] = [
     ("AVデビュー", "AV出道", ""),
     ("専属", "专属", ""),
     ("完全主観", "完全第一视角", ""),
-    ("ドキュメント", "纪实纪录片", ""),
+    ("ドキュメント", "纪录片", ""),
+    ("エステティシャン", "美容师", ""),
+    ("ボンデッド", "束缚", ""),
+    ("レ○プ", "强奸", ""),
+    ("レ●プ", "强奸", ""),
+    ("レ×プ", "强奸", ""),
+    ("強●", "强制", ""),
+    ("強○", "强制", ""),
+    ("輪●", "轮奸", ""),
+    ("輪○", "轮奸", ""),
+    ("犯●", "侵犯", ""),
+    ("犯○", "侵犯", ""),
+    ("痴●", "痴汉", ""),
+    ("痴○", "痴汉", ""),
+    ("催●", "催眠", ""),
+    ("催○", "催眠", ""),
+    ("奴●", "奴隶", ""),
+    ("奴○", "奴隶", ""),
+    ("P●A", "PTA", ""),
+    ("P○A", "PTA", ""),
+    ("泥●", "泥醉", ""),
+    ("泥○", "泥醉", ""),
+    ("昏●", "昏睡", ""),
+    ("昏○", "昏睡", ""),
+    ("夜●", "夜袭", ""),
+    ("夜○", "夜袭", ""),
+    ("陵●", "凌辱", ""),
+    ("陵○", "凌辱", ""),
+    ("凌●", "凌辱", ""),
+    ("凌○", "凌辱", ""),
+    ("女○学生", "女学生", ""),
+    ("女●学生", "女学生", ""),
+    ("女子○生", "女高中生", ""),
+    ("女子●生", "女高中生", ""),
+    ("近親相●", "近亲相奸", ""),
+    ("近親相○", "近亲相奸", ""),
+    ("サイレント", "无声", ""),
+    ("キャスト", "阵容", ""),
+    ("しまぱん", "条纹内裤", ""),
+    ("ダッチワイフ", "充气娃娃", ""),
+    ("楓ふうあ", "枫富爱", "女优名"),
+    ("楓カレン", "枫花怜", "女优名"),
+    ("輝月あんり", "辉月杏里", "女优名"),
+    ("ひなたまりん", "日向真凛", "女优名"),
+    ("まろん", "玛隆", ""),
+    ("こなん", "小南", ""),
+    ("問題作品", "争议话题大作", ""),
+    ("問題作", "争议大作", ""),
+    ("ギリモザ", "极薄马赛克", ""),
+    ("プレステージ", "Prestige", "厂商"),
+    ("なまなかだし", "无套中出", ""),
+    ("あいだゆあ", "爱田由", "女优名"),
+    ("涼森れむ", "凉森玲梦", "女优名"),
+    ("芽森しずく", "芽森雫", "女优名"),
+    ("羽生アリサ", "羽生亚里沙", "女优名"),
+    ("羽生ありさ", "羽生亚里沙", "女优名"),
+    ("明日葉みつは", "明日叶三叶", "女优名"),
+    ("小宵こなん", "小宵虎南", "女优名"),
+    ("葵いぶき", "葵伊吹", "女优名"),
+    ("美乃すずめ", "美乃雀", "女优名"),
+    ("うんぱい", "Unpai", "女优名"),
+    ("一ノ瀬アメリ", "一之濑亚美莉", "女优名"),
+    ("夏希まろん", "夏希栗", "女优名"),
+    ("水咲ローラ", "水咲萝拉", "女优名"),
+    ("愛乃なみ", "爱乃娜美", "女优名"),
+    ("設楽ゆうひ", "设乐夕日", "女优名"),
+    ("朝日奈るみな", "朝日奈留美奈", "女优名"),
+    ("天音まひな", "天音真比奈", "女优名"),
+    ("さくらゆら", "樱由罗", "女优名"),
+    ("月野江すい", "月野江翠", "女优名"),
+    ("女神ジュン", "女神纯", "女优名"),
+    ("みなと羽琉", "凑羽琉", "女优名"),
+    ("美ノ嶋めぐり", "美之岛惠理", "女优名"),
+    ("柚月ひまわり", "柚月向日葵", "女优名"),
+    ("藤咲エレン", "藤咲艾伦", "女优名"),
 ]
+
+BUILTIN_ACTRESS_ZH: Dict[str, str] = {
+    src: dst for src, dst, note in SAKURA_BUILTIN_GLOSSARY if note == "女优名"
+}
+# 仅精确匹配演员名，不放入标题子串术语表以免误伤日文「巡り」
+BUILTIN_ACTRESS_ZH["めぐり"] = "藤浦惠"
 
 _AI_REFUSAL_RE = re.compile(
     r"(?:抱歉.{0,12}(?:无法|不能).{0,12}(?:翻译|完成|处理|生成)"
@@ -123,13 +205,13 @@ def is_ai_refusal(text: str) -> bool:
     raw = (text or "").strip()
     return bool(raw and _AI_REFUSAL_RE.search(raw))
 
-TRAD_TO_SIMP = str.maketrans({'愛': '爱', '罷': '罢', '備': '备', '邊': '边', '變': '变', '標': '标', '表': '表', '別': '别', '併': '并', '補': '补', '參': '参', '殘': '残', '層': '层', '產': '产', '長': '长', '場': '场', '車': '车', '徹': '彻', '塵': '尘', '稱': '称', '懲': '惩', '持': '持', '遲': '迟', '齒': '齿', '蟲': '虫', '衝': '冲', '處': '处', '觸': '触', '傳': '传', '創': '创', '純': '纯', '詞': '词', '從': '从', '叢': '丛', '錯': '错', '達': '达', '帶': '带', '單': '单', '擔': '担', '當': '当', '黨': '党', '導': '导', '道': '道', '得': '得', '燈': '灯', '鄧': '邓', '敵': '敌', '點': '点', '電': '电', '調': '调', '頂': '顶', '訂': '订', '動': '动', '獨': '独', '讀': '读', '斷': '断', '對': '对', '隊': '队', '惡': '恶', '發': '发', '髮': '发', '罰': '罚', '繁': '繁', '範': '范', '飯': '饭', '訪': '访', '飛': '飞', '費': '费', '紛': '纷', '奮': '奋', '風': '风', '豐': '丰', '鋒': '锋', '逢': '逢', '復': '复', '複': '复', '婦': '妇', '該': '该', '蓋': '盖', '概': '概', '乾': '干', '趕': '赶', '幹': '干', '鋼': '钢', '剛': '刚', '綱': '纲', '個': '个', '給': '给', '構': '构', '購': '购', '夠': '够', '顧': '顾', '掛': '挂', '關': '关', '觀': '观', '館': '馆', '慣': '惯', '廣': '广', '規': '规', '歸': '归', '軌': '轨', '國': '国', '過': '过', '還': '还', '漢': '汉', '號': '号', '核': '核', '賀': '贺', '紅': '红', '後': '后', '護': '护', '華': '华', '畫': '画', '話': '话', '懷': '怀', '壞': '坏', '歡': '欢', '環': '环', '換': '换', '黃': '黄', '會': '会', '毀': '毁', '匯': '汇', '繪': '绘', '獲': '获', '貨': '货', '機': '机', '積': '积', '擊': '击', '激': '激', '級': '级', '極': '极', '幾': '几', '紀': '纪', '記': '记', '繼': '继', '價': '价', '駕': '驾', '堅': '坚', '監': '监', '減': '减', '檢': '检', '簡': '简', '見': '见', '劍': '剑', '將': '将', '講': '讲', '獎': '奖', '較': '较', '階': '阶', '節': '节', '潔': '洁', '結': '结', '解': '解', '進': '进', '盡': '尽', '緊': '紧', '經': '经', '驚': '惊', '競': '竞', '鏡': '镜', '淨': '净', '舊': '旧', '舉': '举', '劇': '剧', '據': '据', '距': '距', '開': '开', '課': '课', '庫': '库', '誇': '夸', '塊': '块', '寬': '宽', '況': '况', '礦': '矿', '虧': '亏', '擴': '扩', '來': '来', '賴': '赖', '藍': '蓝', '覽': '览', '欄': '栏', '蘭': '兰', '爛': '烂', '勞': '劳', '樂': '乐', '類': '类', '離': '离', '禮': '礼', '裏': '里', '裡': '里', '歷': '历', '麗': '丽', '聯': '联', '憐': '怜', '練': '练', '煉': '炼', '涼': '凉', '兩': '两', '亮': '亮', '療': '疗', '烈': '烈', '鄰': '邻', '領': '领', '劉': '刘', '龍': '龙', '樓': '楼', '盧': '卢', '蘆': '芦', '魯': '鲁', '陸': '陆', '錄': '录', '慮': '虑', '綠': '绿', '論': '论', '羅': '罗', '媽': '妈', '馬': '马', '碼': '码', '買': '买', '賣': '卖', '麥': '麦', '滿': '满', '毛': '毛', '麼': '么', '沒': '没', '門': '门', '們': '们', '夢': '梦', '謎': '谜', '密': '密', '秘': '秘', '麵': '面', '滅': '灭', '敏': '敏', '摸': '摸', '魔': '魔', '默': '默', '哪': '哪', '內': '内', '難': '难', '腦': '脑', '鬧': '闹', '熱': '热', '認': '认', '榮': '荣', '軟': '软', '銳': '锐', '賽': '赛', '掃': '扫', '殺': '杀', '紗': '纱', '傷': '伤', '商': '商', '賞': '赏', '設': '设', '涉': '涉', '審': '审', '聲': '声', '勝': '胜', '師': '师', '時': '时', '實': '实', '識': '识', '適': '适', '釋': '释', '獸': '兽', '書': '书', '輸': '输', '屬': '属', '術': '术', '樹': '树', '數': '数', '雙': '双', '誰': '谁', '稅': '税', '順': '顺', '說': '说', '碩': '硕', '絲': '丝', '鬆': '松', '蘇': '苏', '訴': '诉', '肅': '肃', '雖': '虽', '隨': '随', '歲': '岁', '孫': '孙', '損': '损', '縮': '缩', '鎖': '锁', '檯': '台', '態': '态', '湯': '汤', '糖': '糖', '討': '讨', '騰': '腾', '體': '体', '條': '条', '貼': '贴', '鐵': '铁', '廳': '厅', '聽': '听', '統': '统', '頭': '头', '圖': '图', '塗': '涂', '團': '团', '脫': '脱', '萬': '万', '網': '网', '衛': '卫', '為': '为', '違': '违', '維': '维', '偉': '伟', '偽': '伪', '溫': '温', '聞': '闻', '烏': '乌', '無': '无', '吳': '吴', '務': '务', '誤': '误', '犧': '牺', '習': '习', '襲': '袭', '戲': '戏', '係': '系', '狹': '狭', '鮮': '鲜', '纖': '纤', '顯': '显', '險': '险', '現': '现', '獻': '献', '縣': '县', '線': '线', '鄉': '乡', '響': '响', '項': '项', '銷': '销', '曉': '晓', '協': '协', '寫': '写', '謝': '谢', '興': '兴', '選': '选', '學': '学', '尋': '寻', '訊': '讯', '壓': '压', '亞': '亚', '煙': '烟', '嚴': '严', '顏': '颜', '演': '演', '驗': '验', '厭': '厌', '揚': '扬', '陽': '阳', '楊': '杨', '養': '养', '樣': '样', '腰': '腰', '搖': '摇', '遙': '遥', '藥': '药', '爺': '爷', '業': '业', '葉': '叶', '頁': '页', '醫': '医', '儀': '仪', '遺': '遗', '義': '义', '議': '议', '藝': '艺', '異': '异', '億': '亿', '陰': '阴', '銀': '银', '飲': '饮', '應': '应', '嬰': '婴', '鷹': '鹰', '迎': '迎', '營': '营', '影': '影', '硬': '硬', '擁': '拥', '優': '优', '憂': '忧', '郵': '邮', '猶': '犹', '遊': '游', '魚': '鱼', '漁': '渔', '娛': '娱', '與': '与', '語': '语', '獄': '狱', '預': '预', '元': '元', '園': '园', '員': '员', '圓': '圆', '援': '援', '遠': '远', '願': '愿', '約': '约', '躍': '跃', '雲': '云', '運': '运', '雜': '杂', '災': '灾', '載': '载', '暫': '暂', '贊': '赞', '髒': '脏', '責': '责', '擇': '择', '澤': '泽', '增': '增', '贈': '赠', '紮': '扎', '戰': '战', '張': '张', '漲': '涨', '賬': '账', '這': '这', '真': '真', '針': '针', '診': '诊', '鎮': '镇', '陣': '阵', '爭': '争', '徵': '征', '整': '整', '證': '证', '鄭': '郑', '織': '织', '職': '职', '執': '执', '紙': '纸', '製': '制', '質': '质', '終': '终', '鐘': '钟', '種': '种', '眾': '众', '週': '周', '晝': '昼', '豬': '猪', '著': '着', '註': '注', '駐': '驻', '專': '专', '磚': '砖', '轉': '转', '賺': '赚', '裝': '装', '狀': '状', '準': '准', '資': '资', '總': '总', '縱': '纵', '組': '组', '嘴': '嘴', '罪': '罪', '尊': '尊'})
+TRAD_TO_SIMP = str.maketrans({'愛': '爱', '罷': '罢', '備': '备', '邊': '边', '變': '变', '標': '标', '表': '表', '別': '别', '併': '并', '補': '补', '參': '参', '倉': '仓', '殘': '残', '層': '层', '產': '产', '長': '长', '場': '场', '車': '车', '徹': '彻', '塵': '尘', '稱': '称', '懲': '惩', '持': '持', '遲': '迟', '齒': '齿', '蟲': '虫', '衝': '冲', '處': '处', '觸': '触', '傳': '传', '創': '创', '純': '纯', '詞': '词', '從': '从', '叢': '丛', '錯': '错', '達': '达', '帶': '带', '單': '单', '擔': '担', '當': '当', '黨': '党', '導': '导', '道': '道', '得': '得', '燈': '灯', '鄧': '邓', '敵': '敌', '點': '点', '電': '电', '調': '调', '頂': '顶', '訂': '订', '動': '动', '獨': '独', '讀': '读', '斷': '断', '對': '对', '隊': '队', '惡': '恶', '發': '发', '髮': '发', '罰': '罚', '繁': '繁', '範': '范', '飯': '饭', '訪': '访', '飛': '飞', '費': '费', '紛': '纷', '奮': '奋', '風': '风', '豐': '丰', '鋒': '锋', '逢': '逢', '復': '复', '複': '复', '婦': '妇', '該': '该', '蓋': '盖', '概': '概', '乾': '干', '趕': '赶', '幹': '干', '鋼': '钢', '剛': '刚', '綱': '纲', '個': '个', '給': '给', '構': '构', '購': '购', '夠': '够', '顧': '顾', '掛': '挂', '關': '关', '觀': '观', '館': '馆', '慣': '惯', '廣': '广', '規': '规', '歸': '归', '軌': '轨', '國': '国', '過': '过', '還': '还', '漢': '汉', '號': '号', '核': '核', '賀': '贺', '紅': '红', '後': '后', '護': '护', '華': '华', '畫': '画', '話': '话', '懷': '怀', '壞': '坏', '歡': '欢', '環': '环', '換': '换', '黃': '黄', '會': '会', '毀': '毁', '匯': '汇', '繪': '绘', '獲': '获', '貨': '货', '機': '机', '積': '积', '擊': '击', '激': '激', '級': '级', '極': '极', '幾': '几', '紀': '纪', '記': '记', '繼': '继', '價': '价', '駕': '驾', '堅': '坚', '監': '监', '減': '减', '檢': '检', '簡': '简', '見': '见', '劍': '剑', '將': '将', '講': '讲', '獎': '奖', '較': '较', '階': '阶', '節': '节', '潔': '洁', '結': '结', '解': '解', '進': '进', '盡': '尽', '緊': '紧', '經': '经', '驚': '惊', '競': '竞', '鏡': '镜', '淨': '净', '舊': '旧', '舉': '举', '劇': '剧', '據': '据', '距': '距', '開': '开', '課': '课', '庫': '库', '誇': '夸', '塊': '块', '寬': '宽', '況': '况', '礦': '矿', '虧': '亏', '擴': '扩', '來': '来', '賴': '赖', '藍': '蓝', '覽': '览', '欄': '栏', '蘭': '兰', '爛': '烂', '勞': '劳', '樂': '乐', '類': '类', '離': '离', '禮': '礼', '裏': '里', '裡': '里', '歷': '历', '麗': '丽', '聯': '联', '憐': '怜', '練': '练', '煉': '炼', '涼': '凉', '兩': '两', '亮': '亮', '療': '疗', '烈': '烈', '鄰': '邻', '領': '领', '劉': '刘', '龍': '龙', '樓': '楼', '盧': '卢', '蘆': '芦', '魯': '鲁', '陸': '陆', '錄': '录', '慮': '虑', '綠': '绿', '論': '论', '羅': '罗', '媽': '妈', '馬': '马', '碼': '码', '買': '买', '賣': '卖', '麥': '麦', '滿': '满', '毛': '毛', '麼': '么', '沒': '没', '門': '门', '們': '们', '夢': '梦', '謎': '谜', '密': '密', '秘': '秘', '麵': '面', '滅': '灭', '敏': '敏', '摸': '摸', '魔': '魔', '默': '默', '哪': '哪', '內': '内', '難': '难', '腦': '脑', '鬧': '闹', '熱': '热', '認': '认', '榮': '荣', '軟': '软', '銳': '锐', '賽': '赛', '掃': '扫', '殺': '杀', '紗': '纱', '傷': '伤', '商': '商', '賞': '赏', '設': '设', '涉': '涉', '審': '审', '聲': '声', '勝': '胜', '師': '师', '時': '时', '實': '实', '識': '识', '適': '适', '釋': '释', '獸': '兽', '書': '书', '輸': '输', '屬': '属', '術': '术', '樹': '树', '數': '数', '雙': '双', '誰': '谁', '稅': '税', '順': '顺', '說': '说', '碩': '硕', '絲': '丝', '鬆': '松', '蘇': '苏', '訴': '诉', '肅': '肃', '雖': '虽', '隨': '随', '歲': '岁', '孫': '孙', '損': '损', '縮': '缩', '鎖': '锁', '檯': '台', '態': '态', '湯': '汤', '糖': '糖', '討': '讨', '騰': '腾', '體': '体', '條': '条', '貼': '贴', '鐵': '铁', '廳': '厅', '聽': '听', '題': '题', '統': '统', '頭': '头', '圖': '图', '塗': '涂', '團': '团', '脫': '脱', '萬': '万', '網': '网', '衛': '卫', '為': '为', '違': '违', '維': '维', '偉': '伟', '偽': '伪', '溫': '温', '聞': '闻', '烏': '乌', '無': '无', '吳': '吴', '務': '务', '誤': '误', '犧': '牺', '習': '习', '襲': '袭', '戲': '戏', '係': '系', '狹': '狭', '鮮': '鲜', '纖': '纤', '顯': '显', '險': '险', '現': '现', '獻': '献', '縣': '县', '線': '线', '鄉': '乡', '響': '响', '項': '项', '銷': '销', '曉': '晓', '協': '协', '寫': '写', '謝': '谢', '興': '兴', '選': '选', '學': '学', '尋': '寻', '訊': '讯', '壓': '压', '亞': '亚', '煙': '烟', '嚴': '严', '顏': '颜', '演': '演', '驗': '验', '厭': '厌', '揚': '扬', '陽': '阳', '楊': '杨', '養': '养', '樣': '样', '腰': '腰', '搖': '摇', '遙': '遥', '藥': '药', '爺': '爷', '業': '业', '葉': '叶', '頁': '页', '醫': '医', '儀': '仪', '遺': '遗', '義': '义', '議': '议', '藝': '艺', '異': '异', '億': '亿', '陰': '阴', '銀': '银', '飲': '饮', '應': '应', '嬰': '婴', '鷹': '鹰', '迎': '迎', '營': '营', '影': '影', '硬': '硬', '擁': '拥', '優': '优', '憂': '忧', '郵': '邮', '猶': '犹', '遊': '游', '魚': '鱼', '漁': '渔', '娛': '娱', '與': '与', '語': '语', '獄': '狱', '預': '预', '元': '元', '園': '园', '員': '员', '圓': '圆', '援': '援', '遠': '远', '願': '愿', '約': '约', '躍': '跃', '雲': '云', '運': '运', '雜': '杂', '災': '灾', '載': '载', '暫': '暂', '贊': '赞', '髒': '脏', '責': '责', '擇': '择', '澤': '泽', '增': '增', '贈': '赠', '紮': '扎', '戰': '战', '張': '张', '漲': '涨', '賬': '账', '這': '这', '真': '真', '針': '针', '診': '诊', '鎮': '镇', '陣': '阵', '爭': '争', '徵': '征', '整': '整', '證': '证', '鄭': '郑', '織': '织', '職': '职', '執': '执', '紙': '纸', '製': '制', '質': '质', '終': '终', '鐘': '钟', '種': '种', '眾': '众', '週': '周', '晝': '昼', '豬': '猪', '著': '着', '註': '注', '駐': '驻', '專': '专', '磚': '砖', '轉': '转', '賺': '赚', '裝': '装', '狀': '状', '準': '准', '資': '资', '總': '总', '縱': '纵', '組': '组', '嘴': '嘴', '罪': '罪', '尊': '尊', '脅': '胁', '讓': '让', '勢': '势', '氣': '气', '褲': '裤', '姊': '姐', '櫻': '樱', '絕': '绝', '強': '强', '滝': '泷', '楓': '枫', '鈴': '铃', '恥': '耻', '楽': '乐', '渋': '涩', '姦': '奸', '瀨': '濑', '瀬': '濑', '輝': '辉', '緖': '绪', '緒': '绪', '恵': '惠', '沢': '泽', '浜': '滨', '広': '广', '転': '转', '売': '卖', '読': '读', '駅': '站', '満': '满', '実': '实', '変': '变', '観': '观', '覚': '觉', '挙': '举', '帰': '归', '経': '经', '継': '继', '厳': '严', '黒': '黑', '権': '权', '験': '验', '県': '县', '険': '险', '検': '检', '済': '济', '砕': '碎', '歳': '岁', '斎': '斋', '剤': '剂', '桜': '樱', '雑': '杂', '児': '儿', '舎': '舍', '釈': '释', '収': '收', '従': '从', '獣': '兽', '縦': '纵', '粛': '肃', '処': '处', '奨': '奖', '焼': '烧', '証': '证', '剰': '剩', '嬢': '娘', '浄': '净', '畳': '叠', '縄': '绳', '譲': '让', '醸': '酿', '触': '触', '図': '图', '酔': '醉', '随': '随', '髄': '髓', '数': '数', '斉': '齐', '摂': '摄', '専': '专', '戦': '战', '繊': '纤', '銭': '钱', '捜': '搜', '挿': '插', '総': '总', '聡': '聪', '荘': '庄', '騒': '骚', '増': '增', '蔵': '藏', '臓': '脏', '続': '续', '対': '对', '帯': '带', '択': '择', '単': '单', '団': '团', '弾': '弹', '遅': '迟', '昼': '昼', '庁': '厅', '聴': '听', '鎮': '镇', '鉄': '铁', '伝': '传', '闘': '斗', '独': '独', '悩': '恼', '脳': '脑', '廃': '废', '発': '发', '髪': '发', '抜': '拔', '閥': '阀', '払': '拂', '仏': '佛', '並': '并', '舗': '铺', '宝': '宝', '豊': '丰', '毎': '每', '訳': '译', '誉': '誉', '揺': '摇', '頼': '赖', '乱': '乱', '覧': '览', '竜': '龙', '両': '两', '猟': '猎', '緑': '绿', '涙': '泪', '塁': '垒', '励': '励', '礼': '礼', '隷': '隶', '霊': '灵', '齢': '龄', '暦': '历', '歴': '历', '恋': '恋', '錬': '炼', '炉': '炉', '労': '劳', '楼': '楼', '録': '录', '湾': '湾'})
 
 
 def to_simplified(text: str) -> str:
     if not text:
         return ""
-    return text.translate(TRAD_TO_SIMP)
+    return text.replace("\ufffd", "").translate(TRAD_TO_SIMP)
 
 
 def _normalize_gemini_model(model: str) -> str:
@@ -203,6 +285,123 @@ def parse_custom_glossary(raw: str) -> List[Tuple[str, str, str]]:
     return entries
 
 
+def _apply_actress_name_fallback(text: str, extra_glossary: Optional[List[Tuple[str, str, str]]]) -> str:
+    """Replace any lingering untranslated Japanese actress names if present verbatim in model output."""
+    if not text or not extra_glossary:
+        return text
+    out = text
+    for orig, zh, _ in sorted(extra_glossary, key=lambda x: len(x[0]), reverse=True):
+        if not orig or not zh:
+            continue
+        if orig in out:
+            out = out.replace(orig, zh)
+        orig_simp = to_simplified(orig)
+        if orig_simp and orig_simp != orig and orig_simp in out:
+            out = out.replace(orig_simp, zh)
+    return out
+
+
+_MASKED_ARTIFACT_REPLACEMENTS: Tuple[Tuple[str, str], ...] = (
+    ("強●", "强奸"),
+    ("強○", "强奸"),
+    ("強×", "强奸"),
+    ("强●", "强奸"),
+    ("强○", "强奸"),
+    ("强×", "强奸"),
+    ("輪●", "轮奸"),
+    ("輪○", "轮奸"),
+    ("轮●", "轮奸"),
+    ("轮○", "轮奸"),
+    ("犯●", "侵犯"),
+    ("犯○", "侵犯"),
+    ("痴●", "痴汉"),
+    ("痴○", "痴汉"),
+    ("催●", "催眠"),
+    ("催○", "催眠"),
+    ("奴●", "奴隶"),
+    ("奴○", "奴隶"),
+    ("P●A", "PTA"),
+    ("P○A", "PTA"),
+    ("泥●", "泥醉"),
+    ("泥○", "泥醉"),
+    ("昏●", "昏睡"),
+    ("昏○", "昏睡"),
+    ("夜●", "夜袭"),
+    ("夜○", "夜袭"),
+    ("陵●", "凌辱"),
+    ("陵○", "凌辱"),
+    ("凌●", "凌辱"),
+    ("凌○", "凌辱"),
+    ("兔女●", "兔女郎"),
+    ("兔女○", "兔女郎"),
+    ("女○学生", "女学生"),
+    ("女●学生", "女学生"),
+    ("女子○生", "女高中生"),
+    ("女子●生", "女高中生"),
+    ("奴隶●", "奴隶"),
+    ("奴隶○", "奴隶"),
+    ("近親相●", "近亲相奸"),
+    ("近親相○", "近亲相奸"),
+    ("近亲相●", "近亲相奸"),
+    ("近亲相○", "近亲相奸"),
+    ("ダッチワイフ", "充气娃娃"),
+    ("なまなかだし", "无套中出"),
+    ("プレステージ", "Prestige"),
+    ("あいだゆあ", "爱田由"),
+)
+
+
+def _clean_sakura_masked_artifacts(text: str) -> str:
+    """Clean censored symbol artifacts echoed verbatim by the model from DMM titles."""
+    if not text:
+        return text
+    out = text
+    for bad, good in _MASKED_ARTIFACT_REPLACEMENTS:
+        if bad in out:
+            out = out.replace(bad, good)
+    return out
+
+
+_CJK_RE = re.compile(r"[\u4e00-\u9fff]")
+_CJK_OR_KANA_RE = re.compile(r"[\u3040-\u30ff\u4e00-\u9fff]")
+_LINGERING_KANA_RE = re.compile(r"[\u3040-\u309f\u30a0-\u30ff]{2,}")
+_REPEAT_DEGEN_RE = re.compile(r"([^\s，。！？、,.!?]{3,20})(?:[\s，,、]*\1){2,}")
+
+
+def _is_pure_english_text(text: str) -> bool:
+    """Return True if text has no CJK/kana characters and at least two >=2-letter English words."""
+    raw = (text or "").strip()
+    if not raw or _CJK_OR_KANA_RE.search(raw):
+        return False
+    return len(re.findall(r"[A-Za-z]{2,}", raw)) >= 2
+
+
+def _fix_actress_romaji_tail(
+    text: str,
+    extra_glossary: Optional[List[Tuple[str, str, str]]],
+) -> str:
+    """Replace half-translated actress names like 纱仓mana with the full Simplified Chinese name."""
+    if not text or not extra_glossary:
+        return text
+    out = text
+    for orig, zh, _ in sorted(extra_glossary, key=lambda x: len(x[0]), reverse=True):
+        m = re.match(r"^([\u4e00-\u9fff]{1,3})[\u3040-\u30ff]{2,}$", (orig or "").strip())
+        if not m:
+            continue
+        prefix_zh = to_simplified(m.group(1))
+        zh_clean = to_simplified((zh or "").strip())
+        if prefix_zh and zh_clean.startswith(prefix_zh) and len(zh_clean) > len(prefix_zh):
+            out = re.sub(rf"{re.escape(prefix_zh)}[A-Za-z]{{2,}}\b", zh_clean, out)
+    return out
+
+
+def _collapse_repeated_phrases(text: str) -> str:
+    """Collapse 4-20 char non-punctuation phrases repeated >=3 times consecutively."""
+    if not text:
+        return text
+    return re.sub(r"([^\s，。！？、,.!?]{4,20})(?:[\s，,、]*\1){2,}", r"\1", text)
+
+
 class Translator:
     """Translates titles, plots, and subtitles to Simplified Chinese."""
 
@@ -217,6 +416,8 @@ class Translator:
         plot_translate_mode: str = "follow_ai",
         dict_pack: Optional[Any] = None,
         custom_glossary: str = "",
+        dict_pack_skip_titles: bool = False,
+        ai_override_javdb_title: bool = False,
     ):
         self.provider = (provider or "gemini").lower().strip()
         self.api_key = (api_key or "").strip()
@@ -231,6 +432,8 @@ class Translator:
         mode = (plot_translate_mode or "follow_ai").lower().strip()
         self.plot_translate_mode = mode if mode in ("follow_ai", "google", "off") else "follow_ai"
         self.dict_pack = dict_pack
+        self.dict_pack_skip_titles = bool(dict_pack_skip_titles)
+        self.ai_override_javdb_title = bool(ai_override_javdb_title)
         self.custom_glossary_entries = parse_custom_glossary(custom_glossary)
         self.last_ai_error: str = ""
 
@@ -255,27 +458,80 @@ class Translator:
         lines = [f"{s}->{d} #{n}" if n else f"{s}->{d}" for s, d, n in ordered]
         return "\n".join(lines)
 
-    def _extract_actress_glossary(self, actors: Optional[List[str]]) -> List[Tuple[str, str, str]]:
-        """Lookup Chinese actress names from dict_pack before metadata actors are rewritten."""
+    def _extract_actress_glossary(
+        self,
+        actors: Optional[List[Any]],
+        source_texts: Optional[List[str]] = None,
+    ) -> List[Tuple[str, str, str]]:
+        """Lookup Chinese actress names from dict_pack and built-in actress map before metadata actors are rewritten."""
         dp = getattr(self, "dict_pack", None)
-        if not dp or not getattr(dp, "enabled", False) or not actors:
-            return []
+        dp_ok = bool(dp and getattr(dp, "enabled", False))
         out: List[Tuple[str, str, str]] = []
         seen: set[str] = set()
-        for raw_name in actors:
-            orig = str(raw_name or "").strip()
+        actor_names: List[str] = []
+        for raw_name in actors or []:
+            orig = str(getattr(raw_name, "name", raw_name) or "").strip()
             if not orig or orig in seen:
                 continue
             seen.add(orig)
-            try:
-                zh_name = dp.lookup_actress(orig)
-            except Exception:
-                zh_name = None
+            actor_names.append(orig)
+            zh_name = None
+            if dp_ok:
+                try:
+                    zh_name = dp.lookup_actress(orig)
+                except Exception:
+                    zh_name = None
+            if not zh_name:
+                zh_name = BUILTIN_ACTRESS_ZH.get(orig)
             if zh_name:
                 zh_simp = to_simplified(zh_name.strip())
                 if zh_simp and zh_simp != orig:
                     out.append((orig, zh_simp, "女优名"))
+        existing_orig = {x[0] for x in out}
+        if source_texts and dp_ok and hasattr(dp, "lookup_actresses_in_text"):
+            try:
+                recovered = dp.lookup_actresses_in_text(source_texts, known_zh_actors=actor_names)
+            except Exception:
+                recovered = []
+            for item in recovered:
+                if item and item[0] and item[1] and item[0] not in existing_orig:
+                    existing_orig.add(item[0])
+                    out.append(item)
+        if source_texts:
+            joined_src = "\n".join(str(t or "") for t in source_texts if t)
+            if joined_src:
+                for s, d, note in SAKURA_BUILTIN_GLOSSARY:
+                    if note != "女优名" or not s or not d or s in existing_orig:
+                        continue
+                    s_simp = to_simplified(s)
+                    if s in joined_src or (s_simp and s_simp in joined_src):
+                        existing_orig.add(s)
+                        out.append((s, to_simplified(d), "女优名"))
         return out
+
+    def apply_builtin_actress_names(self, meta: JavMetadata) -> None:
+        """Fallback-translate meta.actors using BUILTIN_ACTRESS_ZH when dict_pack lacks an actress."""
+        if not meta or not getattr(meta, "actors", None):
+            return
+        seen_lower: set[str] = set()
+        new_actors = []
+        for actor in meta.actors:
+            is_str = isinstance(actor, str)
+            raw = (actor if is_str else getattr(actor, "name", "") or "").strip()
+            if not raw:
+                continue
+            zh = BUILTIN_ACTRESS_ZH.get(raw)
+            final_name = to_simplified(zh.strip()) if zh else raw
+            low = final_name.lower()
+            if low in seen_lower:
+                continue
+            seen_lower.add(low)
+            if is_str:
+                new_actors.append(final_name)
+            else:
+                actor.name = final_name
+                new_actors.append(actor)
+        meta.actors = new_actors
 
     def is_ai_ready(self) -> bool:
         """Return True when the configured AI translation provider has sufficient credentials/endpoint."""
@@ -458,6 +714,59 @@ class Translator:
                 except Exception:
                     pass
 
+    def _clean_sakura_output(
+        self,
+        raw_text: str,
+        extra_glossary: Optional[List[Tuple[str, str, str]]] = None,
+    ) -> str:
+        if not raw_text:
+            return ""
+        cleaned = _apply_actress_name_fallback(raw_text, extra_glossary)
+        cleaned = _fix_actress_romaji_tail(cleaned, extra_glossary)
+        return _clean_sakura_masked_artifacts(cleaned)
+
+    def _call_sakura_once(
+        self,
+        sess: requests.Session,
+        url: str,
+        headers: Dict[str, str],
+        proxies: Optional[Dict[str, str]],
+        req_timeout: Tuple[float, float],
+        user_prompt: str,
+        src_len: int,
+        temperature: float = 0.3,
+        frequency_penalty: float = 0.05,
+    ) -> str:
+        payload = {
+            "model": self.model or DEFAULT_SAKURA_MODEL,
+            "messages": [
+                {"role": "system", "content": SAKURA_V3_SYSTEM_PROMPT},
+                {"role": "user", "content": user_prompt},
+            ],
+            "temperature": temperature,
+            "top_p": 0.8,
+            "frequency_penalty": frequency_penalty,
+            "max_tokens": min(2048, max(256, src_len * 3)),
+        }
+        r = sess.post(url, json=payload, headers=headers, proxies=proxies, timeout=req_timeout)
+        if r.status_code != 200:
+            self.last_ai_error = f"http_{r.status_code}"
+            self._log_warn(f"[JavOrganizer] Sakura 接口返回异常状态 {r.status_code} ({self.model}): {r.text[:120]}")
+            return ""
+        data = r.json() or {}
+        choices = data.get("choices") or []
+        msg = choices[0].get("message") if choices and isinstance(choices[0], dict) else {}
+        out_txt = str((msg or {}).get("content") or "").strip()
+        if out_txt and is_ai_refusal(out_txt):
+            self.last_ai_error = "safety_refusal"
+            self._log_warn(f"[JavOrganizer] Sakura 触发安全拒答 ({self.model})，已放弃: {out_txt[:80]}")
+            return ""
+        if not out_txt:
+            self.last_ai_error = "empty_response"
+            return ""
+        self.last_ai_error = ""
+        return out_txt
+
     def _translate_sakura(
         self,
         text: str,
@@ -490,17 +799,6 @@ class Translator:
         headers: Dict[str, str] = {"Content-Type": "application/json"}
         if self.api_key:
             headers["Authorization"] = f"Bearer {self.api_key}"
-        payload = {
-            "model": self.model or DEFAULT_SAKURA_MODEL,
-            "messages": [
-                {"role": "system", "content": SAKURA_V3_SYSTEM_PROMPT},
-                {"role": "user", "content": user_prompt},
-            ],
-            "temperature": 0.3,
-            "top_p": 0.8,
-            "frequency_penalty": 0.05,
-            "max_tokens": min(2048, max(256, len(src) * 3)),
-        }
 
         sess = None
         try:
@@ -512,24 +810,32 @@ class Translator:
             else:
                 proxies = {"http": self.proxy, "https": self.proxy} if self.proxy else None
                 req_timeout = (10.0, 90.0)
-            r = sess.post(url, json=payload, headers=headers, proxies=proxies, timeout=req_timeout)
-            if r.status_code != 200:
-                self.last_ai_error = f"http_{r.status_code}"
-                self._log_warn(f"[JavOrganizer] Sakura 接口返回异常状态 {r.status_code} ({self.model}): {r.text[:120]}")
+            raw_out = self._call_sakura_once(
+                sess, url, headers, proxies, req_timeout, user_prompt, len(src),
+                temperature=0.3, frequency_penalty=0.05,
+            )
+            if not raw_out:
                 return ""
-            data = r.json() or {}
-            choices = data.get("choices") or []
-            msg = choices[0].get("message") if choices and isinstance(choices[0], dict) else {}
-            out_txt = str((msg or {}).get("content") or "").strip()
-            if out_txt and is_ai_refusal(out_txt):
-                self.last_ai_error = "safety_refusal"
-                self._log_warn(f"[JavOrganizer] Sakura 触发安全拒答 ({self.model})，已放弃: {out_txt[:80]}")
-                return ""
-            if out_txt:
-                self.last_ai_error = ""
-                return out_txt
-            self.last_ai_error = "empty_response"
-            return ""
+            out_txt = self._clean_sakura_output(raw_out, extra_glossary)
+            if (
+                out_txt
+                and src.count("\n") < 3
+                and (_REPEAT_DEGEN_RE.search(out_txt) or _LINGERING_KANA_RE.search(out_txt))
+            ):
+                orig_kana = sum(len(m.group(0)) for m in _LINGERING_KANA_RE.finditer(out_txt))
+                orig_rep = bool(_REPEAT_DEGEN_RE.search(out_txt))
+                # Keep native Sakura-v3 prompt intact on retry; only tune sampling to avoid echoing instructions.
+                retry_raw = self._call_sakura_once(
+                    sess, url, headers, proxies, req_timeout, user_prompt, len(src),
+                    temperature=0.1, frequency_penalty=0.25,
+                )
+                retry_txt = self._clean_sakura_output(retry_raw, extra_glossary)
+                if retry_txt:
+                    retry_kana = sum(len(m.group(0)) for m in _LINGERING_KANA_RE.finditer(retry_txt))
+                    retry_rep = bool(_REPEAT_DEGEN_RE.search(retry_txt))
+                    if (orig_rep and not retry_rep) or (not retry_rep and retry_kana < orig_kana):
+                        out_txt = retry_txt
+            return _collapse_repeated_phrases(out_txt)
         except Exception as e:
             err = f"{type(e).__name__}: {str(e)[:120]}"
             self.last_ai_error = err
@@ -543,6 +849,8 @@ class Translator:
                     pass
 
     def _lookup_dict_title(self, text: str) -> str:
+        if getattr(self, "dict_pack_skip_titles", False):
+            return ""
         dp = getattr(self, "dict_pack", None)
         if dp and getattr(dp, "enabled", False) and text and text.strip():
             try:
@@ -552,6 +860,27 @@ class Translator:
             except Exception:
                 return ""
         return ""
+
+    def _translate_sakura_with_en_fallback(
+        self,
+        text: str,
+        history: str = "",
+        extra_glossary: Optional[List[Tuple[str, str, str]]] = None,
+    ) -> str:
+        """Translate via Sakura, falling back to Google Translate when input/output is pure English."""
+        src = (text or "").strip()
+        if not src:
+            return ""
+        if _is_pure_english_text(src):
+            g_out = self._translate_google(src)
+            if g_out and _CJK_RE.search(g_out):
+                return to_simplified(g_out)
+        out = self._translate_sakura(src, history=history, extra_glossary=extra_glossary)
+        if out and _is_pure_english_text(out):
+            g_out = self._translate_google(src)
+            if g_out and _CJK_RE.search(g_out):
+                return to_simplified(g_out)
+        return to_simplified(out) if out else ""
 
     def translate_text(
         self,
@@ -569,9 +898,9 @@ class Translator:
             return to_simplified(text)
 
         if self.provider == "sakura" and self.is_ai_ready():
-            out = self._translate_sakura(text, extra_glossary=extra_glossary)
+            out = self._translate_sakura_with_en_fallback(text, extra_glossary=extra_glossary)
             if out:
-                return to_simplified(out)
+                return out
         elif self.provider in ("gemini", "openai") and self.is_ai_ready():
             if kind == "title":
                 prompt = f"将以下日本成人影片标题精准翻译为自然流畅的简体中文，只输出译文：\n{text}"
@@ -598,11 +927,25 @@ class Translator:
             return to_simplified(self._translate_google(plot) or plot)
         return self.translate_text(plot, kind="plot", extra_glossary=extra_glossary)
 
-    def translate_metadata(self, meta: JavMetadata) -> JavMetadata:
-        actress_glossary = self._extract_actress_glossary(list(meta.actors or [])) if meta.category != "domestic" else []
+    def translate_metadata(
+        self,
+        meta: JavMetadata,
+        extra_glossary: Optional[List[Tuple[str, str, str]]] = None,
+    ) -> JavMetadata:
+        src_texts = [meta.original_title or meta.title or "", meta.plot or ""]
+        extracted = self._extract_actress_glossary(list(meta.actors or []), source_texts=src_texts) if meta.category != "domestic" else []
+        merged_map: Dict[str, Tuple[str, str, str]] = {}
+        for item in extracted:
+            merged_map[item[0]] = item
+        for item in extra_glossary or []:
+            if item and item[0] and item[1]:
+                merged_map[item[0]] = item
+        actress_glossary = list(merged_map.values())
         dp = getattr(self, "dict_pack", None)
         if dp and getattr(dp, "enabled", False) and meta.category != "domestic":
             dp.apply_to_metadata(meta)
+        if meta.category != "domestic":
+            self.apply_builtin_actress_names(meta)
 
         has_kana = bool(re.search(r"[\u3040-\u30ff]", meta.title_zh or ""))
         if self.provider == "off":
@@ -620,8 +963,15 @@ class Translator:
                 meta.plot_zh = self.translate_plot(meta.plot)
             return meta
 
-        # If JavDB already gave Chinese title without Japanese kana, simplify it; otherwise try dict_pack then translate
-        if meta.title_zh and not has_kana:
+        # If JavDB already gave Chinese title without Japanese kana, simplify it (unless ai_override_javdb_title is active)
+        override_javdb = bool(
+            getattr(self, "ai_override_javdb_title", False)
+            and self.is_ai_ready()
+            and meta.category != "domestic"
+            and not getattr(meta, "title_zh_by_ai", False)
+            and (meta.original_title or meta.title)
+        )
+        if meta.title_zh and not has_kana and not override_javdb:
             meta.title_zh = to_simplified(meta.title_zh)
         elif meta.title or meta.title_zh or meta.original_title:
             dict_hit = ""
@@ -633,11 +983,18 @@ class Translator:
             if dict_hit:
                 meta.title_zh = dict_hit
             else:
+                src_for_ai = (
+                    (meta.original_title or meta.title or meta.title_zh)
+                    if override_javdb
+                    else (meta.title_zh or meta.title or meta.original_title)
+                )
                 meta.title_zh = self.translate_text(
-                    meta.title_zh or meta.title or meta.original_title,
+                    src_for_ai,
                     kind="title",
                     extra_glossary=actress_glossary,
                 )
+                if self.is_ai_ready() and not self.last_ai_error and meta.title_zh:
+                    meta.title_zh_by_ai = True
 
         if self.plot_translate_mode == "off":
             meta.plot_zh = ""
@@ -696,19 +1053,17 @@ class Translator:
             return "", "", False
 
         if self.provider == "sakura":
-            t_raw = self._translate_sakura(src_title, extra_glossary=extra_glossary)
-            if not t_raw:
+            out_title = self._translate_sakura_with_en_fallback(src_title, extra_glossary=extra_glossary)
+            if not out_title:
                 if fallback_google_on_block:
                     t_g = to_simplified(self._translate_google(src_title) or "")
                     p_g = to_simplified(self._translate_google(src_plot) or "") if want_plot else ""
                     if t_g:
                         return t_g, p_g, False
                 return "", "", False
-            out_title = to_simplified(t_raw)
             out_plot = ""
             if want_plot:
-                p_raw = self._translate_sakura(src_plot, history=out_title, extra_glossary=extra_glossary)
-                out_plot = to_simplified(p_raw) if p_raw else ""
+                out_plot = self._translate_sakura_with_en_fallback(src_plot, history=out_title, extra_glossary=extra_glossary)
                 if not out_plot and fallback_google_on_block:
                     out_plot = to_simplified(self._translate_google(src_plot) or "")
             return out_title, out_plot, True

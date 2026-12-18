@@ -74,7 +74,7 @@ from .router import (
 from .scrapers import ScraperEngine
 from .subtitles import SUB_EXTS, SubtitleFinder, probe_video_duration_sec
 from .tg_bot import TgOfflineBot
-from .translator import DEFAULT_GEMINI_MODEL, Translator
+from .translator import DEFAULT_GEMINI_MODEL, Translator, _is_pure_english_text
 
 _RT = getattr(sys, "_javorganizer_runtime_locks", None)
 if not isinstance(_RT, dict):
@@ -105,7 +105,7 @@ class JavAutoOrganizer(_PluginBase):
     plugin_name = "番号刮削与整理"
     plugin_desc = "自动识别、多源刮削、本地/115 整理入库。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavAutoOrganizerV3.png"
-    plugin_version = "3.1.17"
+    plugin_version = "3.1.18"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "javautoorganizer_"
@@ -203,6 +203,8 @@ class JavAutoOrganizer(_PluginBase):
             plot_translate_mode=str(cfg.get("plot_translate_mode", "follow_ai") or "follow_ai"),
             dict_pack=self._dict_pack,
             custom_glossary=str(cfg.get("sakura_custom_glossary", "") or ""),
+            dict_pack_skip_titles=bool(cfg.get("dict_pack_skip_titles", False)),
+            ai_override_javdb_title=bool(cfg.get("ai_override_javdb_title", False)),
         )
         self._sub_finder = SubtitleFinder(
             local_sub_dir=str(cfg.get("local_sub_dir", "") or "").strip(),
@@ -1659,6 +1661,11 @@ class JavAutoOrganizer(_PluginBase):
             self._scraper.save_cache(meta)
             return meta
 
+        orig_actor_glossary = (
+            self._translator._extract_actress_glossary(list(meta.actors or []))
+            if getattr(meta, "category", "") != "domestic"
+            else []
+        )
         dp = getattr(self, "_dict_pack", None)
         dict_changed = bool(dp and dp.enabled and dp.apply_to_metadata(meta))
 
@@ -1666,27 +1673,51 @@ class JavAutoOrganizer(_PluginBase):
         has_kana = bool(_re.search(r"[\u3040-\u30ff]", meta.title_zh or ""))
         plot_mode = getattr(self._translator, "plot_translate_mode", "follow_ai")
         need_plot_zh = bool(meta.plot and not meta.plot_zh and plot_mode != "off")
+        need_ai_title_override = bool(
+            getattr(self._translator, "ai_override_javdb_title", False)
+            and callable(getattr(self._translator, "is_ai_ready", None))
+            and self._translator.is_ai_ready()
+            and getattr(meta, "source", "") != "local"
+            and not getattr(meta, "title_zh_by_ai", False)
+            and (meta.original_title or meta.title)
+        )
         if plot_mode == "off" and meta.plot_zh:
             meta.plot_zh = ""
-        if not meta.title_zh or has_kana or need_plot_zh or force_refresh:
+        if not meta.title_zh or has_kana or need_plot_zh or force_refresh or need_ai_title_override:
             if force_refresh:
                 src_title = meta.original_title or meta.title
                 if src_title:
-                    meta.title_zh = self._translator.translate_text(src_title, kind="title") or meta.title_zh
+                    if orig_actor_glossary:
+                        meta.title_zh = self._translator.translate_text(src_title, kind="title", extra_glossary=orig_actor_glossary) or meta.title_zh
+                    else:
+                        meta.title_zh = self._translator.translate_text(src_title, kind="title") or meta.title_zh
                 if plot_mode == "off":
                     meta.plot_zh = ""
                 elif meta.plot:
-                    meta.plot_zh = self._translator.translate_plot(meta.plot) or meta.plot_zh
+                    if orig_actor_glossary:
+                        meta.plot_zh = self._translator.translate_plot(meta.plot, extra_glossary=orig_actor_glossary) or meta.plot_zh
+                    else:
+                        meta.plot_zh = self._translator.translate_plot(meta.plot) or meta.plot_zh
             else:
-                translated = self._translator.translate_metadata(meta)
+                translated = (
+                    self._translator.translate_metadata(meta, extra_glossary=orig_actor_glossary)
+                    if orig_actor_glossary
+                    else self._translator.translate_metadata(meta)
+                )
                 if isinstance(translated, JavMetadata):
                     meta = translated
                 else:
                     src_title = meta.original_title or meta.title
                     if src_title and (not meta.title_zh or has_kana):
-                        meta.title_zh = self._translator.translate_text(src_title, kind="title") or meta.title_zh
+                        if orig_actor_glossary:
+                            meta.title_zh = self._translator.translate_text(src_title, kind="title", extra_glossary=orig_actor_glossary) or meta.title_zh
+                        else:
+                            meta.title_zh = self._translator.translate_text(src_title, kind="title") or meta.title_zh
                     if need_plot_zh:
-                        meta.plot_zh = self._translator.translate_plot(meta.plot) or meta.plot_zh
+                        if orig_actor_glossary:
+                            meta.plot_zh = self._translator.translate_plot(meta.plot, extra_glossary=orig_actor_glossary) or meta.plot_zh
+                        else:
+                            meta.plot_zh = self._translator.translate_plot(meta.plot) or meta.plot_zh
             self._scraper.save_cache(meta)
         elif dict_changed:
             self._scraper.save_cache(meta)
@@ -4314,6 +4345,38 @@ class JavAutoOrganizer(_PluginBase):
             threading.Thread(target=_worker, args=(to_run,), daemon=True).start()
         return {"success": True, "count": len(launched), "items": launched}
 
+    def _prepare_retranslate_context(
+        self,
+        parsed: ParsedFile,
+        meta: JavMetadata,
+        src_title: str,
+    ) -> Tuple[str, List[Tuple[str, str, str]]]:
+        """Recover Japanese title/plot for pure-English caches and extract full actress glossary."""
+        cat = meta.category or parsed.category
+        actors_for_glossary: List[Any] = list(meta.actors or [])
+        if cat in ("censored", "amateur") and _is_pure_english_text(src_title):
+            jp_meta = self._scraper.fetch_japanese_metadata(parsed)
+            if jp_meta:
+                jp_title = (jp_meta.original_title or jp_meta.title or "").strip()
+                if jp_title and not _is_pure_english_text(jp_title):
+                    meta.original_title = jp_title
+                    meta.title = jp_title
+                    src_title = jp_title
+                jp_plot = (jp_meta.plot or "").strip()
+                if jp_plot and not _is_pure_english_text(jp_plot) and (not meta.plot or _is_pure_english_text(meta.plot)):
+                    meta.plot = jp_plot
+                if jp_meta.actors:
+                    actors_for_glossary = list(jp_meta.actors) + actors_for_glossary
+        actress_glossary = (
+            self._translator._extract_actress_glossary(
+                actors_for_glossary,
+                source_texts=[src_title, meta.plot or ""],
+            )
+            if cat != "domestic"
+            else []
+        )
+        return src_title, actress_glossary
+
     def api_retranslate(
         self,
         number: str,
@@ -4334,15 +4397,17 @@ class JavAutoOrganizer(_PluginBase):
         old_title = meta.display_title
         src_title = meta.original_title or meta.title
         if parsed.category != "domestic":
+            src_title, actress_glossary = self._prepare_retranslate_context(parsed, meta, src_title)
             dp = getattr(self, "_dict_pack", None)
             if dp and dp.enabled:
                 dp.apply_to_metadata(meta)
+            self._translator.apply_builtin_actress_names(meta)
             if src_title:
-                meta.title_zh = self._translator.translate_text(src_title, kind="title") or meta.title_zh
+                meta.title_zh = self._translator.translate_text(src_title, kind="title", extra_glossary=actress_glossary) or meta.title_zh
             if getattr(self._translator, "plot_translate_mode", "follow_ai") == "off":
                 meta.plot_zh = ""
             elif meta.plot:
-                meta.plot_zh = self._translator.translate_plot(meta.plot) or meta.plot_zh
+                meta.plot_zh = self._translator.translate_plot(meta.plot, extra_glossary=actress_glossary) or meta.plot_zh
         self._scraper.save_cache(meta)
 
         use_stem = stem or parsed.output_stem
@@ -7134,11 +7199,7 @@ class JavAutoOrganizer(_PluginBase):
                     continue
 
                 src_title = meta.original_title or meta.title or u_num
-                actress_glossary = (
-                    self._translator._extract_actress_glossary(list(meta.actors or []))
-                    if (meta.category or parsed.category) != "domestic"
-                    else []
-                )
+                src_title, actress_glossary = self._prepare_retranslate_context(parsed, meta, src_title)
                 title_zh, plot_zh, used_ai = self._translator.translate_title_and_plot(
                     src_title, meta.plot, fallback_google_on_block=True, extra_glossary=actress_glossary
                 )
@@ -7159,6 +7220,8 @@ class JavAutoOrganizer(_PluginBase):
                 dp = getattr(self, "_dict_pack", None)
                 if parsed.category != "domestic" and dp and dp.enabled:
                     dp.apply_to_metadata(meta)
+                if parsed.category != "domestic":
+                    self._translator.apply_builtin_actress_names(meta)
                 meta.title_zh = title_zh
                 if getattr(self._translator, "plot_translate_mode", "follow_ai") == "off":
                     meta.plot_zh = ""
@@ -8171,6 +8234,14 @@ class JavAutoOrganizer(_PluginBase):
                 ),
             ),
             _row(
+                _switch(
+                    "ai_override_javdb_title",
+                    "强制由 AI 翻译原题（跳过 JavDB 中文标题）",
+                    md=12,
+                    tip="开启后即使 JavDB 返回了社区中文标题，也统一用当前 AI 对日文原题重新精译（避免繁体/台湾腔/截断乱译）",
+                ),
+            ),
+            _row(
                 _field("VTextField", "javdb_cookie", "JavDB Cookie（可选）", md=12, type="password", autocomplete="new-password", placeholder="仅需登录才可见的条目使用"),
             ),
             {"component": "VDivider", "props": {"class": "my-3"}},
@@ -8186,9 +8257,10 @@ class JavAutoOrganizer(_PluginBase):
                 "text": dp_alert_text,
             },
             _row(
-                _switch("dict_pack_enabled", "启用离线翻译词典包", md=4),
-                _switch("dict_pack_auto_update", "每24小时自动检查更新", md=4),
-                _switch("dict_pack_sync_now", "保存后立即拉取/更新", md=4),
+                _switch("dict_pack_enabled", "启用离线翻译词典包", md=3, tip="开启后离线毫秒级转换女优名、分类标签、片商、厂牌与缓存标题"),
+                _switch("dict_pack_skip_titles", "跳过词典包标题", md=3, tip="仅用词典包中文化女优/分类标签/片商/厂牌，标题全部交由当前 AI（如本地 14B）实时精译"),
+                _switch("dict_pack_auto_update", "每24小时自动检查更新", md=3, tip="每 24 小时比对上游 version.txt 与 SHA-256 增量更新"),
+                _switch("dict_pack_sync_now", "保存后立即拉取/更新", md=3, tip="保存配置后立刻触发一次词典同步", color="success"),
             ),
             _row(
                 _field(
@@ -9176,8 +9248,10 @@ class JavAutoOrganizer(_PluginBase):
             "ai_api_key": "",
             "ai_base_url": "",
             "sakura_custom_glossary": "",
+            "ai_override_javdb_title": False,
             "plot_translate_mode": "follow_ai",
             "dict_pack_enabled": False,
+            "dict_pack_skip_titles": False,
             "dict_pack_url": "",
             "dict_pack_auto_update": True,
             "dict_pack_sync_now": False,

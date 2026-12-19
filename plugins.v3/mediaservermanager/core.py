@@ -532,7 +532,7 @@ class MediaServerMetaCore:
         cursors = self.get_data("scan_cursors") if hasattr(self, "get_data") else {}
         return {
             "stats": stats if isinstance(stats, dict) else {},
-            "history": history[:10] if isinstance(history, list) else [],
+            "history": history[:30] if isinstance(history, list) else [],
             "cooldown_count": len(cooldown) if isinstance(cooldown, dict) else 0,
             "cursor_count": len(cursors) if isinstance(cursors, dict) else 0,
         }

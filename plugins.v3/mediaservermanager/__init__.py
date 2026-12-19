@@ -47,7 +47,7 @@ class MediaServerManager(MediaServerMetaCore, _PluginBase):
     plugin_name = "元数据刷新"
     plugin_desc = "定时或按入库事件增量刷新 Emby / Jellyfin / Plex 缺失元数据，支持大库游标巡检与冷却防重。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/MediaServerManager.png"
-    plugin_version = "3.1.4"
+    plugin_version = "3.1.5"
     NOTIFY_BANNER_IMAGE = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/MediaServerManagerBanner.jpg?v=3.0.11"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
@@ -397,6 +397,7 @@ class MediaServerManager(MediaServerMetaCore, _PluginBase):
         total_refreshed = 0
         total_skipped = 0
         total_failed = 0
+        all_refreshed_labels: List[str] = []
         notify_sections: List[str] = []
 
         raw_cooldown = self.get_data("cooldown")
@@ -468,6 +469,7 @@ class MediaServerManager(MediaServerMetaCore, _PluginBase):
                             total_refreshed += srv_refreshed
                             total_skipped += srv_skipped
                             total_failed += srv_failed
+                            all_refreshed_labels.extend(refreshed_labels)
                             scope_desc = "轻量游标巡检" if scope == "missing_scan" else f"最近 {days} 天"
                             cd_note = f"（含冷却 {srv_cooldown_skipped} 项）" if srv_cooldown_skipped else ""
                             logger.info(
@@ -542,6 +544,7 @@ class MediaServerManager(MediaServerMetaCore, _PluginBase):
                 skipped=total_skipped,
                 failed=total_failed,
                 duration_s=duration_s,
+                items=all_refreshed_labels,
             )
             _RUN_LOCK.release()
 
@@ -628,6 +631,7 @@ class MediaServerManager(MediaServerMetaCore, _PluginBase):
         total_refreshed = 0
         total_skipped = 0
         total_failed = 0
+        all_refreshed_labels: List[str] = []
         notify_sections: List[str] = []
         full_mode = str(self._meta_refresh_mode or "missing").lower() == "full"
         use_smart_check = (not full_mode) and self._smart_missing_check
@@ -707,6 +711,7 @@ class MediaServerManager(MediaServerMetaCore, _PluginBase):
                     total_refreshed += srv_refreshed
                     total_skipped += srv_skipped
                     total_failed += srv_failed
+                    all_refreshed_labels.extend(labels)
                     if labels or srv_failed > 0:
                         notify_sections.append("\n".join([
                             f"🖥 服务器：{name}",
@@ -729,6 +734,7 @@ class MediaServerManager(MediaServerMetaCore, _PluginBase):
                 skipped=total_skipped,
                 failed=total_failed,
                 duration_s=duration_s,
+                items=all_refreshed_labels,
             )
             if self._meta_refresh_notify and notify_sections:
                 self._send_notification(notify_sections)
@@ -740,6 +746,7 @@ class MediaServerManager(MediaServerMetaCore, _PluginBase):
         skipped: int,
         failed: int,
         duration_s: float,
+        items: Optional[List[str]] = None,
     ) -> None:
         now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         if failed > 0 and refreshed == 0:
@@ -764,6 +771,13 @@ class MediaServerManager(MediaServerMetaCore, _PluginBase):
         history = self.get_data("history") or []
         if not isinstance(history, list):
             history = []
+        unique_labels: List[str] = []
+        for lbl in items or []:
+            text = str(lbl or "").strip()
+            if text and text not in unique_labels:
+                unique_labels.append(text)
+            if len(unique_labels) >= 30:
+                break
         history.insert(0, {
             "time": now_str,
             "trigger": trigger_source,
@@ -774,8 +788,9 @@ class MediaServerManager(MediaServerMetaCore, _PluginBase):
             "duration_s": duration_s,
             "status": status,
             "summary": summary,
+            "items": unique_labels,
         })
-        self.save_data("history", history[:20])
+        self.save_data("history", history[:30])
 
         stats = self.get_data("stats") or {}
         if not isinstance(stats, dict):

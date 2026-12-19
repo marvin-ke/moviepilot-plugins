@@ -184,6 +184,15 @@ function saveConfig() {
         <div class="quick-actions">
           <VBtn
             size="small"
+            color="info"
+            variant="tonal"
+            prepend-icon="mdi-chart-box-outline"
+            @click="emit('switch')"
+          >
+            查看数据
+          </VBtn>
+          <VBtn
+            size="small"
             color="primary"
             variant="tonal"
             prepend-icon="mdi-play-circle-outline"

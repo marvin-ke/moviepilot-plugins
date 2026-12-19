@@ -444,7 +444,8 @@ return (_ctx, _cache) => {
             ],
             label: "刷新范围",
             variant: "outlined",
-            "hide-details": ""
+            hint: "推荐「仅最新入库」或「轻量游标巡检」",
+            "persistent-hint": ""
           }, null, 8, ["modelValue"]),
           (isRecentScope.value)
             ? (_openBlock(), _createBlock(_component_VTextField, {
@@ -456,7 +457,7 @@ return (_ctx, _cache) => {
                 type: "number",
                 min: "1",
                 variant: "outlined",
-                hint: "仅刷新最近 N 天内入库的影片/剧集，不扫描旧库",
+                hint: "仅刷新最近 N 天内入库条目，不扫描旧库",
                 "persistent-hint": ""
               }, null, 8, ["modelValue"]))
             : (_openBlock(), _createBlock(_component_VSelect, {
@@ -469,7 +470,8 @@ return (_ctx, _cache) => {
             ],
                 label: "元数据刷新模式",
                 variant: "outlined",
-                "hide-details": ""
+                hint: "推荐「仅补全缺失」，不覆盖已有封面",
+                "persistent-hint": ""
               }, null, 8, ["modelValue"]))
         ]),
         (isRecentScope.value)
@@ -483,16 +485,17 @@ return (_ctx, _cache) => {
             ],
                 label: "元数据刷新模式",
                 variant: "outlined",
-                "hide-details": ""
+                hint: "推荐「仅补全缺失」，不覆盖已有封面",
+                "persistent-hint": ""
               }, null, 8, ["modelValue"]),
               _createVNode(_component_VTextField, {
                 modelValue: scheduleModel.value,
                 "onUpdate:modelValue": _cache[12] || (_cache[12] = $event => ((scheduleModel).value = $event)),
-                label: "定时计划（间隔小时 / 指定时间 / Cron）",
-                placeholder: "例如：8 或 03:00 或 03:00,15:00 或 0 3 * * *",
+                label: "定时计划（小时 / 时间 / Cron）",
+                placeholder: "例如：8 或 20:00 或 0 20 * * *",
                 variant: "outlined",
                 clearable: "",
-                hint: "填数字按小时（如 24、0 关闭），或填时间（03:00、03:00,15:00）、5 位 Cron（0 3 * * *）",
+                hint: "数字按小时（0 关闭）· 20:00 · 5 位 Cron",
                 "persistent-hint": ""
               }, null, 8, ["modelValue"])
             ]))
@@ -500,11 +503,11 @@ return (_ctx, _cache) => {
               key: 1,
               modelValue: scheduleModel.value,
               "onUpdate:modelValue": _cache[13] || (_cache[13] = $event => ((scheduleModel).value = $event)),
-              label: "定时计划（间隔小时 / 指定时间 / Cron）",
-              placeholder: "例如：8 或 03:00 或 03:00,15:00 或 0 3 * * *",
+              label: "定时计划（小时 / 时间 / Cron）",
+              placeholder: "例如：8 或 20:00 或 0 20 * * *",
               variant: "outlined",
               clearable: "",
-              hint: "填数字按小时（如 24、0 关闭），或填时间（03:00、03:00,15:00）、5 位 Cron（0 3 * * *）",
+              hint: "数字按小时（0 关闭）· 20:00 · 5 位 Cron",
               "persistent-hint": ""
             }, null, 8, ["modelValue"]))
       ])
@@ -655,7 +658,8 @@ return (_ctx, _cache) => {
             "closable-chips": "",
             clearable: "",
             variant: "outlined",
-            "hide-details": ""
+            hint: "留空作用于全部已配置服务器",
+            "persistent-hint": ""
           }, null, 8, ["modelValue", "items"]),
           _createVNode(_component_VCombobox, {
             modelValue: metaRefreshLibrariesModel.value,
@@ -801,6 +805,6 @@ return (_ctx, _cache) => {
 }
 
 };
-const Config = /*#__PURE__*/_export_sfc(_sfc_main, [['__scopeId',"data-v-1b81da87"]]);
+const Config = /*#__PURE__*/_export_sfc(_sfc_main, [['__scopeId',"data-v-946543c6"]]);
 
 export { Config as default };

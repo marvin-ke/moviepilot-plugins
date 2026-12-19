@@ -291,7 +291,8 @@ function saveConfig() {
             ]"
             label="刷新范围"
             variant="outlined"
-            hide-details
+            hint="推荐「仅最新入库」或「轻量游标巡检」"
+            persistent-hint
           />
           <VTextField
             v-if="isRecentScope"
@@ -300,7 +301,7 @@ function saveConfig() {
             type="number"
             min="1"
             variant="outlined"
-            hint="仅刷新最近 N 天内入库的影片/剧集，不扫描旧库"
+            hint="仅刷新最近 N 天内入库条目，不扫描旧库"
             persistent-hint
           />
           <VSelect
@@ -312,7 +313,8 @@ function saveConfig() {
             ]"
             label="元数据刷新模式"
             variant="outlined"
-            hide-details
+            hint="推荐「仅补全缺失」，不覆盖已有封面"
+            persistent-hint
           />
         </div>
 
@@ -325,15 +327,16 @@ function saveConfig() {
             ]"
             label="元数据刷新模式"
             variant="outlined"
-            hide-details
+            hint="推荐「仅补全缺失」，不覆盖已有封面"
+            persistent-hint
           />
           <VTextField
             v-model="scheduleModel"
-            label="定时计划（间隔小时 / 指定时间 / Cron）"
-            placeholder="例如：8 或 03:00 或 03:00,15:00 或 0 3 * * *"
+            label="定时计划（小时 / 时间 / Cron）"
+            placeholder="例如：8 或 20:00 或 0 20 * * *"
             variant="outlined"
             clearable
-            hint="填数字按小时（如 24、0 关闭），或填时间（03:00、03:00,15:00）、5 位 Cron（0 3 * * *）"
+            hint="数字按小时（0 关闭）· 20:00 · 5 位 Cron"
             persistent-hint
           />
         </div>
@@ -341,11 +344,11 @@ function saveConfig() {
         <VTextField
           v-else
           v-model="scheduleModel"
-          label="定时计划（间隔小时 / 指定时间 / Cron）"
-          placeholder="例如：8 或 03:00 或 03:00,15:00 或 0 3 * * *"
+          label="定时计划（小时 / 时间 / Cron）"
+          placeholder="例如：8 或 20:00 或 0 20 * * *"
           variant="outlined"
           clearable
-          hint="填数字按小时（如 24、0 关闭），或填时间（03:00、03:00,15:00）、5 位 Cron（0 3 * * *）"
+          hint="数字按小时（0 关闭）· 20:00 · 5 位 Cron"
           persistent-hint
         />
       </div>
@@ -474,7 +477,8 @@ function saveConfig() {
             closable-chips
             clearable
             variant="outlined"
-            hide-details
+            hint="留空作用于全部已配置服务器"
+            persistent-hint
           />
           <VCombobox
             v-model="metaRefreshLibrariesModel"
@@ -602,8 +606,12 @@ function saveConfig() {
 .history-time { color: rgba(var(--v-theme-on-surface), .62); font-variant-numeric: tabular-nums; }
 .history-tag { color: rgba(var(--v-theme-on-surface), .78); }
 .history-item__summary { color: rgba(var(--v-theme-on-surface), .72); }
-.settings-stack { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
-.settings-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.settings-stack { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+.settings-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 14px; align-items: start; }
+.meta-config :deep(.v-input__details) { padding-top: 6px; padding-bottom: 0; min-height: 20px; line-height: 1.35; }
+.meta-config :deep(.v-field) { align-items: center; }
+.meta-config :deep(.v-field__input) { min-height: 52px; }
+.meta-config :deep(.v-field--appended .v-chip) { margin-top: 2px; margin-bottom: 2px; }
 .setting-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 14px; }
 .setting-row--featured { border-color: rgba(var(--v-theme-primary), .32); background: rgba(var(--v-theme-primary), .055); }
 .setting-row strong, .setting-row span { display: block; }

@@ -183,7 +183,7 @@
     "name": "元数据刷新",
     "description": "定时或按入库事件增量刷新 Emby / Jellyfin / Plex 缺失元数据，支持大库游标巡检与冷却防重。",
     "labels": "媒体库,元数据刷新",
-    "version": "3.1.6",
+    "version": "3.1.7",
     "icon": "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/MediaServerManager.png",
     "author": "marvin",
     "level": 1,
@@ -191,6 +191,7 @@
     "v3": true,
     "system_version": ">=3.0.0",
     "history": {
+      "v3.1.7": "1) 支持通过「98堂签到」共用的独立 TG 机器人直接回复 `/meta_refresh` 与 `/meta_status` 命令（使用插件自身配置的 `tg_bot_token` / `tg_chat_id` 直发回复，避免与签到插件争抢 `getUpdates`）。",
       "v3.1.6": "1) 新增 MoviePilot 系统机器人斜杠命令 `/meta_refresh`（立即刷新媒体库元数据）与 `/meta_status`（查看刷新统计与最近记录）：直接复用 MP 配置的同一个 TG Bot，避免多插件同时轮询 `getUpdates` 造成 409 冲突。",
       "v3.1.5": "1) 新增独立「数据面板」（`Page.vue`），在配置页顶部新增「查看数据」按钮一键切换：展示实时运行状态、4 项累计统计卡片与最近 30 次历史更新记录，并在每条历史记录中展示本次实际刷新的影片/剧集/单集明细标签（后端 `_record_run_history` 新增 `items` 字段记录）。",
       "v3.1.4": "1) 修复点击「立即执行 / 清空冷却/游标 / 清空历史」导致 MoviePilot 直接退出登录的严重问题：为 `/status`、`/run_now`、`/clear_history`、`/clear_cooldown` 补齐 `\"auth\": \"bear\"`（之前缺失导致返回 401 触发前端登出）；2) 将「目标媒体服务器」与「包含媒体库（白名单，可选）」改为两行全宽展示，避免多标签换行挤成高低不齐。",
@@ -310,7 +311,7 @@
     "name": "98堂签到",
     "description": "98堂每日自动签到，支持多账号与点选验证码识别。",
     "labels": "签到,自动化,98堂,多账号",
-    "version": "3.0.33",
+    "version": "3.0.34",
     "icon": "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/SehuatangSignV4.png",
     "author": "marvin",
     "level": 2,
@@ -318,6 +319,7 @@
     "v3": true,
     "system_version": ">=3.0.0",
     "history": {
+      "v3.0.34": "1) 在共用 TG 机器人命令总控中新增 `/meta_refresh`（立即刷新媒体库元数据）与 `/meta_status`（查看元数据刷新统计）转发至 `MediaServerManager`（同步加入 TG 菜单与快捷按钮），统一单点轮询零冲突。",
       "v3.0.33": "1) 修复「签到记录 → 奖励」与概览「最近奖励」在重复执行看到「今日已签到」或前置站点已签到时显示为「—」的问题：优先按昨日金钱差额与站点积分奖励日志统计今日总奖励，禁止二次核验覆盖已记录的当日奖励，并自动按连续余额差额回填历史记录缺失的奖励值。",
       "v3.0.32": "1) 新增「每日自动回帖」功能（默认目标版块 fid=141）：每日每账号最多回帖 1 次，按最新发帖抓取普通帖并随机挑 1 贴发送随机回复，自动跳过置顶帖、关闭帖及历史已回帖与近期已用句式；2) 回帖请求受独立隔离白名单与本地每日检查点双重锁死（最多 1 次/日），遇到额外图形验证码/问答时安全跳过不乱提交，结果同步写入工作台记录与 TG 汇总通知。",
       "v3.0.31": "1) 修复「TG 机器人命令遥控」旁的「?」图标掉到下一行且悬停气泡左溢被裁切的问题，将「?」紧跟标题同行右侧并向右展开气泡；2) 去掉下方多余小字，全部收进「?」悬停提示。",

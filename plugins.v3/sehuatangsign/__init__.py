@@ -42,7 +42,7 @@ class SehuatangSign(_PluginBase):
     plugin_name = "98堂签到"
     plugin_desc = "98堂每日自动签到，支持多账号与点选验证码识别。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/SehuatangSignV4.png"
-    plugin_version = "3.0.33"
+    plugin_version = "3.0.34"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "sehuatangsign_"
@@ -1051,6 +1051,13 @@ class SehuatangSign(_PluginBase):
             self._tg_send_reply(token, chat_id, "⏳ 已收到指令，正在触发【CHH签到】...")
             eventmanager.send_event(EventType.PluginAction, {"action": "chh_sign"})
             return
+        if cmd in ("/meta_refresh", "meta_refresh"):
+            self._tg_send_reply(token, chat_id, "⏳ 已收到指令，正在触发【媒体库元数据刷新】...")
+            eventmanager.send_event(EventType.PluginAction, {"action": "meta_refresh", "reply_via_tg": True})
+            return
+        if cmd in ("/meta_status", "meta_status"):
+            eventmanager.send_event(EventType.PluginAction, {"action": "meta_status", "reply_via_tg": True})
+            return
         if cmd in ("/sign_all", "sign_all"):
             self._tg_send_reply(token, chat_id, "⏳ 已收到【一键全签】指令，正在同时触发 98堂、影颠、CHH 签到...")
             threading.Thread(
@@ -1071,18 +1078,24 @@ class SehuatangSign(_PluginBase):
                         {"text": "🎬 影颠签到", "callback_data": "/yd_sign"},
                         {"text": "🔥 CHH签到", "callback_data": "/chh_sign"},
                     ],
+                    [
+                        {"text": "🔄 元数据刷新", "callback_data": "/meta_refresh"},
+                        {"text": "📊 刷新统计", "callback_data": "/meta_status"},
+                    ],
                 ]
             }
             self._tg_send_reply(
                 token,
                 chat_id,
-                "🤖 签到机器人总控菜单\n"
+                "🤖 机器人总控菜单\n"
                 "────────────────\n"
-                "/sign_all  一键全签（98堂 + 影颠 + CHH）\n"
-                "/98_sign   立即执行 98堂签到\n"
-                "/yd_sign   立即执行 影颠签到\n"
-                "/chh_sign  立即执行 CHH签到\n"
-                "/sign_help 显示本菜单与快捷按钮",
+                "/sign_all      一键全签（98堂 + 影颠 + CHH）\n"
+                "/98_sign       立即执行 98堂签到\n"
+                "/yd_sign       立即执行 影颠签到\n"
+                "/chh_sign      立即执行 CHH签到\n"
+                "/meta_refresh  立即刷新媒体库元数据\n"
+                "/meta_status   查看元数据刷新统计\n"
+                "/sign_help     显示本菜单与快捷按钮",
                 reply_markup=keyboard,
             )
 
@@ -1092,7 +1105,9 @@ class SehuatangSign(_PluginBase):
             {"command": "98_sign", "description": "立即执行 98堂签到"},
             {"command": "yd_sign", "description": "立即执行 影颠签到"},
             {"command": "chh_sign", "description": "立即执行 CHH签到"},
-            {"command": "sign_help", "description": "查看签到命令与快捷按钮"},
+            {"command": "meta_refresh", "description": "立即刷新媒体库元数据"},
+            {"command": "meta_status", "description": "查看元数据刷新统计"},
+            {"command": "sign_help", "description": "查看命令菜单与快捷按钮"},
         ]
         try:
             self._tg_api(token, "deleteWebhook", {"drop_pending_updates": False}, timeout=10)

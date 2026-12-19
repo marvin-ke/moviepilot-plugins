@@ -48,7 +48,7 @@ class MediaServerManager(MediaServerMetaCore, _PluginBase):
     plugin_name = "元数据刷新"
     plugin_desc = "定时或按入库事件增量刷新 Emby / Jellyfin / Plex 缺失元数据，支持大库游标巡检与冷却防重。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/MediaServerManager.png"
-    plugin_version = "3.1.6"
+    plugin_version = "3.1.7"
     NOTIFY_BANNER_IMAGE = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/MediaServerManagerBanner.jpg?v=3.0.11"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
@@ -102,6 +102,23 @@ class MediaServerManager(MediaServerMetaCore, _PluginBase):
         user = event_data.get("user")
 
         def _reply(title: str, text: str) -> None:
+            tg_tok = str(getattr(self, "_tg_bot_token", "") or "").strip()
+            tg_cid = str(getattr(self, "_tg_chat_id", "") or "").strip()
+            if (event_data.get("reply_via_tg") or not channel) and tg_tok and tg_cid:
+                try:
+                    import requests as _req
+                    tg_text = core.truncate_telegram_text(f"{title}\n{text}")
+                    resp = _req.post(
+                        f"https://api.telegram.org/bot{tg_tok}/sendMessage",
+                        json={"chat_id": tg_cid, "text": tg_text},
+                        proxies=self._resolve_proxies(),
+                        timeout=20,
+                    )
+                    if resp.status_code == 200 and resp.json().get("ok"):
+                        return
+                    logger.warning(f"[MediaServerManager] TG 命令回复返回异常（{resp.status_code}），回退到 MP 通知")
+                except Exception as tg_err:
+                    logger.warning(f"[MediaServerManager] TG 命令回复失败（{tg_err}），回退到 MP 通知")
             try:
                 self.post_message(
                     channel=channel,

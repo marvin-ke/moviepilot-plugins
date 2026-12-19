@@ -107,7 +107,7 @@ class JavAutoOrganizer(_PluginBase):
     plugin_name = "番号刮削与整理"
     plugin_desc = "自动识别、多源刮削、本地/115 整理入库。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavAutoOrganizerV3.png"
-    plugin_version = "3.1.20"
+    plugin_version = "3.1.21"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "javautoorganizer_"
@@ -8356,8 +8356,8 @@ class JavAutoOrganizer(_PluginBase):
                 props["sm"] = sm
             return {"component": "VCol", "props": props, "content": [item]}
 
-        def _switch(model: str, label: str, md: int = 6, tip: str = "") -> dict:
-            sw_props: Dict[str, Any] = {"model": model, "label": label, "color": "primary", "hideDetails": "auto"}
+        def _switch(model: str, label: str, md: int = 6, tip: str = "", color: str = "primary") -> dict:
+            sw_props: Dict[str, Any] = {"model": model, "label": label, "color": color, "hideDetails": "auto"}
             if not tip:
                 return _col({"component": "VSwitch", "props": sw_props}, md=md, sm=6)
             sw_props["class"] = "flex-grow-0"

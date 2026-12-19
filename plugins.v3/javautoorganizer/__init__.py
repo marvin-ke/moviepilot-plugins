@@ -105,7 +105,7 @@ class JavAutoOrganizer(_PluginBase):
     plugin_name = "番号刮削与整理"
     plugin_desc = "自动识别、多源刮削、本地/115 整理入库。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavAutoOrganizerV3.png"
-    plugin_version = "3.1.18"
+    plugin_version = "3.1.19"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "javautoorganizer_"
@@ -1166,9 +1166,8 @@ class JavAutoOrganizer(_PluginBase):
         is_bo_active = bool(bo.get("running")) or (str(bo.get("status") or "") in ("paused", "paused_reload") and total_items > 0)
         is_mr_active = bool(mr.get("running", False))
         has_new_scrape = self._tg_last_reported_total_ok is not None and total_ok > self._tg_last_reported_total_ok
-        has_pending_watch = total_items > 0 and watch_now > 0
 
-        if not (is_bo_active or is_mr_active or has_new_scrape or has_pending_watch):
+        if not (is_bo_active or is_mr_active or has_new_scrape):
             self._tg_last_reported_total_ok = total_ok
             return {"sent": 0, "reason": "idle"}
 

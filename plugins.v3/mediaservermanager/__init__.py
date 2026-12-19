@@ -47,7 +47,7 @@ class MediaServerManager(MediaServerMetaCore, _PluginBase):
     plugin_name = "元数据刷新"
     plugin_desc = "定时或按入库事件增量刷新 Emby / Jellyfin / Plex 缺失元数据，支持大库游标巡检与冷却防重。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/MediaServerManager.png"
-    plugin_version = "3.1.3"
+    plugin_version = "3.1.4"
     NOTIFY_BANNER_IMAGE = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/MediaServerManagerBanner.jpg?v=3.0.11"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
@@ -74,6 +74,7 @@ class MediaServerManager(MediaServerMetaCore, _PluginBase):
                 "path": "/status",
                 "endpoint": self.api_status,
                 "methods": ["GET"],
+                "auth": "bear",
                 "summary": "获取刷新运行统计与历史",
                 "description": "返回累计统计、最近运行记录及冷却/游标数量",
             },
@@ -81,6 +82,7 @@ class MediaServerManager(MediaServerMetaCore, _PluginBase):
                 "path": "/run_now",
                 "endpoint": self.api_run_now,
                 "methods": ["POST"],
+                "auth": "bear",
                 "summary": "立即执行一次元数据刷新",
                 "description": "在后台触发一轮媒体库元数据刷新",
             },
@@ -88,6 +90,7 @@ class MediaServerManager(MediaServerMetaCore, _PluginBase):
                 "path": "/clear_history",
                 "endpoint": self.api_clear_history,
                 "methods": ["POST"],
+                "auth": "bear",
                 "summary": "清空元数据刷新历史",
                 "description": "清空运行历史与累计统计数据",
             },
@@ -95,6 +98,7 @@ class MediaServerManager(MediaServerMetaCore, _PluginBase):
                 "path": "/clear_cooldown",
                 "endpoint": self.api_clear_cooldown,
                 "methods": ["POST"],
+                "auth": "bear",
                 "summary": "清空冷却缓存与巡检游标",
                 "description": "清空缺项刷新冷却缓存与轻量巡检游标",
             },

@@ -183,7 +183,7 @@
     "name": "元数据刷新",
     "description": "定时或按入库事件增量刷新 Emby / Jellyfin / Plex 缺失元数据，支持大库游标巡检与冷却防重。",
     "labels": "媒体库,元数据刷新",
-    "version": "3.1.3",
+    "version": "3.1.4",
     "icon": "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/MediaServerManager.png",
     "author": "marvin",
     "level": 1,
@@ -191,6 +191,7 @@
     "v3": true,
     "system_version": ">=3.0.0",
     "history": {
+      "v3.1.4": "1) 修复点击「立即执行 / 清空冷却/游标 / 清空历史」导致 MoviePilot 直接退出登录的严重问题：为 `/status`、`/run_now`、`/clear_history`、`/clear_cooldown` 补齐 `\"auth\": \"bear\"`（之前缺失导致返回 401 触发前端登出）；2) 将「目标媒体服务器」与「包含媒体库（白名单，可选）」改为两行全宽展示，避免多标签换行挤成高低不齐。",
       "v3.1.3": "1) 优化配置页面排版对齐：统一两栏输入框与下拉框高度并顶部对齐，修复左侧 `hide-details` 下拉框被拉伸变形的问题；增大行间距与提示文字留白，消除提示文字压线与被下一行边框遮挡；精简 `定时计划` 等提示为单行对齐。",
       "v3.1.2": "1) 将「定时刷新间隔（小时）」与「定时执行时间 / Cron（可选）」合并为一个统一的「定时计划（间隔小时 / 指定时间 / Cron）」输入框：填数字按小时间隔（`0` 关闭），填 `03:00` / `03:00,15:00` 按每日指定时间，填 5 位 Cron 按 Cron 表达式执行，完全兼容原有配置。",
       "v3.1.1": "1) 新增「单集占位标题自动更新（`refresh_placeholder_title`，默认开启）」：在 `missing` 模式下检测到单集标题仍是 `第 5 集` / `第五集` / `Episode 5` / `EP05` / `S01E05` / 纯数字等占位符时，自动对该单集单独发送 `ReplaceAllMetadata=true&ReplaceAllImages=false`，只刷新标题与简介、不覆盖已有封面，待 TMDB 更新正式集名后即可自动补上。",

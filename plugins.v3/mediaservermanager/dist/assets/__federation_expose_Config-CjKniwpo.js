@@ -59,16 +59,15 @@ const _hoisted_32 = {
 };
 const _hoisted_33 = { class: "settings-stack" };
 const _hoisted_34 = { class: "settings-grid" };
-const _hoisted_35 = { class: "settings-grid" };
+const _hoisted_35 = { class: "setting-row" };
 const _hoisted_36 = { class: "setting-row" };
-const _hoisted_37 = { class: "setting-row" };
-const _hoisted_38 = { class: "settings-grid" };
-const _hoisted_39 = { class: "setting-row" };
-const _hoisted_40 = {
+const _hoisted_37 = { class: "settings-grid" };
+const _hoisted_38 = { class: "setting-row" };
+const _hoisted_39 = {
   class: "info-panel",
   role: "note"
 };
-const _hoisted_41 = { class: "page-actions" };
+const _hoisted_40 = { class: "page-actions" };
 
 const {computed,ref,watch} = await importShared('vue');
 
@@ -644,38 +643,36 @@ return (_ctx, _cache) => {
     ]),
     _createElementVNode("section", _hoisted_32, [
       _createElementVNode("div", _hoisted_33, [
-        _createElementVNode("div", _hoisted_34, [
-          _createVNode(_component_VSelect, {
-            modelValue: draft.value.mediaservers,
-            "onUpdate:modelValue": _cache[23] || (_cache[23] = $event => ((draft.value.mediaservers) = $event)),
-            items: serverOptions.value,
-            "item-title": "title",
-            "item-value": "value",
-            label: "目标媒体服务器",
-            placeholder: "未选择时作用于全部",
-            multiple: "",
-            chips: "",
-            "closable-chips": "",
-            clearable: "",
-            variant: "outlined",
-            hint: "留空作用于全部已配置服务器",
-            "persistent-hint": ""
-          }, null, 8, ["modelValue", "items"]),
-          _createVNode(_component_VCombobox, {
-            modelValue: metaRefreshLibrariesModel.value,
-            "onUpdate:modelValue": _cache[24] || (_cache[24] = $event => ((metaRefreshLibrariesModel).value = $event)),
-            items: libraryOptions.value,
-            label: "包含媒体库（白名单，可选）",
-            placeholder: "留空则作用于全部媒体库",
-            multiple: "",
-            chips: "",
-            "closable-chips": "",
-            clearable: "",
-            variant: "outlined",
-            hint: "下拉勾选或手输回车；留空不限制",
-            "persistent-hint": ""
-          }, null, 8, ["modelValue", "items"])
-        ]),
+        _createVNode(_component_VSelect, {
+          modelValue: draft.value.mediaservers,
+          "onUpdate:modelValue": _cache[23] || (_cache[23] = $event => ((draft.value.mediaservers) = $event)),
+          items: serverOptions.value,
+          "item-title": "title",
+          "item-value": "value",
+          label: "目标媒体服务器",
+          placeholder: "未选择时作用于全部",
+          multiple: "",
+          chips: "",
+          "closable-chips": "",
+          clearable: "",
+          variant: "outlined",
+          hint: "留空作用于全部已配置服务器",
+          "persistent-hint": ""
+        }, null, 8, ["modelValue", "items"]),
+        _createVNode(_component_VCombobox, {
+          modelValue: metaRefreshLibrariesModel.value,
+          "onUpdate:modelValue": _cache[24] || (_cache[24] = $event => ((metaRefreshLibrariesModel).value = $event)),
+          items: libraryOptions.value,
+          label: "包含媒体库（白名单，可选）",
+          placeholder: "留空则作用于全部媒体库",
+          multiple: "",
+          chips: "",
+          "closable-chips": "",
+          clearable: "",
+          variant: "outlined",
+          hint: "下拉勾选或手输回车；留空不限制",
+          "persistent-hint": ""
+        }, null, 8, ["modelValue", "items"]),
         _createVNode(_component_VCombobox, {
           modelValue: excludeLibrariesModel.value,
           "onUpdate:modelValue": _cache[25] || (_cache[25] = $event => ((excludeLibrariesModel).value = $event)),
@@ -690,8 +687,8 @@ return (_ctx, _cache) => {
           hint: "黑名单优先级高于白名单，匹配的媒体库将被跳过",
           "persistent-hint": ""
         }, null, 8, ["modelValue", "items"]),
-        _createElementVNode("div", _hoisted_35, [
-          _createElementVNode("div", _hoisted_36, [
+        _createElementVNode("div", _hoisted_34, [
+          _createElementVNode("div", _hoisted_35, [
             _cache[50] || (_cache[50] = _createElementVNode("div", null, [
               _createElementVNode("strong", null, "刷新完成发送通知"),
               _createElementVNode("span", null, "填写下方 TG 机器人后优先走 TG，留空默认用 MP 通知")
@@ -703,7 +700,7 @@ return (_ctx, _cache) => {
               "hide-details": ""
             }, null, 8, ["modelValue"])
           ]),
-          _createElementVNode("div", _hoisted_37, [
+          _createElementVNode("div", _hoisted_36, [
             _cache[51] || (_cache[51] = _createElementVNode("div", null, [
               _createElementVNode("strong", null, "空跑也发送通知"),
               _createElementVNode("span", null, "没有需要补全的条目时也发送一条巡检完成通知")
@@ -717,7 +714,7 @@ return (_ctx, _cache) => {
             }, null, 8, ["modelValue", "disabled"])
           ])
         ]),
-        _createElementVNode("div", _hoisted_38, [
+        _createElementVNode("div", _hoisted_37, [
           _createVNode(_component_VTextField, {
             modelValue: draft.value.proxy,
             "onUpdate:modelValue": _cache[28] || (_cache[28] = $event => ((draft.value.proxy) = $event)),
@@ -728,7 +725,7 @@ return (_ctx, _cache) => {
             hint: "用于 TG 机器人通知；开启右侧「使用系统代理」时忽略此项",
             "persistent-hint": ""
           }, null, 8, ["modelValue"]),
-          _createElementVNode("div", _hoisted_39, [
+          _createElementVNode("div", _hoisted_38, [
             _cache[52] || (_cache[52] = _createElementVNode("div", null, [
               _createElementVNode("strong", null, "使用系统代理"),
               _createElementVNode("span", null, "使用 MoviePilot 系统设置中的代理服务器")
@@ -764,7 +761,7 @@ return (_ctx, _cache) => {
             "persistent-hint": ""
           }, null, 8, ["modelValue"])
         ]),
-        _createElementVNode("div", _hoisted_40, [
+        _createElementVNode("div", _hoisted_39, [
           _createVNode(_component_VIcon, {
             class: "info-panel__icon",
             icon: "mdi-information-outline",
@@ -778,7 +775,7 @@ return (_ctx, _cache) => {
         ])
       ])
     ]),
-    _createElementVNode("footer", _hoisted_41, [
+    _createElementVNode("footer", _hoisted_40, [
       _createVNode(_component_VBtn, {
         variant: "text",
         onClick: _cache[33] || (_cache[33] = $event => (_ctx.$emit('close')))
@@ -805,6 +802,6 @@ return (_ctx, _cache) => {
 }
 
 };
-const Config = /*#__PURE__*/_export_sfc(_sfc_main, [['__scopeId',"data-v-946543c6"]]);
+const Config = /*#__PURE__*/_export_sfc(_sfc_main, [['__scopeId',"data-v-aa5cdab3"]]);
 
 export { Config as default };

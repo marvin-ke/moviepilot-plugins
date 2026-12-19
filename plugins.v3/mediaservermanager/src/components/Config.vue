@@ -464,36 +464,34 @@ function saveConfig() {
 
     <section class="module-panel mt-4" aria-label="范围筛选与通知">
       <div class="settings-stack">
-        <div class="settings-grid">
-          <VSelect
-            v-model="draft.mediaservers"
-            :items="serverOptions"
-            item-title="title"
-            item-value="value"
-            label="目标媒体服务器"
-            placeholder="未选择时作用于全部"
-            multiple
-            chips
-            closable-chips
-            clearable
-            variant="outlined"
-            hint="留空作用于全部已配置服务器"
-            persistent-hint
-          />
-          <VCombobox
-            v-model="metaRefreshLibrariesModel"
-            :items="libraryOptions"
-            label="包含媒体库（白名单，可选）"
-            placeholder="留空则作用于全部媒体库"
-            multiple
-            chips
-            closable-chips
-            clearable
-            variant="outlined"
-            hint="下拉勾选或手输回车；留空不限制"
-            persistent-hint
-          />
-        </div>
+        <VSelect
+          v-model="draft.mediaservers"
+          :items="serverOptions"
+          item-title="title"
+          item-value="value"
+          label="目标媒体服务器"
+          placeholder="未选择时作用于全部"
+          multiple
+          chips
+          closable-chips
+          clearable
+          variant="outlined"
+          hint="留空作用于全部已配置服务器"
+          persistent-hint
+        />
+        <VCombobox
+          v-model="metaRefreshLibrariesModel"
+          :items="libraryOptions"
+          label="包含媒体库（白名单，可选）"
+          placeholder="留空则作用于全部媒体库"
+          multiple
+          chips
+          closable-chips
+          clearable
+          variant="outlined"
+          hint="下拉勾选或手输回车；留空不限制"
+          persistent-hint
+        />
 
         <VCombobox
           v-model="excludeLibrariesModel"

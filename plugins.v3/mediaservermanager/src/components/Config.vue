@@ -55,6 +55,27 @@ function normalizeList(val) {
   return String(val || '').replace(/，/g, ',').split(',').map(v => v.trim()).filter(Boolean)
 }
 
+const scheduleModel = computed({
+  get: () => {
+    const cron = String(draft.value.meta_refresh_cron || '').trim()
+    if (cron) return cron
+    const hours = draft.value.meta_refresh_interval
+    return hours === undefined || hours === null || hours === '' ? '24' : String(hours)
+  },
+  set: next => {
+    const text = String(next ?? '').trim()
+    if (!text) {
+      draft.value.meta_refresh_cron = ''
+      draft.value.meta_refresh_interval = 0
+    } else if (/^\d+$/.test(text)) {
+      draft.value.meta_refresh_cron = ''
+      draft.value.meta_refresh_interval = parseInt(text, 10)
+    } else {
+      draft.value.meta_refresh_cron = text
+    }
+  },
+})
+
 const metaRefreshLibrariesModel = computed({
   get: () => normalizeList(draft.value.meta_refresh_libraries),
   set: next => { draft.value.meta_refresh_libraries = normalizeList(next) },
@@ -282,19 +303,20 @@ function saveConfig() {
             hint="仅刷新最近 N 天内入库的影片/剧集，不扫描旧库"
             persistent-hint
           />
-          <VTextField
+          <VSelect
             v-else
-            v-model.number="draft.meta_refresh_interval"
-            label="定时刷新间隔（小时）"
-            type="number"
-            min="0"
+            v-model="draft.meta_refresh_mode"
+            :items="[
+              { title: '仅补全缺失（FullRefresh 不覆盖已有数据）（推荐）', value: 'missing' },
+              { title: '强制全量覆盖元数据与图片', value: 'full' },
+            ]"
+            label="元数据刷新模式"
             variant="outlined"
-            hint="填 0 表示不按间隔定时（可改用下方指定时间/Cron）"
-            persistent-hint
+            hide-details
           />
         </div>
 
-        <div class="settings-grid">
+        <div v-if="isRecentScope" class="settings-grid">
           <VSelect
             v-model="draft.meta_refresh_mode"
             :items="[
@@ -306,24 +328,24 @@ function saveConfig() {
             hide-details
           />
           <VTextField
-            v-if="isRecentScope"
-            v-model.number="draft.meta_refresh_interval"
-            label="定时刷新间隔（小时）"
-            type="number"
-            min="0"
+            v-model="scheduleModel"
+            label="定时计划（间隔小时 / 指定时间 / Cron）"
+            placeholder="例如：8 或 03:00 或 03:00,15:00 或 0 3 * * *"
             variant="outlined"
-            hint="填 0 表示不按间隔定时（可改用下方指定时间/Cron）"
+            clearable
+            hint="填数字按小时（如 24、0 关闭），或填时间（03:00、03:00,15:00）、5 位 Cron（0 3 * * *）"
             persistent-hint
           />
         </div>
 
         <VTextField
-          v-model="draft.meta_refresh_cron"
-          label="定时执行时间 / Cron（可选）"
-          placeholder="例如：03:00 或 03:00,15:00 或 0 3 * * *"
+          v-else
+          v-model="scheduleModel"
+          label="定时计划（间隔小时 / 指定时间 / Cron）"
+          placeholder="例如：8 或 03:00 或 03:00,15:00 或 0 3 * * *"
           variant="outlined"
           clearable
-          hint="支持填写具体时间（如 03:00、03:00,15:00）或 5 位 Cron（如 0 3 * * *）；填写后优先按指定时间执行，留空则按上方间隔小时执行"
+          hint="填数字按小时（如 24、0 关闭），或填时间（03:00、03:00,15:00）、5 位 Cron（0 3 * * *）"
           persistent-hint
         />
       </div>

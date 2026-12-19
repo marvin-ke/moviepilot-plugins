@@ -47,7 +47,7 @@ class MediaServerManager(MediaServerMetaCore, _PluginBase):
     plugin_name = "元数据刷新"
     plugin_desc = "定时或按入库事件增量刷新 Emby / Jellyfin / Plex 缺失元数据，支持大库游标巡检与冷却防重。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/MediaServerManager.png"
-    plugin_version = "3.1.1"
+    plugin_version = "3.1.2"
     NOTIFY_BANNER_IMAGE = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/MediaServerManagerBanner.jpg?v=3.0.11"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"

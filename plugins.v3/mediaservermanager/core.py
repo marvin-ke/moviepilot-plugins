@@ -164,9 +164,12 @@ def _is_valid_5field_cron(expr: str) -> bool:
 
 
 def parse_schedule_spec(raw_cron: str, interval_hours: int) -> Optional[Tuple[str, Any]]:
-    """解析调度表达式，返回 ('times', [(h, m), ...]) / ('cron', expr) / ('interval', hours) 或 None。"""
+    """解析调度表达式，支持纯数字间隔小时（如 '8'/'24'）、指定时间（'03:00,15:00'）或 5 位 Cron。"""
     text = str(raw_cron or "").strip()
     if text:
+        if re.fullmatch(r"\d+", text):
+            hours = int(text)
+            return ("interval", hours) if hours > 0 else None
         normalized = text.replace("：", ":").replace("，", ",")
         parts = [p.strip() for p in normalized.split(",") if p.strip()]
         if parts and all(_TIME_TOKEN_RE.fullmatch(p) for p in parts):

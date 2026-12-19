@@ -38,7 +38,10 @@ const _hoisted_19 = { class: "settings-grid" };
 const _hoisted_20 = { class: "setting-row" };
 const _hoisted_21 = { class: "setting-row" };
 const _hoisted_22 = { class: "settings-grid" };
-const _hoisted_23 = { class: "settings-grid" };
+const _hoisted_23 = {
+  key: 0,
+  class: "settings-grid"
+};
 const _hoisted_24 = {
   class: "module-panel mt-4",
   "aria-label": "智能补缺与入库事件"
@@ -130,6 +133,27 @@ function normalizeList(val) {
   if (Array.isArray(val)) return val.map(v => String(v || '').trim()).filter(Boolean)
   return String(val || '').replace(/，/g, ',').split(',').map(v => v.trim()).filter(Boolean)
 }
+
+const scheduleModel = computed({
+  get: () => {
+    const cron = String(draft.value.meta_refresh_cron || '').trim();
+    if (cron) return cron
+    const hours = draft.value.meta_refresh_interval;
+    return hours === undefined || hours === null || hours === '' ? '24' : String(hours)
+  },
+  set: next => {
+    const text = String(next ?? '').trim();
+    if (!text) {
+      draft.value.meta_refresh_cron = '';
+      draft.value.meta_refresh_interval = 0;
+    } else if (/^\d+$/.test(text)) {
+      draft.value.meta_refresh_cron = '';
+      draft.value.meta_refresh_interval = parseInt(text, 10);
+    } else {
+      draft.value.meta_refresh_cron = text;
+    }
+  },
+});
 
 const metaRefreshLibrariesModel = computed({
   get: () => normalizeList(draft.value.meta_refresh_libraries),
@@ -435,56 +459,54 @@ return (_ctx, _cache) => {
                 hint: "仅刷新最近 N 天内入库的影片/剧集，不扫描旧库",
                 "persistent-hint": ""
               }, null, 8, ["modelValue"]))
-            : (_openBlock(), _createBlock(_component_VTextField, {
+            : (_openBlock(), _createBlock(_component_VSelect, {
                 key: 1,
-                modelValue: draft.value.meta_refresh_interval,
-                "onUpdate:modelValue": _cache[10] || (_cache[10] = $event => ((draft.value.meta_refresh_interval) = $event)),
-                modelModifiers: { number: true },
-                label: "定时刷新间隔（小时）",
-                type: "number",
-                min: "0",
-                variant: "outlined",
-                hint: "填 0 表示不按间隔定时（可改用下方指定时间/Cron）",
-                "persistent-hint": ""
-              }, null, 8, ["modelValue"]))
-        ]),
-        _createElementVNode("div", _hoisted_23, [
-          _createVNode(_component_VSelect, {
-            modelValue: draft.value.meta_refresh_mode,
-            "onUpdate:modelValue": _cache[11] || (_cache[11] = $event => ((draft.value.meta_refresh_mode) = $event)),
-            items: [
+                modelValue: draft.value.meta_refresh_mode,
+                "onUpdate:modelValue": _cache[10] || (_cache[10] = $event => ((draft.value.meta_refresh_mode) = $event)),
+                items: [
               { title: '仅补全缺失（FullRefresh 不覆盖已有数据）（推荐）', value: 'missing' },
               { title: '强制全量覆盖元数据与图片', value: 'full' },
             ],
-            label: "元数据刷新模式",
-            variant: "outlined",
-            "hide-details": ""
-          }, null, 8, ["modelValue"]),
-          (isRecentScope.value)
-            ? (_openBlock(), _createBlock(_component_VTextField, {
-                key: 0,
-                modelValue: draft.value.meta_refresh_interval,
-                "onUpdate:modelValue": _cache[12] || (_cache[12] = $event => ((draft.value.meta_refresh_interval) = $event)),
-                modelModifiers: { number: true },
-                label: "定时刷新间隔（小时）",
-                type: "number",
-                min: "0",
+                label: "元数据刷新模式",
                 variant: "outlined",
-                hint: "填 0 表示不按间隔定时（可改用下方指定时间/Cron）",
-                "persistent-hint": ""
+                "hide-details": ""
               }, null, 8, ["modelValue"]))
-            : _createCommentVNode("", true)
         ]),
-        _createVNode(_component_VTextField, {
-          modelValue: draft.value.meta_refresh_cron,
-          "onUpdate:modelValue": _cache[13] || (_cache[13] = $event => ((draft.value.meta_refresh_cron) = $event)),
-          label: "定时执行时间 / Cron（可选）",
-          placeholder: "例如：03:00 或 03:00,15:00 或 0 3 * * *",
-          variant: "outlined",
-          clearable: "",
-          hint: "支持填写具体时间（如 03:00、03:00,15:00）或 5 位 Cron（如 0 3 * * *）；填写后优先按指定时间执行，留空则按上方间隔小时执行",
-          "persistent-hint": ""
-        }, null, 8, ["modelValue"])
+        (isRecentScope.value)
+          ? (_openBlock(), _createElementBlock("div", _hoisted_23, [
+              _createVNode(_component_VSelect, {
+                modelValue: draft.value.meta_refresh_mode,
+                "onUpdate:modelValue": _cache[11] || (_cache[11] = $event => ((draft.value.meta_refresh_mode) = $event)),
+                items: [
+              { title: '仅补全缺失（FullRefresh 不覆盖已有数据）（推荐）', value: 'missing' },
+              { title: '强制全量覆盖元数据与图片', value: 'full' },
+            ],
+                label: "元数据刷新模式",
+                variant: "outlined",
+                "hide-details": ""
+              }, null, 8, ["modelValue"]),
+              _createVNode(_component_VTextField, {
+                modelValue: scheduleModel.value,
+                "onUpdate:modelValue": _cache[12] || (_cache[12] = $event => ((scheduleModel).value = $event)),
+                label: "定时计划（间隔小时 / 指定时间 / Cron）",
+                placeholder: "例如：8 或 03:00 或 03:00,15:00 或 0 3 * * *",
+                variant: "outlined",
+                clearable: "",
+                hint: "填数字按小时（如 24、0 关闭），或填时间（03:00、03:00,15:00）、5 位 Cron（0 3 * * *）",
+                "persistent-hint": ""
+              }, null, 8, ["modelValue"])
+            ]))
+          : (_openBlock(), _createBlock(_component_VTextField, {
+              key: 1,
+              modelValue: scheduleModel.value,
+              "onUpdate:modelValue": _cache[13] || (_cache[13] = $event => ((scheduleModel).value = $event)),
+              label: "定时计划（间隔小时 / 指定时间 / Cron）",
+              placeholder: "例如：8 或 03:00 或 03:00,15:00 或 0 3 * * *",
+              variant: "outlined",
+              clearable: "",
+              hint: "填数字按小时（如 24、0 关闭），或填时间（03:00、03:00,15:00）、5 位 Cron（0 3 * * *）",
+              "persistent-hint": ""
+            }, null, 8, ["modelValue"]))
       ])
     ]),
     _createElementVNode("section", _hoisted_24, [
@@ -779,6 +801,6 @@ return (_ctx, _cache) => {
 }
 
 };
-const Config = /*#__PURE__*/_export_sfc(_sfc_main, [['__scopeId',"data-v-db6ea5a4"]]);
+const Config = /*#__PURE__*/_export_sfc(_sfc_main, [['__scopeId',"data-v-1b81da87"]]);
 
 export { Config as default };

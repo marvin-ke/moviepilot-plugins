@@ -13,6 +13,27 @@ VALID_CHECK_FIELDS = ("primary", "backdrop", "overview", "provider_ids")
 DEFAULT_CHECK_FIELDS = ("primary", "overview", "provider_ids")
 _EPISODE_TOKEN_RE = re.compile(r"^S\d+E\d+$")
 _TIME_TOKEN_RE = re.compile(r"^\d{1,2}:\d{2}$")
+_PLACEHOLDER_EP_TITLE_RE = re.compile(
+    r"^(?:"
+    r"第\s*[\d零一二三四五六七八九十百千万]+\s*[集话話回]"
+    r"|episode\s*\d+"
+    r"|ep\.?\s*\d+"
+    r"|e\d+"
+    r"|s\d+\s*e\d+"
+    r"|\d+"
+    r")$",
+    re.IGNORECASE,
+)
+
+
+def is_placeholder_episode_title(item: Dict[str, Any]) -> bool:
+    """判断单集（Episode）标题是否为占位标题（如 '第 5 集'、'第五集'、'Episode 5'、'EP05'、纯数字）。"""
+    if str(item.get("Type") or "").strip() != "Episode":
+        return False
+    name = str(item.get("Name") or "").strip()
+    if not name:
+        return True
+    return bool(_PLACEHOLDER_EP_TITLE_RE.fullmatch(name))
 
 
 def parse_name_set(raw: Any) -> set[str]:
@@ -422,6 +443,7 @@ class MediaServerMetaCore:
         self._exclude_libraries: Any = []
         self._item_types: List[str] = list(VALID_ITEM_TYPES)
         self._smart_missing_check = True
+        self._refresh_placeholder_title = True
         self._missing_check_fields: List[str] = list(DEFAULT_CHECK_FIELDS)
         self._cooldown_days = 7
         self._event_refresh_enabled = True
@@ -459,6 +481,7 @@ class MediaServerMetaCore:
             self._exclude_libraries = config.get("exclude_libraries") or []
             self._item_types = parse_item_types(config.get("item_types"))
             self._smart_missing_check = bool(config.get("smart_missing_check", True))
+            self._refresh_placeholder_title = bool(config.get("refresh_placeholder_title", True))
             self._missing_check_fields = parse_check_fields(config.get("missing_check_fields"))
             raw_cooldown = config.get("cooldown_days")
             self._cooldown_days = max(0, min(365, 7 if raw_cooldown in (None, "") else int(raw_cooldown)))
@@ -526,6 +549,7 @@ class MediaServerMetaCore:
             "exclude_libraries": [],
             "item_types": list(VALID_ITEM_TYPES),
             "smart_missing_check": True,
+            "refresh_placeholder_title": True,
             "missing_check_fields": list(DEFAULT_CHECK_FIELDS),
             "cooldown_days": 7,
             "event_refresh_enabled": True,

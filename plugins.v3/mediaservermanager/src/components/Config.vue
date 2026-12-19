@@ -353,6 +353,14 @@ function saveConfig() {
           </div>
         </div>
 
+        <div class="setting-row">
+          <div>
+            <strong>单集占位标题自动更新</strong>
+            <span>检测到「第 5 集 / 第五集 / Episode 5 / EP05」等占位标题时，仅刷新标题与简介（不覆盖已有封面）</span>
+          </div>
+          <VSwitch v-model="draft.refresh_placeholder_title" color="primary" :disabled="!isMissingMode" hide-details />
+        </div>
+
         <div class="settings-grid">
           <VSelect
             v-model="checkFieldsModel"

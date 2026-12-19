@@ -47,24 +47,25 @@ const _hoisted_25 = { class: "settings-stack mt-4" };
 const _hoisted_26 = { class: "settings-grid" };
 const _hoisted_27 = { class: "setting-row" };
 const _hoisted_28 = { class: "setting-row" };
-const _hoisted_29 = { class: "settings-grid" };
+const _hoisted_29 = { class: "setting-row" };
 const _hoisted_30 = { class: "settings-grid" };
-const _hoisted_31 = {
+const _hoisted_31 = { class: "settings-grid" };
+const _hoisted_32 = {
   class: "module-panel mt-4",
   "aria-label": "范围筛选与通知"
 };
-const _hoisted_32 = { class: "settings-stack" };
-const _hoisted_33 = { class: "settings-grid" };
+const _hoisted_33 = { class: "settings-stack" };
 const _hoisted_34 = { class: "settings-grid" };
-const _hoisted_35 = { class: "setting-row" };
+const _hoisted_35 = { class: "settings-grid" };
 const _hoisted_36 = { class: "setting-row" };
-const _hoisted_37 = { class: "settings-grid" };
-const _hoisted_38 = { class: "setting-row" };
-const _hoisted_39 = {
+const _hoisted_37 = { class: "setting-row" };
+const _hoisted_38 = { class: "settings-grid" };
+const _hoisted_39 = { class: "setting-row" };
+const _hoisted_40 = {
   class: "info-panel",
   role: "note"
 };
-const _hoisted_40 = { class: "page-actions" };
+const _hoisted_41 = { class: "page-actions" };
 
 const {computed,ref,watch} = await importShared('vue');
 
@@ -241,7 +242,7 @@ return (_ctx, _cache) => {
           variant: "tonal",
           icon: "mdi-database-off-outline"
         }, {
-          default: _withCtx(() => [...(_cache[33] || (_cache[33] = [
+          default: _withCtx(() => [...(_cache[34] || (_cache[34] = [
             _createTextVNode(" 插件当前未启用。你仍可编辑配置，启用后才会执行元数据刷新与入库事件监听。 ", -1)
           ]))]),
           _: 1
@@ -249,7 +250,7 @@ return (_ctx, _cache) => {
       : _createCommentVNode("", true),
     _createElementVNode("section", _hoisted_2, [
       _createElementVNode("div", _hoisted_3, [
-        _cache[37] || (_cache[37] = _createElementVNode("div", null, [
+        _cache[38] || (_cache[38] = _createElementVNode("div", null, [
           _createElementVNode("h2", null, "元数据刷新"),
           _createElementVNode("p", null, "支持补缺直刷（FullRefresh 不覆盖已有数据）、大库游标巡检、冷却防重与入库事件实时增量。")
         ], -1)),
@@ -262,7 +263,7 @@ return (_ctx, _cache) => {
             loading: actionBusy.value === 'run_now',
             onClick: _cache[0] || (_cache[0] = $event => (runAction('run_now', '立即执行')))
           }, {
-            default: _withCtx(() => [...(_cache[34] || (_cache[34] = [
+            default: _withCtx(() => [...(_cache[35] || (_cache[35] = [
               _createTextVNode(" 立即执行 ", -1)
             ]))]),
             _: 1
@@ -274,7 +275,7 @@ return (_ctx, _cache) => {
             loading: actionBusy.value === 'clear_cooldown',
             onClick: _cache[1] || (_cache[1] = $event => (runAction('clear_cooldown', '清空冷却与游标')))
           }, {
-            default: _withCtx(() => [...(_cache[35] || (_cache[35] = [
+            default: _withCtx(() => [...(_cache[36] || (_cache[36] = [
               _createTextVNode(" 清空冷却/游标 ", -1)
             ]))]),
             _: 1
@@ -286,7 +287,7 @@ return (_ctx, _cache) => {
             loading: actionBusy.value === 'clear_history',
             onClick: _cache[2] || (_cache[2] = $event => (runAction('clear_history', '清空历史')))
           }, {
-            default: _withCtx(() => [...(_cache[36] || (_cache[36] = [
+            default: _withCtx(() => [...(_cache[37] || (_cache[37] = [
               _createTextVNode(" 清空历史 ", -1)
             ]))]),
             _: 1
@@ -311,19 +312,19 @@ return (_ctx, _cache) => {
         : _createCommentVNode("", true),
       _createElementVNode("div", _hoisted_5, [
         _createElementVNode("div", _hoisted_6, [
-          _cache[38] || (_cache[38] = _createElementVNode("span", null, "累计运行", -1)),
+          _cache[39] || (_cache[39] = _createElementVNode("span", null, "累计运行", -1)),
           _createElementVNode("strong", null, _toDisplayString(stats.value.total_runs || 0), 1)
         ]),
         _createElementVNode("div", _hoisted_7, [
-          _cache[39] || (_cache[39] = _createElementVNode("span", null, "累计刷新", -1)),
+          _cache[40] || (_cache[40] = _createElementVNode("span", null, "累计刷新", -1)),
           _createElementVNode("strong", null, _toDisplayString(stats.value.total_refreshed || 0), 1)
         ]),
         _createElementVNode("div", _hoisted_8, [
-          _cache[40] || (_cache[40] = _createElementVNode("span", null, "跳过完整/冷却", -1)),
+          _cache[41] || (_cache[41] = _createElementVNode("span", null, "跳过完整/冷却", -1)),
           _createElementVNode("strong", null, _toDisplayString(stats.value.total_skipped || 0), 1)
         ]),
         _createElementVNode("div", _hoisted_9, [
-          _cache[41] || (_cache[41] = _createElementVNode("span", null, "冷却缓存 / 游标", -1)),
+          _cache[42] || (_cache[42] = _createElementVNode("span", null, "冷却缓存 / 游标", -1)),
           _createElementVNode("strong", null, _toDisplayString(cooldownCount.value) + " / " + _toDisplayString(cursorCount.value), 1)
         ])
       ]),
@@ -371,7 +372,7 @@ return (_ctx, _cache) => {
     _createElementVNode("section", _hoisted_16, [
       _createElementVNode("div", _hoisted_17, [
         _createElementVNode("div", _hoisted_18, [
-          _cache[42] || (_cache[42] = _createElementVNode("div", null, [
+          _cache[43] || (_cache[43] = _createElementVNode("div", null, [
             _createElementVNode("strong", null, "启用插件"),
             _createElementVNode("span", null, "开启媒体库元数据定时、入库事件与手动刷新总开关")
           ], -1)),
@@ -384,7 +385,7 @@ return (_ctx, _cache) => {
         ]),
         _createElementVNode("div", _hoisted_19, [
           _createElementVNode("div", _hoisted_20, [
-            _cache[43] || (_cache[43] = _createElementVNode("div", null, [
+            _cache[44] || (_cache[44] = _createElementVNode("div", null, [
               _createElementVNode("strong", null, "启用定时元数据刷新"),
               _createElementVNode("span", null, "按下方指定时间或间隔自动触发元数据补缺/刷新")
             ], -1)),
@@ -396,7 +397,7 @@ return (_ctx, _cache) => {
             }, null, 8, ["modelValue"])
           ]),
           _createElementVNode("div", _hoisted_21, [
-            _cache[44] || (_cache[44] = _createElementVNode("div", null, [
+            _cache[45] || (_cache[45] = _createElementVNode("div", null, [
               _createElementVNode("strong", null, "保存后立即执行一次"),
               _createElementVNode("span", null, "点击底部「保存设置」后立即在后台执行一次")
             ], -1)),
@@ -487,14 +488,14 @@ return (_ctx, _cache) => {
       ])
     ]),
     _createElementVNode("section", _hoisted_24, [
-      _cache[47] || (_cache[47] = _createElementVNode("div", { class: "editor-heading" }, [
+      _cache[49] || (_cache[49] = _createElementVNode("div", { class: "editor-heading" }, [
         _createElementVNode("h3", null, "智能补缺与入库事件增量"),
         _createElementVNode("p", null, "先逐条预检缺失再做父子去重，避免完整剧集误跳过缺失单集；入库事件精准匹配新入库条目。")
       ], -1)),
       _createElementVNode("div", _hoisted_25, [
         _createElementVNode("div", _hoisted_26, [
           _createElementVNode("div", _hoisted_27, [
-            _cache[45] || (_cache[45] = _createElementVNode("div", null, [
+            _cache[46] || (_cache[46] = _createElementVNode("div", null, [
               _createElementVNode("strong", null, "智能缺失预检"),
               _createElementVNode("span", null, "仅对缺少所选字段的条目发起刷新请求，已完整的直接跳过")
             ], -1)),
@@ -507,7 +508,7 @@ return (_ctx, _cache) => {
             }, null, 8, ["modelValue", "disabled"])
           ]),
           _createElementVNode("div", _hoisted_28, [
-            _cache[46] || (_cache[46] = _createElementVNode("div", null, [
+            _cache[47] || (_cache[47] = _createElementVNode("div", null, [
               _createElementVNode("strong", null, "入库事件实时增量刷新"),
               _createElementVNode("span", null, "监听 TransferComplete 事件，延迟精准补全刚入库的条目")
             ], -1)),
@@ -520,9 +521,22 @@ return (_ctx, _cache) => {
           ])
         ]),
         _createElementVNode("div", _hoisted_29, [
+          _cache[48] || (_cache[48] = _createElementVNode("div", null, [
+            _createElementVNode("strong", null, "单集占位标题自动更新"),
+            _createElementVNode("span", null, "检测到「第 5 集 / 第五集 / Episode 5 / EP05」等占位标题时，仅刷新标题与简介（不覆盖已有封面）")
+          ], -1)),
+          _createVNode(_component_VSwitch, {
+            modelValue: draft.value.refresh_placeholder_title,
+            "onUpdate:modelValue": _cache[16] || (_cache[16] = $event => ((draft.value.refresh_placeholder_title) = $event)),
+            color: "primary",
+            disabled: !isMissingMode.value,
+            "hide-details": ""
+          }, null, 8, ["modelValue", "disabled"])
+        ]),
+        _createElementVNode("div", _hoisted_30, [
           _createVNode(_component_VSelect, {
             modelValue: checkFieldsModel.value,
-            "onUpdate:modelValue": _cache[16] || (_cache[16] = $event => ((checkFieldsModel).value = $event)),
+            "onUpdate:modelValue": _cache[17] || (_cache[17] = $event => ((checkFieldsModel).value = $event)),
             items: checkFieldOptions,
             "item-title": "title",
             "item-value": "value",
@@ -537,7 +551,7 @@ return (_ctx, _cache) => {
           }, null, 8, ["modelValue", "disabled"]),
           _createVNode(_component_VSelect, {
             modelValue: itemTypesModel.value,
-            "onUpdate:modelValue": _cache[17] || (_cache[17] = $event => ((itemTypesModel).value = $event)),
+            "onUpdate:modelValue": _cache[18] || (_cache[18] = $event => ((itemTypesModel).value = $event)),
             items: itemTypeOptions,
             "item-title": "title",
             "item-value": "value",
@@ -550,10 +564,10 @@ return (_ctx, _cache) => {
             "persistent-hint": ""
           }, null, 8, ["modelValue"])
         ]),
-        _createElementVNode("div", _hoisted_30, [
+        _createElementVNode("div", _hoisted_31, [
           _createVNode(_component_VTextField, {
             modelValue: draft.value.cooldown_days,
-            "onUpdate:modelValue": _cache[18] || (_cache[18] = $event => ((draft.value.cooldown_days) = $event)),
+            "onUpdate:modelValue": _cache[19] || (_cache[19] = $event => ((draft.value.cooldown_days) = $event)),
             modelModifiers: { number: true },
             label: "刷新冷却防重（天）",
             type: "number",
@@ -565,7 +579,7 @@ return (_ctx, _cache) => {
           }, null, 8, ["modelValue"]),
           _createVNode(_component_VTextField, {
             modelValue: draft.value.event_refresh_delay,
-            "onUpdate:modelValue": _cache[19] || (_cache[19] = $event => ((draft.value.event_refresh_delay) = $event)),
+            "onUpdate:modelValue": _cache[20] || (_cache[20] = $event => ((draft.value.event_refresh_delay) = $event)),
             modelModifiers: { number: true },
             label: "入库事件延迟（秒）",
             type: "number",
@@ -578,7 +592,7 @@ return (_ctx, _cache) => {
           }, null, 8, ["modelValue", "disabled"]),
           _createVNode(_component_VTextField, {
             modelValue: draft.value.max_items_per_lib,
-            "onUpdate:modelValue": _cache[20] || (_cache[20] = $event => ((draft.value.max_items_per_lib) = $event)),
+            "onUpdate:modelValue": _cache[21] || (_cache[21] = $event => ((draft.value.max_items_per_lib) = $event)),
             modelModifiers: { number: true },
             label: "单库每轮最大拉取条数",
             type: "number",
@@ -590,7 +604,7 @@ return (_ctx, _cache) => {
           }, null, 8, ["modelValue"]),
           _createVNode(_component_VTextField, {
             modelValue: draft.value.request_interval_ms,
-            "onUpdate:modelValue": _cache[21] || (_cache[21] = $event => ((draft.value.request_interval_ms) = $event)),
+            "onUpdate:modelValue": _cache[22] || (_cache[22] = $event => ((draft.value.request_interval_ms) = $event)),
             modelModifiers: { number: true },
             label: "请求间隔节流（毫秒）",
             type: "number",
@@ -603,12 +617,12 @@ return (_ctx, _cache) => {
         ])
       ])
     ]),
-    _createElementVNode("section", _hoisted_31, [
-      _createElementVNode("div", _hoisted_32, [
-        _createElementVNode("div", _hoisted_33, [
+    _createElementVNode("section", _hoisted_32, [
+      _createElementVNode("div", _hoisted_33, [
+        _createElementVNode("div", _hoisted_34, [
           _createVNode(_component_VSelect, {
             modelValue: draft.value.mediaservers,
-            "onUpdate:modelValue": _cache[22] || (_cache[22] = $event => ((draft.value.mediaservers) = $event)),
+            "onUpdate:modelValue": _cache[23] || (_cache[23] = $event => ((draft.value.mediaservers) = $event)),
             items: serverOptions.value,
             "item-title": "title",
             "item-value": "value",
@@ -623,7 +637,7 @@ return (_ctx, _cache) => {
           }, null, 8, ["modelValue", "items"]),
           _createVNode(_component_VCombobox, {
             modelValue: metaRefreshLibrariesModel.value,
-            "onUpdate:modelValue": _cache[23] || (_cache[23] = $event => ((metaRefreshLibrariesModel).value = $event)),
+            "onUpdate:modelValue": _cache[24] || (_cache[24] = $event => ((metaRefreshLibrariesModel).value = $event)),
             items: libraryOptions.value,
             label: "包含媒体库（白名单，可选）",
             placeholder: "留空则作用于全部媒体库",
@@ -638,7 +652,7 @@ return (_ctx, _cache) => {
         ]),
         _createVNode(_component_VCombobox, {
           modelValue: excludeLibrariesModel.value,
-          "onUpdate:modelValue": _cache[24] || (_cache[24] = $event => ((excludeLibrariesModel).value = $event)),
+          "onUpdate:modelValue": _cache[25] || (_cache[25] = $event => ((excludeLibrariesModel).value = $event)),
           items: libraryOptions.value,
           label: "排除媒体库（黑名单，可选）",
           placeholder: "选择或输入需要跳过的媒体库名称",
@@ -650,37 +664,37 @@ return (_ctx, _cache) => {
           hint: "黑名单优先级高于白名单，匹配的媒体库将被跳过",
           "persistent-hint": ""
         }, null, 8, ["modelValue", "items"]),
-        _createElementVNode("div", _hoisted_34, [
-          _createElementVNode("div", _hoisted_35, [
-            _cache[48] || (_cache[48] = _createElementVNode("div", null, [
+        _createElementVNode("div", _hoisted_35, [
+          _createElementVNode("div", _hoisted_36, [
+            _cache[50] || (_cache[50] = _createElementVNode("div", null, [
               _createElementVNode("strong", null, "刷新完成发送通知"),
               _createElementVNode("span", null, "填写下方 TG 机器人后优先走 TG，留空默认用 MP 通知")
             ], -1)),
             _createVNode(_component_VSwitch, {
               modelValue: draft.value.meta_refresh_notify,
-              "onUpdate:modelValue": _cache[25] || (_cache[25] = $event => ((draft.value.meta_refresh_notify) = $event)),
+              "onUpdate:modelValue": _cache[26] || (_cache[26] = $event => ((draft.value.meta_refresh_notify) = $event)),
               color: "primary",
               "hide-details": ""
             }, null, 8, ["modelValue"])
           ]),
-          _createElementVNode("div", _hoisted_36, [
-            _cache[49] || (_cache[49] = _createElementVNode("div", null, [
+          _createElementVNode("div", _hoisted_37, [
+            _cache[51] || (_cache[51] = _createElementVNode("div", null, [
               _createElementVNode("strong", null, "空跑也发送通知"),
               _createElementVNode("span", null, "没有需要补全的条目时也发送一条巡检完成通知")
             ], -1)),
             _createVNode(_component_VSwitch, {
               modelValue: draft.value.notify_on_empty,
-              "onUpdate:modelValue": _cache[26] || (_cache[26] = $event => ((draft.value.notify_on_empty) = $event)),
+              "onUpdate:modelValue": _cache[27] || (_cache[27] = $event => ((draft.value.notify_on_empty) = $event)),
               color: "primary",
               disabled: !draft.value.meta_refresh_notify,
               "hide-details": ""
             }, null, 8, ["modelValue", "disabled"])
           ])
         ]),
-        _createElementVNode("div", _hoisted_37, [
+        _createElementVNode("div", _hoisted_38, [
           _createVNode(_component_VTextField, {
             modelValue: draft.value.proxy,
-            "onUpdate:modelValue": _cache[27] || (_cache[27] = $event => ((draft.value.proxy) = $event)),
+            "onUpdate:modelValue": _cache[28] || (_cache[28] = $event => ((draft.value.proxy) = $event)),
             label: "自定义代理（可选）",
             placeholder: "http://10.0.0.100:7890",
             variant: "outlined",
@@ -688,21 +702,21 @@ return (_ctx, _cache) => {
             hint: "用于 TG 机器人通知；开启右侧「使用系统代理」时忽略此项",
             "persistent-hint": ""
           }, null, 8, ["modelValue"]),
-          _createElementVNode("div", _hoisted_38, [
-            _cache[50] || (_cache[50] = _createElementVNode("div", null, [
+          _createElementVNode("div", _hoisted_39, [
+            _cache[52] || (_cache[52] = _createElementVNode("div", null, [
               _createElementVNode("strong", null, "使用系统代理"),
               _createElementVNode("span", null, "使用 MoviePilot 系统设置中的代理服务器")
             ], -1)),
             _createVNode(_component_VSwitch, {
               modelValue: draft.value.use_system_proxy,
-              "onUpdate:modelValue": _cache[28] || (_cache[28] = $event => ((draft.value.use_system_proxy) = $event)),
+              "onUpdate:modelValue": _cache[29] || (_cache[29] = $event => ((draft.value.use_system_proxy) = $event)),
               color: "primary",
               "hide-details": ""
             }, null, 8, ["modelValue"])
           ]),
           _createVNode(_component_VTextField, {
             modelValue: draft.value.tg_bot_token,
-            "onUpdate:modelValue": _cache[29] || (_cache[29] = $event => ((draft.value.tg_bot_token) = $event)),
+            "onUpdate:modelValue": _cache[30] || (_cache[30] = $event => ((draft.value.tg_bot_token) = $event)),
             label: "TG 机器人 Token（可选）",
             placeholder: "123456:ABC-DEF...",
             type: showTgToken.value ? 'text' : 'password',
@@ -711,11 +725,11 @@ return (_ctx, _cache) => {
             clearable: "",
             hint: "同时填写 Token 与 Chat ID 时优先使用 TG 机器人发送；留空默认用 MP 通知",
             "persistent-hint": "",
-            "onClick:appendInner": _cache[30] || (_cache[30] = $event => (showTgToken.value = !showTgToken.value))
+            "onClick:appendInner": _cache[31] || (_cache[31] = $event => (showTgToken.value = !showTgToken.value))
           }, null, 8, ["modelValue", "type", "append-inner-icon"]),
           _createVNode(_component_VTextField, {
             modelValue: draft.value.tg_chat_id,
-            "onUpdate:modelValue": _cache[31] || (_cache[31] = $event => ((draft.value.tg_chat_id) = $event)),
+            "onUpdate:modelValue": _cache[32] || (_cache[32] = $event => ((draft.value.tg_chat_id) = $event)),
             label: "TG Chat ID（可选）",
             placeholder: "例如：123456789 或 -100...",
             variant: "outlined",
@@ -724,13 +738,13 @@ return (_ctx, _cache) => {
             "persistent-hint": ""
           }, null, 8, ["modelValue"])
         ]),
-        _createElementVNode("div", _hoisted_39, [
+        _createElementVNode("div", _hoisted_40, [
           _createVNode(_component_VIcon, {
             class: "info-panel__icon",
             icon: "mdi-information-outline",
             size: "20"
           }),
-          _cache[51] || (_cache[51] = _createElementVNode("div", { class: "info-panel__content" }, [
+          _cache[53] || (_cache[53] = _createElementVNode("div", { class: "info-panel__content" }, [
             _createTextVNode(" 「仅补全缺失」使用 "),
             _createElementVNode("code", null, "FullRefresh + ReplaceAll=false"),
             _createTextVNode("，真正联网补缺且不覆盖已有 NFO/封面； 大库建议配合「轻量游标巡检」与「入库事件实时增量刷新」，既省请求又不会漏刷。 ")
@@ -738,12 +752,12 @@ return (_ctx, _cache) => {
         ])
       ])
     ]),
-    _createElementVNode("footer", _hoisted_40, [
+    _createElementVNode("footer", _hoisted_41, [
       _createVNode(_component_VBtn, {
         variant: "text",
-        onClick: _cache[32] || (_cache[32] = $event => (_ctx.$emit('close')))
+        onClick: _cache[33] || (_cache[33] = $event => (_ctx.$emit('close')))
       }, {
-        default: _withCtx(() => [...(_cache[52] || (_cache[52] = [
+        default: _withCtx(() => [...(_cache[54] || (_cache[54] = [
           _createTextVNode("取消", -1)
         ]))]),
         _: 1
@@ -765,6 +779,6 @@ return (_ctx, _cache) => {
 }
 
 };
-const Config = /*#__PURE__*/_export_sfc(_sfc_main, [['__scopeId',"data-v-dbd667e2"]]);
+const Config = /*#__PURE__*/_export_sfc(_sfc_main, [['__scopeId',"data-v-db6ea5a4"]]);
 
 export { Config as default };

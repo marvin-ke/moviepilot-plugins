@@ -47,7 +47,7 @@ class MediaServerManager(MediaServerMetaCore, _PluginBase):
     plugin_name = "元数据刷新"
     plugin_desc = "定时或按入库事件增量刷新 Emby / Jellyfin / Plex 缺失元数据，支持大库游标巡检与冷却防重。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/MediaServerManager.png"
-    plugin_version = "3.1.0"
+    plugin_version = "3.1.1"
     NOTIFY_BANNER_IMAGE = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/MediaServerManagerBanner.jpg?v=3.0.11"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
@@ -195,14 +195,22 @@ class MediaServerManager(MediaServerMetaCore, _PluginBase):
         return bool(resp)
 
     @staticmethod
-    def _build_refresh_url(item_id: str, recursive: bool, full_mode: bool) -> str:
+    def _build_refresh_url(
+        item_id: str,
+        recursive: bool,
+        full_mode: bool,
+        *,
+        replace_metadata: Optional[bool] = None,
+        replace_images: Optional[bool] = None,
+    ) -> str:
         """构建 Emby/Jellyfin 刷新 URL（missing 模式使用 FullRefresh + ReplaceAll=false 真正联网补缺）。"""
         rec_str = "true" if recursive else "false"
-        rep_str = "true" if full_mode else "false"
+        rep_meta = "true" if (full_mode if replace_metadata is None else replace_metadata) else "false"
+        rep_img = "true" if (full_mode if replace_images is None else replace_images) else "false"
         return (
             f"[HOST]Items/{item_id}/Refresh?Recursive={rec_str}"
             f"&MetadataRefreshMode=FullRefresh&ImageRefreshMode=FullRefresh"
-            f"&ReplaceAllMetadata={rep_str}&ReplaceAllImages={rep_str}&api_key=[APIKEY]"
+            f"&ReplaceAllMetadata={rep_meta}&ReplaceAllImages={rep_img}&api_key=[APIKEY]"
         )
 
     def _collect_recent_items(
@@ -324,16 +332,23 @@ class MediaServerManager(MediaServerMetaCore, _PluginBase):
         candidates: List[Dict[str, Any]] = []
         srv_skipped = 0
         srv_cooldown_skipped = 0
+        check_placeholder = (not full_mode) and bool(getattr(self, "_refresh_placeholder_title", True))
         for item in unique_items:
             item_id = str(item.get("Id") or "").strip()
-            if use_smart_check and not core.check_item_missing_metadata(item, self._missing_check_fields):
+            is_ph = check_placeholder and core.is_placeholder_episode_title(item)
+            if use_smart_check and not is_ph and not core.check_item_missing_metadata(item, self._missing_check_fields):
                 srv_skipped += 1
                 continue
             if (not full_mode) and core.is_in_cooldown(cooldown_map, f"{name}:{item_id}", now_ts, self._cooldown_days):
                 srv_skipped += 1
                 srv_cooldown_skipped += 1
                 continue
-            candidates.append(item)
+            if is_ph:
+                item_copy = dict(item)
+                item_copy["_replace_metadata_only"] = True
+                candidates.append(item_copy)
+            else:
+                candidates.append(item)
 
         to_refresh = core.deduplicate_recent_items(candidates)
         srv_refreshed = 0
@@ -343,7 +358,13 @@ class MediaServerManager(MediaServerMetaCore, _PluginBase):
             if _STOP_EVENT.is_set():
                 break
             item_id = str(item["Id"])
-            url = self._build_refresh_url(item_id, bool(item.get("recursive")), full_mode)
+            if item.get("_replace_metadata_only"):
+                url = self._build_refresh_url(
+                    item_id, bool(item.get("recursive")), full_mode,
+                    replace_metadata=True, replace_images=False,
+                )
+            else:
+                url = self._build_refresh_url(item_id, bool(item.get("recursive")), full_mode)
             resp = inst.post_data(url=url)
             if self._is_post_ok(resp):
                 srv_refreshed += 1
@@ -647,11 +668,18 @@ class MediaServerManager(MediaServerMetaCore, _PluginBase):
 
                     candidates: List[Dict[str, Any]] = []
                     srv_skipped = 0
+                    check_placeholder = (not full_mode) and bool(getattr(self, "_refresh_placeholder_title", True))
                     for item in unique_items:
-                        if use_smart_check and not core.check_item_missing_metadata(item, self._missing_check_fields):
+                        is_ph = check_placeholder and core.is_placeholder_episode_title(item)
+                        if use_smart_check and not is_ph and not core.check_item_missing_metadata(item, self._missing_check_fields):
                             srv_skipped += 1
                             continue
-                        candidates.append(item)
+                        if is_ph:
+                            item_copy = dict(item)
+                            item_copy["_replace_metadata_only"] = True
+                            candidates.append(item_copy)
+                        else:
+                            candidates.append(item)
 
                     to_refresh = core.deduplicate_recent_items(candidates)
                     srv_refreshed = 0
@@ -660,7 +688,13 @@ class MediaServerManager(MediaServerMetaCore, _PluginBase):
                     for item in to_refresh:
                         if _STOP_EVENT.is_set():
                             break
-                        url = self._build_refresh_url(str(item["Id"]), bool(item.get("recursive")), full_mode)
+                        if item.get("_replace_metadata_only"):
+                            url = self._build_refresh_url(
+                                str(item["Id"]), bool(item.get("recursive")), full_mode,
+                                replace_metadata=True, replace_images=False,
+                            )
+                        else:
+                            url = self._build_refresh_url(str(item["Id"]), bool(item.get("recursive")), full_mode)
                         if self._is_post_ok(inst.post_data(url=url)):
                             srv_refreshed += 1
                             labels.append(item.get("_label") or str(item["Id"]))

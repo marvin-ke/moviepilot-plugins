@@ -33,6 +33,7 @@ try:
 except ImportError:
     class EventType:  # type: ignore
         TransferComplete = "transfer.complete"
+        PluginAction = "plugin.action"
 
 from . import core
 from .core import MediaServerMetaCore, build_library_records  # noqa: F401
@@ -47,7 +48,7 @@ class MediaServerManager(MediaServerMetaCore, _PluginBase):
     plugin_name = "元数据刷新"
     plugin_desc = "定时或按入库事件增量刷新 Emby / Jellyfin / Plex 缺失元数据，支持大库游标巡检与冷却防重。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/MediaServerManager.png"
-    plugin_version = "3.1.5"
+    plugin_version = "3.1.6"
     NOTIFY_BANNER_IMAGE = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/MediaServerManagerBanner.jpg?v=3.0.11"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
@@ -67,6 +68,83 @@ class MediaServerManager(MediaServerMetaCore, _PluginBase):
     @staticmethod
     def _clear_stop_event() -> None:
         _STOP_EVENT.clear()
+
+    @staticmethod
+    def get_command() -> List[Dict[str, Any]]:
+        return [
+            {
+                "cmd": "/meta_refresh",
+                "event": EventType.PluginAction,
+                "desc": "立即刷新媒体库元数据",
+                "category": "媒体库",
+                "data": {"action": "meta_refresh"},
+            },
+            {
+                "cmd": "/meta_status",
+                "event": EventType.PluginAction,
+                "desc": "查看元数据刷新统计",
+                "category": "媒体库",
+                "data": {"action": "meta_status"},
+            },
+        ]
+
+    @eventmanager.register(EventType.PluginAction)
+    def on_plugin_action(self, event: Event) -> None:
+        """处理 MoviePilot 机器人 /meta_refresh 与 /meta_status 命令（复用系统 TG Bot，不产生 getUpdates 冲突）。"""
+        if not event:
+            return
+        event_data = getattr(event, "event_data", None) or {}
+        action = str(event_data.get("action") or "").strip()
+        if action not in ("meta_refresh", "meta_status"):
+            return
+        channel = event_data.get("channel")
+        source = event_data.get("source")
+        user = event_data.get("user")
+
+        def _reply(title: str, text: str) -> None:
+            try:
+                self.post_message(
+                    channel=channel,
+                    source=source,
+                    userid=user,
+                    mtype=MessageType.MediaServer,
+                    title=title,
+                    text=text,
+                )
+            except Exception as err:
+                logger.warning(f"[MediaServerManager] 回复命令消息失败：{err}")
+
+        if action == "meta_status":
+            payload = self._build_status_payload()
+            st = payload.get("stats") or {}
+            running_str = "运行中" if _RUN_LOCK.locked() else "空闲"
+            lines = [
+                f"状态：{running_str}",
+                f"累计运行：{st.get('total_runs', 0)} 次",
+                f"累计刷新：{st.get('total_refreshed', 0)} 项",
+                f"跳过完整/冷却：{st.get('total_skipped', 0)} 项",
+                f"冷却缓存/游标：{payload.get('cooldown_count', 0)} / {payload.get('cursor_count', 0)}",
+                f"上次运行：{st.get('last_run_at') or '暂无记录'}",
+            ]
+            history = payload.get("history") or []
+            if history:
+                latest = history[0]
+                lines.append(f"最近一次：{latest.get('trigger', '')} · {latest.get('mode', '')} · {latest.get('summary', '')}")
+            _reply("📊 元数据刷新状态", "\n".join(lines))
+            return
+
+        if not self._enabled:
+            _reply("⚠️ 元数据刷新未启用", "插件当前处于停用状态，请先在 MoviePilot 插件设置中启用。")
+            return
+        if _RUN_LOCK.locked():
+            _reply("⏳ 刷新任务运行中", "上一轮元数据刷新仍在执行中，请稍后再试。")
+            return
+        threading.Thread(
+            target=self.run_meta_refresh,
+            kwargs={"trigger_source": "TG 命令"},
+            daemon=True,
+        ).start()
+        _reply("🚀 已触发元数据刷新", "后台正在执行一轮元数据刷新，完成后会按配置发送汇总通知。")
 
     def get_api(self) -> List[Dict[str, Any]]:
         return [

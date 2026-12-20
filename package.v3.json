@@ -491,7 +491,7 @@
     "name": "Docker管理",
     "description": "直连 docker.sock 自动检测镜像更新、白名单安全升级容器（支持失败自动回滚）与清理无用镜像。",
     "labels": "Docker,容器,清理",
-    "version": "3.0.1",
+    "version": "3.0.2",
     "release": true,
     "v3": true,
     "icon": "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/DockerCopilotPro.png",
@@ -499,6 +499,7 @@
     "system_version": ">=3.0.0",
     "level": 1,
     "history": {
+      "v3.0.2": "1) 补充逐容器详细运行日志（开始检测、发现更新/已是最新、拉取镜像、重建容器、升级结果、镜像清理与通知发送回执）；2) TG 通知支持自动复用「98堂签到」的 TG Bot 配置兜底，并在系统代理未配置时回退自定义代理。",
       "v3.0.1": "1) 「容器白名单」与「容器黑名单」升级为实时读取本机 Docker 容器与镜像名的多选下拉框（`VCombobox`，支持下拉勾选也支持手输回车）；2) 接入与「98堂签到」共用的 TG 机器人菜单命令 `/docker_check` 与 `/docker_prune`。",
       "v3.0.0": "1) 初始发布：零额外容器依赖，通过 Python 标准库直连 `/var/run/docker.sock`；2) 支持定时检测远端 Registry digest（无需预拉镜像）、白名单/黑名单控制与自动保护 `moviepilot` 自身；3) 支持安全升级重建容器（保留原环境变量/挂载/端口/网络，启动失败自动回滚旧容器）与自动清理悬空/未使用镜像；4) 内置容器与镜像状态看板、运行历史记录、TG 机器人直发通知及 `/docker_check`、`/docker_prune` 命令。"
     }

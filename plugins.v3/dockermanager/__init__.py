@@ -88,7 +88,7 @@ class DockerManager(_PluginBase):
     plugin_name = "Docker管理"
     plugin_desc = "直连 docker.sock 自动检测镜像更新、白名单安全升级容器（支持失败自动回滚）与清理无用镜像。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/DockerCopilotPro.png"
-    plugin_version = "3.0.1"
+    plugin_version = "3.0.2"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "dockermanager_"
@@ -340,14 +340,22 @@ class DockerManager(_PluginBase):
             try:
                 info = self._client.inspect_container(cname)
                 image = str((info.get("Config") or {}).get("Image") or "")
+                logger.info(f"[DockerManager] ⬇️ 开始手动升级：{cname}（{image}）")
                 ok_pull, pull_msg = self._client.pull_image(image)
                 if not ok_pull:
-                    logger.warning(f"[DockerManager] {cname} {pull_msg}")
+                    logger.warning(f"[DockerManager] ❌ {cname} 拉取失败：{pull_msg}")
                     self._record_history("手动升级", f"{cname}: {pull_msg}", "failed")
                     return
+                logger.info(f"[DockerManager] 🔄 正在重建容器：{cname}（{image}）")
                 ok_rec, rec_msg = self._client.recreate_container(cname, image)
+                if ok_rec:
+                    logger.info(f"[DockerManager] ✅ 手动升级成功：{cname}（{image}）")
+                else:
+                    logger.warning(f"[DockerManager] ❌ 手动升级失败：{cname}（{rec_msg}）")
                 if ok_rec and self._cleanup_after_update:
-                    self._client.prune_images(dangling_only=True)
+                    prune_res = self._client.prune_images(dangling_only=True)
+                    if prune_res.get("deleted", 0) > 0:
+                        logger.info(f"[DockerManager] 🧹 已清理悬空镜像 {prune_res['deleted']} 个，释放 {prune_res['space_reclaimed_text']}")
                 self._record_history("手动升级", rec_msg, "success" if ok_rec else "failed")
                 if self._notify_enabled:
                     self._send_notify("🐳 Docker 容器升级结果", f"• 容器：{cname}\n• 镜像：{image}\n• 结果：{rec_msg}")
@@ -399,6 +407,9 @@ class DockerManager(_PluginBase):
                 return {"success": False, "message": msg}
 
             containers = self._client.list_containers(all_containers=True)
+            logger.info(
+                f"[DockerManager] ▶️ 开始{trigger_source}（共 {len(containers)} 个容器，自动升级={'开启' if self._auto_update else '关闭'}）"
+            )
             updatable: List[Dict[str, str]] = []
             updates_map: Dict[str, Dict[str, Any]] = {}
             checked = 0
@@ -416,6 +427,12 @@ class DockerManager(_PluginBase):
                 local_digests = self._client.get_local_digests(ref)
                 remote_digest = self._client.get_remote_digest(ref)
                 has_update = bool(remote_digest and local_digests and remote_digest not in local_digests)
+                if has_update:
+                    logger.info(f"[DockerManager] 🆕 发现更新：{cname}（{ref}）")
+                elif not remote_digest:
+                    logger.warning(f"[DockerManager] ⚠️ 未获取到远端版本：{cname}（{ref}）")
+                else:
+                    logger.info(f"[DockerManager] ✓ 已是最新：{cname}（{ref}）")
                 updates_map[cname] = {
                     "image": ref,
                     "has_update": has_update,
@@ -432,20 +449,29 @@ class DockerManager(_PluginBase):
             if self._auto_update and updatable:
                 for item in updatable:
                     cname, ref = item["name"], item["image"]
+                    logger.info(f"[DockerManager] ⬇️ 正在拉取镜像：{cname} -> {ref}")
                     ok_pull, pull_msg = self._client.pull_image(ref)
                     if not ok_pull:
+                        logger.warning(f"[DockerManager] ❌ 拉取失败：{cname}（{pull_msg}）")
                         failed_list.append(f"{cname}（{pull_msg}）")
                         continue
+                    logger.info(f"[DockerManager] 🔄 正在重建容器：{cname}（{ref}）")
                     ok_rec, rec_msg = self._client.recreate_container(cname, ref)
                     if ok_rec:
+                        logger.info(f"[DockerManager] ✅ 升级成功：{cname}（{ref}）")
                         updated_list.append(f"{cname}（{ref}）")
                         updates_map[cname]["has_update"] = False
                     else:
+                        logger.warning(f"[DockerManager] ❌ 重建失败：{cname}（{rec_msg}）")
                         failed_list.append(f"{cname}（{rec_msg}）")
                 self.save_data("last_updates", updates_map)
 
             if self._cleanup_after_update:
                 prune_info = self._client.prune_images(dangling_only=not self._prune_unused_all)
+                if prune_info.get("deleted", 0) > 0 or prune_info.get("space_reclaimed", 0) > 0:
+                    logger.info(
+                        f"[DockerManager] 🧹 镜像清理完成：删除 {prune_info.get('deleted', 0)} 个，释放 {prune_info.get('space_reclaimed_text', '0 B')}"
+                    )
 
             parts = [f"检查 {checked} 个容器", f"发现更新 {len(updatable)} 个"]
             if updated_list:
@@ -504,14 +530,28 @@ class DockerManager(_PluginBase):
         if self._use_system_proxy:
             try:
                 from app.runtime.settings import get_runtime_setting
-                return _normalize_proxies(get_runtime_setting("PROXY_HOST"))
+                sys_proxy = _normalize_proxies(get_runtime_setting("PROXY_HOST"))
+                if sys_proxy:
+                    return sys_proxy
             except Exception:
-                return None
+                pass
         return _normalize_proxies(self._proxy)
 
+    def _resolve_tg_credentials(self) -> Tuple[str, str]:
+        tg_tok = str(self._tg_bot_token or "").strip()
+        tg_cid = str(self._tg_chat_id or "").strip()
+        if not tg_tok or not tg_cid:
+            try:
+                sht_cfg = self.get_config("SehuatangSign") or {}
+                if isinstance(sht_cfg, dict):
+                    tg_tok = tg_tok or str(sht_cfg.get("tg_bot_token") or "").strip()
+                    tg_cid = tg_cid or str(sht_cfg.get("tg_chat_id") or "").strip()
+            except Exception:
+                pass
+        return tg_tok, tg_cid
+
     def _send_notify(self, title: str, text: str) -> None:
-        tg_tok = self._tg_bot_token
-        tg_cid = self._tg_chat_id
+        tg_tok, tg_cid = self._resolve_tg_credentials()
         if tg_tok and tg_cid:
             try:
                 import requests
@@ -522,12 +562,14 @@ class DockerManager(_PluginBase):
                     timeout=20,
                 )
                 if resp.status_code == 200 and resp.json().get("ok"):
+                    logger.info("[DockerManager] 📨 TG 通知已发送")
                     return
                 logger.warning(f"[DockerManager] TG 通知返回异常（{resp.status_code}），回退 MP 通知")
             except Exception as err:
                 logger.warning(f"[DockerManager] TG 通知失败（{err}），回退 MP 通知")
         try:
             self.post_message(mtype=MessageType.Manual, title=title, text=text)
+            logger.info("[DockerManager] 📨 MP 系统通知已发送")
         except Exception as err:
             logger.warning(f"[DockerManager] MP 通知失败：{err}")
 

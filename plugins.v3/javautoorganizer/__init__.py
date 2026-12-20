@@ -107,7 +107,7 @@ class JavAutoOrganizer(_PluginBase):
     plugin_name = "番号刮削与整理"
     plugin_desc = "自动识别、多源刮削、本地/115 整理入库。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavAutoOrganizerV3.png"
-    plugin_version = "3.1.32"
+    plugin_version = "3.1.33"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "javautoorganizer_"
@@ -8260,7 +8260,7 @@ class JavAutoOrganizer(_PluginBase):
         dedup_target: bool = True,
         dup_action: str = "skip",
         dup_dir: str = "/【115重复待删】",
-        delay_s: float = 0.2,
+        delay_s: float = 0.0,
     ) -> Dict[str, Any]:
         """Merge actress -> code folders from src_dir into dest_dir on 115, skipping same-size duplicates and suffixing different-size conflicts."""
         clean_src = ("/" + str(src_dir or "").strip().strip("/")) if str(src_dir or "").strip() else ""
@@ -8320,11 +8320,14 @@ class JavAutoOrganizer(_PluginBase):
 
         dup_paren_re = re.compile(r"^(.*?)[\(（](\d+)[\)）]$")
 
-        def _dedup_paren_files(folder_item: Any, folder_label: str) -> None:
+        def _dedup_paren_files(folder_item: Any, folder_label: str, preloaded_items: Optional[List[Any]] = None) -> None:
             if not dedup_target:
                 return
-            with _U115_LOCK:
-                items = sc.list_files(folder_item, recursion=False) or []
+            if preloaded_items is not None:
+                items = preloaded_items
+            else:
+                with _U115_LOCK:
+                    items = sc.list_files(folder_item, recursion=False) or []
             files = [f for f in items if getattr(f, "type", "") == "file"]
 
             # 1) Same-size video deduplication within the same code folder (keep 1 best copy per exact byte size)
@@ -8524,8 +8527,65 @@ class JavAutoOrganizer(_PluginBase):
                             return cand
                         idx += 1
 
+                # Fast path: if source has videos and ALL of them already exist in destination with exact same size
+                # (and destination already has extrafanart or source has no extrafanart), handle whole folder in 1 op!
+                src_videos = [
+                    f for f in src_files
+                    if Path(str(getattr(f, "name", "") or "")).suffix.lower() in video_exts
+                ]
+                has_unique_video = any(int(getattr(f, "size", 0) or 0) not in dst_video_sizes for f in src_videos)
+                need_ef = bool(src_ef and getattr(src_ef, "type", "") == "dir" and "extrafanart" not in dst_sub_map)
+                if src_videos and not has_unique_video and not need_ef:
+                    if dup_mode == "quarantine" and clean_dup_dir:
+                        dup_act_dir = f"{clean_dup_dir.rstrip('/')}/{act_name}"
+                        if dry_run:
+                            status["skipped_same_size"] += len(src_videos)
+                            status["details"].append(f"📦 将整目录移入隔离: {act_name}/{src_code_name}")
+                            logger.info(f"[JavOrganizer] [预览] 📦 整目录移入隔离: {act_name}/{src_code_name} -> {dup_act_dir}")
+                        else:
+                            with _U115_LOCK:
+                                if dup_act_dir not in ensured_dup_dirs:
+                                    ensured_dup_dirs[dup_act_dir] = Cloud115Watcher.ensure_u115_folder(sc, dup_act_dir, storage_name)
+                                mv_ok = bool(u115_oper.move(code_item, Path(dup_act_dir), src_code_name)) if ensured_dup_dirs.get(dup_act_dir) else False
+                            if mv_ok:
+                                status["skipped_same_size"] += len(src_videos)
+                                status["details"].append(f"📦 整目录已移入隔离: {act_name}/{src_code_name}")
+                                logger.info(f"[JavOrganizer] 📦 整目录移入隔离成功: {act_name}/{src_code_name} -> {dup_act_dir}")
+                            else:
+                                status["failed"] += 1
+                                logger.warning(f"[JavOrganizer] ❌ 整目录移入隔离失败: {act_name}/{src_code_name}")
+                        _dedup_paren_files(dst_code_item, f"{act_name}/{code_name}", preloaded_items=dst_items)
+                        return
+                    elif dup_mode == "delete":
+                        if dry_run:
+                            status["dedup_deleted"] += len(src_videos)
+                            status["details"].append(f"🗑️ 将整目录删除重复: {act_name}/{src_code_name}")
+                            logger.info(f"[JavOrganizer] [预览] 🗑️ 将整目录删除重复: {act_name}/{src_code_name}")
+                        else:
+                            with _U115_LOCK:
+                                del_ok = bool(sc.delete_file(code_item))
+                            if del_ok:
+                                status["dedup_deleted"] += len(src_videos)
+                                status["details"].append(f"🗑️ 已整目录删除重复: {act_name}/{src_code_name}")
+                                logger.info(f"[JavOrganizer] 🗑️ 已整目录删除重复: {act_name}/{src_code_name}")
+                            else:
+                                status["failed"] += 1
+                                logger.warning(f"[JavOrganizer] ❌ 整目录删除重复失败: {act_name}/{src_code_name}")
+                        _dedup_paren_files(dst_code_item, f"{act_name}/{code_name}", preloaded_items=dst_items)
+                        return
+                    else:
+                        status["skipped_same_size"] += len(src_videos)
+                        status["details"].append(f"⏭️ 同大小跳过: {act_name}/{src_code_name}")
+                        logger.info(f"[JavOrganizer] ⏭️ 同大小跳过: {act_name}/{src_code_name}")
+                        _dedup_paren_files(dst_code_item, f"{act_name}/{code_name}", preloaded_items=dst_items)
+                        return
+
                 renamed_stems: Dict[str, str] = {}
                 moved_any = False
+                moved_into_dst = False
+                removed_item_ids: set[int] = set()
+                if need_ef and not dry_run:
+                    removed_item_ids.add(id(src_ef))
 
                 # First pass: videos
                 for f in src_files:
@@ -8592,6 +8652,8 @@ class JavAutoOrganizer(_PluginBase):
                             mv_ok = bool(u115_oper.move(f, Path(dst_code_path), new_fname))
                         if mv_ok:
                             moved_any = True
+                            moved_into_dst = True
+                            removed_item_ids.add(id(f))
                             status["moved_renamed"] += 1
                             status["details"].append(f"🔀 合并视频: {act_name}/{code_name}/{new_fname}")
                             logger.info(f"[JavOrganizer] 🔀 合并视频成功: {act_name}/{code_name}/{new_fname} ({_fmt_size(fsize)})")
@@ -8631,37 +8693,34 @@ class JavAutoOrganizer(_PluginBase):
                                 if u115_oper.move(f, Path(dst_code_path), fname):
                                     moved_any = True
 
-                # If source code folder has no remaining videos after quarantine/delete, move/clean remaining duplicate metadata so source folder can be removed
-                if not dry_run and moved_any and dup_mode in ("quarantine", "delete"):
-                    with _U115_LOCK:
-                        rem = sc.list_files(code_item, recursion=False) or []
+                # Clean up empty source folder after merging (without redundant list_files when all items were tracked)
+                if not dry_run and moved_any:
+                    rem = [x for x in src_items if id(x) not in removed_item_ids]
+                    if not rem:
+                        with _U115_LOCK:
+                            sc.delete_file(code_item)
+                    elif dup_mode in ("quarantine", "delete"):
                         has_rem_video = any(
                             getattr(x, "type", "") == "file" and Path(str(getattr(x, "name", "") or "")).suffix.lower() in video_exts
                             for x in rem
                         )
-                        if rem and not has_rem_video:
-                            if dup_mode == "quarantine" and clean_dup_dir:
-                                dup_target_dir = f"{clean_dup_dir.rstrip('/')}/{act_name}/{src_code_name}"
-                                if dup_target_dir not in ensured_dup_dirs:
-                                    ensured_dup_dirs[dup_target_dir] = Cloud115Watcher.ensure_u115_folder(sc, dup_target_dir, storage_name)
-                                if ensured_dup_dirs.get(dup_target_dir):
+                        if not has_rem_video:
+                            with _U115_LOCK:
+                                if dup_mode == "quarantine" and clean_dup_dir:
+                                    dup_target_dir = f"{clean_dup_dir.rstrip('/')}/{act_name}/{src_code_name}"
+                                    if dup_target_dir not in ensured_dup_dirs:
+                                        ensured_dup_dirs[dup_target_dir] = Cloud115Watcher.ensure_u115_folder(sc, dup_target_dir, storage_name)
+                                    if ensured_dup_dirs.get(dup_target_dir):
+                                        for rx in rem:
+                                            rname = str(getattr(rx, "name", "") or "")
+                                            if rname:
+                                                u115_oper.move(rx, Path(dup_target_dir), rname)
+                                elif dup_mode == "delete":
                                     for rx in rem:
-                                        rname = str(getattr(rx, "name", "") or "")
-                                        if rname:
-                                            u115_oper.move(rx, Path(dup_target_dir), rname)
-                            elif dup_mode == "delete":
-                                for rx in rem:
-                                    sc.delete_file(rx)
-                            rem = sc.list_files(code_item, recursion=False) or []
-                        if not rem:
-                            sc.delete_file(code_item)
-                elif not dry_run and moved_any:
-                    with _U115_LOCK:
-                        rem = sc.list_files(code_item, recursion=False) or []
-                        if not rem:
-                            sc.delete_file(code_item)
+                                        sc.delete_file(rx)
+                                sc.delete_file(code_item)
 
-                _dedup_paren_files(dst_code_item, f"{act_name}/{code_name}")
+                _dedup_paren_files(dst_code_item, f"{act_name}/{code_name}", preloaded_items=None if moved_into_dst else dst_items)
 
             def _merge_one_pair(act_item: Any, dst_act_item: Any) -> None:
                 act_name = str(getattr(act_item, "name", "") or "").strip()

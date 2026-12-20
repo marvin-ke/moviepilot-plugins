@@ -88,7 +88,7 @@ class DockerManager(_PluginBase):
     plugin_name = "Docker管理"
     plugin_desc = "直连 docker.sock 自动检测镜像更新、白名单安全升级容器（支持失败自动回滚）与清理无用镜像。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/DockerCopilotPro.png"
-    plugin_version = "3.0.8"
+    plugin_version = "3.0.9"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "dockermanager_"
@@ -116,6 +116,8 @@ class DockerManager(_PluginBase):
             (lbl, DockerSocketClient(ep)) for lbl, ep in parse_docker_hosts(self._socket_path)
         ]
         self._client = self._clients[0][1]
+        self._tg_stop_event: Optional[threading.Event] = None
+        self._tg_thread: Optional[threading.Thread] = None
 
     def init_plugin(self, config: Optional[dict] = None) -> None:
         cfg = dict(config or {})
@@ -149,6 +151,8 @@ class DockerManager(_PluginBase):
                     cleaned = True
         if cleaned:
             self.update_config(cfg)
+
+        self._restart_tg_bot()
 
         if self._enabled and cfg.get("run_check_now"):
             cfg["run_check_now"] = False
@@ -925,5 +929,135 @@ class DockerManager(_PluginBase):
             },
         ]
 
+    def _stop_tg_bot(self) -> None:
+        ev = getattr(self, "_tg_stop_event", None)
+        if ev is not None:
+            ev.set()
+        self._tg_stop_event = None
+        self._tg_thread = None
+
+    def _restart_tg_bot(self) -> None:
+        self._stop_tg_bot()
+        if not self._enabled:
+            return
+        tok = str(self._tg_bot_token or "").strip()
+        if not tok:
+            return
+        # Avoid 409 Conflict when sharing the exact same TG Bot token with SehuatangSign
+        try:
+            sht_cfg = self.get_config("SehuatangSign") or {}
+            if isinstance(sht_cfg, dict) and sht_cfg.get("enabled") and str(sht_cfg.get("tg_bot_token") or "").strip() == tok:
+                return
+        except Exception:
+            pass
+        ev = threading.Event()
+        self._tg_stop_event = ev
+        t = threading.Thread(
+            target=self._tg_cmd_loop,
+            args=(ev, tok, str(self._tg_chat_id or "").strip()),
+            daemon=True,
+            name="DockerManager-TGBot",
+        )
+        self._tg_thread = t
+        t.start()
+
+    def _tg_api(self, token: str, method: str, payload: Optional[Dict[str, Any]] = None, timeout: int = 30) -> Dict[str, Any]:
+        import requests
+        resp = requests.post(
+            f"https://api.telegram.org/bot{token}/{method}",
+            json=payload or {},
+            proxies=self._resolve_proxies(),
+            timeout=timeout,
+        )
+        return resp.json() if resp.content else {}
+
+    def _tg_cmd_loop(self, stop_ev: threading.Event, token: str, allowed_chat: str) -> None:
+        commands = [
+            {"command": "docker_check", "description": "Docker 检测更新与按需升级"},
+            {"command": "docker_prune", "description": "Docker 清理无用镜像"},
+            {"command": "docker_help", "description": "查看 Docker 管理菜单"},
+        ]
+        try:
+            self._tg_api(token, "deleteWebhook", {"drop_pending_updates": False}, timeout=10)
+        except Exception:
+            pass
+        try:
+            self._tg_api(token, "setMyCommands", {"commands": commands}, timeout=15)
+            logger.info("[DockerManager] 🤖 独立 TG 机器人命令菜单已启动（/docker_check, /docker_prune, /docker_help）")
+        except Exception as err:
+            logger.warning(f"[DockerManager] TG 机器人注册菜单失败：{err}")
+
+        offset = 0
+        backoff = 3
+        while not stop_ev.is_set() and self._enabled:
+            try:
+                data = self._tg_api(
+                    token,
+                    "getUpdates",
+                    {"offset": offset, "timeout": 25, "allowed_updates": ["message", "callback_query"]},
+                    timeout=35,
+                )
+                if not isinstance(data, dict) or not data.get("ok"):
+                    time.sleep(backoff)
+                    continue
+                backoff = 3
+                for upd in data.get("result") or []:
+                    offset = max(offset, int(upd.get("update_id", 0)) + 1)
+                    cb = upd.get("callback_query")
+                    if isinstance(cb, dict):
+                        cid = str(((cb.get("message") or {}).get("chat") or {}).get("id") or "")
+                        cmd = str(cb.get("data") or "").strip().split()[0].split("@")[0]
+                        try:
+                            self._tg_api(token, "answerCallbackQuery", {"callback_query_id": cb.get("id")}, timeout=10)
+                        except Exception:
+                            pass
+                    else:
+                        msg = upd.get("message") or {}
+                        cid = str((msg.get("chat") or {}).get("id") or "")
+                        text = str(msg.get("text") or "").strip()
+                        if not text.startswith("/"):
+                            continue
+                        cmd = text.split()[0].split("@")[0]
+
+                    if allowed_chat and cid != allowed_chat:
+                        continue
+                    if cmd in ("/docker_check", "/check"):
+                        if _RUN_LOCK.locked():
+                            self._tg_api(token, "sendMessage", {"chat_id": cid, "text": "⏳ 上一轮 Docker 任务仍在运行中，请稍后再试。"}, timeout=15)
+                        else:
+                            self._tg_api(token, "sendMessage", {"chat_id": cid, "text": "🐳 已收到指令，正在检测容器更新…"}, timeout=15)
+                            threading.Thread(target=self.run_scheduled_task, kwargs={"trigger_source": "TG 命令"}, daemon=True).start()
+                    elif cmd in ("/docker_prune", "/prune"):
+                        if _RUN_LOCK.locked():
+                            self._tg_api(token, "sendMessage", {"chat_id": cid, "text": "⏳ 上一轮 Docker 任务仍在运行中，请稍后再试。"}, timeout=15)
+                        else:
+                            self._tg_api(token, "sendMessage", {"chat_id": cid, "text": "🧹 已收到指令，正在清理无用镜像…"}, timeout=15)
+                            threading.Thread(target=self.run_prune_images, kwargs={"trigger_source": "TG 命令"}, daemon=True).start()
+                    elif cmd in ("/docker_help", "/start", "/help"):
+                        kb = {
+                            "inline_keyboard": [
+                                [
+                                    {"text": "🐳 检测并升级", "callback_data": "/docker_check"},
+                                    {"text": "🧹 清理镜像", "callback_data": "/docker_prune"},
+                                ]
+                            ]
+                        }
+                        self._tg_api(
+                            token,
+                            "sendMessage",
+                            {
+                                "chat_id": cid,
+                                "text": "🐳 Docker 管理机器人菜单\n────────────────\n/docker_check  检测更新与按需升级\n/docker_prune  清理无用/悬空镜像\n/docker_help   显示本菜单",
+                                "reply_markup": kb,
+                            },
+                            timeout=15,
+                        )
+            except Exception as err:
+                if stop_ev.is_set():
+                    break
+                logger.debug(f"[DockerManager] TG 轮询异常：{err}")
+                time.sleep(backoff)
+                backoff = min(backoff * 2, 30)
+
     def stop_service(self) -> None:
-        pass
+        self._stop_tg_bot()

@@ -16,17 +16,15 @@ https://github.com/marvin-ke/moviepilot-plugins/
 
 | 序号 | 名称 | 版本 |
 |---|---|---|
-| 1 | [番号刮削与整理](plugins.v3/javautoorganizer) | 3.1.3 |
+| 1 | [番号刮削与整理](plugins.v3/javautoorganizer) | 3.1.36 |
 | 2 | [下载器分类与标签](plugins.v3/downloaderclassifier) | 3.0.16 |
 | 3 | [订阅追剧日历](plugins.v3/subscribecalendar) | 3.0.1 |
-| 4 | [元数据刷新](plugins.v3/mediaservermanager) | 3.0.12 |
-| 5 | [自定义网站自动登录](plugins.v3/customsitelogin) | 1.8.7 |
-| 6 | [JavOrganizer](plugins.v3/javorganizer) | 1.4.0 |
-| 7 | [本地文件 eD2k 通知](plugins.v3/ed2kfilenotify) | 1.2.1 |
-| 8 | [影颠签到](plugins.v3/yingdiansign) | 3.0.18 |
-| 9 | [98堂签到](plugins.v3/sehuatangsign) | 3.0.31 |
-| 10 | [CHH签到](plugins.v3/chhsign) | 3.0.5 |
-| 11 | [PT下载](plugins.v3/mteamtorrentfetcher) | 3.0.12 |
-| 12 | [DC助手](plugins.v3/dockercopilothelper) | 1.1.2 |
-| 13 | [DC容器助手](plugins.v3/dockercopilotpro) | 3.0.7 |
-| 14 | [115同步助手](plugins.v3/clouddrive2sync) | 3.0.1 |
+| 4 | [元数据刷新](plugins.v3/mediaservermanager) | 3.1.7 |
+| 5 | [影颠签到](plugins.v3/yingdiansign) | 3.0.18 |
+| 6 | [98堂签到](plugins.v3/sehuatangsign) | 3.0.35 |
+| 7 | [CHH签到](plugins.v3/chhsign) | 3.0.9 |
+| 8 | [PT下载](plugins.v3/mteamtorrentfetcher) | 3.0.12 |
+| 9 | [DC容器助手](plugins.v3/dockercopilotpro) | 3.0.7 |
+| 10 | [115网盘Pro](plugins.v3/p115diskpro) | 3.0.7 |
+| 11 | [115网盘Pro2](plugins.v3/p115diskpro2) | 3.0.7 |
+| 12 | [Docker管理Pro](plugins.v3/dockermanagerpro) | 3.1.1 |

@@ -107,7 +107,7 @@ class JavAutoOrganizer(_PluginBase):
     plugin_name = "番号刮削与整理"
     plugin_desc = "自动识别、多源刮削、本地/115 整理入库。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavAutoOrganizerV3.png"
-    plugin_version = "3.1.25"
+    plugin_version = "3.1.26"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "javautoorganizer_"
@@ -468,7 +468,7 @@ class JavAutoOrganizer(_PluginBase):
                 cfg["merge_actress_run_once"] = False
                 self._config = cfg
                 self.update_config(cfg)
-                if ma_src and ma_dest:
+                if ma_dest:
                     threading.Thread(
                         target=self.run_merge_actress_dirs,
                         kwargs={
@@ -481,7 +481,7 @@ class JavAutoOrganizer(_PluginBase):
                         daemon=True,
                     ).start()
                 else:
-                    logger.warning("[JavOrganizer] 请先填写「115 女优目录合并去重」的源目录与目标目录")
+                    logger.warning("[JavOrganizer] 请先填写「115 女优目录合并去重」的目标女优根目录")
 
             bo_action = str(cfg.get("batch_offline_action", "none") or "none").strip().lower()
             bo_links = str(cfg.get("batch_offline_links", "") or "").strip()
@@ -8257,14 +8257,19 @@ class JavAutoOrganizer(_PluginBase):
         delay_s: float = 0.2,
     ) -> Dict[str, Any]:
         """Merge actress -> code folders from src_dir into dest_dir on 115, skipping same-size duplicates and suffixing different-size conflicts."""
-        clean_src = "/" + str(src_dir or "").strip().strip("/")
+        clean_src = ("/" + str(src_dir or "").strip().strip("/")) if str(src_dir or "").strip() else ""
         clean_dest = "/" + str(dest_dir or "").strip().strip("/")
-        if clean_src == "/" or clean_dest == "/":
-            return {"success": False, "message": "请提供有效的 115 源目录和目标目录"}
-        if clean_src.casefold() == clean_dest.casefold():
+        if clean_dest == "/":
+            return {"success": False, "message": "请提供有效的 115 目标女优根目录"}
+        if clean_src and clean_src.casefold() == clean_dest.casefold():
             return {"success": False, "message": "源目录和目标目录不能相同"}
         if not self._merge_actress_lock.acquire(blocking=False):
             return {"success": False, "message": "已有女优目录合并任务正在运行中", "status": dict(self._merge_actress_status)}
+
+        from .translator import to_simplified
+
+        def _norm_actress(name: str) -> str:
+            return to_simplified(str(name or "").strip()).casefold()
 
         video_exts = {".mp4", ".mkv", ".avi", ".wmv", ".ts", ".m2ts", ".mov", ".flv", ".rmvb", ".iso", ".mpg", ".mpeg", ".webm"}
         base_suffix = str(suffix or "_2").strip() or "_2"
@@ -8373,51 +8378,40 @@ class JavAutoOrganizer(_PluginBase):
                 u115_oper = Cloud115Watcher.get_u115_oper(sc, storage_name)
                 if not u115_oper:
                     return {"success": False, "message": f"未找到可用的 115 存储插件（{storage_name}）"}
-                src_root = sc.get_item(FileItem(storage=storage_name, path=clean_src + "/")) or sc.get_item(
-                    FileItem(storage=storage_name, path=clean_src)
-                )
                 dest_root = sc.get_item(FileItem(storage=storage_name, path=clean_dest + "/")) or sc.get_item(
                     FileItem(storage=storage_name, path=clean_dest)
                 )
-                if not src_root or src_root.type != "dir":
-                    return {"success": False, "message": f"115 源目录不存在: {clean_src}"}
                 if not dest_root or dest_root.type != "dir":
                     return {"success": False, "message": f"115 目标目录不存在: {clean_dest}"}
-
-                src_actresses = [it for it in (sc.list_files(src_root, recursion=False) or []) if getattr(it, "type", "") == "dir"]
                 dest_actresses = [it for it in (sc.list_files(dest_root, recursion=False) or []) if getattr(it, "type", "") == "dir"]
+                src_actresses: List[Any] = []
+                if clean_src:
+                    src_root = sc.get_item(FileItem(storage=storage_name, path=clean_src + "/")) or sc.get_item(
+                        FileItem(storage=storage_name, path=clean_src)
+                    )
+                    if not src_root or src_root.type != "dir":
+                        return {"success": False, "message": f"115 源目录不存在: {clean_src}"}
+                    src_actresses = [it for it in (sc.list_files(src_root, recursion=False) or []) if getattr(it, "type", "") == "dir"]
 
-            dest_actress_map = {str(getattr(it, "name", "") or "").strip().casefold(): it for it in dest_actresses}
+            dest_actress_map: Dict[str, Any] = {}
+            dup_actress_pairs: List[Tuple[Any, Any]] = []
+            for it in dest_actresses:
+                key = _norm_actress(getattr(it, "name", ""))
+                if not key:
+                    continue
+                if key not in dest_actress_map:
+                    dest_actress_map[key] = it
+                else:
+                    dup_actress_pairs.append((it, dest_actress_map[key]))
+
             status["actress_total"] = len(src_actresses)
             logger.info(
                 f"[JavOrganizer] 开始 115 女优目录合并去重 ({'预览' if dry_run else '执行'}): "
-                f"{clean_src} -> {clean_dest} (共 {len(src_actresses)} 位女优)"
+                f"{clean_src or '(仅整理目标目录)'} -> {clean_dest} (源 {len(src_actresses)} 位 / 目标 {len(dest_actresses)} 位)"
             )
 
-            for act_item in src_actresses:
-                if not self._enabled:
-                    break
+            def _merge_one_pair(act_item: Any, dst_act_item: Any) -> None:
                 act_name = str(getattr(act_item, "name", "") or "").strip()
-                if not act_name:
-                    continue
-                dst_act_item = dest_actress_map.get(act_name.casefold())
-                if not dst_act_item:
-                    if dry_run:
-                        status["moved_actress"] += 1
-                        status["details"].append(f"📁 整目录移入: {act_name}")
-                        logger.info(f"[JavOrganizer] [预览] 📁 目标无此女优，将整目录移入: {act_name}")
-                    else:
-                        with _U115_LOCK:
-                            ok = bool(u115_oper.move(act_item, Path(clean_dest), act_name))
-                        if ok:
-                            status["moved_actress"] += 1
-                            status["details"].append(f"✅ 整目录移入: {act_name}")
-                            logger.info(f"[JavOrganizer] ✅ 整目录移入成功: {act_name} -> {clean_dest}")
-                        else:
-                            status["failed"] += 1
-                            logger.warning(f"[JavOrganizer] ❌ 整目录移入失败: {act_name}")
-                    continue
-
                 with _U115_LOCK:
                     src_codes = [it for it in (sc.list_files(act_item, recursion=False) or []) if getattr(it, "type", "") == "dir"]
                     dst_codes = [it for it in (sc.list_files(dst_act_item, recursion=False) or []) if getattr(it, "type", "") == "dir"]
@@ -8457,7 +8451,6 @@ class JavAutoOrganizer(_PluginBase):
                         status["skipped_same_size"] += 1
                         status["details"].append(f"⏭️ 同大小跳过: {act_name}/{code_name} ({src_sz_text})")
                         logger.info(f"[JavOrganizer] ⏭️ 同名同大小跳过: {act_name}/{code_name} ({src_sz_text})")
-                        # If target code folder lacks extrafanart and source has it, move extrafanart over
                         with _U115_LOCK:
                             src_sub = {str(getattr(x, "name", "") or "").casefold(): x for x in (sc.list_files(code_item, recursion=False) or [])}
                             dst_sub = {str(getattr(x, "name", "") or "").casefold(): x for x in (sc.list_files(dst_code_item, recursion=False) or [])}
@@ -8505,6 +8498,53 @@ class JavAutoOrganizer(_PluginBase):
                             logger.warning(f"[JavOrganizer] ❌ 加后缀移入失败: {act_name}/{code_name} -> {new_name}")
                     if interval > 0 and self._enabled:
                         time.sleep(interval)
+
+            for act_item in src_actresses:
+                if not self._enabled:
+                    break
+                act_name = str(getattr(act_item, "name", "") or "").strip()
+                if not act_name:
+                    continue
+                dst_act_item = dest_actress_map.get(_norm_actress(act_name))
+                if not dst_act_item:
+                    if dry_run:
+                        status["moved_actress"] += 1
+                        status["details"].append(f"📁 整目录移入: {act_name}")
+                        logger.info(f"[JavOrganizer] [预览] 📁 目标无此女优，将整目录移入: {act_name}")
+                    else:
+                        with _U115_LOCK:
+                            ok = bool(u115_oper.move(act_item, Path(clean_dest), act_name))
+                        if ok:
+                            status["moved_actress"] += 1
+                            status["details"].append(f"✅ 整目录移入: {act_name}")
+                            logger.info(f"[JavOrganizer] ✅ 整目录移入成功: {act_name} -> {clean_dest}")
+                        else:
+                            status["failed"] += 1
+                            logger.warning(f"[JavOrganizer] ❌ 整目录移入失败: {act_name}")
+                    continue
+                _merge_one_pair(act_item, dst_act_item)
+
+            # Merge any Simplified/Traditional duplicate actress folders inside dest_dir (e.g. 瀬戸环奈 -> 瀬戸環奈)
+            for dup_act_item, primary_act_item in dup_actress_pairs:
+                if not self._enabled:
+                    break
+                logger.info(
+                    f"[JavOrganizer] 🔄 合并目标目录同女优繁简重名目录: {getattr(dup_act_item, 'name', '')} -> {getattr(primary_act_item, 'name', '')}"
+                )
+                _merge_one_pair(dup_act_item, primary_act_item)
+
+            # Also scan all destination code folders to clean (1)/(2) same-size duplicates
+            if dedup_target:
+                for act_item in dest_actresses:
+                    if not self._enabled:
+                        break
+                    act_name = str(getattr(act_item, "name", "") or "").strip()
+                    with _U115_LOCK:
+                        code_dirs = [it for it in (sc.list_files(act_item, recursion=False) or []) if getattr(it, "type", "") == "dir"]
+                    for code_dir in code_dirs:
+                        cname = str(getattr(code_dir, "name", "") or "").strip()
+                        if cname:
+                            _dedup_paren_files(code_dir, f"{act_name}/{cname}")
 
             status["running"] = False
             status["finished_at"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")

@@ -107,7 +107,7 @@ class JavAutoOrganizer(_PluginBase):
     plugin_name = "番号刮削与整理"
     plugin_desc = "自动识别、多源刮削、本地/115 整理入库。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavAutoOrganizerV3.png"
-    plugin_version = "3.1.31"
+    plugin_version = "3.1.32"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "javautoorganizer_"
@@ -8275,7 +8275,8 @@ class JavAutoOrganizer(_PluginBase):
         from .translator import to_simplified
 
         def _norm_actress(name: str) -> str:
-            return to_simplified(str(name or "").strip()).casefold()
+            cleaned = re.sub(r"[\(（]\d+[\)）]$", "", str(name or "").strip()).strip()
+            return to_simplified(cleaned).casefold()
 
         video_exts = {".mp4", ".mkv", ".avi", ".wmv", ".ts", ".m2ts", ".mov", ".flv", ".rmvb", ".iso", ".mpg", ".mpeg", ".webm"}
         base_suffix = str(suffix or "_2").strip() or "_2"

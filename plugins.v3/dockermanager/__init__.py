@@ -88,7 +88,7 @@ class DockerManager(_PluginBase):
     plugin_name = "Docker管理"
     plugin_desc = "直连 docker.sock 自动检测镜像更新、白名单安全升级容器（支持失败自动回滚）与清理无用镜像。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/DockerCopilotPro.png"
-    plugin_version = "3.0.4"
+    plugin_version = "3.0.5"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "dockermanager_"
@@ -663,12 +663,11 @@ class DockerManager(_PluginBase):
         except Exception as err:
             logger.warning(f"[DockerManager] MP 通知失败：{err}")
 
-    def _container_options(self) -> List[Dict[str, str]]:
+    def _container_options(self) -> List[str]:
         """读取所有已配置 Docker 节点的容器名称列表供下拉勾选（失败时静默跳过）。"""
-        multi = len(self._clients) > 1
-        opts: List[Dict[str, str]] = []
         seen: set[str] = set()
-        for hlabel, client in self._clients:
+        opts: List[str] = []
+        for _hlabel, client in self._clients:
             try:
                 ok, _ = client.ping()
                 if not ok:
@@ -676,17 +675,13 @@ class DockerManager(_PluginBase):
                 for c in client.list_containers(all_containers=True):
                     names = [str(n).lstrip("/") for n in (c.get("Names") or []) if n]
                     cname = names[0] if names else ""
-                    image = str(c.get("Image") or "").strip()
-                    if not cname or "_bak_" in cname:
+                    if not cname or "_bak_" in cname or cname in seen:
                         continue
-                    prefix = f"[{hlabel}] " if multi else ""
-                    title = f"{prefix}{cname}（{image}）" if image else f"{prefix}{cname}"
-                    if cname not in seen:
-                        seen.add(cname)
-                        opts.append({"title": title, "value": cname})
+                    seen.add(cname)
+                    opts.append(cname)
             except Exception:
                 continue
-        opts.sort(key=lambda x: x["value"].casefold())
+        opts.sort(key=lambda x: x.casefold())
         return opts
 
     def get_form(self) -> Tuple[List[dict], Dict[str, Any]]:
@@ -741,8 +736,8 @@ class DockerManager(_PluginBase):
                     {
                         "component": "VRow",
                         "content": [
-                            {"component": "VCol", "props": {"cols": 12, "md": 6}, "content": [{"component": "VCombobox", "props": {"model": "include_containers", "label": "容器白名单（下拉勾选，留空=全部）", "items": container_items, "itemTitle": "title", "itemValue": "value", "returnObject": False, "multiple": True, "chips": True, "closableChips": True, "clearable": True, "placeholder": "留空则检查全部容器", "variant": "outlined"}}]},
-                            {"component": "VCol", "props": {"cols": 12, "md": 6}, "content": [{"component": "VCombobox", "props": {"model": "exclude_containers", "label": "容器黑名单（下拉勾选，跳过不升级）", "items": container_items, "itemTitle": "title", "itemValue": "value", "returnObject": False, "multiple": True, "chips": True, "closableChips": True, "clearable": True, "placeholder": "例如：qbittorrent, redis, moviepilot", "variant": "outlined"}}]},
+                            {"component": "VCol", "props": {"cols": 12, "md": 6}, "content": [{"component": "VCombobox", "props": {"model": "include_containers", "label": "容器白名单（点开勾选，留空=全部）", "items": container_items, "multiple": True, "chips": True, "closableChips": True, "clearable": True, "density": "compact", "placeholder": "留空则检查全部容器", "variant": "outlined"}}]},
+                            {"component": "VCol", "props": {"cols": 12, "md": 6}, "content": [{"component": "VCombobox", "props": {"model": "exclude_containers", "label": "容器黑名单（点开勾选，跳过不升级）", "items": container_items, "multiple": True, "chips": True, "closableChips": True, "clearable": True, "density": "compact", "placeholder": "例如：qbittorrent, redis, moviepilot", "variant": "outlined"}}]},
                         ],
                     },
                     {

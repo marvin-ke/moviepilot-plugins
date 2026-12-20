@@ -39,7 +39,7 @@ class P115DiskPro(_PluginBase):
         "refs/heads/v2/src/assets/images/misc/u115.png"
     )
     # 插件版本
-    plugin_version = "3.0.6"
+    plugin_version = "3.0.7"
     # 插件作者
     plugin_author = "marvin"
     # 作者主页
@@ -224,15 +224,16 @@ class P115DiskPro(_PluginBase):
                                             "label": "扫码登录终端",
                                             "items": [
                                                 {"title": "网页端 (web)", "value": "web"},
+                                                {"title": "115生活_苹果端 (ios)", "value": "ios"},
+                                                {"title": "115生活_安卓端 (android)", "value": "android"},
+                                                {"title": "115生活_安卓电视端 (tv)", "value": "tv"},
+                                                {"title": "115生活_微信小程序端 (wechatmini)", "value": "wechatmini"},
+                                                {"title": "115生活_支付宝小程序 (alipaymini)", "value": "alipaymini"},
+                                                {"title": "115_苹果端 (115ios)", "value": "115ios"},
+                                                {"title": "115_安卓端 (115android)", "value": "115android"},
+                                                {"title": "115_苹果平板端 (115ipad)", "value": "115ipad"},
                                                 {"title": "安卓端 (qandroid)", "value": "qandroid"},
-                                                {"title": "电视端 (tv)", "value": "tv"},
                                                 {"title": "鸿蒙端 (harmony)", "value": "harmony"},
-                                                {"title": "微信小程序 (wechatmini)", "value": "wechatmini"},
-                                                {"title": "支付宝小程序 (alipaymini)", "value": "alipaymini"},
-                                                {"title": "安卓平板 (android)", "value": "android"},
-                                                {"title": "iOS 端 (ios)", "value": "ios"},
-                                                {"title": "Mac 端 (mac)", "value": "mac"},
-                                                {"title": "Windows 端 (windows)", "value": "windows"},
                                             ],
                                         },
                                     }
@@ -826,12 +827,29 @@ class P115DiskPro(_PluginBase):
                                                     "size": "small",
                                                     "class": "mb-2 ml-1",
                                                 },
-                                                "text": "小程序",
+                                                "text": "微信小程序",
                                                 "events": {
                                                     "click": {
                                                         "api": "plugin/P115DiskPro/qr_start",
                                                         "method": "post",
                                                         "params": {"app": "wechatmini"},
+                                                    },
+                                                },
+                                            },
+                                            {
+                                                "component": "VBtn",
+                                                "props": {
+                                                    "color": "teal",
+                                                    "variant": "tonal",
+                                                    "size": "small",
+                                                    "class": "mb-2 ml-1",
+                                                },
+                                                "text": "苹果平板",
+                                                "events": {
+                                                    "click": {
+                                                        "api": "plugin/P115DiskPro/qr_start",
+                                                        "method": "post",
+                                                        "params": {"app": "115ipad"},
                                                     },
                                                 },
                                             },

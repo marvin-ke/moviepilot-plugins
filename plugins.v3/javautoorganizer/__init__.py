@@ -107,7 +107,7 @@ class JavAutoOrganizer(_PluginBase):
     plugin_name = "番号刮削与整理"
     plugin_desc = "自动识别、多源刮削、本地/115 整理入库。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavAutoOrganizerV3.png"
-    plugin_version = "3.1.28"
+    plugin_version = "3.1.29"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "javautoorganizer_"
@@ -8605,10 +8605,18 @@ class JavAutoOrganizer(_PluginBase):
             for dup_act_item, primary_act_item in dup_actress_pairs:
                 if not self._enabled:
                     break
+                dup_name = str(getattr(dup_act_item, "name", "") or "")
+                pri_name = str(getattr(primary_act_item, "name", "") or "")
                 logger.info(
-                    f"[JavOrganizer] 🔄 合并目标目录同女优繁简重名目录: {getattr(dup_act_item, 'name', '')} -> {getattr(primary_act_item, 'name', '')}"
+                    f"[JavOrganizer] 🔄 合并目标目录同女优繁简重名目录: {dup_name} -> {pri_name}"
                 )
                 _merge_one_pair(dup_act_item, primary_act_item)
+                if not dry_run:
+                    with _U115_LOCK:
+                        rem_act = sc.list_files(dup_act_item, recursion=False) or []
+                        if not rem_act:
+                            sc.delete_file(dup_act_item)
+                            logger.info(f"[JavOrganizer] 🗑️ 已清理已合并的空女优目录: {dup_name}")
 
             # Also scan destination code folders to clean (1)/(2) same-size duplicates
             # If src_dir is provided, only scan actresses touched by src_dir + merged pairs; if src_dir is empty, scan all dest actresses.

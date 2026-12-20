@@ -1,4 +1,4 @@
-"""MoviePilot V3 plugin: DockerManager (直连 docker.sock 自动升级容器与清理无用镜像)."""
+"""MoviePilot V3 plugin: DockerManagerPro (直连 docker.sock / 远程 TCP 自动升级容器与清理无用镜像)."""
 
 from __future__ import annotations
 
@@ -82,16 +82,16 @@ def _normalize_proxies(raw_proxy: str) -> Optional[Dict[str, str]]:
     return {"http": text, "https": text}
 
 
-class DockerManager(_PluginBase):
-    """直连 /var/run/docker.sock 的容器自动升级与无用镜像清理插件。"""
+class DockerManagerPro(_PluginBase):
+    """直连 /var/run/docker.sock 与远程 Docker API 的容器自动升级与无用镜像清理插件。"""
 
-    plugin_name = "Docker管理"
-    plugin_desc = "直连 docker.sock 自动检测镜像更新、白名单安全升级容器（支持失败自动回滚）与清理无用镜像。"
+    plugin_name = "Docker管理Pro"
+    plugin_desc = "直连 docker.sock 与远程 Docker API 自动检测镜像更新、白名单安全升级容器（支持失败自动回滚）与清理无用镜像。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/DockerCopilotPro.png"
-    plugin_version = "3.0.9"
+    plugin_version = "3.1.0"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
-    plugin_config_prefix = "dockermanager_"
+    plugin_config_prefix = "dockermanagerpro_"
     plugin_order = 16
     auth_level = 1
 
@@ -956,7 +956,7 @@ class DockerManager(_PluginBase):
             target=self._tg_cmd_loop,
             args=(ev, tok, str(self._tg_chat_id or "").strip()),
             daemon=True,
-            name="DockerManager-TGBot",
+            name="DockerManagerPro-TGBot",
         )
         self._tg_thread = t
         t.start()

@@ -107,7 +107,7 @@ class JavAutoOrganizer(_PluginBase):
     plugin_name = "番号刮削与整理"
     plugin_desc = "自动识别、多源刮削、本地/115 整理入库。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavAutoOrganizerV3.png"
-    plugin_version = "3.1.26"
+    plugin_version = "3.1.27"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "javautoorganizer_"
@@ -8533,15 +8533,31 @@ class JavAutoOrganizer(_PluginBase):
                 )
                 _merge_one_pair(dup_act_item, primary_act_item)
 
-            # Also scan all destination code folders to clean (1)/(2) same-size duplicates
+            # Also scan destination code folders to clean (1)/(2) same-size duplicates
+            # If src_dir is provided, only scan actresses touched by src_dir + merged pairs; if src_dir is empty, scan all dest actresses.
             if dedup_target:
-                for act_item in dest_actresses:
+                touched_keys = {_norm_actress(getattr(a, "name", "")) for a in src_actresses} | {
+                    _norm_actress(getattr(p, "name", "")) for _, p in dup_actress_pairs
+                }
+                scan_actresses = (
+                    [it for it in dest_actresses if _norm_actress(getattr(it, "name", "")) in touched_keys]
+                    if clean_src
+                    else dest_actresses
+                )
+                total_scan = len(scan_actresses)
+                for act_idx, act_item in enumerate(scan_actresses, 1):
                     if not self._enabled:
                         break
                     act_name = str(getattr(act_item, "name", "") or "").strip()
                     with _U115_LOCK:
                         code_dirs = [it for it in (sc.list_files(act_item, recursion=False) or []) if getattr(it, "type", "") == "dir"]
+                    logger.info(
+                        f"[JavOrganizer] 🧹 目标去重扫描女优 {act_idx}/{total_scan}: {act_name} "
+                        f"({len(code_dirs)} 个番号, 已删重复={status['dedup_deleted']})"
+                    )
                     for code_dir in code_dirs:
+                        if not self._enabled:
+                            break
                         cname = str(getattr(code_dir, "name", "") or "").strip()
                         if cname:
                             _dedup_paren_files(code_dir, f"{act_name}/{cname}")

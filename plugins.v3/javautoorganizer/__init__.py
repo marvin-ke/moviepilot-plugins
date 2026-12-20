@@ -107,7 +107,7 @@ class JavAutoOrganizer(_PluginBase):
     plugin_name = "番号刮削与整理"
     plugin_desc = "自动识别、多源刮削、本地/115 整理入库。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavAutoOrganizerV3.png"
-    plugin_version = "3.1.27"
+    plugin_version = "3.1.28"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "javautoorganizer_"
@@ -8410,13 +8410,144 @@ class JavAutoOrganizer(_PluginBase):
                 f"{clean_src or '(仅整理目标目录)'} -> {clean_dest} (源 {len(src_actresses)} 位 / 目标 {len(dest_actresses)} 位)"
             )
 
+            def _merge_code_folders(code_item: Any, dst_code_item: Any, act_name: str, target_act_path: str) -> None:
+                code_name = str(getattr(dst_code_item, "name", "") or getattr(code_item, "name", "") or "").strip()
+                src_code_name = str(getattr(code_item, "name", "") or "").strip()
+                dst_code_path = f"{target_act_path.rstrip('/')}/{code_name}"
+                sub_exts = {".srt", ".ass", ".ssa", ".vtt", ".sub", ".idx"}
+                meta_exts = {".nfo", ".jpg", ".jpeg", ".png", ".webp"}
+
+                with _U115_LOCK:
+                    src_items = sc.list_files(code_item, recursion=False) or []
+                    dst_items = sc.list_files(dst_code_item, recursion=False) or []
+
+                src_sub_map = {str(getattr(x, "name", "") or "").casefold(): x for x in src_items}
+                dst_sub_map = {str(getattr(x, "name", "") or "").casefold(): x for x in dst_items}
+                dst_files = [x for x in dst_items if getattr(x, "type", "") == "file"]
+                src_files = [x for x in src_items if getattr(x, "type", "") == "file"]
+
+                dst_video_sizes = {
+                    int(getattr(f, "size", 0) or 0)
+                    for f in dst_files
+                    if Path(str(getattr(f, "name", "") or "")).suffix.lower() in video_exts
+                }
+                dst_has_nfo = any(Path(str(getattr(f, "name", "") or "")).suffix.lower() == ".nfo" for f in dst_files)
+                dst_names_cf = {str(getattr(f, "name", "") or "").strip().casefold() for f in dst_files}
+
+                # Move extrafanart if target lacks it
+                src_ef = src_sub_map.get("extrafanart")
+                if src_ef and getattr(src_ef, "type", "") == "dir" and "extrafanart" not in dst_sub_map:
+                    if dry_run:
+                        status["moved_extrafanart"] += 1
+                        status["details"].append(f"🖼️ 补全剧照目录: {act_name}/{code_name}/extrafanart")
+                        logger.info(f"[JavOrganizer] [预览] 🖼️ 目标缺少 extrafanart，将移入: {act_name}/{code_name}/extrafanart")
+                    else:
+                        with _U115_LOCK:
+                            ef_ok = bool(u115_oper.move(src_ef, Path(dst_code_path), "extrafanart"))
+                        if ef_ok:
+                            status["moved_extrafanart"] += 1
+                            logger.info(f"[JavOrganizer] 🖼️ 已补全剧照目录: {act_name}/{code_name}/extrafanart")
+
+                def _pick_file_name(orig_name: str) -> str:
+                    if orig_name.casefold() not in dst_names_cf:
+                        return orig_name
+                    p = Path(orig_name)
+                    cand = f"{p.stem}{base_suffix}{p.suffix}"
+                    if cand.casefold() not in dst_names_cf:
+                        return cand
+                    idx = 2
+                    while True:
+                        cand = f"{p.stem}_{idx}{p.suffix}"
+                        if cand.casefold() not in dst_names_cf:
+                            return cand
+                        idx += 1
+
+                renamed_stems: Dict[str, str] = {}
+                moved_any = False
+
+                # First pass: videos
+                for f in src_files:
+                    fname = str(getattr(f, "name", "") or "").strip()
+                    p = Path(fname)
+                    if p.suffix.lower() not in video_exts:
+                        continue
+                    fsize = int(getattr(f, "size", 0) or 0)
+                    if fsize in dst_video_sizes:
+                        status["skipped_same_size"] += 1
+                        status["details"].append(f"⏭️ 同大小视频跳过: {act_name}/{code_name}/{fname} ({_fmt_size(fsize)})")
+                        logger.info(f"[JavOrganizer] ⏭️ 同大小视频跳过: {act_name}/{src_code_name}/{fname} ({_fmt_size(fsize)})")
+                        continue
+                    new_fname = _pick_file_name(fname)
+                    dst_names_cf.add(new_fname.casefold())
+                    dst_video_sizes.add(fsize)
+                    if new_fname != fname:
+                        renamed_stems[p.stem.casefold()] = Path(new_fname).stem
+                    if dry_run:
+                        status["moved_renamed"] += 1
+                        status["details"].append(f"🔀 合并视频进同目录: {act_name}/{code_name}/{new_fname} ({_fmt_size(fsize)})")
+                        logger.info(f"[JavOrganizer] [预览] 🔀 合并视频进同目录: {act_name}/{src_code_name}/{fname} -> {code_name}/{new_fname}")
+                    else:
+                        with _U115_LOCK:
+                            if new_fname != fname and sc.rename_file(f, new_fname):
+                                f.name = new_fname
+                                f.path = f"{str(getattr(f, 'path', '')).rstrip('/').rsplit('/', 1)[0]}/{new_fname}"
+                            mv_ok = bool(u115_oper.move(f, Path(dst_code_path), new_fname))
+                        if mv_ok:
+                            moved_any = True
+                            status["moved_renamed"] += 1
+                            status["details"].append(f"🔀 合并视频: {act_name}/{code_name}/{new_fname}")
+                            logger.info(f"[JavOrganizer] 🔀 合并视频成功: {act_name}/{code_name}/{new_fname} ({_fmt_size(fsize)})")
+                        else:
+                            status["failed"] += 1
+                            logger.warning(f"[JavOrganizer] ❌ 合并视频失败: {act_name}/{src_code_name}/{fname} -> {dst_code_path}")
+
+                # Second pass: subtitles & missing artwork/nfo
+                for f in src_files:
+                    fname = str(getattr(f, "name", "") or "").strip()
+                    p = Path(fname)
+                    ext = p.suffix.lower()
+                    if ext in video_exts:
+                        continue
+                    if ext in sub_exts:
+                        # Match stem rename if video was renamed; skip if exact same-name subtitle already exists
+                        base_stem = p.stem
+                        target_stem = renamed_stems.get(base_stem.casefold(), base_stem)
+                        new_sub = f"{target_stem}{p.suffix}"
+                        if new_sub.casefold() in dst_names_cf:
+                            continue
+                        dst_names_cf.add(new_sub.casefold())
+                        if not dry_run:
+                            with _U115_LOCK:
+                                if new_sub != fname and sc.rename_file(f, new_sub):
+                                    f.name = new_sub
+                                    f.path = f"{str(getattr(f, 'path', '')).rstrip('/').rsplit('/', 1)[0]}/{new_sub}"
+                                if u115_oper.move(f, Path(dst_code_path), new_sub):
+                                    moved_any = True
+                    elif ext in meta_exts:
+                        # Keep only 1 set of scraping metadata/artwork in destination
+                        if dst_has_nfo or fname.casefold() in dst_names_cf:
+                            continue
+                        dst_names_cf.add(fname.casefold())
+                        if not dry_run:
+                            with _U115_LOCK:
+                                if u115_oper.move(f, Path(dst_code_path), fname):
+                                    moved_any = True
+
+                # Clean up empty source folder after merging
+                if not dry_run and moved_any:
+                    with _U115_LOCK:
+                        rem = sc.list_files(code_item, recursion=False) or []
+                        if not rem:
+                            sc.delete_file(code_item)
+
+                _dedup_paren_files(dst_code_item, f"{act_name}/{code_name}")
+
             def _merge_one_pair(act_item: Any, dst_act_item: Any) -> None:
                 act_name = str(getattr(act_item, "name", "") or "").strip()
                 with _U115_LOCK:
                     src_codes = [it for it in (sc.list_files(act_item, recursion=False) or []) if getattr(it, "type", "") == "dir"]
                     dst_codes = [it for it in (sc.list_files(dst_act_item, recursion=False) or []) if getattr(it, "type", "") == "dir"]
                 dst_code_map = {str(getattr(it, "name", "") or "").strip().casefold(): it for it in dst_codes}
-                dst_existing_cf = set(dst_code_map.keys())
                 target_act_path = f"{clean_dest.rstrip('/')}/{getattr(dst_act_item, 'name', act_name)}"
 
                 for code_item in src_codes:
@@ -8434,68 +8565,14 @@ class JavAutoOrganizer(_PluginBase):
                                 ok = bool(u115_oper.move(code_item, Path(target_act_path), code_name))
                             if ok:
                                 status["moved_code"] += 1
-                                dst_existing_cf.add(code_name.casefold())
+                                dst_code_map[code_name.casefold()] = code_item
                                 logger.info(f"[JavOrganizer] ✅ 直接移入: {act_name}/{code_name}")
                             else:
                                 status["failed"] += 1
                                 logger.warning(f"[JavOrganizer] ❌ 移入失败: {act_name}/{code_name}")
                         continue
 
-                    with _U115_LOCK:
-                        sig_src = _folder_signature(sc, code_item)
-                        sig_dst = _folder_signature(sc, dst_code_item)
-                    src_sz_text = _fmt_size(sum(sig_src[0]) if sig_src[0] else sig_src[1])
-                    dst_sz_text = _fmt_size(sum(sig_dst[0]) if sig_dst[0] else sig_dst[1])
-
-                    if _is_same_content(sig_src, sig_dst):
-                        status["skipped_same_size"] += 1
-                        status["details"].append(f"⏭️ 同大小跳过: {act_name}/{code_name} ({src_sz_text})")
-                        logger.info(f"[JavOrganizer] ⏭️ 同名同大小跳过: {act_name}/{code_name} ({src_sz_text})")
-                        with _U115_LOCK:
-                            src_sub = {str(getattr(x, "name", "") or "").casefold(): x for x in (sc.list_files(code_item, recursion=False) or [])}
-                            dst_sub = {str(getattr(x, "name", "") or "").casefold(): x for x in (sc.list_files(dst_code_item, recursion=False) or [])}
-                        src_ef = src_sub.get("extrafanart")
-                        if src_ef and getattr(src_ef, "type", "") == "dir" and "extrafanart" not in dst_sub:
-                            dst_code_path = f"{target_act_path.rstrip('/')}/{getattr(dst_code_item, 'name', code_name)}"
-                            if dry_run:
-                                status["moved_extrafanart"] += 1
-                                status["details"].append(f"🖼️ 补全剧照目录: {act_name}/{code_name}/extrafanart")
-                                logger.info(f"[JavOrganizer] [预览] 🖼️ 目标缺少 extrafanart，将移入: {act_name}/{code_name}/extrafanart")
-                            else:
-                                with _U115_LOCK:
-                                    ef_ok = bool(u115_oper.move(src_ef, Path(dst_code_path), "extrafanart"))
-                                if ef_ok:
-                                    status["moved_extrafanart"] += 1
-                                    logger.info(f"[JavOrganizer] 🖼️ 已补全剧照目录: {act_name}/{code_name}/extrafanart")
-                        _dedup_paren_files(dst_code_item, f"{act_name}/{code_name}")
-                        continue
-
-                    new_name = _pick_unique_name(code_name, dst_existing_cf)
-                    dst_existing_cf.add(new_name.casefold())
-                    if dry_run:
-                        status["moved_renamed"] += 1
-                        status["details"].append(
-                            f"🔀 不同大小加后缀移入: {act_name}/{code_name} -> {new_name} (源 {src_sz_text} vs 目标 {dst_sz_text})"
-                        )
-                        logger.info(
-                            f"[JavOrganizer] [预览] 🔀 不同大小加后缀移入: {act_name}/{code_name} -> {new_name} (源 {src_sz_text} vs 目标 {dst_sz_text})"
-                        )
-                    else:
-                        with _U115_LOCK:
-                            ren_ok = bool(sc.rename_file(code_item, new_name))
-                            if ren_ok:
-                                code_item.name = new_name
-                                code_item.path = f"{str(getattr(code_item, 'path', '')).rstrip('/').rsplit('/', 1)[0]}/{new_name}"
-                            mv_ok = bool(u115_oper.move(code_item, Path(target_act_path), new_name))
-                        if mv_ok:
-                            status["moved_renamed"] += 1
-                            status["details"].append(f"🔀 加后缀移入: {act_name}/{code_name} -> {new_name}")
-                            logger.info(
-                                f"[JavOrganizer] 🔀 不同大小加后缀移入成功: {act_name}/{code_name} -> {new_name} (源 {src_sz_text} vs 目标 {dst_sz_text})"
-                            )
-                        else:
-                            status["failed"] += 1
-                            logger.warning(f"[JavOrganizer] ❌ 加后缀移入失败: {act_name}/{code_name} -> {new_name}")
+                    _merge_code_folders(code_item, dst_code_item, act_name, target_act_path)
                     if interval > 0 and self._enabled:
                         time.sleep(interval)
 
@@ -8545,6 +8622,7 @@ class JavAutoOrganizer(_PluginBase):
                     else dest_actresses
                 )
                 total_scan = len(scan_actresses)
+                suf_re = re.compile(r"^(.+?)(?:" + re.escape(base_suffix) + r"|_\d+)$")
                 for act_idx, act_item in enumerate(scan_actresses, 1):
                     if not self._enabled:
                         break
@@ -8555,12 +8633,22 @@ class JavAutoOrganizer(_PluginBase):
                         f"[JavOrganizer] 🧹 目标去重扫描女优 {act_idx}/{total_scan}: {act_name} "
                         f"({len(code_dirs)} 个番号, 已删重复={status['dedup_deleted']})"
                     )
+                    code_map = {str(getattr(d, "name", "") or "").strip().casefold(): d for d in code_dirs}
+                    act_path = f"{clean_dest.rstrip('/')}/{act_name}"
                     for code_dir in code_dirs:
                         if not self._enabled:
                             break
                         cname = str(getattr(code_dir, "name", "") or "").strip()
-                        if cname:
-                            _dedup_paren_files(code_dir, f"{act_name}/{cname}")
+                        if not cname:
+                            continue
+                        m_suf = suf_re.match(cname)
+                        if m_suf:
+                            base_code = m_suf.group(1).strip()
+                            base_dir = code_map.get(base_code.casefold())
+                            if base_dir is not None and base_dir is not code_dir:
+                                _merge_code_folders(code_dir, base_dir, act_name, act_path)
+                                continue
+                        _dedup_paren_files(code_dir, f"{act_name}/{cname}")
 
             status["running"] = False
             status["finished_at"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")

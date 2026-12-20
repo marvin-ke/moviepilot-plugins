@@ -39,7 +39,7 @@ class P115DiskPro2(_PluginBase):
         "refs/heads/v2/src/assets/images/misc/u115.png"
     )
     # 插件版本
-    plugin_version = "3.0.7"
+    plugin_version = "3.0.8"
     # 插件作者
     plugin_author = "marvin"
     # 作者主页
@@ -768,90 +768,36 @@ class P115DiskPro2(_PluginBase):
                                                 },
                                             },
                                             {
-                                                "component": "VBtn",
-                                                "props": {
-                                                    "color": "success",
-                                                    "variant": "elevated",
-                                                    "size": "small",
-                                                    "prepend-icon": "mdi-qrcode-scan",
-                                                    "class": "mb-2 ml-2",
-                                                },
-                                                "text": "扫码(web)",
-                                                "events": {
-                                                    "click": {
-                                                        "api": "plugin/P115DiskPro2/qr_start",
-                                                        "method": "post",
-                                                        "params": {"app": "web"},
-                                                    },
-                                                },
-                                            },
-                                            {
-                                                "component": "VBtn",
-                                                "props": {
-                                                    "color": "teal",
-                                                    "variant": "tonal",
-                                                    "size": "small",
-                                                    "class": "mb-2 ml-1",
-                                                },
-                                                "text": "TV端",
-                                                "events": {
-                                                    "click": {
-                                                        "api": "plugin/P115DiskPro2/qr_start",
-                                                        "method": "post",
-                                                        "params": {"app": "tv"},
-                                                    },
-                                                },
-                                            },
-                                            {
-                                                "component": "VBtn",
-                                                "props": {
-                                                    "color": "teal",
-                                                    "variant": "tonal",
-                                                    "size": "small",
-                                                    "class": "mb-2 ml-1",
-                                                },
-                                                "text": "安卓",
-                                                "events": {
-                                                    "click": {
-                                                        "api": "plugin/P115DiskPro2/qr_start",
-                                                        "method": "post",
-                                                        "params": {"app": "qandroid"},
-                                                    },
-                                                },
-                                            },
-                                            {
-                                                "component": "VBtn",
-                                                "props": {
-                                                    "color": "teal",
-                                                    "variant": "tonal",
-                                                    "size": "small",
-                                                    "class": "mb-2 ml-1",
-                                                },
-                                                "text": "微信小程序",
-                                                "events": {
-                                                    "click": {
-                                                        "api": "plugin/P115DiskPro2/qr_start",
-                                                        "method": "post",
-                                                        "params": {"app": "wechatmini"},
-                                                    },
-                                                },
-                                            },
-                                            {
-                                                "component": "VBtn",
-                                                "props": {
-                                                    "color": "teal",
-                                                    "variant": "tonal",
-                                                    "size": "small",
-                                                    "class": "mb-2 ml-1",
-                                                },
-                                                "text": "苹果平板",
-                                                "events": {
-                                                    "click": {
-                                                        "api": "plugin/P115DiskPro2/qr_start",
-                                                        "method": "post",
-                                                        "params": {"app": "115ipad"},
-                                                    },
-                                                },
+                                                "component": "VExpansionPanels",
+                                                "props": {"variant": "accordion", "class": "mb-2"},
+                                                "content": [
+                                                    {
+                                                        "component": "VExpansionPanel",
+                                                        "props": {"title": "📱 扫码登录 115（点击展开选择终端）"},
+                                                        "content": [
+                                                            {
+                                                                "component": "VExpansionPanelText",
+                                                                "content": [
+                                                                    {
+                                                                        "component": "div",
+                                                                        "props": {"class": "d-flex flex-wrap ga-2"},
+                                                                        "content": [
+                                                                            {"component": "VBtn", "props": {"size": "small", "variant": "tonal", "color": "teal"}, "text": "115生活_苹果端", "events": {"click": {"api": "plugin/P115DiskPro2/qr_start", "method": "post", "params": {"app": "ios"}}}},
+                                                                            {"component": "VBtn", "props": {"size": "small", "variant": "tonal", "color": "teal"}, "text": "115生活_安卓端", "events": {"click": {"api": "plugin/P115DiskPro2/qr_start", "method": "post", "params": {"app": "android"}}}},
+                                                                            {"component": "VBtn", "props": {"size": "small", "variant": "tonal", "color": "teal"}, "text": "115生活_安卓电视端", "events": {"click": {"api": "plugin/P115DiskPro2/qr_start", "method": "post", "params": {"app": "tv"}}}},
+                                                                            {"component": "VBtn", "props": {"size": "small", "variant": "tonal", "color": "teal"}, "text": "115生活_微信小程序端", "events": {"click": {"api": "plugin/P115DiskPro2/qr_start", "method": "post", "params": {"app": "wechatmini"}}}},
+                                                                            {"component": "VBtn", "props": {"size": "small", "variant": "tonal", "color": "teal"}, "text": "115生活_支付宝小程序", "events": {"click": {"api": "plugin/P115DiskPro2/qr_start", "method": "post", "params": {"app": "alipaymini"}}}},
+                                                                            {"component": "VBtn", "props": {"size": "small", "variant": "tonal", "color": "primary"}, "text": "115_苹果端", "events": {"click": {"api": "plugin/P115DiskPro2/qr_start", "method": "post", "params": {"app": "115ios"}}}},
+                                                                            {"component": "VBtn", "props": {"size": "small", "variant": "tonal", "color": "primary"}, "text": "115_安卓端", "events": {"click": {"api": "plugin/P115DiskPro2/qr_start", "method": "post", "params": {"app": "115android"}}}},
+                                                                            {"component": "VBtn", "props": {"size": "small", "variant": "tonal", "color": "primary"}, "text": "115_苹果平板端", "events": {"click": {"api": "plugin/P115DiskPro2/qr_start", "method": "post", "params": {"app": "115ipad"}}}},
+                                                                            {"component": "VBtn", "props": {"size": "small", "variant": "tonal", "color": "success"}, "text": "网页端 (web)", "events": {"click": {"api": "plugin/P115DiskPro2/qr_start", "method": "post", "params": {"app": "web"}}}},
+                                                                        ],
+                                                                    }
+                                                                ],
+                                                            }
+                                                        ],
+                                                    }
+                                                ],
                                             },
                                             {
                                                 "component": "div",

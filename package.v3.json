@@ -491,7 +491,7 @@
     "name": "Docker管理",
     "description": "直连 docker.sock 自动检测镜像更新、白名单安全升级容器（支持失败自动回滚）与清理无用镜像。",
     "labels": "Docker,容器,清理",
-    "version": "3.0.5",
+    "version": "3.0.6",
     "release": true,
     "v3": true,
     "icon": "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/DockerCopilotPro.png",
@@ -499,6 +499,7 @@
     "system_version": ">=3.0.0",
     "level": 1,
     "history": {
+      "v3.0.6": "1) 定时/手动检测与升级日志按容器名称 A-Z 排序输出，查找更清晰。",
       "v3.0.5": "1) 精简白名单/黑名单下拉选项与标签展示，只显示简洁容器名并启用紧凑布局（`density: compact`），不再把超长镜像名塞进标签里。",
       "v3.0.4": "1) 新增多主机/远程飞牛 Docker API 支持：连接地址支持逗号分隔多台节点（本机 `/var/run/docker.sock` 与远程 `副机=tcp://IP:2375`），统一检测、升级、清理、看板展示与 TG 汇总通知。",
       "v3.0.3": "1) 修复容器重建时重命名备份容器偶发 `Renaming a container with the same name as its current name` 报错：改用时间戳备份名并在重命名返回异常时二次校验容器当前名称，同时跳过残留 `_bak_` 备份容器。",

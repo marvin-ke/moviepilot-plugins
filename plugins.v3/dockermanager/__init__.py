@@ -88,7 +88,7 @@ class DockerManager(_PluginBase):
     plugin_name = "Docker管理"
     plugin_desc = "直连 docker.sock 自动检测镜像更新、白名单安全升级容器（支持失败自动回滚）与清理无用镜像。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/DockerCopilotPro.png"
-    plugin_version = "3.0.5"
+    plugin_version = "3.0.6"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "dockermanager_"
@@ -485,6 +485,7 @@ class DockerManager(_PluginBase):
                     continue
                 ok_hosts += 1
                 containers = client.list_containers(all_containers=True)
+                containers.sort(key=lambda item: (str((item.get("Names") or [""])[0]).lstrip("/")).casefold())
                 logger.info(
                     f"[DockerManager] ▶️ {prefix}开始{trigger_source}（共 {len(containers)} 个容器，自动升级={'开启' if self._auto_update else '关闭'}）"
                 )

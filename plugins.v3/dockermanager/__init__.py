@@ -88,7 +88,7 @@ class DockerManager(_PluginBase):
     plugin_name = "Docker管理"
     plugin_desc = "直连 docker.sock 自动检测镜像更新、白名单安全升级容器（支持失败自动回滚）与清理无用镜像。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/DockerCopilotPro.png"
-    plugin_version = "3.0.7"
+    plugin_version = "3.0.8"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "dockermanager_"
@@ -138,6 +138,17 @@ class DockerManager(_PluginBase):
                 (lbl, DockerSocketClient(ep)) for lbl, ep in parse_docker_hosts(self._socket_path)
             ]
             self._client = self._clients[0][1]
+
+        cleaned = False
+        for key in ("include_containers", "exclude_containers"):
+            val = cfg.get(key)
+            if isinstance(val, list):
+                new_val = [str(x).strip() for x in val if str(x).strip()]
+                if new_val != val:
+                    cfg[key] = new_val
+                    cleaned = True
+        if cleaned:
+            self.update_config(cfg)
 
         if self._enabled and cfg.get("run_check_now"):
             cfg["run_check_now"] = False
@@ -744,8 +755,8 @@ class DockerManager(_PluginBase):
                     {
                         "component": "VRow",
                         "content": [
-                            {"component": "VCol", "props": {"cols": 12, "md": 6}, "content": [{"component": "VCombobox", "props": {"model": "include_containers", "label": "容器白名单（点开勾选，留空=全部）", "items": container_items, "itemTitle": "title", "itemValue": "value", "returnObject": False, "multiple": True, "chips": True, "closableChips": True, "clearable": True, "density": "compact", "placeholder": "留空则检查全部容器", "variant": "outlined"}}]},
-                            {"component": "VCol", "props": {"cols": 12, "md": 6}, "content": [{"component": "VCombobox", "props": {"model": "exclude_containers", "label": "容器黑名单（点开勾选，跳过不升级）", "items": container_items, "itemTitle": "title", "itemValue": "value", "returnObject": False, "multiple": True, "chips": True, "closableChips": True, "clearable": True, "density": "compact", "placeholder": "例如：qbittorrent, redis, moviepilot", "variant": "outlined"}}]},
+                            {"component": "VCol", "props": {"cols": 12, "md": 6}, "content": [{"component": "VCombobox", "props": {"model": "include_containers", "label": "容器白名单（点开勾选，留空=全部）", "items": container_items, "itemTitle": "title", "itemValue": "value", "returnObject": False, "multiple": True, "clearable": True, "density": "compact", "placeholder": "留空则检查全部容器", "variant": "outlined"}}]},
+                            {"component": "VCol", "props": {"cols": 12, "md": 6}, "content": [{"component": "VCombobox", "props": {"model": "exclude_containers", "label": "容器黑名单（点开勾选，跳过不升级）", "items": container_items, "itemTitle": "title", "itemValue": "value", "returnObject": False, "multiple": True, "clearable": True, "density": "compact", "placeholder": "例如：qbittorrent, redis, moviepilot", "variant": "outlined"}}]},
                         ],
                     },
                     {

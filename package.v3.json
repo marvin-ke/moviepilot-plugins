@@ -491,7 +491,7 @@
     "name": "Docker管理",
     "description": "直连 docker.sock 自动检测镜像更新、白名单安全升级容器（支持失败自动回滚）与清理无用镜像。",
     "labels": "Docker,容器,清理",
-    "version": "3.0.7",
+    "version": "3.0.8",
     "release": true,
     "v3": true,
     "icon": "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/DockerCopilotPro.png",
@@ -499,6 +499,7 @@
     "system_version": ">=3.0.0",
     "level": 1,
     "history": {
+      "v3.0.8": "1) 白名单/黑名单改为单行紧凑文本展示（取消多行药丸换行），并自动清理残留空值项，点开下拉即可查看和勾选全部容器。",
       "v3.0.7": "1) 多主机模式下，白名单/黑名单下拉选项显示简洁的 `[节点备注] 容器名`（不带超长镜像名），并支持按节点独立勾选同名容器。",
       "v3.0.6": "1) 定时/手动检测与升级日志按容器名称 A-Z 排序输出，查找更清晰。",
       "v3.0.5": "1) 精简白名单/黑名单下拉选项与标签展示，只显示简洁容器名并启用紧凑布局（`density: compact`），不再把超长镜像名塞进标签里。",

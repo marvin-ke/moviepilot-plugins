@@ -230,67 +230,6 @@
       "v3.0.1": "1) 独立插件 ID（MediaServerManager / 媒体库管理），专属适配 marvin-ke/moviepilot-plugins 仓库，保留自定义 Vue 通知预览与字段排序界面。"
     }
   },
-  "CustomSiteLogin": {
-    "name": "自定义网站自动登录",
-    "description": "CookieCloud 与手动 Cookie 登录管理，支持色花堂多账号签到、Chiphell 每日奖励、颠影多账号签到及转盘补跑。",
-    "labels": "站点,签到,CookieCloud,多账号",
-    "version": "1.8.7",
-    "icon": "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/plugins.v3/customsitelogin/icon.png",
-    "author": "Sunytshine",
-    "plugin_readme": "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/plugins.v3/customsitelogin/README.md",
-    "level": 2,
-    "release": true,
-    "v3": true,
-    "system_version": ">=3.2.6,<4",
-    "history": {
-      "v1.8.7": "颠影 MADREEL 多账号全面对齐色花堂交互：支持通过「手动添加或更新颠影账号」表单单独绑定显示名称、数字 UID 与 Cookie（写入私密 sources.json），并在配置页展示已绑定账号标签、在「查看数据 → 站点总览」中按账号独立展示状态与记录。",
-      "v1.8.6": "颠影 MADREEL 新增「手动立即签到一次」开关：开启后点击保存即可立即在后台执行一次主账号与全部额外账号的签到/转盘，并自动复位开关。",
-      "v1.8.5": "颠影 MADREEL 额外账号新增 UID 绑定与防串号校验：支持「数字UID|Cookie」和「备注|数字UID|Cookie」格式，并在界面展示已绑定 UID 标签。",
-      "v1.8.4": "颠影 MADREEL 新增「额外账号（可选，支持多账号）」配置，可在保留 MP CookieCloud 主账号的同时每行填一个额外账号 Cookie（支持「备注|Cookie」格式），一起执行签到/转盘并单独发送通知。",
-      "v1.8.3": "Chiphell 将登录与当天奖励分开核对，支持积分表列顺序和时间精度变化；修复颠影远程 CookieCloud 模式，验证 Cookie 作用域并跳过重复失效凭据。",
-      "v1.8.2": "Chiphell 新增从个人主页读取 UID，支持使用已保存的 CookieCloud 或手动 Cookie，只读核验，不覆盖凭据或绑定。",
-      "v1.8.1": "Chiphell 默认读取 MP CookieCloud，使用站点返回的 UID 校验登录态，同账号的新 Cookie 验证成功后才替换旧凭据，执行记录显示失败原因。",
-      "v1.8.0": "修复 MoviePilot 自带 numpy 2.5.2 与插件精确版本要求冲突；查看数据窗口增加可复制的安装、升级和备份帮助，已有凭据由用户手动转移。",
-      "v1.7.9": "私密 Cookie/UID 配置使用 MoviePilot 插件专属数据目录；补充插件库安装、升级、备份与安全说明。"
-    }
-  },
-  "JavOrganizer": {
-    "name": "JavOrganizer",
-    "description": "115 与本地自动入库，支持 115 批量离线、四级字幕同步、qB 完成核验、文件筛选、自定义命名、备用刮削和 ED2K 月报。",
-    "labels": "115,qB,整理,刮削,字幕,ED2K",
-    "version": "1.4.0",
-    "icon": "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/plugins.v3/javorganizer/icon.png",
-    "author": "wei9527633 / Sunytshine",
-    "plugin_readme": "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/plugins.v3/javorganizer/README.md",
-    "level": 1,
-    "release": true,
-    "v3": true,
-    "system_version": ">=3.2.6,<4",
-    "history": {
-      "v1.4.0": "增强 115 可靠性：配套文件上传失败进入持久化补传队列，手动任务支持安全停止、真实中断状态、风控熔断、断点保存及冷却后续跑；原地重刮新增按番号核对的仅补缺模式。新增可选离线 SQLite 翻译词典、Jav321/JavMenu/JavGG 后置刮削源、国产番号与分集识别、日系撞片拦截、16:9 封面居中裁切、115 移动二次确认，并将设置页改为顶部横向导航。",
-      "v1.3.2": "修复 1.3.1 合并时遗漏 115 垃圾清理辅助函数导致的插件导入失败；恢复完整 cloud115 模块并继续使用自定义文件筛选规则。",
-      "v1.3.1": "同步上游 1.3.0：新增 OpenSubtitles/SubDL、免安装音轨字幕校轴、115 三线程预刮削、跨热重载锁、Cookie 失效通知和 115 批量离线入库；保留文件筛选、自定义命名、qB 完成核验、整理状态查询及 ED2K 历史月报。"
-    }
-  },
-  "Ed2kFileNotify": {
-    "name": "本地文件 eD2k 通知",
-    "description": "批量生成当前目录视频的 eD2k，支持 Excel 下载和通知附件。",
-    "labels": "文件管理,通知,eD2k",
-    "version": "1.3.2",
-    "icon": "mdi-link-variant",
-    "author": "Sunytshine",
-    "level": 1,
-    "release": true,
-    "v3": true,
-    "system_version": ">=3.2.6,<4",
-    "plugin_readme": "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/plugins.v3/ed2kfilenotify/README.md",
-    "history": {
-      "v1.2.1": "本地目录改为单列列表，默认一行，支持手动添加和删除，保留旧版配置。",
-      "v1.2.0": "移除目录快捷添加按钮；支持当前目录批量生成 eD2k、Excel 下载和通知附件。",
-      "v1.1.0": "仅处理视频文件；支持手填或从 MoviePilot 选择多个本地目录，并检测 /mpdownloads 和 /downloads。",
-      "v1.0.0": "新增按需选择本地文件、后台计算 eD2k 和指定名称的通知渠道。"
-    }
-  },
   "YingdianSign": {
     "name": "影颠签到",
     "description": "影颠每日自动签到，支持多账号、运气签与转盘抽奖。",
@@ -424,21 +363,6 @@
       "v3.0.0": "1) 规范版本号自 3.0.0 起；2) 新增「仅保存 .torrent 到本地目录」与「同时推送下载器 + 保存到本地目录」两种处理方式及本地种子保存目录配置。",
       "v1.0.1": "1) 针对 M-Team 连续取种约 50 个易触发流控问题：新增单种下载间隔（默认 3 秒）、分批冷却（默认每 25 个暂停 90 秒）、genDlToken/下载限流自动退避重试（60/120/180 秒）及每 10 个增量保存已推送历史，触发流控时安全中止不丢进度。",
       "v1.0.0": "1) 新增馒头按时间抓种插件，支持按分类（默认成人）、关键词、发布时间范围（YYYY-MM / 日期 / 精确时间）、体积与免费过滤搜索 M-Team 种子，并直接推送到指定下载器，支持试运行预览与历史去重。"
-    }
-  },
-  "DockerCopilotHelper": {
-    "name": "DC助手",
-    "description": "配合 DockerCopilot，完成更新通知、自动更新、自动备份功能。",
-    "labels": "Docker,通知,自动化",
-    "version": "1.1.2",
-    "icon": "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/Docker_Copilot.png",
-    "author": "gxterry",
-    "level": 1,
-    "release": true,
-    "v3": true,
-    "system_version": ">=3.0.0",
-    "history": {
-      "v1.1.2": "从 gxterry/moviepilot-plugins 历史提交迁移至 v3 插件市场（含更新通知、自动更新、自动备份与面板异常修复）。"
     }
   },
   "DockerCopilotPro": {

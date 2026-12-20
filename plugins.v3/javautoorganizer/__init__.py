@@ -107,7 +107,7 @@ class JavAutoOrganizer(_PluginBase):
     plugin_name = "番号刮削与整理"
     plugin_desc = "自动识别、多源刮削、本地/115 整理入库。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavAutoOrganizerV3.png"
-    plugin_version = "3.1.30"
+    plugin_version = "3.1.31"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "javautoorganizer_"
@@ -465,6 +465,8 @@ class JavAutoOrganizer(_PluginBase):
                 ma_dry = bool(cfg.get("merge_actress_dry_run", True))
                 ma_suffix = str(cfg.get("merge_actress_suffix", "_2") or "_2").strip() or "_2"
                 ma_dedup = bool(cfg.get("merge_actress_dedup_target", True))
+                ma_dup_action = str(cfg.get("merge_actress_dup_action", "skip") or "skip").strip().lower()
+                ma_dup_dir = str(cfg.get("merge_actress_dup_dir", "/【115重复待删】") or "/【115重复待删】").strip()
                 cfg["merge_actress_run_once"] = False
                 self._config = cfg
                 self.update_config(cfg)
@@ -477,6 +479,8 @@ class JavAutoOrganizer(_PluginBase):
                             "dry_run": ma_dry,
                             "suffix": ma_suffix,
                             "dedup_target": ma_dedup,
+                            "dup_action": ma_dup_action,
+                            "dup_dir": ma_dup_dir,
                         },
                         daemon=True,
                     ).start()
@@ -8254,6 +8258,8 @@ class JavAutoOrganizer(_PluginBase):
         dry_run: bool = True,
         suffix: str = "_2",
         dedup_target: bool = True,
+        dup_action: str = "skip",
+        dup_dir: str = "/【115重复待删】",
         delay_s: float = 0.2,
     ) -> Dict[str, Any]:
         """Merge actress -> code folders from src_dir into dest_dir on 115, skipping same-size duplicates and suffixing different-size conflicts."""
@@ -8273,6 +8279,13 @@ class JavAutoOrganizer(_PluginBase):
 
         video_exts = {".mp4", ".mkv", ".avi", ".wmv", ".ts", ".m2ts", ".mov", ".flv", ".rmvb", ".iso", ".mpg", ".mpeg", ".webm"}
         base_suffix = str(suffix or "_2").strip() or "_2"
+        dup_mode = str(dup_action or "skip").strip().lower()
+        if dup_mode not in ("skip", "quarantine", "delete"):
+            dup_mode = "skip"
+        clean_dup_dir = ("/" + str(dup_dir or "/【115重复待删】").strip().strip("/")) if dup_mode == "quarantine" else ""
+        if clean_dup_dir == "/":
+            clean_dup_dir = "/【115重复待删】"
+        ensured_dup_dirs: Dict[str, Any] = {}
         storage_name = self._cloud_storage_name()
         interval = max(0.0, float(delay_s or 0.0))
 
@@ -8521,9 +8534,45 @@ class JavAutoOrganizer(_PluginBase):
                         continue
                     fsize = int(getattr(f, "size", 0) or 0)
                     if fsize in dst_video_sizes:
-                        status["skipped_same_size"] += 1
-                        status["details"].append(f"⏭️ 同大小视频跳过: {act_name}/{code_name}/{fname} ({_fmt_size(fsize)})")
-                        logger.info(f"[JavOrganizer] ⏭️ 同大小视频跳过: {act_name}/{src_code_name}/{fname} ({_fmt_size(fsize)})")
+                        if dup_mode == "quarantine" and clean_dup_dir:
+                            dup_target_dir = f"{clean_dup_dir.rstrip('/')}/{act_name}/{src_code_name}"
+                            if dry_run:
+                                status["skipped_same_size"] += 1
+                                status["details"].append(f"📦 将移入隔离目录: {act_name}/{src_code_name}/{fname} ({_fmt_size(fsize)})")
+                                logger.info(f"[JavOrganizer] [预览] 📦 同大小视频将移入隔离目录: {act_name}/{src_code_name}/{fname} -> {dup_target_dir}")
+                            else:
+                                with _U115_LOCK:
+                                    if dup_target_dir not in ensured_dup_dirs:
+                                        ensured_dup_dirs[dup_target_dir] = Cloud115Watcher.ensure_u115_folder(sc, dup_target_dir, storage_name)
+                                    mv_dup = bool(u115_oper.move(f, Path(dup_target_dir), fname)) if ensured_dup_dirs.get(dup_target_dir) else False
+                                if mv_dup:
+                                    moved_any = True
+                                    status["skipped_same_size"] += 1
+                                    status["details"].append(f"📦 已移入隔离目录: {act_name}/{src_code_name}/{fname} ({_fmt_size(fsize)})")
+                                    logger.info(f"[JavOrganizer] 📦 同大小视频已移入隔离目录: {act_name}/{src_code_name}/{fname} -> {dup_target_dir}")
+                                else:
+                                    status["failed"] += 1
+                                    logger.warning(f"[JavOrganizer] ❌ 移入隔离目录失败: {act_name}/{src_code_name}/{fname}")
+                        elif dup_mode == "delete":
+                            if dry_run:
+                                status["dedup_deleted"] += 1
+                                status["details"].append(f"🗑️ 将删源同大小重复: {act_name}/{src_code_name}/{fname} ({_fmt_size(fsize)})")
+                                logger.info(f"[JavOrganizer] [预览] 🗑️ 将删源同大小视频: {act_name}/{src_code_name}/{fname} ({_fmt_size(fsize)})")
+                            else:
+                                with _U115_LOCK:
+                                    del_ok = bool(sc.delete_file(f))
+                                if del_ok:
+                                    moved_any = True
+                                    status["dedup_deleted"] += 1
+                                    status["details"].append(f"🗑️ 已删源同大小重复: {act_name}/{src_code_name}/{fname} ({_fmt_size(fsize)})")
+                                    logger.info(f"[JavOrganizer] 🗑️ 已删源同大小视频: {act_name}/{src_code_name}/{fname} ({_fmt_size(fsize)})")
+                                else:
+                                    status["failed"] += 1
+                                    logger.warning(f"[JavOrganizer] ❌ 删除源同大小视频失败: {act_name}/{src_code_name}/{fname}")
+                        else:
+                            status["skipped_same_size"] += 1
+                            status["details"].append(f"⏭️ 同大小视频跳过: {act_name}/{code_name}/{fname} ({_fmt_size(fsize)})")
+                            logger.info(f"[JavOrganizer] ⏭️ 同大小视频跳过: {act_name}/{src_code_name}/{fname} ({_fmt_size(fsize)})")
                         continue
                     new_fname = _pick_file_name(fname)
                     dst_names_cf.add(new_fname.casefold())
@@ -8581,8 +8630,31 @@ class JavAutoOrganizer(_PluginBase):
                                 if u115_oper.move(f, Path(dst_code_path), fname):
                                     moved_any = True
 
-                # Clean up empty source folder after merging
-                if not dry_run and moved_any:
+                # If source code folder has no remaining videos after quarantine/delete, move/clean remaining duplicate metadata so source folder can be removed
+                if not dry_run and moved_any and dup_mode in ("quarantine", "delete"):
+                    with _U115_LOCK:
+                        rem = sc.list_files(code_item, recursion=False) or []
+                        has_rem_video = any(
+                            getattr(x, "type", "") == "file" and Path(str(getattr(x, "name", "") or "")).suffix.lower() in video_exts
+                            for x in rem
+                        )
+                        if rem and not has_rem_video:
+                            if dup_mode == "quarantine" and clean_dup_dir:
+                                dup_target_dir = f"{clean_dup_dir.rstrip('/')}/{act_name}/{src_code_name}"
+                                if dup_target_dir not in ensured_dup_dirs:
+                                    ensured_dup_dirs[dup_target_dir] = Cloud115Watcher.ensure_u115_folder(sc, dup_target_dir, storage_name)
+                                if ensured_dup_dirs.get(dup_target_dir):
+                                    for rx in rem:
+                                        rname = str(getattr(rx, "name", "") or "")
+                                        if rname:
+                                            u115_oper.move(rx, Path(dup_target_dir), rname)
+                            elif dup_mode == "delete":
+                                for rx in rem:
+                                    sc.delete_file(rx)
+                            rem = sc.list_files(code_item, recursion=False) or []
+                        if not rem:
+                            sc.delete_file(code_item)
+                elif not dry_run and moved_any:
                     with _U115_LOCK:
                         rem = sc.list_files(code_item, recursion=False) or []
                         if not rem:
@@ -8740,13 +8812,15 @@ class JavAutoOrganizer(_PluginBase):
         dry_run: bool = True,
         suffix: str = "_2",
         dedup_target: bool = True,
+        dup_action: str = "skip",
+        dup_dir: str = "/【115重复待删】",
         status_only: bool = False,
     ) -> Dict[str, Any]:
         """API endpoint for merging actress directories with size-based deduplication."""
         if status_only or self._merge_actress_status.get("running"):
             return {"success": True, "status": dict(self._merge_actress_status)}
-        if not str(src_dir or "").strip() or not str(dest_dir or "").strip():
-            return {"success": False, "message": "缺少 src_dir 或 dest_dir 参数"}
+        if not str(src_dir or "").strip() and not str(dest_dir or "").strip():
+            return {"success": False, "message": "缺少 dest_dir 参数"}
         threading.Thread(
             target=self.run_merge_actress_dirs,
             kwargs={
@@ -8755,6 +8829,8 @@ class JavAutoOrganizer(_PluginBase):
                 "dry_run": bool(dry_run),
                 "suffix": str(suffix or "_2"),
                 "dedup_target": bool(dedup_target),
+                "dup_action": str(dup_action or "skip"),
+                "dup_dir": str(dup_dir or "/【115重复待删】"),
             },
             daemon=True,
         ).start()
@@ -10072,6 +10148,30 @@ class JavAutoOrganizer(_PluginBase):
                                 ),
                             ),
                             _row(
+                                _field(
+                                    "VSelect",
+                                    "merge_actress_dup_action",
+                                    "源目录同大小重复处理",
+                                    md=6,
+                                    items=[
+                                        {"title": "仅跳过保留原处", "value": "skip"},
+                                        {"title": "移入隔离目录（推荐，清空源目录）", "value": "quarantine"},
+                                        {"title": "直接删除重复视频", "value": "delete"},
+                                    ],
+                                    hint="合并时遇到同大小重复视频的处理方式",
+                                    persistentHint=True,
+                                ),
+                                _field(
+                                    "VTextField",
+                                    "merge_actress_dup_dir",
+                                    "重复隔离目录（选移入时有效）",
+                                    md=6,
+                                    placeholder="/【115重复待删】",
+                                    hint="同大小多余文件移到此目录，方便核对后一键清空",
+                                    persistentHint=True,
+                                ),
+                            ),
+                            _row(
                                 _switch("merge_actress_dry_run", "仅试运行预览（不移动）", md=4, tip="开启后只比对大小并发送预览明细，确认无误再关闭执行移动"),
                                 _switch("merge_actress_dedup_target", "清理目标(1)/(2)同大小重复", md=4, tip="目标番号目录内若存在与原文件大小完全一致的 (1)/(2) 副本，自动删除"),
                                 _switch("merge_actress_run_once", "保存后立即执行", md=4, color="success", tip="保存后在后台启动女优目录合并去重任务"),
@@ -10856,6 +10956,8 @@ class JavAutoOrganizer(_PluginBase):
             "merge_actress_src_dir": "",
             "merge_actress_dest_dir": "",
             "merge_actress_suffix": "_2",
+            "merge_actress_dup_action": "skip",
+            "merge_actress_dup_dir": "/【115重复待删】",
             "merge_actress_dry_run": True,
             "merge_actress_dedup_target": True,
             "merge_actress_run_once": False,

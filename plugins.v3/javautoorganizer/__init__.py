@@ -107,7 +107,7 @@ class JavAutoOrganizer(_PluginBase):
     plugin_name = "番号刮削与整理"
     plugin_desc = "自动识别、多源刮削、本地/115 整理入库。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavAutoOrganizerV3.png"
-    plugin_version = "3.1.29"
+    plugin_version = "3.1.30"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "javautoorganizer_"
@@ -8312,13 +8312,61 @@ class JavAutoOrganizer(_PluginBase):
             with _U115_LOCK:
                 items = sc.list_files(folder_item, recursion=False) or []
             files = [f for f in items if getattr(f, "type", "") == "file"]
+
+            # 1) Same-size video deduplication within the same code folder (keep 1 best copy per exact byte size)
+            videos_by_size: Dict[int, List[Any]] = {}
+            for f in files:
+                fname = str(getattr(f, "name", "") or "").strip()
+                p = Path(fname)
+                sz = int(getattr(f, "size", 0) or 0)
+                if sz > 0 and p.suffix.lower() in video_exts:
+                    videos_by_size.setdefault(sz, []).append(f)
+
+            deleted_ids: set[int] = set()
+            for sz, group in videos_by_size.items():
+                if len(group) <= 1:
+                    continue
+
+                def _keep_score(item: Any) -> Tuple[int, int, int, str]:
+                    nm = str(getattr(item, "name", "") or "").strip()
+                    stem = Path(nm).stem
+                    no_paren = 0 if dup_paren_re.match(stem) else 1
+                    upper = nm.upper()
+                    has_tag = 1 if any(t in upper for t in ("-LTX", "-UC", "-C", "破解")) else 0
+                    return (no_paren, has_tag, len(nm), nm)
+
+                group_sorted = sorted(group, key=_keep_score, reverse=True)
+                keep_name = str(getattr(group_sorted[0], "name", "") or "")
+                for dup_f in group_sorted[1:]:
+                    dup_name = str(getattr(dup_f, "name", "") or "")
+                    deleted_ids.add(id(dup_f))
+                    if dry_run:
+                        status["dedup_deleted"] += 1
+                        status["details"].append(f"🗑️ 将删同大小视频: {folder_label}/{dup_name} (保留 {keep_name}, {_fmt_size(sz)})")
+                        logger.info(f"[JavOrganizer] [预览] 🗑️ 将删同大小视频: {folder_label}/{dup_name} (保留 {keep_name}, {_fmt_size(sz)})")
+                    else:
+                        with _U115_LOCK:
+                            del_ok = bool(sc.delete_file(dup_f))
+                        if del_ok:
+                            status["dedup_deleted"] += 1
+                            status["details"].append(f"🗑️ 已删同大小视频: {folder_label}/{dup_name} (保留 {keep_name}, {_fmt_size(sz)})")
+                            logger.info(f"[JavOrganizer] 🗑️ 已删同大小视频: {folder_label}/{dup_name} (保留 {keep_name}, {_fmt_size(sz)})")
+                        else:
+                            status["failed"] += 1
+                            logger.warning(f"[JavOrganizer] ❌ 删除同大小视频失败: {folder_label}/{dup_name}")
+
+            # 2) Same-size (1)/(2) non-video duplicate cleanup (e.g. .srt)
             by_stem_ext: Dict[Tuple[str, str], int] = {}
             for f in files:
+                if id(f) in deleted_ids:
+                    continue
                 fname = str(getattr(f, "name", "") or "").strip()
                 p = Path(fname)
                 if not dup_paren_re.match(p.stem):
                     by_stem_ext[(p.stem.casefold(), p.suffix.casefold())] = int(getattr(f, "size", 0) or 0)
             for f in files:
+                if id(f) in deleted_ids:
+                    continue
                 fname = str(getattr(f, "name", "") or "").strip()
                 p = Path(fname)
                 m = dup_paren_re.match(p.stem)

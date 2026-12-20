@@ -88,6 +88,17 @@ class P115Api:
         self._rename_rate_limiter = RateLimiter(
             max_calls=1, time_window=2.0, name="rename"
         )
+        self._move_rate_limiter = RateLimiter(max_calls=1, time_window=2.0, name="move")
+        self._copy_rate_limiter = RateLimiter(max_calls=1, time_window=2.0, name="copy")
+        self._list_rate_limiter = RateLimiter(max_calls=1, time_window=2.0, name="list")
+
+        self._get_item_fail_records: Dict[str, Dict[str, float]] = {}
+        self._get_item_blacklist: Dict[str, float] = {}
+
+        # 整文件 SHA1 缓存：POSIX 使用文件状态键，Windows 为保证正确性关闭缓存
+        self._sha1_cache: Dict[str, str] = {}
+        self._sha1_cache_max = 64
+        self._sha1_lock = RLock()
 
     @staticmethod
     def _is_transient_error(exc: Exception) -> bool:
@@ -136,17 +147,6 @@ class P115Api:
             return bool(cfg.get("cookies") or cfg.get("refresh_token") or cfg.get("access_token"))
         except Exception:
             return False
-        self._move_rate_limiter = RateLimiter(max_calls=1, time_window=2.0, name="move")
-        self._copy_rate_limiter = RateLimiter(max_calls=1, time_window=2.0, name="copy")
-        self._list_rate_limiter = RateLimiter(max_calls=1, time_window=2.0, name="list")
-
-        self._get_item_fail_records: Dict[str, Dict[str, float]] = {}
-        self._get_item_blacklist: Dict[str, float] = {}
-
-        # 整文件 SHA1 缓存：POSIX 使用文件状态键，Windows 为保证正确性关闭缓存
-        self._sha1_cache: Dict[str, str] = {}
-        self._sha1_cache_max = 64
-        self._sha1_lock = RLock()
 
     def get_pid_by_path(self, path: Path) -> int:
         """

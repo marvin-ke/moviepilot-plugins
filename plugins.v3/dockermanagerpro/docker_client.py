@@ -194,13 +194,16 @@ class DockerSocketClient:
 
     def get_remote_digest(self, image_ref: str) -> Optional[str]:
         """Query remote registry digest via Docker Engine /distribution API without pulling layers."""
-        quoted = urllib.parse.quote(str(image_ref), safe="")
-        code, data = self._request("GET", f"/distribution/{quoted}/json", timeout=25.0)
-        if code == 200 and isinstance(data, dict):
-            desc = data.get("Descriptor") or {}
-            digest = str(desc.get("digest") or "").strip()
-            if digest.startswith("sha256:"):
-                return digest
+        try:
+            quoted = urllib.parse.quote(str(image_ref), safe="")
+            code, data = self._request("GET", f"/distribution/{quoted}/json", timeout=30.0)
+            if code == 200 and isinstance(data, dict):
+                desc = data.get("Descriptor") or {}
+                digest = str(desc.get("digest") or "").strip()
+                if digest.startswith("sha256:"):
+                    return digest
+        except Exception:
+            return None
         return None
 
     def get_local_digests(self, image_ref: str) -> List[str]:

@@ -491,7 +491,7 @@
     "name": "Docker管理Pro",
     "description": "直连 docker.sock 与远程 Docker API 自动检测镜像更新、白名单安全升级容器（支持失败自动回滚）与清理无用镜像。",
     "labels": "Docker,容器,清理",
-    "version": "3.1.0",
+    "version": "3.1.1",
     "release": true,
     "v3": true,
     "icon": "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/DockerCopilotPro.png",
@@ -499,6 +499,7 @@
     "system_version": ">=3.0.0",
     "level": 1,
     "history": {
+      "v3.1.1": "1) 修复单个容器远端版本查询超时（`timed out`）导致整轮多节点检测任务中断的问题：捕获单镜像超时异常并继续检查其余容器，同时隔离单节点异常不影响其他节点汇总与 TG 通知。",
       "v3.1.0": "1) 独立插件 ID 为 `DockerManagerPro`（Docker管理Pro），彻底与第三方仓库同名插件 `DockerManager` 分离，不再共用来源与下载统计。",
       "v3.0.9": "1) 新增独立 TG 机器人命令轮询与菜单（`/docker_check`、`/docker_prune`、`/docker_help`）：填写独立 TG Bot Token 时自动独立运行，不再依赖其他插件；若与「98堂签到」共用同一 Token 则自动避让防冲突。",
       "v3.0.8": "1) 白名单/黑名单改为单行紧凑文本展示（取消多行药丸换行），并自动清理残留空值项，点开下拉即可查看和勾选全部容器。",

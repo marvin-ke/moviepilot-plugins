@@ -107,7 +107,7 @@ class JavAutoOrganizer(_PluginBase):
     plugin_name = "番号刮削与整理"
     plugin_desc = "自动识别、多源刮削、本地/115 整理入库。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavAutoOrganizerV3.png"
-    plugin_version = "3.1.35"
+    plugin_version = "3.1.36"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "javautoorganizer_"
@@ -1138,8 +1138,9 @@ class JavAutoOrganizer(_PluginBase):
         opts: List[dict] = [
             {"title": "本地存储 (local，无需 115)", "value": "local"},
             {"title": "115网盘Pro", "value": "115网盘Pro"},
+            {"title": "115网盘Pro2", "value": "115网盘Pro2"},
         ]
-        seen = {"local", "115网盘Pro"}
+        seen = {"local", "115网盘Pro", "115网盘Pro2"}
         skip = {"u115", "115网盘Plus"}
         for stype, sname in self._iter_mp_storages():
             if not stype or stype in seen or stype in skip:

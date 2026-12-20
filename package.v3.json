@@ -500,6 +500,21 @@
       "v3.0.0": "1) 独立分离版 115 网盘存储模块（P115DiskPro / 存储名「115网盘Pro」），与原版 P115Disk 完全隔离不冲突，支持文件列表、上传下载、快照及清理缓存。"
     }
   },
+  "P115DiskPro2": {
+    "name": "115网盘Pro2",
+    "description": "第二个独立 115 网盘存储模块，可同时挂载第二个 115 账号（支持官方扫码登录）。",
+    "labels": "云盘,115",
+    "version": "3.0.5",
+    "release": true,
+    "v3": true,
+    "icon": "https://raw.githubusercontent.com/jxxghp/MoviePilot-Frontend/refs/heads/v2/src/assets/images/misc/u115.png",
+    "author": "marvin",
+    "system_version": ">=3.2.12",
+    "level": 1,
+    "history": {
+      "v3.0.5": "1) 初始发布独立第二账号版本（`P115DiskPro2` / 存储名「115网盘Pro2」），与「115网盘Pro」完全隔离，支持同时登录第二个 115 账号及官方扫码登录。"
+    }
+  },
   "DockerManagerPro": {
     "name": "Docker管理Pro",
     "description": "直连 docker.sock 与远程 Docker API 自动检测镜像更新、白名单安全升级容器（支持失败自动回滚）与清理无用镜像。",

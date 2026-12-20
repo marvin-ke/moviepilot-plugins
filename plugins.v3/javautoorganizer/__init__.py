@@ -107,7 +107,7 @@ class JavAutoOrganizer(_PluginBase):
     plugin_name = "番号刮削与整理"
     plugin_desc = "自动识别、多源刮削、本地/115 整理入库。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavAutoOrganizerV3.png"
-    plugin_version = "3.1.24"
+    plugin_version = "3.1.25"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "javautoorganizer_"
@@ -464,6 +464,7 @@ class JavAutoOrganizer(_PluginBase):
                 ma_dest = str(cfg.get("merge_actress_dest_dir", "") or "").strip()
                 ma_dry = bool(cfg.get("merge_actress_dry_run", True))
                 ma_suffix = str(cfg.get("merge_actress_suffix", "_2") or "_2").strip() or "_2"
+                ma_dedup = bool(cfg.get("merge_actress_dedup_target", True))
                 cfg["merge_actress_run_once"] = False
                 self._config = cfg
                 self.update_config(cfg)
@@ -475,6 +476,7 @@ class JavAutoOrganizer(_PluginBase):
                             "dest_dir": ma_dest,
                             "dry_run": ma_dry,
                             "suffix": ma_suffix,
+                            "dedup_target": ma_dedup,
                         },
                         daemon=True,
                     ).start()
@@ -8251,6 +8253,7 @@ class JavAutoOrganizer(_PluginBase):
         dest_dir: str,
         dry_run: bool = True,
         suffix: str = "_2",
+        dedup_target: bool = True,
         delay_s: float = 0.2,
     ) -> Dict[str, Any]:
         """Merge actress -> code folders from src_dir into dest_dir on 115, skipping same-size duplicates and suffixing different-size conflicts."""
@@ -8293,8 +8296,47 @@ class JavAutoOrganizer(_PluginBase):
             va, ta = sig_a
             vb, tb = sig_b
             if va and vb:
-                return va == vb
+                return all(sz in vb for sz in va)
             return ta == tb
+
+        dup_paren_re = re.compile(r"^(.*?)[\(（](\d+)[\)）]$")
+
+        def _dedup_paren_files(folder_item: Any, folder_label: str) -> None:
+            if not dedup_target:
+                return
+            with _U115_LOCK:
+                items = sc.list_files(folder_item, recursion=False) or []
+            files = [f for f in items if getattr(f, "type", "") == "file"]
+            by_stem_ext: Dict[Tuple[str, str], int] = {}
+            for f in files:
+                fname = str(getattr(f, "name", "") or "").strip()
+                p = Path(fname)
+                if not dup_paren_re.match(p.stem):
+                    by_stem_ext[(p.stem.casefold(), p.suffix.casefold())] = int(getattr(f, "size", 0) or 0)
+            for f in files:
+                fname = str(getattr(f, "name", "") or "").strip()
+                p = Path(fname)
+                m = dup_paren_re.match(p.stem)
+                if not m:
+                    continue
+                base_stem = m.group(1).rstrip()
+                dup_size = int(getattr(f, "size", 0) or 0)
+                base_size = by_stem_ext.get((base_stem.casefold(), p.suffix.casefold()))
+                if base_size is not None and base_size == dup_size and dup_size > 0:
+                    if dry_run:
+                        status["dedup_deleted"] += 1
+                        status["details"].append(f"🗑️ 将删(N)重复: {folder_label}/{fname} ({_fmt_size(dup_size)})")
+                        logger.info(f"[JavOrganizer] [预览] 🗑️ 将删同大小重复文件: {folder_label}/{fname} ({_fmt_size(dup_size)})")
+                    else:
+                        with _U115_LOCK:
+                            del_ok = bool(sc.delete_file(f))
+                        if del_ok:
+                            status["dedup_deleted"] += 1
+                            status["details"].append(f"🗑️ 已删(N)重复: {folder_label}/{fname} ({_fmt_size(dup_size)})")
+                            logger.info(f"[JavOrganizer] 🗑️ 已删同大小重复文件: {folder_label}/{fname} ({_fmt_size(dup_size)})")
+                        else:
+                            status["failed"] += 1
+                            logger.warning(f"[JavOrganizer] ❌ 删除重复文件失败: {folder_label}/{fname}")
 
         def _pick_unique_name(orig: str, existing_cf: set[str]) -> str:
             cand = f"{orig}{base_suffix}"
@@ -8317,6 +8359,8 @@ class JavAutoOrganizer(_PluginBase):
             "moved_code": 0,
             "moved_renamed": 0,
             "skipped_same_size": 0,
+            "dedup_deleted": 0,
+            "moved_extrafanart": 0,
             "failed": 0,
             "details": [],
             "started_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
@@ -8413,6 +8457,24 @@ class JavAutoOrganizer(_PluginBase):
                         status["skipped_same_size"] += 1
                         status["details"].append(f"⏭️ 同大小跳过: {act_name}/{code_name} ({src_sz_text})")
                         logger.info(f"[JavOrganizer] ⏭️ 同名同大小跳过: {act_name}/{code_name} ({src_sz_text})")
+                        # If target code folder lacks extrafanart and source has it, move extrafanart over
+                        with _U115_LOCK:
+                            src_sub = {str(getattr(x, "name", "") or "").casefold(): x for x in (sc.list_files(code_item, recursion=False) or [])}
+                            dst_sub = {str(getattr(x, "name", "") or "").casefold(): x for x in (sc.list_files(dst_code_item, recursion=False) or [])}
+                        src_ef = src_sub.get("extrafanart")
+                        if src_ef and getattr(src_ef, "type", "") == "dir" and "extrafanart" not in dst_sub:
+                            dst_code_path = f"{target_act_path.rstrip('/')}/{getattr(dst_code_item, 'name', code_name)}"
+                            if dry_run:
+                                status["moved_extrafanart"] += 1
+                                status["details"].append(f"🖼️ 补全剧照目录: {act_name}/{code_name}/extrafanart")
+                                logger.info(f"[JavOrganizer] [预览] 🖼️ 目标缺少 extrafanart，将移入: {act_name}/{code_name}/extrafanart")
+                            else:
+                                with _U115_LOCK:
+                                    ef_ok = bool(u115_oper.move(src_ef, Path(dst_code_path), "extrafanart"))
+                                if ef_ok:
+                                    status["moved_extrafanart"] += 1
+                                    logger.info(f"[JavOrganizer] 🖼️ 已补全剧照目录: {act_name}/{code_name}/extrafanart")
+                        _dedup_paren_files(dst_code_item, f"{act_name}/{code_name}")
                         continue
 
                     new_name = _pick_unique_name(code_name, dst_existing_cf)
@@ -8450,7 +8512,8 @@ class JavAutoOrganizer(_PluginBase):
             summary = (
                 f"• 源目录：{clean_src}\n• 目标目录：{clean_dest}\n"
                 f"• 整女优移入：{status['moved_actress']} | 直接移入番号：{status['moved_code']}\n"
-                f"• 不同大小加后缀移入：{status['moved_renamed']} | 同大小跳过：{status['skipped_same_size']} | 失败：{status['failed']}"
+                f"• 不同大小加后缀移入：{status['moved_renamed']} | 同大小跳过：{status['skipped_same_size']}\n"
+                f"• 补全 extrafanart：{status['moved_extrafanart']} | 删(N)同大小重复：{status['dedup_deleted']} | 失败：{status['failed']}"
             )
             preview_txt = "\n".join(status["details"][:25])
             if len(status["details"]) > 25:
@@ -8476,6 +8539,7 @@ class JavAutoOrganizer(_PluginBase):
         dest_dir: str = "",
         dry_run: bool = True,
         suffix: str = "_2",
+        dedup_target: bool = True,
         status_only: bool = False,
     ) -> Dict[str, Any]:
         """API endpoint for merging actress directories with size-based deduplication."""
@@ -8490,6 +8554,7 @@ class JavAutoOrganizer(_PluginBase):
                 "dest_dir": dest_dir,
                 "dry_run": bool(dry_run),
                 "suffix": str(suffix or "_2"),
+                "dedup_target": bool(dedup_target),
             },
             daemon=True,
         ).start()
@@ -9807,8 +9872,9 @@ class JavAutoOrganizer(_PluginBase):
                                 ),
                             ),
                             _row(
-                                _switch("merge_actress_dry_run", "仅试运行预览（不移动）", md=6, tip="开启后只比对大小并发送预览明细，确认无误再关闭执行移动"),
-                                _switch("merge_actress_run_once", "保存后立即执行", md=6, color="success", tip="保存后在后台启动女优目录合并去重任务"),
+                                _switch("merge_actress_dry_run", "仅试运行预览（不移动）", md=4, tip="开启后只比对大小并发送预览明细，确认无误再关闭执行移动"),
+                                _switch("merge_actress_dedup_target", "清理目标(1)/(2)同大小重复", md=4, tip="目标番号目录内若存在与原文件大小完全一致的 (1)/(2) 副本，自动删除"),
+                                _switch("merge_actress_run_once", "保存后立即执行", md=4, color="success", tip="保存后在后台启动女优目录合并去重任务"),
                             ),
                         ],
                     ),
@@ -10591,6 +10657,7 @@ class JavAutoOrganizer(_PluginBase):
             "merge_actress_dest_dir": "",
             "merge_actress_suffix": "_2",
             "merge_actress_dry_run": True,
+            "merge_actress_dedup_target": True,
             "merge_actress_run_once": False,
             "batch_offline_target_dir": "",
             "batch_offline_suffix": "",

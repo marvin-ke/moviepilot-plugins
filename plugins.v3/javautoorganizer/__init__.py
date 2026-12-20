@@ -107,7 +107,7 @@ class JavAutoOrganizer(_PluginBase):
     plugin_name = "番号刮削与整理"
     plugin_desc = "自动识别、多源刮削、本地/115 整理入库。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavAutoOrganizerV3.png"
-    plugin_version = "3.1.21"
+    plugin_version = "3.1.22"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "javautoorganizer_"
@@ -143,6 +143,8 @@ class JavAutoOrganizer(_PluginBase):
         self._batch_retranslate_status: Dict[str, Any] = {"running": False}
         self._backfill_artwork_lock = threading.Lock()
         self._backfill_artwork_status: Dict[str, Any] = {"running": False}
+        self._group_actress_lock = threading.Lock()
+        self._group_actress_status: Dict[str, Any] = {"running": False}
         self._manual_rescrape_status: Dict[str, Any] = {"running": False}
         self._rescue_inflight: set[str] = set()
         self._rescue_fail_ts: Dict[str, float] = {}
@@ -431,6 +433,29 @@ class JavAutoOrganizer(_PluginBase):
                     },
                     daemon=True,
                 ).start()
+            if bool(cfg.get("group_actress_run_once", False)):
+                ga_src = str(cfg.get("group_actress_src_dir", "") or "").strip()
+                ga_dest = str(cfg.get("group_actress_dest_dir", "") or "").strip()
+                ga_dry = bool(cfg.get("group_actress_dry_run", True))
+                ga_unknown = bool(cfg.get("group_actress_move_unknown", False))
+                ga_online = bool(cfg.get("group_actress_use_online", True))
+                cfg["group_actress_run_once"] = False
+                self._config = cfg
+                self.update_config(cfg)
+                if ga_src:
+                    threading.Thread(
+                        target=self.run_group_by_actress,
+                        kwargs={
+                            "src_dir": ga_src,
+                            "dest_dir": ga_dest,
+                            "dry_run": ga_dry,
+                            "move_unknown": ga_unknown,
+                            "use_online": ga_online,
+                        },
+                        daemon=True,
+                    ).start()
+                else:
+                    logger.warning("[JavOrganizer] 请先填写「按女优整文件夹归档」的待归档 115 目录")
 
             bo_action = str(cfg.get("batch_offline_action", "none") or "none").strip().lower()
             bo_links = str(cfg.get("batch_offline_links", "") or "").strip()
@@ -669,6 +694,14 @@ class JavAutoOrganizer(_PluginBase):
                 "auth": "bear",
                 "summary": "批量补齐缺失封面、多版本 STRM 配套文件与 DMM 缩略图剧照",
                 "description": "扫描本地镜像与缓存数据库，修复同目录多版本 STRM 缺失的 NFO/封面、补齐缺封面条目并升级下载 DMM 缩略图高清剧照（不重复翻译）",
+            },
+            {
+                "path": "/group_by_actress",
+                "endpoint": self.api_group_by_actress,
+                "methods": ["GET", "POST"],
+                "auth": "bear",
+                "summary": "按女优整文件夹快速归档 115 目录",
+                "description": "不下载封面/NFO/字幕、不跑 AI 翻译，仅查缓存/在线源获取女优名后整文件夹移入对应女优目录，默认 dry_run=true 仅预览",
             },
             {
                 "path": "/clean_junk",
@@ -7886,6 +7919,270 @@ class JavAutoOrganizer(_PluginBase):
             "message": "已启动后台补封面/剧照/多版本 STRM 修复任务",
         }
 
+    def run_group_by_actress(
+        self,
+        src_dir: str,
+        dest_dir: str = "",
+        dry_run: bool = True,
+        move_unknown: bool = False,
+        use_online: bool = True,
+        delay_s: float = 0.3,
+    ) -> Dict[str, Any]:
+        """Fast 115 folder grouping by actress: lookup cache/online actress name and move whole folders without scraping artwork/NFO."""
+        clean_src = "/" + str(src_dir or "").strip().strip("/")
+        if clean_src == "/":
+            return {"success": False, "message": "请提供有效的 115 待归档目录"}
+        clean_dest = "/" + str(dest_dir or "").strip().strip("/") if str(dest_dir or "").strip() else clean_src
+        if not self._scraper:
+            self.init_plugin(self._config)
+        if not self._group_actress_lock.acquire(blocking=False):
+            return {"success": False, "message": "已有按女优归档任务正在运行中", "status": dict(self._group_actress_status)}
+
+        from .translator import BUILTIN_ACTRESS_ZH, to_simplified
+
+        cfg = self._config or {}
+        unknown_label = str(cfg.get("unknown_actor", DEFAULT_UNKNOWN_ACTOR) or DEFAULT_UNKNOWN_ACTOR).strip() or "未知女优"
+        multi_thresh = max(1, int(cfg.get("multi_actor_threshold", DEFAULT_MULTI_ACTOR_THRESHOLD) or DEFAULT_MULTI_ACTOR_THRESHOLD))
+        multi_label = str(cfg.get("multi_actor_label", DEFAULT_MULTI_ACTOR_LABEL) or DEFAULT_MULTI_ACTOR_LABEL).strip() or "多人作品"
+        storage_name = self._cloud_storage_name()
+        dp = getattr(self, "_dict_pack", None)
+        dp_ok = bool(dp and getattr(dp, "enabled", False))
+        interval = max(0.0, float(delay_s or 0.0))
+
+        def _sanitize_folder(name: str) -> str:
+            cleaned = re.sub(r'[\\/:*?"<>|]+', " ", str(name or "")).strip().strip(".")
+            return cleaned[:80]
+
+        def _resolve_actor_folder(meta: Optional[JavMetadata]) -> str:
+            if not meta or not getattr(meta, "actors", None):
+                return ""
+            names: List[str] = []
+            seen: set[str] = set()
+            for a in meta.actors:
+                raw = str(getattr(a, "name", a) or "").strip()
+                if not raw:
+                    continue
+                zh = None
+                if dp_ok:
+                    try:
+                        zh = dp.lookup_actress(raw)
+                    except Exception:
+                        zh = None
+                if not zh:
+                    zh = BUILTIN_ACTRESS_ZH.get(raw)
+                final = to_simplified((zh or raw).strip())
+                safe = _sanitize_folder(final)
+                if safe and safe.casefold() not in seen:
+                    seen.add(safe.casefold())
+                    names.append(safe)
+            if not names:
+                return ""
+            if len(names) > multi_thresh:
+                return _sanitize_folder(multi_label)
+            return names[0]
+
+        status: Dict[str, Any] = {
+            "running": True,
+            "dry_run": bool(dry_run),
+            "src_dir": clean_src,
+            "dest_dir": clean_dest,
+            "total_dirs": 0,
+            "scanned": 0,
+            "cached_hits": 0,
+            "online_hits": 0,
+            "moved": 0,
+            "planned": 0,
+            "skipped_no_number": 0,
+            "skipped_no_actor": 0,
+            "skipped_exists": 0,
+            "failed": 0,
+            "groups_count": 0,
+            "started_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        }
+        self._group_actress_status = status
+
+        try:
+            sc = StorageChain()
+            with _U115_LOCK:
+                u115_oper = Cloud115Watcher.get_u115_oper(sc, storage_name)
+                if not u115_oper:
+                    return {"success": False, "message": f"未找到可用的 115 存储插件（{storage_name}）"}
+                root_item = sc.get_item(FileItem(storage=storage_name, path=clean_src + "/")) or sc.get_item(
+                    FileItem(storage=storage_name, path=clean_src)
+                )
+                if not root_item or root_item.type != "dir":
+                    return {"success": False, "message": f"115 目录不存在或不是文件夹: {clean_src}"}
+                entries = sc.list_files(root_item, recursion=False) or []
+
+            skip_names = {n.casefold() for n in SYSTEM_JUNK_DIRS} | {unknown_label.casefold(), multi_label.casefold()}
+            subdirs = [
+                it for it in entries
+                if getattr(it, "type", "") == "dir"
+                and str(getattr(it, "name", "") or "").strip()
+                and not str(getattr(it, "name", "")).strip().startswith(".")
+                and str(getattr(it, "name", "")).strip().casefold() not in skip_names
+            ]
+            status["total_dirs"] = len(subdirs)
+            logger.info(
+                f"[JavOrganizer] 开始按女优整文件夹归档: {clean_src} -> {clean_dest} "
+                f"(共 {len(subdirs)} 个子目录, dry_run={dry_run}, use_online={use_online}, move_unknown={move_unknown})"
+            )
+
+            groups: Dict[str, List[str]] = {}
+            plan: List[Tuple[Any, str, str]] = []
+            for idx, it in enumerate(subdirs, 1):
+                if not self._enabled:
+                    logger.info("[JavOrganizer] 插件已停用或重载，按女优归档任务提前退出")
+                    break
+                fname = str(getattr(it, "name", "") or "").strip()
+                status["scanned"] = idx
+                parsed = parse_file(fname)
+                if not parsed or not parsed.number:
+                    status["skipped_no_number"] += 1
+                    continue
+
+                meta = self._scraper.get_cached(parsed.number)
+                if meta and getattr(meta, "actors", None):
+                    status["cached_hits"] += 1
+                elif use_online:
+                    fresh = self._scraper.scrape(parsed, force_refresh=False)
+                    if fresh:
+                        meta = fresh
+                        if getattr(meta, "actors", None):
+                            status["online_hits"] += 1
+                    time.sleep(0.15)
+
+                actor_folder = _resolve_actor_folder(meta)
+                if not actor_folder:
+                    if move_unknown:
+                        actor_folder = _sanitize_folder(unknown_label)
+                    else:
+                        status["skipped_no_actor"] += 1
+                        continue
+
+                groups.setdefault(actor_folder, []).append(fname)
+                plan.append((it, actor_folder, fname))
+                if idx <= 3 or idx % 50 == 0:
+                    logger.info(
+                        f"[JavOrganizer] 按女优解析进度: {idx}/{len(subdirs)} "
+                        f"(缓存命中={status['cached_hits']}, 在线命中={status['online_hits']}, "
+                        f"待移={len(plan)}, 无女优跳过={status['skipped_no_actor']})"
+                    )
+
+            status["planned"] = len(plan)
+            status["groups_count"] = len(groups)
+            top_groups = sorted(
+                ((k, len(v)) for k, v in groups.items()),
+                key=lambda x: (-x[1], x[0]),
+            )[:20]
+
+            if dry_run:
+                status["running"] = False
+                status["top_groups"] = [{"actor": k, "count": c} for k, c in top_groups]
+                status["finished_at"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+                preview_lines = [f"• {k}：{c} 部" for k, c in top_groups[:10]]
+                logger.info(
+                    f"[JavOrganizer] 按女优归档预览完成: 待移 {len(plan)}/{len(subdirs)} 个文件夹到 {len(groups)} 个女优目录 "
+                    f"(缓存={status['cached_hits']}, 在线={status['online_hits']}, 无番号={status['skipped_no_number']}, 无女优={status['skipped_no_actor']})"
+                )
+                self._send_plugin_notify(
+                    "👀 JavOrganizer 按女优归档预览完成",
+                    f"• 目录：{clean_src}\n• 预计归档：{len(plan)}/{len(subdirs)} 个文件夹 → {len(groups)} 位女优\n"
+                    f"• 缓存命中：{status['cached_hits']} | 在线查询：{status['online_hits']} | 无女优跳过：{status['skipped_no_actor']}\n"
+                    + ("\n".join(preview_lines) if preview_lines else ""),
+                )
+                return {"success": True, **status}
+
+            ensured_dirs: Dict[str, Any] = {}
+            for idx, (folder_item, actor_folder, fname) in enumerate(plan, 1):
+                if not self._enabled:
+                    break
+                target_actor_dir = f"{clean_dest.rstrip('/')}/{actor_folder}"
+                try:
+                    with _U115_LOCK:
+                        if target_actor_dir not in ensured_dirs:
+                            ensured_dirs[target_actor_dir] = Cloud115Watcher.ensure_u115_folder(sc, target_actor_dir, storage_name)
+                        dest_item = ensured_dirs.get(target_actor_dir)
+                        if not dest_item:
+                            status["failed"] += 1
+                            continue
+                        dst_path = f"{target_actor_dir}/{fname}"
+                        if sc.get_item(FileItem(storage=storage_name, path=dst_path + "/")) or sc.get_item(
+                            FileItem(storage=storage_name, path=dst_path)
+                        ):
+                            status["skipped_exists"] += 1
+                            continue
+                        mv_ok = bool(u115_oper.move(folder_item, Path(target_actor_dir), fname))
+                        if mv_ok:
+                            status["moved"] += 1
+                        else:
+                            status["failed"] += 1
+                            logger.warning(f"[JavOrganizer] 按女优移动失败: {fname} -> {target_actor_dir}")
+                except Exception as me:
+                    status["failed"] += 1
+                    logger.warning(f"[JavOrganizer] 按女优移动异常 ({fname}): {me}")
+                if idx <= 3 or idx % 20 == 0:
+                    logger.info(
+                        f"[JavOrganizer] 按女优移动进度: {idx}/{len(plan)} "
+                        f"(成功={status['moved']}, 已存在={status['skipped_exists']}, 失败={status['failed']})"
+                    )
+                if interval > 0 and idx < len(plan):
+                    time.sleep(interval)
+
+            status["running"] = False
+            status["top_groups"] = [{"actor": k, "count": c} for k, c in top_groups]
+            status["finished_at"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+            logger.info(
+                f"[JavOrganizer] 按女优整文件夹归档完成: 成功={status['moved']}/{len(plan)}, "
+                f"女优目录={len(groups)}, 已存在跳过={status['skipped_exists']}, "
+                f"无女优跳过={status['skipped_no_actor']}, 失败={status['failed']}"
+            )
+            self._send_plugin_notify(
+                "✅ JavOrganizer 按女优整文件夹归档完成",
+                f"• 源目录：{clean_src}\n• 目标目录：{clean_dest}\n"
+                f"• 成功移动：{status['moved']} / {len(plan)} 个文件夹 → {len(groups)} 个女优目录\n"
+                f"• 已存在跳过：{status['skipped_exists']} | 无女优跳过：{status['skipped_no_actor']} | 失败：{status['failed']}",
+            )
+            return {"success": True, **status}
+        except Exception as e:
+            logger.error(f"[JavOrganizer] 按女优整文件夹归档异常: {e}", exc_info=True)
+            status["running"] = False
+            status["error"] = str(e)
+            return {"success": False, "message": str(e)}
+        finally:
+            self._group_actress_status["running"] = False
+            self._group_actress_lock.release()
+
+    def api_group_by_actress(
+        self,
+        src_dir: str = "",
+        dest_dir: str = "",
+        dry_run: bool = True,
+        move_unknown: bool = False,
+        use_online: bool = True,
+        status_only: bool = False,
+    ):
+        if status_only or self._group_actress_status.get("running"):
+            return {"success": True, "status": dict(self._group_actress_status)}
+        if not str(src_dir or "").strip():
+            return {"success": False, "message": "请提供 src_dir 参数"}
+        threading.Thread(
+            target=self.run_group_by_actress,
+            kwargs={
+                "src_dir": src_dir,
+                "dest_dir": dest_dir,
+                "dry_run": dry_run,
+                "move_unknown": move_unknown,
+                "use_online": use_online,
+            },
+            daemon=True,
+        ).start()
+        return {
+            "success": True,
+            "started": True,
+            "message": f"已启动后台按女优整文件夹归档任务 (dry_run={bool(dry_run)})",
+        }
+
     # ------------------------------------------------------------------
     # 115 Cookie Alert & Batch Offline Engine Helpers
     # ------------------------------------------------------------------
@@ -9132,6 +9429,38 @@ class JavAutoOrganizer(_PluginBase):
                             ),
                         ],
                     ),
+                    (
+                        "按女优整文件夹快速归档（115 · 不刮削封面/NFO）",
+                        "mdi-folder-account-outline",
+                        [
+                            _row(
+                                _field(
+                                    "VTextField",
+                                    "group_actress_src_dir",
+                                    "待归档 115 目录",
+                                    md=6,
+                                    placeholder="/最近接收/无码破解(1)",
+                                    hint="仅扫描一级番号文件夹，不下载封面/NFO/字幕",
+                                    persistentHint=True,
+                                ),
+                                _field(
+                                    "VTextField",
+                                    "group_actress_dest_dir",
+                                    "目标目录（留空=原地归档）",
+                                    md=6,
+                                    placeholder="留空则在源目录下直接建女优文件夹",
+                                    hint="整文件夹移入 <目标目录>/<女优名>/<原番号文件夹>",
+                                    persistentHint=True,
+                                ),
+                            ),
+                            _row(
+                                _switch("group_actress_dry_run", "仅试运行预览（不移动）", md=3, tip="开启后只查女优并推送分组预览，确认无误再关掉正式移动"),
+                                _switch("group_actress_use_online", "未命中缓存时在线查女优", md=3, tip="优先秒查本地 cache.db；开启后未命中的才轻量查在线源取女优名"),
+                                _switch("group_actress_move_unknown", "无女优移入未知女优", md=3, tip="关闭时查不到女优的文件夹原地不动；开启后移入「未知女优」"),
+                                _switch("group_actress_run_once", "保存后立即执行", md=3, color="success", tip="保存后在后台启动按女优整文件夹归档任务"),
+                            ),
+                        ],
+                    ),
                 ],
             ),
         ]
@@ -9901,6 +10230,12 @@ class JavAutoOrganizer(_PluginBase):
             "batch_retranslate_sync_emby": True,
             "batch_retranslate_reset_checkpoint": False,
             "batch_retranslate_run_once": False,
+            "group_actress_src_dir": "",
+            "group_actress_dest_dir": "",
+            "group_actress_dry_run": True,
+            "group_actress_use_online": True,
+            "group_actress_move_unknown": False,
+            "group_actress_run_once": False,
             "batch_offline_target_dir": "",
             "batch_offline_suffix": "",
             "batch_offline_keywords": "",

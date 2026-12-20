@@ -107,7 +107,7 @@ class JavAutoOrganizer(_PluginBase):
     plugin_name = "番号刮削与整理"
     plugin_desc = "自动识别、多源刮削、本地/115 整理入库。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavAutoOrganizerV3.png"
-    plugin_version = "3.1.34"
+    plugin_version = "3.1.35"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "javautoorganizer_"
@@ -8722,34 +8722,43 @@ class JavAutoOrganizer(_PluginBase):
 
                 _dedup_paren_files(dst_code_item, f"{act_name}/{code_name}", preloaded_items=None if moved_into_dst else dst_items)
 
+            def _norm_code(name: str) -> str:
+                cleaned = re.sub(r"[\(（]\d+[\)）]$", "", str(name or "").strip()).strip()
+                if base_suffix and cleaned.casefold().endswith(base_suffix.casefold()):
+                    cleaned = cleaned[: -len(base_suffix)].strip()
+                cleaned = re.sub(r"_\d+$", "", cleaned).strip()
+                return cleaned.casefold()
+
             def _merge_one_pair(act_item: Any, dst_act_item: Any) -> None:
                 act_name = str(getattr(act_item, "name", "") or "").strip()
                 with _U115_LOCK:
                     src_codes = [it for it in (sc.list_files(act_item, recursion=False) or []) if getattr(it, "type", "") == "dir"]
                     dst_codes = [it for it in (sc.list_files(dst_act_item, recursion=False) or []) if getattr(it, "type", "") == "dir"]
-                dst_code_map = {str(getattr(it, "name", "") or "").strip().casefold(): it for it in dst_codes}
+                dst_code_map = {_norm_code(getattr(it, "name", "")): it for it in dst_codes if _norm_code(getattr(it, "name", ""))}
                 target_act_path = f"{clean_dest.rstrip('/')}/{getattr(dst_act_item, 'name', act_name)}"
 
                 for code_item in src_codes:
                     code_name = str(getattr(code_item, "name", "") or "").strip()
                     if not code_name:
                         continue
-                    dst_code_item = dst_code_map.get(code_name.casefold())
+                    norm_c = _norm_code(code_name)
+                    dst_code_item = dst_code_map.get(norm_c)
                     if not dst_code_item:
+                        clean_c_name = re.sub(r"[\(（]\d+[\)）]$", "", code_name).strip() or code_name
                         if dry_run:
                             status["moved_code"] += 1
-                            status["details"].append(f"📦 直接移入: {act_name}/{code_name}")
-                            logger.info(f"[JavOrganizer] [预览] 📦 直接移入: {act_name}/{code_name}")
+                            status["details"].append(f"📦 直接移入: {act_name}/{clean_c_name}")
+                            logger.info(f"[JavOrganizer] [预览] 📦 直接移入: {act_name}/{clean_c_name}")
                         else:
                             with _U115_LOCK:
-                                ok = bool(u115_oper.move(code_item, Path(target_act_path), code_name))
+                                ok = bool(u115_oper.move(code_item, Path(target_act_path), clean_c_name))
                             if ok:
                                 status["moved_code"] += 1
-                                dst_code_map[code_name.casefold()] = code_item
-                                logger.info(f"[JavOrganizer] ✅ 直接移入: {act_name}/{code_name}")
+                                dst_code_map[norm_c] = code_item
+                                logger.info(f"[JavOrganizer] ✅ 直接移入: {act_name}/{clean_c_name}")
                             else:
                                 status["failed"] += 1
-                                logger.warning(f"[JavOrganizer] ❌ 移入失败: {act_name}/{code_name}")
+                                logger.warning(f"[JavOrganizer] ❌ 移入失败: {act_name}/{clean_c_name}")
                         continue
 
                     _merge_code_folders(code_item, dst_code_item, act_name, target_act_path)
@@ -8810,7 +8819,7 @@ class JavAutoOrganizer(_PluginBase):
                     else dest_actresses
                 )
                 total_scan = len(scan_actresses)
-                suf_re = re.compile(r"^(.+?)(?:" + re.escape(base_suffix) + r"|_\d+)$")
+                suf_re = re.compile(r"^(.+?)(?:" + re.escape(base_suffix) + r"|_\d+|[\(（]\d+[\)）])$")
                 for act_idx, act_item in enumerate(scan_actresses, 1):
                     if not self._enabled:
                         break

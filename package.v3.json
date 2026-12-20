@@ -491,7 +491,7 @@
     "name": "Docker管理",
     "description": "直连 docker.sock 自动检测镜像更新、白名单安全升级容器（支持失败自动回滚）与清理无用镜像。",
     "labels": "Docker,容器,清理",
-    "version": "3.0.3",
+    "version": "3.0.4",
     "release": true,
     "v3": true,
     "icon": "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/DockerCopilotPro.png",
@@ -499,6 +499,7 @@
     "system_version": ">=3.0.0",
     "level": 1,
     "history": {
+      "v3.0.4": "1) 新增多主机/远程飞牛 Docker API 支持：连接地址支持逗号分隔多台节点（本机 `/var/run/docker.sock` 与远程 `副机=tcp://IP:2375`），统一检测、升级、清理、看板展示与 TG 汇总通知。",
       "v3.0.3": "1) 修复容器重建时重命名备份容器偶发 `Renaming a container with the same name as its current name` 报错：改用时间戳备份名并在重命名返回异常时二次校验容器当前名称，同时跳过残留 `_bak_` 备份容器。",
       "v3.0.2": "1) 补充逐容器详细运行日志（开始检测、发现更新/已是最新、拉取镜像、重建容器、升级结果、镜像清理与通知发送回执）；2) TG 通知支持自动复用「98堂签到」的 TG Bot 配置兜底，并在系统代理未配置时回退自定义代理。",
       "v3.0.1": "1) 「容器白名单」与「容器黑名单」升级为实时读取本机 Docker 容器与镜像名的多选下拉框（`VCombobox`，支持下拉勾选也支持手输回车）；2) 接入与「98堂签到」共用的 TG 机器人菜单命令 `/docker_check` 与 `/docker_prune`。",

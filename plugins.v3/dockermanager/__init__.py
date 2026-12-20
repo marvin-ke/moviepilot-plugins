@@ -33,7 +33,7 @@ except ImportError:
     class EventType:  # type: ignore
         PluginAction = "plugin.action"
 
-from .docker_client import DockerSocketClient, format_bytes, split_image_ref
+from .docker_client import DockerSocketClient, format_bytes, parse_docker_hosts, split_image_ref
 
 _RUN_LOCK = threading.Lock()
 _PROTECTED_NAMES = {"moviepilot", "moviepilot-v2", "moviepilot-v3", "mp", "mp-v3"}
@@ -88,7 +88,7 @@ class DockerManager(_PluginBase):
     plugin_name = "Docker管理"
     plugin_desc = "直连 docker.sock 自动检测镜像更新、白名单安全升级容器（支持失败自动回滚）与清理无用镜像。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/DockerCopilotPro.png"
-    plugin_version = "3.0.3"
+    plugin_version = "3.0.4"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "dockermanager_"
@@ -112,7 +112,10 @@ class DockerManager(_PluginBase):
         self._use_system_proxy = False
         self._tg_bot_token = ""
         self._tg_chat_id = ""
-        self._client = DockerSocketClient(self._socket_path)
+        self._clients: List[Tuple[str, DockerSocketClient]] = [
+            (lbl, DockerSocketClient(ep)) for lbl, ep in parse_docker_hosts(self._socket_path)
+        ]
+        self._client = self._clients[0][1]
 
     def init_plugin(self, config: Optional[dict] = None) -> None:
         cfg = dict(config or {})
@@ -131,7 +134,10 @@ class DockerManager(_PluginBase):
             self._use_system_proxy = bool(cfg.get("use_system_proxy", False))
             self._tg_bot_token = str(cfg.get("tg_bot_token") or "").strip()
             self._tg_chat_id = str(cfg.get("tg_chat_id") or "").strip()
-            self._client = DockerSocketClient(self._socket_path)
+            self._clients = [
+                (lbl, DockerSocketClient(ep)) for lbl, ep in parse_docker_hosts(self._socket_path)
+            ]
+            self._client = self._clients[0][1]
 
         if self._enabled and cfg.get("run_check_now"):
             cfg["run_check_now"] = False
@@ -264,37 +270,57 @@ class DockerManager(_PluginBase):
         return True
 
     def _snapshot(self) -> Dict[str, Any]:
-        ok, msg = self._client.ping()
-        if not ok:
-            return {"docker_ok": False, "error": msg, "containers": [], "image_stats": {}}
-        raw_containers = self._client.list_containers(all_containers=True)
+        multi = len(self._clients) > 1
         containers: List[Dict[str, Any]] = []
-        for c in raw_containers:
-            names = [str(n).lstrip("/") for n in (c.get("Names") or []) if n]
-            cname = names[0] if names else str(c.get("Id") or "")[:12]
-            image = str(c.get("Image") or "")
-            containers.append({
-                "id": str(c.get("Id") or "")[:12],
-                "name": cname,
-                "image": image,
-                "state": str(c.get("State") or ""),
-                "status": str(c.get("Status") or ""),
-                "protected": cname.casefold() in _PROTECTED_NAMES,
-            })
-        containers.sort(key=lambda x: x["name"].casefold())
+        total_images = 0
+        total_bytes = 0
+        dangling_count = 0
+        dangling_bytes = 0
+        errors: List[str] = []
+        ok_count = 0
 
-        images = self._client.list_images(dangling_only=False)
-        dangling = self._client.list_images(dangling_only=True)
-        total_bytes = sum(int(img.get("Size") or 0) for img in images)
-        dangling_bytes = sum(int(img.get("Size") or 0) for img in dangling)
+        for host_label, client in self._clients:
+            ok, msg = client.ping()
+            if not ok:
+                errors.append(f"[{host_label}] {msg}")
+                continue
+            ok_count += 1
+            raw_containers = client.list_containers(all_containers=True)
+            for c in raw_containers:
+                names = [str(n).lstrip("/") for n in (c.get("Names") or []) if n]
+                cname = names[0] if names else str(c.get("Id") or "")[:12]
+                if "_bak_" in cname:
+                    continue
+                image = str(c.get("Image") or "")
+                containers.append({
+                    "id": str(c.get("Id") or "")[:12],
+                    "host": host_label,
+                    "name": cname,
+                    "display_name": f"[{host_label}] {cname}" if multi else cname,
+                    "image": image,
+                    "state": str(c.get("State") or ""),
+                    "status": str(c.get("Status") or ""),
+                    "protected": cname.casefold() in _PROTECTED_NAMES,
+                })
+            images = client.list_images(dangling_only=False)
+            dangling = client.list_images(dangling_only=True)
+            total_images += len(images)
+            total_bytes += sum(int(img.get("Size") or 0) for img in images)
+            dangling_count += len(dangling)
+            dangling_bytes += sum(int(img.get("Size") or 0) for img in dangling)
+
+        if ok_count == 0:
+            return {"docker_ok": False, "error": "；".join(errors) or "未连接任何 Docker 节点", "containers": [], "image_stats": {}}
+
+        containers.sort(key=lambda x: (x["host"].casefold(), x["name"].casefold()))
         return {
             "docker_ok": True,
-            "error": "",
+            "error": "；".join(errors),
             "containers": containers,
             "image_stats": {
-                "total_count": len(images),
+                "total_count": total_images,
                 "total_size": format_bytes(total_bytes),
-                "dangling_count": len(dangling),
+                "dangling_count": dangling_count,
                 "dangling_size": format_bytes(dangling_bytes),
             },
         }
@@ -325,8 +351,9 @@ class DockerManager(_PluginBase):
         threading.Thread(target=self.run_prune_images, kwargs={"trigger_source": "手动清理"}, daemon=True).start()
         return {"success": True, "message": "已启动后台无用镜像清理任务"}
 
-    def api_update_container(self, name: str = "") -> Dict[str, Any]:
+    def api_update_container(self, name: str = "", host: str = "") -> Dict[str, Any]:
         cname = str(name or "").strip()
+        target_host = str(host or "").strip()
         if not cname:
             return {"success": False, "message": "缺少容器名称参数"}
         if cname.casefold() in _PROTECTED_NAMES:
@@ -338,27 +365,49 @@ class DockerManager(_PluginBase):
             if not _RUN_LOCK.acquire(blocking=False):
                 return
             try:
-                info = self._client.inspect_container(cname)
-                image = str((info.get("Config") or {}).get("Image") or "")
-                logger.info(f"[DockerManager] ⬇️ 开始手动升级：{cname}（{image}）")
-                ok_pull, pull_msg = self._client.pull_image(image)
-                if not ok_pull:
-                    logger.warning(f"[DockerManager] ❌ {cname} 拉取失败：{pull_msg}")
-                    self._record_history("手动升级", f"{cname}: {pull_msg}", "failed")
+                chosen_label = ""
+                chosen_client: Optional[DockerSocketClient] = None
+                info: Dict[str, Any] = {}
+                for hlabel, client in self._clients:
+                    if target_host and hlabel != target_host:
+                        continue
+                    try:
+                        ok, _ = client.ping()
+                        if not ok:
+                            continue
+                        info = client.inspect_container(cname)
+                        chosen_label = hlabel
+                        chosen_client = client
+                        break
+                    except Exception:
+                        continue
+                if not chosen_client:
+                    msg = f"未在已配置节点中找到容器 {cname}"
+                    logger.warning(f"[DockerManager] ❌ {msg}")
+                    self._record_history("手动升级", msg, "failed")
                     return
-                logger.info(f"[DockerManager] 🔄 正在重建容器：{cname}（{image}）")
-                ok_rec, rec_msg = self._client.recreate_container(cname, image)
+
+                prefix = f"[{chosen_label}] " if len(self._clients) > 1 else ""
+                image = str((info.get("Config") or {}).get("Image") or "")
+                logger.info(f"[DockerManager] ⬇️ {prefix}开始手动升级：{cname}（{image}）")
+                ok_pull, pull_msg = chosen_client.pull_image(image)
+                if not ok_pull:
+                    logger.warning(f"[DockerManager] ❌ {prefix}{cname} 拉取失败：{pull_msg}")
+                    self._record_history("手动升级", f"{prefix}{cname}: {pull_msg}", "failed")
+                    return
+                logger.info(f"[DockerManager] 🔄 {prefix}正在重建容器：{cname}（{image}）")
+                ok_rec, rec_msg = chosen_client.recreate_container(cname, image)
                 if ok_rec:
-                    logger.info(f"[DockerManager] ✅ 手动升级成功：{cname}（{image}）")
+                    logger.info(f"[DockerManager] ✅ {prefix}手动升级成功：{cname}（{image}）")
                 else:
-                    logger.warning(f"[DockerManager] ❌ 手动升级失败：{cname}（{rec_msg}）")
+                    logger.warning(f"[DockerManager] ❌ {prefix}手动升级失败：{cname}（{rec_msg}）")
                 if ok_rec and self._cleanup_after_update:
-                    prune_res = self._client.prune_images(dangling_only=True)
+                    prune_res = chosen_client.prune_images(dangling_only=True)
                     if prune_res.get("deleted", 0) > 0:
-                        logger.info(f"[DockerManager] 🧹 已清理悬空镜像 {prune_res['deleted']} 个，释放 {prune_res['space_reclaimed_text']}")
-                self._record_history("手动升级", rec_msg, "success" if ok_rec else "failed")
+                        logger.info(f"[DockerManager] 🧹 {prefix}已清理悬空镜像 {prune_res['deleted']} 个，释放 {prune_res['space_reclaimed_text']}")
+                self._record_history("手动升级", f"{prefix}{rec_msg}", "success" if ok_rec else "failed")
                 if self._notify_enabled:
-                    self._send_notify("🐳 Docker 容器升级结果", f"• 容器：{cname}\n• 镜像：{image}\n• 结果：{rec_msg}")
+                    self._send_notify("🐳 Docker 容器升级结果", f"• 节点：{chosen_label}\n• 容器：{cname}\n• 镜像：{image}\n• 结果：{rec_msg}")
             except Exception as err:
                 logger.warning(f"[DockerManager] 手动升级 {cname} 异常：{err}")
                 self._record_history("手动升级", f"{cname}: {err}", "failed")
@@ -374,18 +423,35 @@ class DockerManager(_PluginBase):
         if not _RUN_LOCK.acquire(blocking=False):
             return {"success": False, "message": "已有任务正在运行中"}
         try:
-            ok, msg = self._client.ping()
-            if not ok:
-                self._record_history(trigger_source, msg, "failed")
-                return {"success": False, "message": msg}
-            res = self._client.prune_images(dangling_only=not self._prune_unused_all)
+            total_deleted = 0
+            total_bytes = 0
+            ok_hosts = 0
+            errors: List[str] = []
+            for hlabel, client in self._clients:
+                ok, msg = client.ping()
+                if not ok:
+                    errors.append(f"[{hlabel}] {msg}")
+                    continue
+                ok_hosts += 1
+                res = client.prune_images(dangling_only=not self._prune_unused_all)
+                total_deleted += int(res.get("deleted") or 0)
+                total_bytes += int(res.get("space_reclaimed") or 0)
+                if len(self._clients) > 1:
+                    logger.info(f"[DockerManager] 🧹 [{hlabel}] 删除 {res['deleted']} 个镜像层，释放 {res['space_reclaimed_text']}")
+
+            if ok_hosts == 0:
+                err_msg = "；".join(errors) or "未连接任何 Docker 节点"
+                self._record_history(trigger_source, err_msg, "failed")
+                return {"success": False, "message": err_msg}
+
             mode_str = "全部未使用镜像" if self._prune_unused_all else "悬空旧镜像"
-            summary = f"清理{mode_str}：删除 {res['deleted']} 个镜像层，释放 {res['space_reclaimed_text']}"
+            reclaimed_text = format_bytes(total_bytes)
+            summary = f"清理{mode_str}：删除 {total_deleted} 个镜像层，释放 {reclaimed_text}"
             logger.info(f"[DockerManager] {summary}")
             self._record_history(trigger_source, summary, "success")
-            if self._notify_enabled and (res["deleted"] > 0 or res["space_reclaimed"] > 0 or self._notify_on_empty):
-                self._send_notify("🧹 Docker 镜像清理完成", f"• 类型：{mode_str}\n• 删除：{res['deleted']} 个\n• 释放空间：{res['space_reclaimed_text']}")
-            return {"success": True, **res}
+            if self._notify_enabled and (total_deleted > 0 or total_bytes > 0 or self._notify_on_empty):
+                self._send_notify("🧹 Docker 镜像清理完成", f"• 类型：{mode_str}\n• 节点数：{ok_hosts}\n• 删除：{total_deleted} 个\n• 释放空间：{reclaimed_text}")
+            return {"success": True, "deleted": total_deleted, "space_reclaimed": total_bytes, "space_reclaimed_text": reclaimed_text}
         except Exception as err:
             logger.warning(f"[DockerManager] 清理镜像失败：{err}")
             self._record_history(trigger_source, f"清理失败: {err}", "failed")
@@ -400,112 +466,136 @@ class DockerManager(_PluginBase):
             logger.info(f"[DockerManager] 上一轮任务仍在运行，跳过本次（{trigger_source}）")
             return {"success": False, "message": "已有任务正在运行中"}
         try:
-            ok, msg = self._client.ping()
-            if not ok:
-                logger.warning(f"[DockerManager] {msg}")
-                self._record_history(trigger_source, msg, "failed")
-                return {"success": False, "message": msg}
-
-            containers = self._client.list_containers(all_containers=True)
-            logger.info(
-                f"[DockerManager] ▶️ 开始{trigger_source}（共 {len(containers)} 个容器，自动升级={'开启' if self._auto_update else '关闭'}）"
-            )
-            updatable: List[Dict[str, str]] = []
+            multi = len(self._clients) > 1
             updates_map: Dict[str, Dict[str, Any]] = {}
-            checked = 0
-            for c in containers:
-                names = [str(n).lstrip("/") for n in (c.get("Names") or []) if n]
-                cname = names[0] if names else ""
-                image = str(c.get("Image") or "").strip()
-                if not cname or "_bak_" in cname or not image or not self._is_container_allowed(cname):
-                    continue
-                if image.startswith("sha256:"):
-                    continue
-                checked += 1
-                repo, tag = split_image_ref(image)
-                ref = f"{repo}:{tag}"
-                local_digests = self._client.get_local_digests(ref)
-                remote_digest = self._client.get_remote_digest(ref)
-                has_update = bool(remote_digest and local_digests and remote_digest not in local_digests)
-                if has_update:
-                    logger.info(f"[DockerManager] 🆕 发现更新：{cname}（{ref}）")
-                elif not remote_digest:
-                    logger.warning(f"[DockerManager] ⚠️ 未获取到远端版本：{cname}（{ref}）")
-                else:
-                    logger.info(f"[DockerManager] ✓ 已是最新：{cname}（{ref}）")
-                updates_map[cname] = {
-                    "image": ref,
-                    "has_update": has_update,
-                    "checked_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-                }
-                if has_update:
-                    updatable.append({"name": cname, "image": ref})
-
-            self.save_data("last_updates", updates_map)
+            updatable_all: List[Dict[str, str]] = []
             updated_list: List[str] = []
             failed_list: List[str] = []
-            prune_info: Optional[Dict[str, Any]] = None
+            checked = 0
+            total_deleted = 0
+            total_reclaimed = 0
+            ok_hosts = 0
 
-            if self._auto_update and updatable:
-                for item in updatable:
-                    cname, ref = item["name"], item["image"]
-                    logger.info(f"[DockerManager] ⬇️ 正在拉取镜像：{cname} -> {ref}")
-                    ok_pull, pull_msg = self._client.pull_image(ref)
-                    if not ok_pull:
-                        logger.warning(f"[DockerManager] ❌ 拉取失败：{cname}（{pull_msg}）")
-                        failed_list.append(f"{cname}（{pull_msg}）")
+            for hlabel, client in self._clients:
+                prefix = f"[{hlabel}] " if multi else ""
+                ok, msg = client.ping()
+                if not ok:
+                    logger.warning(f"[DockerManager] ❌ {prefix}{msg}")
+                    failed_list.append(f"{prefix}连接失败（{msg}）")
+                    continue
+                ok_hosts += 1
+                containers = client.list_containers(all_containers=True)
+                logger.info(
+                    f"[DockerManager] ▶️ {prefix}开始{trigger_source}（共 {len(containers)} 个容器，自动升级={'开启' if self._auto_update else '关闭'}）"
+                )
+                host_updatable: List[Dict[str, str]] = []
+                for c in containers:
+                    names = [str(n).lstrip("/") for n in (c.get("Names") or []) if n]
+                    cname = names[0] if names else ""
+                    image = str(c.get("Image") or "").strip()
+                    if not cname or "_bak_" in cname or not image or not self._is_container_allowed(cname):
                         continue
-                    logger.info(f"[DockerManager] 🔄 正在重建容器：{cname}（{ref}）")
-                    ok_rec, rec_msg = self._client.recreate_container(cname, ref)
-                    if ok_rec:
-                        logger.info(f"[DockerManager] ✅ 升级成功：{cname}（{ref}）")
-                        updated_list.append(f"{cname}（{ref}）")
-                        updates_map[cname]["has_update"] = False
+                    if image.startswith("sha256:"):
+                        continue
+                    checked += 1
+                    repo, tag = split_image_ref(image)
+                    ref = f"{repo}:{tag}"
+                    local_digests = client.get_local_digests(ref)
+                    remote_digest = client.get_remote_digest(ref)
+                    has_update = bool(remote_digest and local_digests and remote_digest not in local_digests)
+                    if has_update:
+                        logger.info(f"[DockerManager] 🆕 {prefix}发现更新：{cname}（{ref}）")
+                    elif not remote_digest:
+                        logger.warning(f"[DockerManager] ⚠️ {prefix}未获取到远端版本：{cname}（{ref}）")
                     else:
-                        logger.warning(f"[DockerManager] ❌ 重建失败：{cname}（{rec_msg}）")
-                        failed_list.append(f"{cname}（{rec_msg}）")
-                self.save_data("last_updates", updates_map)
+                        logger.info(f"[DockerManager] ✓ {prefix}已是最新：{cname}（{ref}）")
+                    upd_key = f"{hlabel}/{cname}" if multi else cname
+                    updates_map[upd_key] = {
+                        "image": ref,
+                        "has_update": has_update,
+                        "checked_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+                    }
+                    if has_update:
+                        item = {"host": hlabel, "name": cname, "image": ref}
+                        host_updatable.append(item)
+                        updatable_all.append(item)
 
-            if self._cleanup_after_update:
-                prune_info = self._client.prune_images(dangling_only=not self._prune_unused_all)
-                if prune_info.get("deleted", 0) > 0 or prune_info.get("space_reclaimed", 0) > 0:
-                    logger.info(
-                        f"[DockerManager] 🧹 镜像清理完成：删除 {prune_info.get('deleted', 0)} 个，释放 {prune_info.get('space_reclaimed_text', '0 B')}"
-                    )
+                if self._auto_update and host_updatable:
+                    for item in host_updatable:
+                        cname, ref = item["name"], item["image"]
+                        logger.info(f"[DockerManager] ⬇️ {prefix}正在拉取镜像：{cname} -> {ref}")
+                        ok_pull, pull_msg = client.pull_image(ref)
+                        if not ok_pull:
+                            logger.warning(f"[DockerManager] ❌ {prefix}拉取失败：{cname}（{pull_msg}）")
+                            failed_list.append(f"{prefix}{cname}（{pull_msg}）")
+                            continue
+                        logger.info(f"[DockerManager] 🔄 {prefix}正在重建容器：{cname}（{ref}）")
+                        ok_rec, rec_msg = client.recreate_container(cname, ref)
+                        if ok_rec:
+                            logger.info(f"[DockerManager] ✅ {prefix}升级成功：{cname}（{ref}）")
+                            updated_list.append(f"{prefix}{cname}（{ref}）")
+                            upd_key = f"{hlabel}/{cname}" if multi else cname
+                            if upd_key in updates_map:
+                                updates_map[upd_key]["has_update"] = False
+                        else:
+                            logger.warning(f"[DockerManager] ❌ {prefix}重建失败：{cname}（{rec_msg}）")
+                            failed_list.append(f"{prefix}{cname}（{rec_msg}）")
 
-            parts = [f"检查 {checked} 个容器", f"发现更新 {len(updatable)} 个"]
+                if self._cleanup_after_update:
+                    prune_res = client.prune_images(dangling_only=not self._prune_unused_all)
+                    d_cnt = int(prune_res.get("deleted") or 0)
+                    r_bytes = int(prune_res.get("space_reclaimed") or 0)
+                    total_deleted += d_cnt
+                    total_reclaimed += r_bytes
+                    if d_cnt > 0 or r_bytes > 0:
+                        logger.info(
+                            f"[DockerManager] 🧹 {prefix}镜像清理完成：删除 {d_cnt} 个，释放 {prune_res.get('space_reclaimed_text', '0 B')}"
+                        )
+
+            self.save_data("last_updates", updates_map)
+            if ok_hosts == 0:
+                err_summary = "；".join(failed_list) or "未连接任何 Docker 节点"
+                self._record_history(trigger_source, err_summary, "failed")
+                return {"success": False, "message": err_summary}
+
+            prune_text = format_bytes(total_reclaimed)
+            parts = [f"检查 {checked} 个容器", f"发现更新 {len(updatable_all)} 个"]
+            if multi:
+                parts.insert(0, f"节点 {ok_hosts}/{len(self._clients)}")
             if updated_list:
                 parts.append(f"已升级 {len(updated_list)} 个")
             if failed_list:
                 parts.append(f"失败 {len(failed_list)} 个")
-            if prune_info and prune_info.get("space_reclaimed", 0) > 0:
-                parts.append(f"释放 {prune_info['space_reclaimed_text']}")
+            if total_reclaimed > 0:
+                parts.append(f"释放 {prune_text}")
             summary = " · ".join(parts)
             logger.info(f"[DockerManager] {trigger_source}完成：{summary}")
             self._record_history(trigger_source, summary, "failed" if (failed_list and not updated_list) else "success")
 
             should_notify = bool(
-                updatable or updated_list or failed_list or (prune_info and prune_info.get("space_reclaimed", 0) > 0) or self._notify_on_empty
+                updatable_all or updated_list or failed_list or total_reclaimed > 0 or self._notify_on_empty
             )
             if self._notify_enabled and should_notify:
                 lines = [f"📊 {summary}"]
                 if updated_list:
                     lines.append("✅ 已自动升级：\n" + "\n".join(f"  • {x}" for x in updated_list))
-                elif updatable:
-                    lines.append("🆕 发现新版本：\n" + "\n".join(f"  • {u['name']}（{u['image']}）" for u in updatable))
+                elif updatable_all:
+                    lines.append("🆕 发现新版本：\n" + "\n".join(
+                        f"  • {('[' + u['host'] + '] ') if multi else ''}{u['name']}（{u['image']}）" for u in updatable_all
+                    ))
                 if failed_list:
                     lines.append("❌ 升级失败：\n" + "\n".join(f"  • {x}" for x in failed_list))
-                if prune_info and prune_info.get("deleted", 0) > 0:
-                    lines.append(f"🧹 清理镜像：{prune_info['deleted']} 个，释放 {prune_info['space_reclaimed_text']}")
+                if total_deleted > 0:
+                    lines.append(f"🧹 清理镜像：{total_deleted} 个，释放 {prune_text}")
                 self._send_notify("🐳 Docker 容器检查与更新", "\n".join(lines))
 
             return {
                 "success": True,
                 "checked": checked,
-                "updatable": updatable,
+                "updatable": updatable_all,
                 "updated": updated_list,
                 "failed": failed_list,
-                "prune": prune_info,
+                "prune": {"deleted": total_deleted, "space_reclaimed": total_reclaimed, "space_reclaimed_text": prune_text},
             }
         except Exception as err:
             logger.warning(f"[DockerManager] 任务执行异常：{err}")
@@ -574,23 +664,30 @@ class DockerManager(_PluginBase):
             logger.warning(f"[DockerManager] MP 通知失败：{err}")
 
     def _container_options(self) -> List[Dict[str, str]]:
-        """读取本机 Docker 容器名称列表供下拉勾选（失败时静默返回空列表）。"""
-        try:
-            ok, _ = self._client.ping()
-            if not ok:
-                return []
-            opts: List[Dict[str, str]] = []
-            for c in self._client.list_containers(all_containers=True):
-                names = [str(n).lstrip("/") for n in (c.get("Names") or []) if n]
-                cname = names[0] if names else ""
-                image = str(c.get("Image") or "").strip()
-                if not cname:
+        """读取所有已配置 Docker 节点的容器名称列表供下拉勾选（失败时静默跳过）。"""
+        multi = len(self._clients) > 1
+        opts: List[Dict[str, str]] = []
+        seen: set[str] = set()
+        for hlabel, client in self._clients:
+            try:
+                ok, _ = client.ping()
+                if not ok:
                     continue
-                opts.append({"title": f"{cname}（{image}）" if image else cname, "value": cname})
-            opts.sort(key=lambda x: x["value"].casefold())
-            return opts
-        except Exception:
-            return []
+                for c in client.list_containers(all_containers=True):
+                    names = [str(n).lstrip("/") for n in (c.get("Names") or []) if n]
+                    cname = names[0] if names else ""
+                    image = str(c.get("Image") or "").strip()
+                    if not cname or "_bak_" in cname:
+                        continue
+                    prefix = f"[{hlabel}] " if multi else ""
+                    title = f"{prefix}{cname}（{image}）" if image else f"{prefix}{cname}"
+                    if cname not in seen:
+                        seen.add(cname)
+                        opts.append({"title": title, "value": cname})
+            except Exception:
+                continue
+        opts.sort(key=lambda x: x["value"].casefold())
+        return opts
 
     def get_form(self) -> Tuple[List[dict], Dict[str, Any]]:
         container_items = self._container_options()
@@ -623,7 +720,7 @@ class DockerManager(_PluginBase):
                             "variant": "tonal",
                             "density": "compact",
                             "class": "mb-3",
-                            "text": "前提：请在飞牛 Docker 中为 MoviePilot 容器挂载 /var/run/docker.sock:/var/run/docker.sock（插件会自动保护 moviepilot 自身不触发自我更新）。",
+                            "text": "前提：本机请在飞牛 Docker 挂载 /var/run/docker.sock:/var/run/docker.sock；远程飞牛可填 副机=tcp://IP:2375（逗号分隔多台）。插件会自动保护 moviepilot 自身不触发自我更新。",
                         },
                     },
                     {
@@ -637,7 +734,7 @@ class DockerManager(_PluginBase):
                     {
                         "component": "VRow",
                         "content": [
-                            {"component": "VCol", "props": {"cols": 12, "md": 6}, "content": [{"component": "VTextField", "props": {"model": "socket_path", "label": "Docker Socket 路径", "placeholder": "/var/run/docker.sock", "variant": "outlined"}}]},
+                            {"component": "VCol", "props": {"cols": 12, "md": 6}, "content": [{"component": "VTextField", "props": {"model": "socket_path", "label": "Docker 连接地址（支持多台，逗号分隔）", "placeholder": "/var/run/docker.sock, 副机=tcp://192.168.1.20:2375", "variant": "outlined"}}]},
                             {"component": "VCol", "props": {"cols": 12, "md": 6}, "content": [{"component": "VTextField", "props": {"model": "schedule", "label": "定时计划（小时 / 时间 / Cron）", "placeholder": "例如：04:00 或 24 或 0 4 * * 0", "variant": "outlined"}}]},
                         ],
                     },
@@ -701,13 +798,13 @@ class DockerManager(_PluginBase):
 
         rows = []
         for c in snap.get("containers") or []:
-            upd = updates.get(c["name"]) or {}
+            upd = updates.get(f"{c.get('host', '')}/{c['name']}") or updates.get(c["name"]) or {}
             badge_text = "受保护" if c["protected"] else ("有新版本" if upd.get("has_update") else "正常")
             badge_color = "warning" if c["protected"] else ("info" if upd.get("has_update") else ("success" if c["state"] == "running" else "default"))
             rows.append({
                 "component": "tr",
                 "content": [
-                    {"component": "td", "text": c["name"]},
+                    {"component": "td", "text": c.get("display_name") or c["name"]},
                     {"component": "td", "text": c["image"]},
                     {"component": "td", "text": c["status"]},
                     {

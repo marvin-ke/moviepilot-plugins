@@ -35,6 +35,36 @@ def format_bytes(num_bytes: int) -> str:
     return f"{size:.2f} TB"
 
 
+def parse_docker_hosts(raw: Any) -> List[Tuple[str, str]]:
+    """Parse one or more Docker endpoints into [(label, endpoint), ...].
+
+    Supports:
+    - `/var/run/docker.sock`
+    - `tcp://192.168.1.20:2375` or `http://192.168.1.20:2375` or `192.168.1.20:2375`
+    - Optional label prefix: `副机=tcp://192.168.1.20:2375`
+    """
+    text = str(raw or "").replace("\n", ",").replace(";", ",").replace("，", ",")
+    items = [p.strip() for p in text.split(",") if p.strip()]
+    if not items:
+        return [("本机", "/var/run/docker.sock")]
+    result: List[Tuple[str, str]] = []
+    for idx, item in enumerate(items, 1):
+        if "=" in item:
+            lbl, ep = item.split("=", 1)
+            label = lbl.strip() or f"节点{idx}"
+            endpoint = ep.strip()
+        else:
+            endpoint = item
+            if endpoint.startswith("/") or endpoint.startswith("unix://"):
+                label = "本机" if idx == 1 else f"本机{idx}"
+            else:
+                cleaned = endpoint.replace("tcp://", "").replace("http://", "").replace("https://", "").rstrip("/")
+                label = cleaned
+        if endpoint:
+            result.append((label, endpoint))
+    return result or [("本机", "/var/run/docker.sock")]
+
+
 class _UnixHTTPConnection(http.client.HTTPConnection):
     def __init__(self, socket_path: str, timeout: float = 30.0) -> None:
         super().__init__("localhost", timeout=timeout)
@@ -48,11 +78,32 @@ class _UnixHTTPConnection(http.client.HTTPConnection):
 
 
 class DockerSocketClient:
-    """Lightweight Docker Engine REST API client talking directly to docker.sock."""
+    """Lightweight Docker Engine REST API client talking to docker.sock or TCP/HTTP."""
 
     def __init__(self, socket_path: str = "/var/run/docker.sock", timeout: float = 30.0) -> None:
-        self.socket_path = str(socket_path or "/var/run/docker.sock").strip()
+        raw = str(socket_path or "/var/run/docker.sock").strip()
+        self.socket_path = raw
         self.timeout = float(timeout or 30.0)
+        self._tcp_host: Optional[str] = None
+        self._tcp_port: int = 2375
+        self._unix_path: str = raw
+
+        if raw.startswith("unix://"):
+            self._unix_path = raw[len("unix://"):] or "/var/run/docker.sock"
+        elif raw.startswith(("tcp://", "http://", "https://")) or (not raw.startswith("/") and ":" in raw):
+            norm = raw
+            if norm.startswith("tcp://"):
+                norm = "http://" + norm[len("tcp://"):]
+            elif not norm.startswith(("http://", "https://")):
+                norm = "http://" + norm
+            parsed = urllib.parse.urlparse(norm)
+            self._tcp_host = parsed.hostname or "127.0.0.1"
+            self._tcp_port = parsed.port or 2375
+
+    def _open_connection(self, timeout: float) -> http.client.HTTPConnection:
+        if self._tcp_host:
+            return http.client.HTTPConnection(self._tcp_host, self._tcp_port, timeout=timeout)
+        return _UnixHTTPConnection(self._unix_path, timeout=timeout)
 
     def _request(
         self,
@@ -71,14 +122,15 @@ class DockerSocketClient:
             )
             if qs:
                 full_path = f"{path}?{qs}"
-        headers: Dict[str, str] = {"Host": "localhost", "Accept": "application/json"}
+        host_header = f"{self._tcp_host}:{self._tcp_port}" if self._tcp_host else "localhost"
+        headers: Dict[str, str] = {"Host": host_header, "Accept": "application/json"}
         payload_bytes: Optional[bytes] = None
         if body is not None:
             payload_bytes = json.dumps(body).encode("utf-8")
             headers["Content-Type"] = "application/json"
             headers["Content-Length"] = str(len(payload_bytes))
 
-        conn = _UnixHTTPConnection(self.socket_path, timeout=timeout or self.timeout)
+        conn = self._open_connection(timeout or self.timeout)
         try:
             conn.request(method, full_path, body=payload_bytes, headers=headers)
             resp = conn.getresponse()

@@ -314,7 +314,7 @@
     "name": "98堂签到",
     "description": "98堂每日自动签到，支持多账号与点选验证码识别。",
     "labels": "签到,自动化,98堂,多账号",
-    "version": "3.0.34",
+    "version": "3.0.35",
     "icon": "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/SehuatangSignV4.png",
     "author": "marvin",
     "level": 2,
@@ -322,6 +322,7 @@
     "v3": true,
     "system_version": ">=3.0.0",
     "history": {
+      "v3.0.35": "1) 在共用 TG 机器人命令总控与菜单中新增 `/docker_check`（Docker 检测更新与按需升级）与 `/docker_prune`（Docker 清理无用镜像）快捷按钮及指令转发。",
       "v3.0.34": "1) 在共用 TG 机器人命令总控中新增 `/meta_refresh`（立即刷新媒体库元数据）与 `/meta_status`（查看元数据刷新统计）转发至 `MediaServerManager`（同步加入 TG 菜单与快捷按钮），统一单点轮询零冲突。",
       "v3.0.33": "1) 修复「签到记录 → 奖励」与概览「最近奖励」在重复执行看到「今日已签到」或前置站点已签到时显示为「—」的问题：优先按昨日金钱差额与站点积分奖励日志统计今日总奖励，禁止二次核验覆盖已记录的当日奖励，并自动按连续余额差额回填历史记录缺失的奖励值。",
       "v3.0.32": "1) 新增「每日自动回帖」功能（默认目标版块 fid=141）：每日每账号最多回帖 1 次，按最新发帖抓取普通帖并随机挑 1 贴发送随机回复，自动跳过置顶帖、关闭帖及历史已回帖与近期已用句式；2) 回帖请求受独立隔离白名单与本地每日检查点双重锁死（最多 1 次/日），遇到额外图形验证码/问答时安全跳过不乱提交，结果同步写入工作台记录与 TG 汇总通知。",
@@ -490,7 +491,7 @@
     "name": "Docker管理",
     "description": "直连 docker.sock 自动检测镜像更新、白名单安全升级容器（支持失败自动回滚）与清理无用镜像。",
     "labels": "Docker,容器,清理",
-    "version": "3.0.0",
+    "version": "3.0.1",
     "release": true,
     "v3": true,
     "icon": "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/DockerCopilotPro.png",
@@ -498,6 +499,7 @@
     "system_version": ">=3.0.0",
     "level": 1,
     "history": {
+      "v3.0.1": "1) 「容器白名单」与「容器黑名单」升级为实时读取本机 Docker 容器与镜像名的多选下拉框（`VCombobox`，支持下拉勾选也支持手输回车）；2) 接入与「98堂签到」共用的 TG 机器人菜单命令 `/docker_check` 与 `/docker_prune`。",
       "v3.0.0": "1) 初始发布：零额外容器依赖，通过 Python 标准库直连 `/var/run/docker.sock`；2) 支持定时检测远端 Registry digest（无需预拉镜像）、白名单/黑名单控制与自动保护 `moviepilot` 自身；3) 支持安全升级重建容器（保留原环境变量/挂载/端口/网络，启动失败自动回滚旧容器）与自动清理悬空/未使用镜像；4) 内置容器与镜像状态看板、运行历史记录、TG 机器人直发通知及 `/docker_check`、`/docker_prune` 命令。"
     }
   }

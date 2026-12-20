@@ -42,7 +42,7 @@ class SehuatangSign(_PluginBase):
     plugin_name = "98堂签到"
     plugin_desc = "98堂每日自动签到，支持多账号与点选验证码识别。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/SehuatangSignV4.png"
-    plugin_version = "3.0.34"
+    plugin_version = "3.0.35"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "sehuatangsign_"
@@ -1058,6 +1058,14 @@ class SehuatangSign(_PluginBase):
         if cmd in ("/meta_status", "meta_status"):
             eventmanager.send_event(EventType.PluginAction, {"action": "meta_status", "reply_via_tg": True})
             return
+        if cmd in ("/docker_check", "docker_check"):
+            self._tg_send_reply(token, chat_id, "⏳ 已收到指令，正在触发【Docker 更新检测/升级】...")
+            eventmanager.send_event(EventType.PluginAction, {"action": "docker_check", "reply_via_tg": True})
+            return
+        if cmd in ("/docker_prune", "docker_prune"):
+            self._tg_send_reply(token, chat_id, "⏳ 已收到指令，正在触发【Docker 无用镜像清理】...")
+            eventmanager.send_event(EventType.PluginAction, {"action": "docker_prune", "reply_via_tg": True})
+            return
         if cmd in ("/sign_all", "sign_all"):
             self._tg_send_reply(token, chat_id, "⏳ 已收到【一键全签】指令，正在同时触发 98堂、影颠、CHH 签到...")
             threading.Thread(
@@ -1082,6 +1090,10 @@ class SehuatangSign(_PluginBase):
                         {"text": "🔄 元数据刷新", "callback_data": "/meta_refresh"},
                         {"text": "📊 刷新统计", "callback_data": "/meta_status"},
                     ],
+                    [
+                        {"text": "🐳 Docker检查", "callback_data": "/docker_check"},
+                        {"text": "🧹 清理镜像", "callback_data": "/docker_prune"},
+                    ],
                 ]
             }
             self._tg_send_reply(
@@ -1095,6 +1107,8 @@ class SehuatangSign(_PluginBase):
                 "/chh_sign      立即执行 CHH签到\n"
                 "/meta_refresh  立即刷新媒体库元数据\n"
                 "/meta_status   查看元数据刷新统计\n"
+                "/docker_check  Docker 检测更新与按需升级\n"
+                "/docker_prune  Docker 清理无用镜像\n"
                 "/sign_help     显示本菜单与快捷按钮",
                 reply_markup=keyboard,
             )
@@ -1107,6 +1121,8 @@ class SehuatangSign(_PluginBase):
             {"command": "chh_sign", "description": "立即执行 CHH签到"},
             {"command": "meta_refresh", "description": "立即刷新媒体库元数据"},
             {"command": "meta_status", "description": "查看元数据刷新统计"},
+            {"command": "docker_check", "description": "Docker 检测更新与按需升级"},
+            {"command": "docker_prune", "description": "Docker 清理无用镜像"},
             {"command": "sign_help", "description": "查看命令菜单与快捷按钮"},
         ]
         try:

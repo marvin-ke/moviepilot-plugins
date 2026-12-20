@@ -88,7 +88,7 @@ class DockerManager(_PluginBase):
     plugin_name = "Docker管理"
     plugin_desc = "直连 docker.sock 自动检测镜像更新、白名单安全升级容器（支持失败自动回滚）与清理无用镜像。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/DockerCopilotPro.png"
-    plugin_version = "3.0.0"
+    plugin_version = "3.0.1"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "dockermanager_"
@@ -167,14 +167,24 @@ class DockerManager(_PluginBase):
 
     @eventmanager.register(EventType.PluginAction)
     def on_plugin_action(self, event: Event) -> None:
-        if not event or not self._enabled:
+        if not event:
             return
         data = getattr(event, "event_data", None) or {}
         action = str(data.get("action") or "").strip()
+        if action not in ("docker_check", "docker_prune"):
+            return
+        if not self._enabled:
+            if data.get("reply_via_tg"):
+                self._send_notify("⚠️ Docker管理未启用", "插件当前处于停用状态，请先在 MoviePilot 插件设置中启用。")
+            return
+        if _RUN_LOCK.locked():
+            if data.get("reply_via_tg"):
+                self._send_notify("⏳ Docker 任务运行中", "上一轮 Docker 任务仍在执行中，请稍后再试。")
+            return
         if action == "docker_check":
-            threading.Thread(target=self.run_scheduled_task, kwargs={"trigger_source": "命令触发"}, daemon=True).start()
+            threading.Thread(target=self.run_scheduled_task, kwargs={"trigger_source": "TG 命令"}, daemon=True).start()
         elif action == "docker_prune":
-            threading.Thread(target=self.run_prune_images, kwargs={"trigger_source": "命令触发"}, daemon=True).start()
+            threading.Thread(target=self.run_prune_images, kwargs={"trigger_source": "TG 命令"}, daemon=True).start()
 
     def get_api(self) -> List[Dict[str, Any]]:
         return [
@@ -521,7 +531,27 @@ class DockerManager(_PluginBase):
         except Exception as err:
             logger.warning(f"[DockerManager] MP 通知失败：{err}")
 
+    def _container_options(self) -> List[Dict[str, str]]:
+        """读取本机 Docker 容器名称列表供下拉勾选（失败时静默返回空列表）。"""
+        try:
+            ok, _ = self._client.ping()
+            if not ok:
+                return []
+            opts: List[Dict[str, str]] = []
+            for c in self._client.list_containers(all_containers=True):
+                names = [str(n).lstrip("/") for n in (c.get("Names") or []) if n]
+                cname = names[0] if names else ""
+                image = str(c.get("Image") or "").strip()
+                if not cname:
+                    continue
+                opts.append({"title": f"{cname}（{image}）" if image else cname, "value": cname})
+            opts.sort(key=lambda x: x["value"].casefold())
+            return opts
+        except Exception:
+            return []
+
     def get_form(self) -> Tuple[List[dict], Dict[str, Any]]:
+        container_items = self._container_options()
         defaults = {
             "enabled": False,
             "socket_path": "/var/run/docker.sock",
@@ -529,8 +559,8 @@ class DockerManager(_PluginBase):
             "auto_update": False,
             "cleanup_after_update": True,
             "prune_unused_all": False,
-            "include_containers": "",
-            "exclude_containers": "qbittorrent,redis,moviepilot",
+            "include_containers": [],
+            "exclude_containers": ["qbittorrent", "redis", "moviepilot"],
             "notify_enabled": True,
             "notify_on_empty": False,
             "proxy": "",
@@ -572,8 +602,8 @@ class DockerManager(_PluginBase):
                     {
                         "component": "VRow",
                         "content": [
-                            {"component": "VCol", "props": {"cols": 12, "md": 6}, "content": [{"component": "VTextField", "props": {"model": "include_containers", "label": "容器白名单（逗号分隔，留空=全部）", "placeholder": "例如：emby,navidrome,audiobookshelf", "variant": "outlined"}}]},
-                            {"component": "VCol", "props": {"cols": 12, "md": 6}, "content": [{"component": "VTextField", "props": {"model": "exclude_containers", "label": "容器黑名单（逗号分隔）", "placeholder": "例如：qbittorrent,redis,moviepilot", "variant": "outlined"}}]},
+                            {"component": "VCol", "props": {"cols": 12, "md": 6}, "content": [{"component": "VCombobox", "props": {"model": "include_containers", "label": "容器白名单（下拉勾选，留空=全部）", "items": container_items, "itemTitle": "title", "itemValue": "value", "returnObject": False, "multiple": True, "chips": True, "closableChips": True, "clearable": True, "placeholder": "留空则检查全部容器", "variant": "outlined"}}]},
+                            {"component": "VCol", "props": {"cols": 12, "md": 6}, "content": [{"component": "VCombobox", "props": {"model": "exclude_containers", "label": "容器黑名单（下拉勾选，跳过不升级）", "items": container_items, "itemTitle": "title", "itemValue": "value", "returnObject": False, "multiple": True, "chips": True, "closableChips": True, "clearable": True, "placeholder": "例如：qbittorrent, redis, moviepilot", "variant": "outlined"}}]},
                         ],
                     },
                     {

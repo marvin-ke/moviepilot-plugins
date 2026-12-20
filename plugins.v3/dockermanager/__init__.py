@@ -88,7 +88,7 @@ class DockerManager(_PluginBase):
     plugin_name = "Docker管理"
     plugin_desc = "直连 docker.sock 自动检测镜像更新、白名单安全升级容器（支持失败自动回滚）与清理无用镜像。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/DockerCopilotPro.png"
-    plugin_version = "3.0.2"
+    plugin_version = "3.0.3"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "dockermanager_"
@@ -417,7 +417,7 @@ class DockerManager(_PluginBase):
                 names = [str(n).lstrip("/") for n in (c.get("Names") or []) if n]
                 cname = names[0] if names else ""
                 image = str(c.get("Image") or "").strip()
-                if not cname or not image or not self._is_container_allowed(cname):
+                if not cname or "_bak_" in cname or not image or not self._is_container_allowed(cname):
                     continue
                 if image.startswith("sha256:"):
                     continue

@@ -5,6 +5,7 @@ from __future__ import annotations
 import http.client
 import json
 import socket
+import time
 import urllib.parse
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -247,7 +248,7 @@ class DockerSocketClient:
         if endpoints_config:
             create_body["NetworkingConfig"] = {"EndpointsConfig": endpoints_config}
 
-        bak_name = f"{name}_bak_update"
+        bak_name = f"{name}_bak_{int(time.time())}"
         # Clean up any leftover backup with same name
         bak_quoted = urllib.parse.quote(bak_name, safe="")
         self._request("DELETE", f"/containers/{bak_quoted}", params={"force": 1})
@@ -260,9 +261,14 @@ class DockerSocketClient:
 
         ren_code, ren_data = self._request("POST", f"/containers/{old_quoted}/rename", params={"name": bak_name})
         if ren_code != 204:
-            if was_running:
-                self._request("POST", f"/containers/{old_quoted}/start")
-            return False, f"重命名备份容器失败 (HTTP {ren_code}): {str(ren_data)[:160]}"
+            cur_name = str((self.inspect_container(old_id) or {}).get("Name") or "").lstrip("/")
+            if cur_name and cur_name != name:
+                # Name is already freed, proceed with create
+                bak_name = cur_name
+            else:
+                if was_running:
+                    self._request("POST", f"/containers/{old_quoted}/start")
+                return False, f"重命名备份容器失败 ({cur_name or name} -> {bak_name}, HTTP {ren_code}): {str(ren_data)[:160]}"
 
         def _rollback(reason: str) -> Tuple[bool, str]:
             self._request("POST", f"/containers/{old_quoted}/rename", params={"name": name})

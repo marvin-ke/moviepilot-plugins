@@ -107,7 +107,7 @@ class JavAutoOrganizer(_PluginBase):
     plugin_name = "番号刮削与整理"
     plugin_desc = "自动识别、多源刮削、本地/115 整理入库。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavAutoOrganizerV3.png"
-    plugin_version = "3.1.22"
+    plugin_version = "3.1.23"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "javautoorganizer_"
@@ -8030,44 +8030,110 @@ class JavAutoOrganizer(_PluginBase):
 
             groups: Dict[str, List[str]] = {}
             plan: List[Tuple[Any, str, str]] = []
-            for idx, it in enumerate(subdirs, 1):
-                if not self._enabled:
-                    logger.info("[JavOrganizer] 插件已停用或重载，按女优归档任务提前退出")
-                    break
+            _st_lock = threading.Lock()
+            move_q: _queue_mod.Queue = _queue_mod.Queue(maxsize=120)
+            ensured_dirs: Dict[str, Any] = {}
+            mover_thread: Optional[threading.Thread] = None
+
+            def _lookup_one(it: Any) -> Tuple[Any, str, str, str]:
                 fname = str(getattr(it, "name", "") or "").strip()
-                status["scanned"] = idx
                 parsed = parse_file(fname)
                 if not parsed or not parsed.number:
-                    status["skipped_no_number"] += 1
-                    continue
-
+                    return (it, "", fname, "no_number")
                 meta = self._scraper.get_cached(parsed.number)
+                hit_kind = "miss"
                 if meta and getattr(meta, "actors", None):
-                    status["cached_hits"] += 1
-                elif use_online:
+                    hit_kind = "cache"
+                elif use_online and self._enabled:
                     fresh = self._scraper.scrape(parsed, force_refresh=False)
                     if fresh:
                         meta = fresh
                         if getattr(meta, "actors", None):
-                            status["online_hits"] += 1
-                    time.sleep(0.15)
-
+                            hit_kind = "online"
                 actor_folder = _resolve_actor_folder(meta)
                 if not actor_folder:
                     if move_unknown:
-                        actor_folder = _sanitize_folder(unknown_label)
-                    else:
-                        status["skipped_no_actor"] += 1
-                        continue
+                        return (it, _sanitize_folder(unknown_label), fname, hit_kind)
+                    return (it, "", fname, "no_actor")
+                return (it, actor_folder, fname, hit_kind)
 
-                groups.setdefault(actor_folder, []).append(fname)
-                plan.append((it, actor_folder, fname))
-                if idx <= 3 or idx % 50 == 0:
-                    logger.info(
-                        f"[JavOrganizer] 按女优解析进度: {idx}/{len(subdirs)} "
-                        f"(缓存命中={status['cached_hits']}, 在线命中={status['online_hits']}, "
-                        f"待移={len(plan)}, 无女优跳过={status['skipped_no_actor']})"
-                    )
+            def _mover_worker() -> None:
+                while True:
+                    payload = move_q.get()
+                    if payload is None:
+                        move_q.task_done()
+                        break
+                    folder_item, actor_folder, fname = payload
+                    target_actor_dir = f"{clean_dest.rstrip('/')}/{actor_folder}"
+                    try:
+                        with _U115_LOCK:
+                            if target_actor_dir not in ensured_dirs:
+                                ensured_dirs[target_actor_dir] = Cloud115Watcher.ensure_u115_folder(sc, target_actor_dir, storage_name)
+                            dest_item = ensured_dirs.get(target_actor_dir)
+                            if not dest_item:
+                                with _st_lock:
+                                    status["failed"] += 1
+                                continue
+                            mv_ok = bool(u115_oper.move(folder_item, Path(target_actor_dir), fname))
+                            if mv_ok:
+                                with _st_lock:
+                                    status["moved"] += 1
+                            else:
+                                dst_path = f"{target_actor_dir}/{fname}"
+                                if sc.get_item(FileItem(storage=storage_name, path=dst_path + "/")) or sc.get_item(
+                                    FileItem(storage=storage_name, path=dst_path)
+                                ):
+                                    with _st_lock:
+                                        status["skipped_exists"] += 1
+                                else:
+                                    with _st_lock:
+                                        status["failed"] += 1
+                                    logger.warning(f"[JavOrganizer] 按女优移动失败: {fname} -> {target_actor_dir}")
+                    except Exception as me:
+                        with _st_lock:
+                            status["failed"] += 1
+                        logger.warning(f"[JavOrganizer] 按女优移动异常 ({fname}): {me}")
+                    finally:
+                        move_q.task_done()
+                    if interval > 0 and self._enabled:
+                        time.sleep(interval)
+
+            if not dry_run:
+                mover_thread = threading.Thread(target=_mover_worker, daemon=True)
+                mover_thread.start()
+
+            max_workers = 6 if use_online else 1
+            with ThreadPoolExecutor(max_workers=max_workers) as pool:
+                for idx, (it, actor_folder, fname, kind) in enumerate(pool.map(_lookup_one, subdirs), 1):
+                    if not self._enabled:
+                        logger.info("[JavOrganizer] 插件已停用或重载，按女优归档任务提前退出")
+                        break
+                    with _st_lock:
+                        status["scanned"] = idx
+                        if kind == "no_number":
+                            status["skipped_no_number"] += 1
+                        elif kind == "no_actor":
+                            status["skipped_no_actor"] += 1
+                        else:
+                            if kind == "cache":
+                                status["cached_hits"] += 1
+                            elif kind == "online":
+                                status["online_hits"] += 1
+                            groups.setdefault(actor_folder, []).append(fname)
+                            plan.append((it, actor_folder, fname))
+                            status["planned"] = len(plan)
+                        if idx <= 3 or idx % 20 == 0:
+                            logger.info(
+                                f"[JavOrganizer] 按女优归档进度: 已查 {idx}/{len(subdirs)} | "
+                                f"已移={status['moved']} | 缓存={status['cached_hits']} | 在线={status['online_hits']} | "
+                                f"无女优={status['skipped_no_actor']} | 已存在={status['skipped_exists']} | 失败={status['failed']}"
+                            )
+                    if not dry_run and actor_folder:
+                        move_q.put((it, actor_folder, fname))
+
+            if mover_thread is not None:
+                move_q.put(None)
+                mover_thread.join()
 
             status["planned"] = len(plan)
             status["groups_count"] = len(groups)
@@ -8092,42 +8158,6 @@ class JavAutoOrganizer(_PluginBase):
                     + ("\n".join(preview_lines) if preview_lines else ""),
                 )
                 return {"success": True, **status}
-
-            ensured_dirs: Dict[str, Any] = {}
-            for idx, (folder_item, actor_folder, fname) in enumerate(plan, 1):
-                if not self._enabled:
-                    break
-                target_actor_dir = f"{clean_dest.rstrip('/')}/{actor_folder}"
-                try:
-                    with _U115_LOCK:
-                        if target_actor_dir not in ensured_dirs:
-                            ensured_dirs[target_actor_dir] = Cloud115Watcher.ensure_u115_folder(sc, target_actor_dir, storage_name)
-                        dest_item = ensured_dirs.get(target_actor_dir)
-                        if not dest_item:
-                            status["failed"] += 1
-                            continue
-                        dst_path = f"{target_actor_dir}/{fname}"
-                        if sc.get_item(FileItem(storage=storage_name, path=dst_path + "/")) or sc.get_item(
-                            FileItem(storage=storage_name, path=dst_path)
-                        ):
-                            status["skipped_exists"] += 1
-                            continue
-                        mv_ok = bool(u115_oper.move(folder_item, Path(target_actor_dir), fname))
-                        if mv_ok:
-                            status["moved"] += 1
-                        else:
-                            status["failed"] += 1
-                            logger.warning(f"[JavOrganizer] 按女优移动失败: {fname} -> {target_actor_dir}")
-                except Exception as me:
-                    status["failed"] += 1
-                    logger.warning(f"[JavOrganizer] 按女优移动异常 ({fname}): {me}")
-                if idx <= 3 or idx % 20 == 0:
-                    logger.info(
-                        f"[JavOrganizer] 按女优移动进度: {idx}/{len(plan)} "
-                        f"(成功={status['moved']}, 已存在={status['skipped_exists']}, 失败={status['failed']})"
-                    )
-                if interval > 0 and idx < len(plan):
-                    time.sleep(interval)
 
             status["running"] = False
             status["top_groups"] = [{"actor": k, "count": c} for k, c in top_groups]

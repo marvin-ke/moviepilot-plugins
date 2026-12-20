@@ -2,13 +2,14 @@
   "JavAutoOrganizer": {
     "name": "番号刮削与整理",
     "description": "自动识别、多源刮削、本地/115 整理入库。",
-    "version": "3.1.22",
+    "version": "3.1.23",
     "icon": "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavAutoOrganizerV3.png",
     "author": "marvin",
     "level": 1,
     "v3": true,
     "system_version": ">=3.0.0",
     "history": {
+      "v3.1.23": "1) 提速「按女优整文件夹快速归档」：升级为 **6 线程并发查女优 + 边查边移流水线**（查出一部立即移入 115 女优目录，中途重启/中断不白干）；2) 移除移动前冗余的 `get_item` 存在性检查（仅在 `move` 失败时再判断是否已存在），大幅降低 115 API 调用与耗时。",
       "v3.1.22": "1) 在「手动工具」新增「按女优整文件夹快速归档（115 · 不刮削封面/NFO）」折叠面板与 `/group_by_actress` 接口：优先秒查本地 `cache.db`（未命中可选在线轻量查女优名并转简体中文），不下载封面/NFO/字幕、不跑 AI 翻译，直接整文件夹移入 `<目标目录>/<女优名>/<原番号文件夹>`（留空目标目录即原地归档），支持 `dry_run` 预览与「无女优原地不动/移入未知女优」。",
       "v3.1.21": "1) 修复打开插件配置弹窗提示「配置加载失败」的崩溃问题：`_switch()` 补充 `color: str = \"primary\"` 参数，解决合入上游 `dict_pack_sync_now` 时传入 `color=\"success\"` 引发的 `TypeError`。",
       "v3.1.20": "1) 合并上游 v1.4.14 更新：新增 `download_extrafanart_files` 6 线程并发下载剧照，并自动将 DMM 缩略图（`-N.jpg`）升级为高清原图（`jp-N.jpg`）；2) 批量 AI 重译升级为流水线异步 115 上传与 Emby 并发刷新，并支持可选 `fill_missing_extrafanart` 补剧照；3) 新增 `/backfill_artwork` 接口，支持批量修复多版本 STRM 缺失配套文件（跳过 `-CD1/-CD2`）、补齐缺封面条目与升级 DMM 缩略图高清剧照（适配 `self._cloud_storage_name()` 与 `Cloud115Watcher`）。",

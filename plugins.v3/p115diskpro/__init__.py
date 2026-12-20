@@ -1,3 +1,6 @@
+import base64
+import threading
+import time
 from pathlib import Path, PurePosixPath
 from typing import Any, List, Dict, Tuple, Optional
 
@@ -36,7 +39,7 @@ class P115DiskPro(_PluginBase):
         "refs/heads/v2/src/assets/images/misc/u115.png"
     )
     # 插件版本
-    plugin_version = "3.0.4"
+    plugin_version = "3.0.5"
     # 插件作者
     plugin_author = "marvin"
     # 作者主页
@@ -62,6 +65,9 @@ class P115DiskPro(_PluginBase):
         super().__init__()
 
         self._disk_name = "115网盘Pro"
+        self._qr_lock = threading.Lock()
+        self._qr_state: Dict[str, Any] = {}
+        self._qr_stop_event: Optional[threading.Event] = None
 
     def init_plugin(self, config: dict = None):
         """
@@ -92,6 +98,13 @@ class P115DiskPro(_PluginBase):
 
             self._enabled = config.get("enabled")
             self._cookie = config.get("cookie")
+            self._config_cache = dict(config)
+
+            if config.get("qr_login_start"):
+                qr_app = str(config.get("qr_app") or "web").strip() or "web"
+                config["qr_login_start"] = False
+                self.update_config(config)
+                threading.Thread(target=self.qr_start, kwargs={"app": qr_app}, daemon=True).start()
 
             if not self._enabled:
                 return
@@ -155,7 +168,23 @@ class P115DiskPro(_PluginBase):
                 "methods": ["POST"],
                 "summary": "清理缓存",
                 "description": "清理115网盘文件路径ID缓存、文件详情ID缓存和 P115Client 目录节点缓存",
-            }
+            },
+            {
+                "path": "/qr_start",
+                "endpoint": self.qr_start,
+                "auth": "bear",
+                "methods": ["POST"],
+                "summary": "生成 115 扫码登录二维码",
+                "description": "获取 115 官方扫码二维码并在后台轮询登录状态，确认后自动保存 Cookie 并启用插件",
+            },
+            {
+                "path": "/qr_status",
+                "endpoint": self.qr_status,
+                "auth": "bear",
+                "methods": ["GET"],
+                "summary": "查询 115 扫码登录状态",
+                "description": "返回当前二维码状态与 base64 图片",
+            },
         ]
 
     def get_form(self) -> Tuple[List[dict], Dict[str, Any]]:
@@ -186,6 +215,39 @@ class P115DiskPro(_PluginBase):
                             },
                             {
                                 "component": "VCol",
+                                "props": {"cols": 12, "md": 4},
+                                "content": [
+                                    {
+                                        "component": "VSelect",
+                                        "props": {
+                                            "model": "qr_app",
+                                            "label": "扫码登录终端",
+                                            "items": [
+                                                {"title": "网页端 (web)", "value": "web"},
+                                                {"title": "安卓端 (qandroid)", "value": "qandroid"},
+                                                {"title": "电视端 (tv)", "value": "tv"},
+                                                {"title": "鸿蒙端 (harmony)", "value": "harmony"},
+                                            ],
+                                        },
+                                    }
+                                ],
+                            },
+                            {
+                                "component": "VCol",
+                                "props": {"cols": 12, "md": 4},
+                                "content": [
+                                    {
+                                        "component": "VSwitch",
+                                        "props": {
+                                            "model": "qr_login_start",
+                                            "label": "保存后生成扫码二维码",
+                                            "color": "success",
+                                        },
+                                    }
+                                ],
+                            },
+                            {
+                                "component": "VCol",
                                 "props": {"cols": 12, "md": 12},
                                 "content": [
                                     {
@@ -193,7 +255,7 @@ class P115DiskPro(_PluginBase):
                                         "props": {
                                             "model": "cookie",
                                             "label": "115 Cookie",
-                                            "hint": "Cookie 可以复用 115 网盘 STRM 助手的配置",
+                                            "hint": "可直接粘贴 Cookie，或打开上方「保存后生成扫码二维码」点保存，再到「查看数据」面板扫码自动填入",
                                             "persistent-hint": True,
                                         },
                                     }
@@ -390,6 +452,8 @@ class P115DiskPro(_PluginBase):
         ], {
             "enabled": False,
             "cookie": "",
+            "qr_app": "web",
+            "qr_login_start": False,
             "timeout_enabled": True,
             "timeout_default_connect": 30,
             "timeout_default_pool": 15,
@@ -697,6 +761,23 @@ class P115DiskPro(_PluginBase):
                                                 },
                                             },
                                             {
+                                                "component": "VBtn",
+                                                "props": {
+                                                    "color": "success",
+                                                    "variant": "elevated",
+                                                    "size": "small",
+                                                    "prepend-icon": "mdi-qrcode-scan",
+                                                    "class": "mb-2 ml-2",
+                                                },
+                                                "text": "扫码登录 115",
+                                                "events": {
+                                                    "click": {
+                                                        "api": "plugin/P115DiskPro/qr_start",
+                                                        "method": "post",
+                                                    },
+                                                },
+                                            },
+                                            {
                                                 "component": "div",
                                                 "props": {"class": "text-caption text-medium-emphasis"},
                                                 "text": "清理115网盘文件路径ID缓存、文件详情ID缓存和 P115Client 目录节点缓存",
@@ -709,6 +790,57 @@ class P115DiskPro(_PluginBase):
                     },
                 ],
             },
+            {
+                "component": "VRow",
+                "props": {"class": "mt-2"},
+                "content": [
+                    {
+                        "component": "VCol",
+                        "props": {"cols": 12},
+                        "content": [
+                            {
+                                "component": "VCard",
+                                "props": {"variant": "outlined", "class": "pa-3"},
+                                "content": (
+                                    [
+                                        {
+                                            "component": "VAlert",
+                                            "props": {
+                                                "type": "success" if self._qr_state.get("status") == "success" else ("error" if self._qr_state.get("status") == "error" else "info"),
+                                                "variant": "tonal",
+                                                "density": "compact",
+                                                "text": str(self._qr_state.get("message") or "请使用手机 115 App 扫码"),
+                                            },
+                                        },
+                                    ]
+                                    + (
+                                        [
+                                            {
+                                                "component": "div",
+                                                "props": {"class": "d-flex justify-center my-3"},
+                                                "content": [
+                                                    {
+                                                        "component": "VImg",
+                                                        "props": {
+                                                            "src": self._qr_state.get("img_b64"),
+                                                            "max-width": 200,
+                                                            "max-height": 200,
+                                                        },
+                                                    }
+                                                ],
+                                            }
+                                        ]
+                                        if self._qr_state.get("img_b64") and self._qr_state.get("status") in ("waiting", "scanned")
+                                        else []
+                                    )
+                                ),
+                            }
+                        ],
+                    }
+                ],
+            }
+            if self._qr_state
+            else {"component": "div"},
             {
                 "component": "VRow",
                 "props": {"class": "mt-2"},
@@ -1205,10 +1337,132 @@ class P115DiskPro(_PluginBase):
             logger.error(f"【P115DiskPro】缓存清理失败: {e}", exc_info=True)
             return Response(success=False, message=f"缓存清理失败: {str(e)}")
 
+    def qr_status(self) -> Dict[str, Any]:
+        """查询当前 115 扫码登录状态。"""
+        with self._qr_lock:
+            return {"success": True, **dict(self._qr_state or {"status": "idle", "message": "未发起扫码"})}
+
+    def qr_start(self, app: str = "") -> Response:
+        """获取 115 官方扫码二维码并启动后台轮询。"""
+        import httpx
+
+        chosen_app = str(app or (getattr(self, "_config_cache", None) or {}).get("qr_app") or "web").strip() or "web"
+        try:
+            if self._qr_stop_event is not None:
+                self._qr_stop_event.set()
+            r_tok = httpx.get(
+                "https://qrcodeapi.115.com/api/1.0/web/1.0/token/",
+                headers={"User-Agent": "Mozilla/5.0"},
+                timeout=15,
+            )
+            j_tok = r_tok.json()
+            data = j_tok.get("data") or {}
+            uid = str(data.get("uid") or "").strip()
+            qtime = data.get("time")
+            sign = str(data.get("sign") or "").strip()
+            if not uid or not sign:
+                return Response(success=False, message=f"获取 115 二维码 token 失败: {j_tok}")
+
+            r_img = httpx.get(
+                f"https://qrcodeapi.115.com/api/1.0/web/1.0/qrcode?uid={uid}",
+                headers={"User-Agent": "Mozilla/5.0"},
+                timeout=15,
+            )
+            if r_img.status_code != 200 or not r_img.content:
+                return Response(success=False, message=f"获取 115 二维码图片失败 (HTTP {r_img.status_code})")
+
+            img_b64 = "data:image/png;base64," + base64.b64encode(r_img.content).decode("ascii")
+            stop_ev = threading.Event()
+            with self._qr_lock:
+                self._qr_stop_event = stop_ev
+                self._qr_state = {
+                    "uid": uid,
+                    "app": chosen_app,
+                    "img_b64": img_b64,
+                    "status": "waiting",
+                    "message": f"请用手机 115 App 扫描下方二维码（终端: {chosen_app}），扫码确认后关闭再重新打开本页面即可生效",
+                    "created_at": time.time(),
+                }
+
+            threading.Thread(
+                target=self._qr_poll_loop,
+                args=(stop_ev, uid, qtime, sign, chosen_app),
+                daemon=True,
+                name="P115DiskPro-QRPoll",
+            ).start()
+            logger.info(f"【P115DiskPro】已生成 115 扫码二维码（app={chosen_app}），等待手机扫码确认")
+            return Response(success=True, message="二维码已生成，请重新打开/刷新「查看数据」面板扫码")
+        except Exception as err:
+            logger.error(f"【P115DiskPro】生成 115 二维码失败: {err}", exc_info=True)
+            with self._qr_lock:
+                self._qr_state = {"status": "error", "message": f"生成二维码失败: {err}"}
+            return Response(success=False, message=f"生成二维码失败: {err}")
+
+    def _qr_poll_loop(self, stop_ev: threading.Event, uid: str, qtime: Any, sign: str, chosen_app: str) -> None:
+        import httpx
+
+        deadline = time.time() + 180
+        while not stop_ev.is_set() and time.time() < deadline:
+            try:
+                r_st = httpx.get(
+                    "https://qrcodeapi.115.com/get/status/",
+                    params={"uid": uid, "time": qtime, "sign": sign},
+                    headers={"User-Agent": "Mozilla/5.0"},
+                    timeout=15,
+                )
+                j_st = r_st.json()
+                d_st = j_st.get("data") or {}
+                code = int(d_st.get("status", 0) or 0)
+                if code == 1:
+                    with self._qr_lock:
+                        self._qr_state["status"] = "scanned"
+                        self._qr_state["message"] = "已扫码！请在手机 115 App 点击「确认登录」"
+                elif code == 2:
+                    r_login = httpx.post(
+                        f"https://passportapi.115.com/app/1.0/{chosen_app}/1.0/login/qrcode",
+                        data={"account": uid, "app": chosen_app},
+                        headers={"User-Agent": "Mozilla/5.0"},
+                        timeout=15,
+                    )
+                    j_login = r_login.json()
+                    cookie_dict = ((j_login.get("data") or {}).get("cookie") or {})
+                    if not isinstance(cookie_dict, dict) or not cookie_dict.get("UID"):
+                        with self._qr_lock:
+                            self._qr_state = {"status": "error", "message": f"扫码换取 Cookie 失败: {j_login}"}
+                        return
+                    cookie_str = "; ".join(f"{k}={v}" for k, v in cookie_dict.items() if v)
+                    cfg = dict(getattr(self, "_config_cache", None) or self.get_config() or {})
+                    cfg["cookie"] = cookie_str
+                    cfg["enabled"] = True
+                    cfg["qr_login_start"] = False
+                    self.update_config(cfg)
+                    with self._qr_lock:
+                        self._qr_state = {
+                            "status": "success",
+                            "message": "✅ 115 扫码登录成功！已自动保存 Cookie 并启用「115网盘Pro」",
+                        }
+                    logger.info("【P115DiskPro】115 扫码登录成功，已自动保存 Cookie 并重载插件")
+                    self.init_plugin(cfg)
+                    return
+                elif code < 0:
+                    with self._qr_lock:
+                        self._qr_state = {"status": "error", "message": "二维码已过期或被取消，请重新点击「扫码登录 115」"}
+                    return
+            except Exception as err:
+                logger.debug(f"【P115DiskPro】扫码状态轮询异常: {err}")
+            stop_ev.wait(2.0)
+
+        if not stop_ev.is_set():
+            with self._qr_lock:
+                if self._qr_state.get("status") in ("waiting", "scanned"):
+                    self._qr_state = {"status": "error", "message": "扫码超时（3分钟），请重新生成二维码"}
+
     def stop_service(self):
         """
         退出插件
         """
+        if self._qr_stop_event is not None:
+            self._qr_stop_event.set()
         if self._p115_api:
             self._p115_api._id_cache.clear()
             self._p115_api._id_item_cache.clear()

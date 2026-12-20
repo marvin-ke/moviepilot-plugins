@@ -484,7 +484,7 @@
     "name": "115网盘Pro",
     "description": "更快更强的独立 115 网盘存储模块。",
     "labels": "云盘,115",
-    "version": "3.0.4",
+    "version": "3.0.5",
     "release": true,
     "v3": true,
     "icon": "https://raw.githubusercontent.com/jxxghp/MoviePilot-Frontend/refs/heads/v2/src/assets/images/misc/u115.png",
@@ -492,6 +492,7 @@
     "system_version": ">=3.2.12",
     "level": 1,
     "history": {
+      "v3.0.5": "1) 新增 115 官方扫码登录（支持 web / qandroid / tv / harmony 终端）：可在配置页开启「保存后生成扫码二维码」或在「查看数据」面板点击「扫码登录 115」，手机扫码确认后自动获取并保存 Cookie 且启用插件。",
       "v3.0.4": "1) 紧急修复 `v3.0.3` 引入的 `P115Api.__init__` 缩进错位 bug：将 `_move_rate_limiter`、`_copy_rate_limiter`、`_list_rate_limiter`、`_get_item_blacklist`、`_sha1_cache` 等初始化语句移回 `__init__` 内（此前误留在 `_has_u115_fallback` 的 `return` 之后导致所有 `get_item`/`list_files` 报 `AttributeError`）。",
       "v3.0.3": "1) 新增 115 接口瞬时 502/503/504/超时自动退避重试（最多 3 次）；2) 修复遇到瞬时异常时盲目降级调用未登录的内置 `u115` 导致触发「【115】请先扫码登录！」系统报错通知的问题（仅在系统确实配置了 `u115` 时才降级）。",
       "v3.0.2": "1) 修复「查看数据」页面在 p115client 0.0.9.7.8.3 下调用 offline_list 报错的问题，兼容 offline_task_list 与 115 离线接口回退查询。",

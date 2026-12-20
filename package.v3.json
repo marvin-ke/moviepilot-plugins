@@ -388,23 +388,6 @@
       "v3.0.0": "1) 全新独立插件（DockerCopilotPro），版本自 3.0.0 起；2) 兼容原版与 l429609201 二开版 DockerCopilot 双模式鉴权（/api/auth + HS256 JWT 自动回退）；3) 支持更新检测通知、自动更新与旧镜像清理、定时备份及实时容器状态面板。"
     }
   },
-  "CloudDrive2Sync": {
-    "name": "115同步助手",
-    "description": "通过 CloudDrive2 本地挂载或 WebDAV 接口，实现本地目录与 115 网盘的增量同步与备份。",
-    "labels": "CloudDrive2,115,同步,备份",
-    "version": "3.0.1",
-    "icon": "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/CD2Sync.png",
-    "author": "marvin",
-    "level": 1,
-    "release": true,
-    "v3": true,
-    "system_version": ">=3.0.0",
-    "plugin_readme": "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/plugins.v3/clouddrive2sync/README.md",
-    "history": {
-      "v3.0.1": "1) 插件更名为「115同步助手」。",
-      "v3.0.0": "1) 新增 115同步助手（CloudDrive2Sync），支持 CD2 本地挂载目录与 CD2 WebDAV 远程接口双模式，支持本地→115 与 115→本地增量同步（按文件大小比对跳过）、多目录映射、扩展名/关键词过滤、试运行与同步汇总通知。"
-    }
-  },
   "P115DiskPro": {
     "name": "115网盘Pro",
     "description": "更快更强的独立 115 网盘存储模块。",

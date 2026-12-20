@@ -39,7 +39,7 @@ class P115DiskPro(_PluginBase):
         "refs/heads/v2/src/assets/images/misc/u115.png"
     )
     # 插件版本
-    plugin_version = "3.0.5"
+    plugin_version = "3.0.6"
     # 插件作者
     plugin_author = "marvin"
     # 作者主页
@@ -227,6 +227,12 @@ class P115DiskPro(_PluginBase):
                                                 {"title": "安卓端 (qandroid)", "value": "qandroid"},
                                                 {"title": "电视端 (tv)", "value": "tv"},
                                                 {"title": "鸿蒙端 (harmony)", "value": "harmony"},
+                                                {"title": "微信小程序 (wechatmini)", "value": "wechatmini"},
+                                                {"title": "支付宝小程序 (alipaymini)", "value": "alipaymini"},
+                                                {"title": "安卓平板 (android)", "value": "android"},
+                                                {"title": "iOS 端 (ios)", "value": "ios"},
+                                                {"title": "Mac 端 (mac)", "value": "mac"},
+                                                {"title": "Windows 端 (windows)", "value": "windows"},
                                             ],
                                         },
                                     }
@@ -769,11 +775,63 @@ class P115DiskPro(_PluginBase):
                                                     "prepend-icon": "mdi-qrcode-scan",
                                                     "class": "mb-2 ml-2",
                                                 },
-                                                "text": "扫码登录 115",
+                                                "text": "扫码(web)",
                                                 "events": {
                                                     "click": {
                                                         "api": "plugin/P115DiskPro/qr_start",
                                                         "method": "post",
+                                                        "params": {"app": "web"},
+                                                    },
+                                                },
+                                            },
+                                            {
+                                                "component": "VBtn",
+                                                "props": {
+                                                    "color": "teal",
+                                                    "variant": "tonal",
+                                                    "size": "small",
+                                                    "class": "mb-2 ml-1",
+                                                },
+                                                "text": "TV端",
+                                                "events": {
+                                                    "click": {
+                                                        "api": "plugin/P115DiskPro/qr_start",
+                                                        "method": "post",
+                                                        "params": {"app": "tv"},
+                                                    },
+                                                },
+                                            },
+                                            {
+                                                "component": "VBtn",
+                                                "props": {
+                                                    "color": "teal",
+                                                    "variant": "tonal",
+                                                    "size": "small",
+                                                    "class": "mb-2 ml-1",
+                                                },
+                                                "text": "安卓",
+                                                "events": {
+                                                    "click": {
+                                                        "api": "plugin/P115DiskPro/qr_start",
+                                                        "method": "post",
+                                                        "params": {"app": "qandroid"},
+                                                    },
+                                                },
+                                            },
+                                            {
+                                                "component": "VBtn",
+                                                "props": {
+                                                    "color": "teal",
+                                                    "variant": "tonal",
+                                                    "size": "small",
+                                                    "class": "mb-2 ml-1",
+                                                },
+                                                "text": "小程序",
+                                                "events": {
+                                                    "click": {
+                                                        "api": "plugin/P115DiskPro/qr_start",
+                                                        "method": "post",
+                                                        "params": {"app": "wechatmini"},
                                                     },
                                                 },
                                             },

@@ -392,7 +392,7 @@
     "name": "115网盘Pro",
     "description": "更快更强的独立 115 网盘存储模块。",
     "labels": "云盘,115",
-    "version": "3.0.5",
+    "version": "3.0.6",
     "release": true,
     "v3": true,
     "icon": "https://raw.githubusercontent.com/jxxghp/MoviePilot-Frontend/refs/heads/v2/src/assets/images/misc/u115.png",
@@ -400,6 +400,7 @@
     "system_version": ">=3.2.12",
     "level": 1,
     "history": {
+      "v3.0.6": "1) 数据面板新增多种扫码终端快捷按钮（`web` / `TV端` / `安卓` / `小程序`），配置页同步扩展至 10 种常用 115 终端可选。",
       "v3.0.5": "1) 新增 115 官方扫码登录（支持 web / qandroid / tv / harmony 终端）：可在配置页开启「保存后生成扫码二维码」或在「查看数据」面板点击「扫码登录 115」，手机扫码确认后自动获取并保存 Cookie 且启用插件。",
       "v3.0.4": "1) 紧急修复 `v3.0.3` 引入的 `P115Api.__init__` 缩进错位 bug：将 `_move_rate_limiter`、`_copy_rate_limiter`、`_list_rate_limiter`、`_get_item_blacklist`、`_sha1_cache` 等初始化语句移回 `__init__` 内（此前误留在 `_has_u115_fallback` 的 `return` 之后导致所有 `get_item`/`list_files` 报 `AttributeError`）。",
       "v3.0.3": "1) 新增 115 接口瞬时 502/503/504/超时自动退避重试（最多 3 次）；2) 修复遇到瞬时异常时盲目降级调用未登录的内置 `u115` 导致触发「【115】请先扫码登录！」系统报错通知的问题（仅在系统确实配置了 `u115` 时才降级）。",
@@ -412,7 +413,7 @@
     "name": "115网盘Pro2",
     "description": "第二个独立 115 网盘存储模块，可同时挂载第二个 115 账号（支持官方扫码登录）。",
     "labels": "云盘,115",
-    "version": "3.0.5",
+    "version": "3.0.6",
     "release": true,
     "v3": true,
     "icon": "https://raw.githubusercontent.com/jxxghp/MoviePilot-Frontend/refs/heads/v2/src/assets/images/misc/u115.png",
@@ -420,6 +421,7 @@
     "system_version": ">=3.2.12",
     "level": 1,
     "history": {
+      "v3.0.6": "1) 数据面板新增多种扫码终端快捷按钮（`web` / `TV端` / `安卓` / `小程序`），配置页同步扩展至 10 种常用 115 终端可选。",
       "v3.0.5": "1) 初始发布独立第二账号版本（`P115DiskPro2` / 存储名「115网盘Pro2」），与「115网盘Pro」完全隔离，支持同时登录第二个 115 账号及官方扫码登录。"
     }
   },

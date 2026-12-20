@@ -107,7 +107,7 @@ class JavAutoOrganizer(_PluginBase):
     plugin_name = "番号刮削与整理"
     plugin_desc = "自动识别、多源刮削、本地/115 整理入库。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavAutoOrganizerV3.png"
-    plugin_version = "3.1.23"
+    plugin_version = "3.1.24"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "javautoorganizer_"
@@ -145,6 +145,8 @@ class JavAutoOrganizer(_PluginBase):
         self._backfill_artwork_status: Dict[str, Any] = {"running": False}
         self._group_actress_lock = threading.Lock()
         self._group_actress_status: Dict[str, Any] = {"running": False}
+        self._merge_actress_lock = threading.Lock()
+        self._merge_actress_status: Dict[str, Any] = {"running": False}
         self._manual_rescrape_status: Dict[str, Any] = {"running": False}
         self._rescue_inflight: set[str] = set()
         self._rescue_fail_ts: Dict[str, float] = {}
@@ -457,6 +459,28 @@ class JavAutoOrganizer(_PluginBase):
                 else:
                     logger.warning("[JavOrganizer] 请先填写「按女优整文件夹归档」的待归档 115 目录")
 
+            if bool(cfg.get("merge_actress_run_once", False)):
+                ma_src = str(cfg.get("merge_actress_src_dir", "") or "").strip()
+                ma_dest = str(cfg.get("merge_actress_dest_dir", "") or "").strip()
+                ma_dry = bool(cfg.get("merge_actress_dry_run", True))
+                ma_suffix = str(cfg.get("merge_actress_suffix", "_2") or "_2").strip() or "_2"
+                cfg["merge_actress_run_once"] = False
+                self._config = cfg
+                self.update_config(cfg)
+                if ma_src and ma_dest:
+                    threading.Thread(
+                        target=self.run_merge_actress_dirs,
+                        kwargs={
+                            "src_dir": ma_src,
+                            "dest_dir": ma_dest,
+                            "dry_run": ma_dry,
+                            "suffix": ma_suffix,
+                        },
+                        daemon=True,
+                    ).start()
+                else:
+                    logger.warning("[JavOrganizer] 请先填写「115 女优目录合并去重」的源目录与目标目录")
+
             bo_action = str(cfg.get("batch_offline_action", "none") or "none").strip().lower()
             bo_links = str(cfg.get("batch_offline_links", "") or "").strip()
             bo_file_raw = cfg.get("batch_offline_file", "")
@@ -702,6 +726,14 @@ class JavAutoOrganizer(_PluginBase):
                 "auth": "bear",
                 "summary": "按女优整文件夹快速归档 115 目录",
                 "description": "不下载封面/NFO/字幕、不跑 AI 翻译，仅查缓存/在线源获取女优名后整文件夹移入对应女优目录，默认 dry_run=true 仅预览",
+            },
+            {
+                "path": "/merge_actress_dirs",
+                "endpoint": self.api_merge_actress_dirs,
+                "methods": ["GET", "POST"],
+                "auth": "bear",
+                "summary": "115 女优目录合并去重（按番号体积比对）",
+                "description": "将源女优目录下的番号文件夹合并到目标女优目录：同名同大小跳过，同名不同大小加后缀移入，默认 dry_run=true 仅预览",
             },
             {
                 "path": "/clean_junk",
@@ -8213,6 +8245,256 @@ class JavAutoOrganizer(_PluginBase):
             "message": f"已启动后台按女优整文件夹归档任务 (dry_run={bool(dry_run)})",
         }
 
+    def run_merge_actress_dirs(
+        self,
+        src_dir: str,
+        dest_dir: str,
+        dry_run: bool = True,
+        suffix: str = "_2",
+        delay_s: float = 0.2,
+    ) -> Dict[str, Any]:
+        """Merge actress -> code folders from src_dir into dest_dir on 115, skipping same-size duplicates and suffixing different-size conflicts."""
+        clean_src = "/" + str(src_dir or "").strip().strip("/")
+        clean_dest = "/" + str(dest_dir or "").strip().strip("/")
+        if clean_src == "/" or clean_dest == "/":
+            return {"success": False, "message": "请提供有效的 115 源目录和目标目录"}
+        if clean_src.casefold() == clean_dest.casefold():
+            return {"success": False, "message": "源目录和目标目录不能相同"}
+        if not self._merge_actress_lock.acquire(blocking=False):
+            return {"success": False, "message": "已有女优目录合并任务正在运行中", "status": dict(self._merge_actress_status)}
+
+        video_exts = {".mp4", ".mkv", ".avi", ".wmv", ".ts", ".m2ts", ".mov", ".flv", ".rmvb", ".iso", ".mpg", ".mpeg", ".webm"}
+        base_suffix = str(suffix or "_2").strip() or "_2"
+        storage_name = self._cloud_storage_name()
+        interval = max(0.0, float(delay_s or 0.0))
+
+        def _fmt_size(nbytes: int) -> str:
+            val = float(max(0, int(nbytes or 0)))
+            for unit in ("B", "KB", "MB", "GB", "TB"):
+                if val < 1024.0 or unit == "TB":
+                    return f"{val:.2f} {unit}" if unit != "B" else f"{int(val)} B"
+                val /= 1024.0
+            return f"{val:.2f} TB"
+
+        def _folder_signature(sc: Any, folder_item: Any) -> Tuple[List[int], int]:
+            files = [f for f in (sc.list_files(folder_item, recursion=True) or []) if getattr(f, "type", "") == "file"]
+            v_sizes: List[int] = []
+            total = 0
+            for f in files:
+                sz = int(getattr(f, "size", 0) or 0)
+                total += sz
+                ext = Path(str(getattr(f, "name", "") or "")).suffix.lower()
+                if ext in video_exts:
+                    v_sizes.append(sz)
+            v_sizes.sort()
+            return v_sizes, total
+
+        def _is_same_content(sig_a: Tuple[List[int], int], sig_b: Tuple[List[int], int]) -> bool:
+            va, ta = sig_a
+            vb, tb = sig_b
+            if va and vb:
+                return va == vb
+            return ta == tb
+
+        def _pick_unique_name(orig: str, existing_cf: set[str]) -> str:
+            cand = f"{orig}{base_suffix}"
+            if cand.casefold() not in existing_cf:
+                return cand
+            idx = 2
+            while True:
+                cand = f"{orig}_{idx}"
+                if cand.casefold() not in existing_cf:
+                    return cand
+                idx += 1
+
+        status: Dict[str, Any] = {
+            "running": True,
+            "dry_run": bool(dry_run),
+            "src_dir": clean_src,
+            "dest_dir": clean_dest,
+            "actress_total": 0,
+            "moved_actress": 0,
+            "moved_code": 0,
+            "moved_renamed": 0,
+            "skipped_same_size": 0,
+            "failed": 0,
+            "details": [],
+            "started_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        }
+        self._merge_actress_status = status
+
+        try:
+            sc = StorageChain()
+            with _U115_LOCK:
+                u115_oper = Cloud115Watcher.get_u115_oper(sc, storage_name)
+                if not u115_oper:
+                    return {"success": False, "message": f"未找到可用的 115 存储插件（{storage_name}）"}
+                src_root = sc.get_item(FileItem(storage=storage_name, path=clean_src + "/")) or sc.get_item(
+                    FileItem(storage=storage_name, path=clean_src)
+                )
+                dest_root = sc.get_item(FileItem(storage=storage_name, path=clean_dest + "/")) or sc.get_item(
+                    FileItem(storage=storage_name, path=clean_dest)
+                )
+                if not src_root or src_root.type != "dir":
+                    return {"success": False, "message": f"115 源目录不存在: {clean_src}"}
+                if not dest_root or dest_root.type != "dir":
+                    return {"success": False, "message": f"115 目标目录不存在: {clean_dest}"}
+
+                src_actresses = [it for it in (sc.list_files(src_root, recursion=False) or []) if getattr(it, "type", "") == "dir"]
+                dest_actresses = [it for it in (sc.list_files(dest_root, recursion=False) or []) if getattr(it, "type", "") == "dir"]
+
+            dest_actress_map = {str(getattr(it, "name", "") or "").strip().casefold(): it for it in dest_actresses}
+            status["actress_total"] = len(src_actresses)
+            logger.info(
+                f"[JavOrganizer] 开始 115 女优目录合并去重 ({'预览' if dry_run else '执行'}): "
+                f"{clean_src} -> {clean_dest} (共 {len(src_actresses)} 位女优)"
+            )
+
+            for act_item in src_actresses:
+                if not self._enabled:
+                    break
+                act_name = str(getattr(act_item, "name", "") or "").strip()
+                if not act_name:
+                    continue
+                dst_act_item = dest_actress_map.get(act_name.casefold())
+                if not dst_act_item:
+                    if dry_run:
+                        status["moved_actress"] += 1
+                        status["details"].append(f"📁 整目录移入: {act_name}")
+                        logger.info(f"[JavOrganizer] [预览] 📁 目标无此女优，将整目录移入: {act_name}")
+                    else:
+                        with _U115_LOCK:
+                            ok = bool(u115_oper.move(act_item, Path(clean_dest), act_name))
+                        if ok:
+                            status["moved_actress"] += 1
+                            status["details"].append(f"✅ 整目录移入: {act_name}")
+                            logger.info(f"[JavOrganizer] ✅ 整目录移入成功: {act_name} -> {clean_dest}")
+                        else:
+                            status["failed"] += 1
+                            logger.warning(f"[JavOrganizer] ❌ 整目录移入失败: {act_name}")
+                    continue
+
+                with _U115_LOCK:
+                    src_codes = [it for it in (sc.list_files(act_item, recursion=False) or []) if getattr(it, "type", "") == "dir"]
+                    dst_codes = [it for it in (sc.list_files(dst_act_item, recursion=False) or []) if getattr(it, "type", "") == "dir"]
+                dst_code_map = {str(getattr(it, "name", "") or "").strip().casefold(): it for it in dst_codes}
+                dst_existing_cf = set(dst_code_map.keys())
+                target_act_path = f"{clean_dest.rstrip('/')}/{getattr(dst_act_item, 'name', act_name)}"
+
+                for code_item in src_codes:
+                    code_name = str(getattr(code_item, "name", "") or "").strip()
+                    if not code_name:
+                        continue
+                    dst_code_item = dst_code_map.get(code_name.casefold())
+                    if not dst_code_item:
+                        if dry_run:
+                            status["moved_code"] += 1
+                            status["details"].append(f"📦 直接移入: {act_name}/{code_name}")
+                            logger.info(f"[JavOrganizer] [预览] 📦 直接移入: {act_name}/{code_name}")
+                        else:
+                            with _U115_LOCK:
+                                ok = bool(u115_oper.move(code_item, Path(target_act_path), code_name))
+                            if ok:
+                                status["moved_code"] += 1
+                                dst_existing_cf.add(code_name.casefold())
+                                logger.info(f"[JavOrganizer] ✅ 直接移入: {act_name}/{code_name}")
+                            else:
+                                status["failed"] += 1
+                                logger.warning(f"[JavOrganizer] ❌ 移入失败: {act_name}/{code_name}")
+                        continue
+
+                    with _U115_LOCK:
+                        sig_src = _folder_signature(sc, code_item)
+                        sig_dst = _folder_signature(sc, dst_code_item)
+                    src_sz_text = _fmt_size(sum(sig_src[0]) if sig_src[0] else sig_src[1])
+                    dst_sz_text = _fmt_size(sum(sig_dst[0]) if sig_dst[0] else sig_dst[1])
+
+                    if _is_same_content(sig_src, sig_dst):
+                        status["skipped_same_size"] += 1
+                        status["details"].append(f"⏭️ 同大小跳过: {act_name}/{code_name} ({src_sz_text})")
+                        logger.info(f"[JavOrganizer] ⏭️ 同名同大小跳过: {act_name}/{code_name} ({src_sz_text})")
+                        continue
+
+                    new_name = _pick_unique_name(code_name, dst_existing_cf)
+                    dst_existing_cf.add(new_name.casefold())
+                    if dry_run:
+                        status["moved_renamed"] += 1
+                        status["details"].append(
+                            f"🔀 不同大小加后缀移入: {act_name}/{code_name} -> {new_name} (源 {src_sz_text} vs 目标 {dst_sz_text})"
+                        )
+                        logger.info(
+                            f"[JavOrganizer] [预览] 🔀 不同大小加后缀移入: {act_name}/{code_name} -> {new_name} (源 {src_sz_text} vs 目标 {dst_sz_text})"
+                        )
+                    else:
+                        with _U115_LOCK:
+                            ren_ok = bool(sc.rename_file(code_item, new_name))
+                            if ren_ok:
+                                code_item.name = new_name
+                                code_item.path = f"{str(getattr(code_item, 'path', '')).rstrip('/').rsplit('/', 1)[0]}/{new_name}"
+                            mv_ok = bool(u115_oper.move(code_item, Path(target_act_path), new_name))
+                        if mv_ok:
+                            status["moved_renamed"] += 1
+                            status["details"].append(f"🔀 加后缀移入: {act_name}/{code_name} -> {new_name}")
+                            logger.info(
+                                f"[JavOrganizer] 🔀 不同大小加后缀移入成功: {act_name}/{code_name} -> {new_name} (源 {src_sz_text} vs 目标 {dst_sz_text})"
+                            )
+                        else:
+                            status["failed"] += 1
+                            logger.warning(f"[JavOrganizer] ❌ 加后缀移入失败: {act_name}/{code_name} -> {new_name}")
+                    if interval > 0 and self._enabled:
+                        time.sleep(interval)
+
+            status["running"] = False
+            status["finished_at"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+            mode_txt = "预览" if dry_run else "合并"
+            summary = (
+                f"• 源目录：{clean_src}\n• 目标目录：{clean_dest}\n"
+                f"• 整女优移入：{status['moved_actress']} | 直接移入番号：{status['moved_code']}\n"
+                f"• 不同大小加后缀移入：{status['moved_renamed']} | 同大小跳过：{status['skipped_same_size']} | 失败：{status['failed']}"
+            )
+            preview_txt = "\n".join(status["details"][:25])
+            if len(status["details"]) > 25:
+                preview_txt += f"\n... 其余 {len(status['details']) - 25} 条见插件日志"
+            logger.info(f"[JavOrganizer] 115 女优目录{mode_txt}完成: " + summary.replace("\n", " | "))
+            self._send_plugin_notify(
+                f"{'👀' if dry_run else '✅'} JavOrganizer 115 女优目录{mode_txt}完成",
+                summary + ("\n\n明细：\n" + preview_txt if preview_txt else ""),
+            )
+            return {"success": True, **status}
+        except Exception as e:
+            logger.error(f"[JavOrganizer] 115 女优目录合并异常: {e}", exc_info=True)
+            status["running"] = False
+            status["error"] = str(e)
+            return {"success": False, "message": str(e)}
+        finally:
+            self._merge_actress_status["running"] = False
+            self._merge_actress_lock.release()
+
+    def api_merge_actress_dirs(
+        self,
+        src_dir: str = "",
+        dest_dir: str = "",
+        dry_run: bool = True,
+        suffix: str = "_2",
+        status_only: bool = False,
+    ) -> Dict[str, Any]:
+        """API endpoint for merging actress directories with size-based deduplication."""
+        if status_only or self._merge_actress_status.get("running"):
+            return {"success": True, "status": dict(self._merge_actress_status)}
+        if not str(src_dir or "").strip() or not str(dest_dir or "").strip():
+            return {"success": False, "message": "缺少 src_dir 或 dest_dir 参数"}
+        threading.Thread(
+            target=self.run_merge_actress_dirs,
+            kwargs={
+                "src_dir": src_dir,
+                "dest_dir": dest_dir,
+                "dry_run": bool(dry_run),
+                "suffix": str(suffix or "_2"),
+            },
+            daemon=True,
+        ).start()
+        return {"success": True, "message": "115 女优目录合并去重任务已启动"}
+
     # ------------------------------------------------------------------
     # 115 Cookie Alert & Batch Offline Engine Helpers
     # ------------------------------------------------------------------
@@ -9491,6 +9773,45 @@ class JavAutoOrganizer(_PluginBase):
                             ),
                         ],
                     ),
+                    (
+                        "115 女优目录合并去重（按番号体积比对）",
+                        "mdi-folder-multiple-outline",
+                        [
+                            _row(
+                                _field(
+                                    "VTextField",
+                                    "merge_actress_src_dir",
+                                    "源女优根目录",
+                                    md=5,
+                                    placeholder="/LTX999",
+                                    hint="目录结构：<源目录>/<女优名>/<番号文件夹>",
+                                    persistentHint=True,
+                                ),
+                                _field(
+                                    "VTextField",
+                                    "merge_actress_dest_dir",
+                                    "目标女优根目录",
+                                    md=5,
+                                    placeholder="/【115媒体库】/【艾薇影库】/【AV】/LTX无码破解-经典",
+                                    hint="同名同大小跳过；同名不同大小加后缀移入",
+                                    persistentHint=True,
+                                ),
+                                _field(
+                                    "VTextField",
+                                    "merge_actress_suffix",
+                                    "不同大小冲突后缀",
+                                    md=2,
+                                    placeholder="_2",
+                                    hint="默认 _2（递增 _3）",
+                                    persistentHint=True,
+                                ),
+                            ),
+                            _row(
+                                _switch("merge_actress_dry_run", "仅试运行预览（不移动）", md=6, tip="开启后只比对大小并发送预览明细，确认无误再关闭执行移动"),
+                                _switch("merge_actress_run_once", "保存后立即执行", md=6, color="success", tip="保存后在后台启动女优目录合并去重任务"),
+                            ),
+                        ],
+                    ),
                 ],
             ),
         ]
@@ -10266,6 +10587,11 @@ class JavAutoOrganizer(_PluginBase):
             "group_actress_use_online": True,
             "group_actress_move_unknown": False,
             "group_actress_run_once": False,
+            "merge_actress_src_dir": "",
+            "merge_actress_dest_dir": "",
+            "merge_actress_suffix": "_2",
+            "merge_actress_dry_run": True,
+            "merge_actress_run_once": False,
             "batch_offline_target_dir": "",
             "batch_offline_suffix": "",
             "batch_offline_keywords": "",

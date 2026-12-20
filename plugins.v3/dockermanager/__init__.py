@@ -1,0 +1,746 @@
+"""MoviePilot V3 plugin: DockerManager (直连 docker.sock 自动升级容器与清理无用镜像)."""
+
+from __future__ import annotations
+
+import re
+import threading
+import time
+from datetime import datetime
+from typing import Any, Dict, List, Optional, Tuple
+
+from apscheduler.triggers.combining import OrTrigger
+from apscheduler.triggers.cron import CronTrigger
+from apscheduler.triggers.interval import IntervalTrigger
+from app.schemas.types import MessageType
+from app.sdk.logging import logger
+from app.sdk.plugin import _PluginBase
+
+try:
+    from app.core.event import Event, eventmanager
+except ImportError:
+    Event = Any  # type: ignore
+
+    class _NoopEventManager:
+        @staticmethod
+        def register(*_a: Any, **_kw: Any):
+            return lambda fn: fn
+
+    eventmanager = _NoopEventManager()
+
+try:
+    from app.schemas.types import EventType
+except ImportError:
+    class EventType:  # type: ignore
+        PluginAction = "plugin.action"
+
+from .docker_client import DockerSocketClient, format_bytes, split_image_ref
+
+_RUN_LOCK = threading.Lock()
+_PROTECTED_NAMES = {"moviepilot", "moviepilot-v2", "moviepilot-v3", "mp", "mp-v3"}
+_TIME_TOKEN_RE = re.compile(r"^\d{1,2}:\d{2}$")
+
+
+def _parse_name_set(raw: Any) -> set[str]:
+    if isinstance(raw, (list, tuple, set)):
+        items = [str(x).strip() for x in raw]
+    else:
+        items = [x.strip() for x in str(raw or "").replace("\n", ",").replace("，", ",").split(",")]
+    return {x.casefold() for x in items if x}
+
+
+def _parse_schedule_spec(raw: Any) -> Optional[Tuple[str, Any]]:
+    text = str(raw or "").strip()
+    if not text:
+        return None
+    if re.fullmatch(r"\d+", text):
+        hours = int(text)
+        return ("interval", hours) if hours > 0 else None
+    normalized = text.replace("：", ":").replace("，", ",")
+    parts = [p.strip() for p in normalized.split(",") if p.strip()]
+    if parts and all(_TIME_TOKEN_RE.fullmatch(p) for p in parts):
+        times: List[Tuple[int, int]] = []
+        for p in parts:
+            h_s, m_s = p.split(":", 1)
+            h, m = int(h_s), int(m_s)
+            if not (0 <= h <= 23 and 0 <= m <= 59):
+                return None
+            if (h, m) not in times:
+                times.append((h, m))
+        return ("times", times) if times else None
+    cron_parts = text.split()
+    if len(cron_parts) == 5 and all(re.fullmatch(r"[\d*,/-]+", p) for p in cron_parts):
+        return ("cron", text)
+    return None
+
+
+def _normalize_proxies(raw_proxy: str) -> Optional[Dict[str, str]]:
+    text = str(raw_proxy or "").strip()
+    if not text:
+        return None
+    if "://" not in text:
+        text = f"http://{text}"
+    return {"http": text, "https": text}
+
+
+class DockerManager(_PluginBase):
+    """直连 /var/run/docker.sock 的容器自动升级与无用镜像清理插件。"""
+
+    plugin_name = "Docker管理"
+    plugin_desc = "直连 docker.sock 自动检测镜像更新、白名单安全升级容器（支持失败自动回滚）与清理无用镜像。"
+    plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/DockerCopilotPro.png"
+    plugin_version = "3.0.0"
+    plugin_author = "marvin"
+    author_url = "https://github.com/marvin-ke"
+    plugin_config_prefix = "dockermanager_"
+    plugin_order = 16
+    auth_level = 1
+
+    def __init__(self) -> None:
+        _PluginBase.__init__(self)
+        self._lock = threading.RLock()
+        self._enabled = False
+        self._socket_path = "/var/run/docker.sock"
+        self._schedule = "04:00"
+        self._auto_update = False
+        self._cleanup_after_update = True
+        self._prune_unused_all = False
+        self._include_containers: set[str] = set()
+        self._exclude_containers: set[str] = set()
+        self._notify_enabled = True
+        self._notify_on_empty = False
+        self._proxy = ""
+        self._use_system_proxy = False
+        self._tg_bot_token = ""
+        self._tg_chat_id = ""
+        self._client = DockerSocketClient(self._socket_path)
+
+    def init_plugin(self, config: Optional[dict] = None) -> None:
+        cfg = dict(config or {})
+        with self._lock:
+            self._enabled = bool(cfg.get("enabled", False))
+            self._socket_path = str(cfg.get("socket_path") or "/var/run/docker.sock").strip()
+            self._schedule = str(cfg.get("schedule") if cfg.get("schedule") is not None else "04:00").strip()
+            self._auto_update = bool(cfg.get("auto_update", False))
+            self._cleanup_after_update = bool(cfg.get("cleanup_after_update", True))
+            self._prune_unused_all = bool(cfg.get("prune_unused_all", False))
+            self._include_containers = _parse_name_set(cfg.get("include_containers"))
+            self._exclude_containers = _parse_name_set(cfg.get("exclude_containers"))
+            self._notify_enabled = bool(cfg.get("notify_enabled", True))
+            self._notify_on_empty = bool(cfg.get("notify_on_empty", False))
+            self._proxy = str(cfg.get("proxy") or "").strip()
+            self._use_system_proxy = bool(cfg.get("use_system_proxy", False))
+            self._tg_bot_token = str(cfg.get("tg_bot_token") or "").strip()
+            self._tg_chat_id = str(cfg.get("tg_chat_id") or "").strip()
+            self._client = DockerSocketClient(self._socket_path)
+
+        if self._enabled and cfg.get("run_check_now"):
+            cfg["run_check_now"] = False
+            self.update_config(cfg)
+            threading.Thread(target=self.run_scheduled_task, kwargs={"trigger_source": "保存立即检测"}, daemon=True).start()
+
+        if self._enabled and cfg.get("run_prune_now"):
+            cfg["run_prune_now"] = False
+            self.update_config(cfg)
+            threading.Thread(target=self.run_prune_images, kwargs={"trigger_source": "保存立即清理"}, daemon=True).start()
+
+    def get_state(self) -> bool:
+        return self._enabled
+
+    @staticmethod
+    def get_command() -> List[Dict[str, Any]]:
+        return [
+            {
+                "cmd": "/docker_check",
+                "event": EventType.PluginAction,
+                "desc": "Docker 检测更新与按需升级",
+                "category": "Docker",
+                "data": {"action": "docker_check"},
+            },
+            {
+                "cmd": "/docker_prune",
+                "event": EventType.PluginAction,
+                "desc": "Docker 清理无用镜像",
+                "category": "Docker",
+                "data": {"action": "docker_prune"},
+            },
+        ]
+
+    @eventmanager.register(EventType.PluginAction)
+    def on_plugin_action(self, event: Event) -> None:
+        if not event or not self._enabled:
+            return
+        data = getattr(event, "event_data", None) or {}
+        action = str(data.get("action") or "").strip()
+        if action == "docker_check":
+            threading.Thread(target=self.run_scheduled_task, kwargs={"trigger_source": "命令触发"}, daemon=True).start()
+        elif action == "docker_prune":
+            threading.Thread(target=self.run_prune_images, kwargs={"trigger_source": "命令触发"}, daemon=True).start()
+
+    def get_api(self) -> List[Dict[str, Any]]:
+        return [
+            {
+                "path": "/status",
+                "endpoint": self.api_status,
+                "methods": ["GET"],
+                "auth": "bear",
+                "summary": "获取 Docker 容器、镜像统计与历史记录",
+            },
+            {
+                "path": "/check_updates",
+                "endpoint": self.api_check_updates,
+                "methods": ["POST"],
+                "auth": "bear",
+                "summary": "立即检测容器镜像更新",
+            },
+            {
+                "path": "/update_container",
+                "endpoint": self.api_update_container,
+                "methods": ["POST"],
+                "auth": "bear",
+                "summary": "手动升级指定容器",
+            },
+            {
+                "path": "/prune_images",
+                "endpoint": self.api_prune_images,
+                "methods": ["POST"],
+                "auth": "bear",
+                "summary": "清理无用/悬空镜像",
+            },
+        ]
+
+    def _build_trigger(self) -> Optional[Any]:
+        spec = _parse_schedule_spec(self._schedule)
+        if not spec:
+            return None
+        kind, val = spec
+        if kind == "interval":
+            return IntervalTrigger(hours=max(1, int(val)))
+        if kind == "times":
+            if len(val) == 1:
+                return CronTrigger(hour=val[0][0], minute=val[0][1])
+            if len({m for _, m in val}) == 1:
+                return CronTrigger(hour=",".join(str(h) for h, _ in val), minute=val[0][1])
+            return OrTrigger([CronTrigger(hour=h, minute=m) for h, m in val])
+        if kind == "cron":
+            try:
+                return CronTrigger.from_crontab(val)
+            except Exception as err:
+                logger.warning(f"[DockerManager] Cron 表达式无效（{val}）：{err}")
+                return None
+        return None
+
+    def get_service(self) -> List[Dict[str, Any]]:
+        if not self._enabled:
+            return []
+        trigger = self._build_trigger()
+        if trigger is None:
+            return []
+        return [
+            {
+                "id": "DockerManagerAutoTask",
+                "name": "Docker 自动检测升级与镜像清理",
+                "trigger": trigger,
+                "func": self.run_scheduled_task,
+                "kwargs": {"trigger_source": "定时任务"},
+            }
+        ]
+
+    def _is_container_allowed(self, cname: str) -> bool:
+        low = cname.strip().casefold()
+        if low in _PROTECTED_NAMES or low in self._exclude_containers:
+            return False
+        if self._include_containers and low not in self._include_containers:
+            return False
+        return True
+
+    def _snapshot(self) -> Dict[str, Any]:
+        ok, msg = self._client.ping()
+        if not ok:
+            return {"docker_ok": False, "error": msg, "containers": [], "image_stats": {}}
+        raw_containers = self._client.list_containers(all_containers=True)
+        containers: List[Dict[str, Any]] = []
+        for c in raw_containers:
+            names = [str(n).lstrip("/") for n in (c.get("Names") or []) if n]
+            cname = names[0] if names else str(c.get("Id") or "")[:12]
+            image = str(c.get("Image") or "")
+            containers.append({
+                "id": str(c.get("Id") or "")[:12],
+                "name": cname,
+                "image": image,
+                "state": str(c.get("State") or ""),
+                "status": str(c.get("Status") or ""),
+                "protected": cname.casefold() in _PROTECTED_NAMES,
+            })
+        containers.sort(key=lambda x: x["name"].casefold())
+
+        images = self._client.list_images(dangling_only=False)
+        dangling = self._client.list_images(dangling_only=True)
+        total_bytes = sum(int(img.get("Size") or 0) for img in images)
+        dangling_bytes = sum(int(img.get("Size") or 0) for img in dangling)
+        return {
+            "docker_ok": True,
+            "error": "",
+            "containers": containers,
+            "image_stats": {
+                "total_count": len(images),
+                "total_size": format_bytes(total_bytes),
+                "dangling_count": len(dangling),
+                "dangling_size": format_bytes(dangling_bytes),
+            },
+        }
+
+    def api_status(self) -> Dict[str, Any]:
+        snap = self._snapshot()
+        return {
+            "success": True,
+            "running": _RUN_LOCK.locked(),
+            **snap,
+            "updates": self.get_data("last_updates") or {},
+            "history": (self.get_data("history") or [])[:20],
+        }
+
+    def api_check_updates(self) -> Dict[str, Any]:
+        if not self._enabled:
+            return {"success": False, "message": "插件未启用"}
+        if _RUN_LOCK.locked():
+            return {"success": False, "message": "已有任务正在运行中"}
+        threading.Thread(target=self.run_scheduled_task, kwargs={"trigger_source": "手动检测"}, daemon=True).start()
+        return {"success": True, "message": "已启动后台镜像更新检测任务"}
+
+    def api_prune_images(self) -> Dict[str, Any]:
+        if not self._enabled:
+            return {"success": False, "message": "插件未启用"}
+        if _RUN_LOCK.locked():
+            return {"success": False, "message": "已有任务正在运行中"}
+        threading.Thread(target=self.run_prune_images, kwargs={"trigger_source": "手动清理"}, daemon=True).start()
+        return {"success": True, "message": "已启动后台无用镜像清理任务"}
+
+    def api_update_container(self, name: str = "") -> Dict[str, Any]:
+        cname = str(name or "").strip()
+        if not cname:
+            return {"success": False, "message": "缺少容器名称参数"}
+        if cname.casefold() in _PROTECTED_NAMES:
+            return {"success": False, "message": f"受保护容器（{cname}）禁止自动自我更新"}
+        if _RUN_LOCK.locked():
+            return {"success": False, "message": "已有任务正在运行中"}
+
+        def _worker() -> None:
+            if not _RUN_LOCK.acquire(blocking=False):
+                return
+            try:
+                info = self._client.inspect_container(cname)
+                image = str((info.get("Config") or {}).get("Image") or "")
+                ok_pull, pull_msg = self._client.pull_image(image)
+                if not ok_pull:
+                    logger.warning(f"[DockerManager] {cname} {pull_msg}")
+                    self._record_history("手动升级", f"{cname}: {pull_msg}", "failed")
+                    return
+                ok_rec, rec_msg = self._client.recreate_container(cname, image)
+                if ok_rec and self._cleanup_after_update:
+                    self._client.prune_images(dangling_only=True)
+                self._record_history("手动升级", rec_msg, "success" if ok_rec else "failed")
+                if self._notify_enabled:
+                    self._send_notify("🐳 Docker 容器升级结果", f"• 容器：{cname}\n• 镜像：{image}\n• 结果：{rec_msg}")
+            except Exception as err:
+                logger.warning(f"[DockerManager] 手动升级 {cname} 异常：{err}")
+                self._record_history("手动升级", f"{cname}: {err}", "failed")
+            finally:
+                _RUN_LOCK.release()
+
+        threading.Thread(target=_worker, daemon=True).start()
+        return {"success": True, "message": f"已启动后台升级容器 {cname}"}
+
+    def run_prune_images(self, trigger_source: str = "手动清理") -> Dict[str, Any]:
+        if not self._enabled:
+            return {"success": False, "message": "插件未启用"}
+        if not _RUN_LOCK.acquire(blocking=False):
+            return {"success": False, "message": "已有任务正在运行中"}
+        try:
+            ok, msg = self._client.ping()
+            if not ok:
+                self._record_history(trigger_source, msg, "failed")
+                return {"success": False, "message": msg}
+            res = self._client.prune_images(dangling_only=not self._prune_unused_all)
+            mode_str = "全部未使用镜像" if self._prune_unused_all else "悬空旧镜像"
+            summary = f"清理{mode_str}：删除 {res['deleted']} 个镜像层，释放 {res['space_reclaimed_text']}"
+            logger.info(f"[DockerManager] {summary}")
+            self._record_history(trigger_source, summary, "success")
+            if self._notify_enabled and (res["deleted"] > 0 or res["space_reclaimed"] > 0 or self._notify_on_empty):
+                self._send_notify("🧹 Docker 镜像清理完成", f"• 类型：{mode_str}\n• 删除：{res['deleted']} 个\n• 释放空间：{res['space_reclaimed_text']}")
+            return {"success": True, **res}
+        except Exception as err:
+            logger.warning(f"[DockerManager] 清理镜像失败：{err}")
+            self._record_history(trigger_source, f"清理失败: {err}", "failed")
+            return {"success": False, "message": str(err)}
+        finally:
+            _RUN_LOCK.release()
+
+    def run_scheduled_task(self, trigger_source: str = "定时任务") -> Dict[str, Any]:
+        if not self._enabled:
+            return {"success": False, "message": "插件未启用"}
+        if not _RUN_LOCK.acquire(blocking=False):
+            logger.info(f"[DockerManager] 上一轮任务仍在运行，跳过本次（{trigger_source}）")
+            return {"success": False, "message": "已有任务正在运行中"}
+        try:
+            ok, msg = self._client.ping()
+            if not ok:
+                logger.warning(f"[DockerManager] {msg}")
+                self._record_history(trigger_source, msg, "failed")
+                return {"success": False, "message": msg}
+
+            containers = self._client.list_containers(all_containers=True)
+            updatable: List[Dict[str, str]] = []
+            updates_map: Dict[str, Dict[str, Any]] = {}
+            checked = 0
+            for c in containers:
+                names = [str(n).lstrip("/") for n in (c.get("Names") or []) if n]
+                cname = names[0] if names else ""
+                image = str(c.get("Image") or "").strip()
+                if not cname or not image or not self._is_container_allowed(cname):
+                    continue
+                if image.startswith("sha256:"):
+                    continue
+                checked += 1
+                repo, tag = split_image_ref(image)
+                ref = f"{repo}:{tag}"
+                local_digests = self._client.get_local_digests(ref)
+                remote_digest = self._client.get_remote_digest(ref)
+                has_update = bool(remote_digest and local_digests and remote_digest not in local_digests)
+                updates_map[cname] = {
+                    "image": ref,
+                    "has_update": has_update,
+                    "checked_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+                }
+                if has_update:
+                    updatable.append({"name": cname, "image": ref})
+
+            self.save_data("last_updates", updates_map)
+            updated_list: List[str] = []
+            failed_list: List[str] = []
+            prune_info: Optional[Dict[str, Any]] = None
+
+            if self._auto_update and updatable:
+                for item in updatable:
+                    cname, ref = item["name"], item["image"]
+                    ok_pull, pull_msg = self._client.pull_image(ref)
+                    if not ok_pull:
+                        failed_list.append(f"{cname}（{pull_msg}）")
+                        continue
+                    ok_rec, rec_msg = self._client.recreate_container(cname, ref)
+                    if ok_rec:
+                        updated_list.append(f"{cname}（{ref}）")
+                        updates_map[cname]["has_update"] = False
+                    else:
+                        failed_list.append(f"{cname}（{rec_msg}）")
+                self.save_data("last_updates", updates_map)
+
+            if self._cleanup_after_update:
+                prune_info = self._client.prune_images(dangling_only=not self._prune_unused_all)
+
+            parts = [f"检查 {checked} 个容器", f"发现更新 {len(updatable)} 个"]
+            if updated_list:
+                parts.append(f"已升级 {len(updated_list)} 个")
+            if failed_list:
+                parts.append(f"失败 {len(failed_list)} 个")
+            if prune_info and prune_info.get("space_reclaimed", 0) > 0:
+                parts.append(f"释放 {prune_info['space_reclaimed_text']}")
+            summary = " · ".join(parts)
+            logger.info(f"[DockerManager] {trigger_source}完成：{summary}")
+            self._record_history(trigger_source, summary, "failed" if (failed_list and not updated_list) else "success")
+
+            should_notify = bool(
+                updatable or updated_list or failed_list or (prune_info and prune_info.get("space_reclaimed", 0) > 0) or self._notify_on_empty
+            )
+            if self._notify_enabled and should_notify:
+                lines = [f"📊 {summary}"]
+                if updated_list:
+                    lines.append("✅ 已自动升级：\n" + "\n".join(f"  • {x}" for x in updated_list))
+                elif updatable:
+                    lines.append("🆕 发现新版本：\n" + "\n".join(f"  • {u['name']}（{u['image']}）" for u in updatable))
+                if failed_list:
+                    lines.append("❌ 升级失败：\n" + "\n".join(f"  • {x}" for x in failed_list))
+                if prune_info and prune_info.get("deleted", 0) > 0:
+                    lines.append(f"🧹 清理镜像：{prune_info['deleted']} 个，释放 {prune_info['space_reclaimed_text']}")
+                self._send_notify("🐳 Docker 容器检查与更新", "\n".join(lines))
+
+            return {
+                "success": True,
+                "checked": checked,
+                "updatable": updatable,
+                "updated": updated_list,
+                "failed": failed_list,
+                "prune": prune_info,
+            }
+        except Exception as err:
+            logger.warning(f"[DockerManager] 任务执行异常：{err}")
+            self._record_history(trigger_source, f"异常: {err}", "failed")
+            return {"success": False, "message": str(err)}
+        finally:
+            _RUN_LOCK.release()
+
+    def _record_history(self, trigger: str, summary: str, status: str) -> None:
+        history = self.get_data("history") or []
+        if not isinstance(history, list):
+            history = []
+        history.insert(0, {
+            "time": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            "trigger": trigger,
+            "summary": summary,
+            "status": status,
+        })
+        self.save_data("history", history[:25])
+
+    def _resolve_proxies(self) -> Optional[Dict[str, str]]:
+        if self._use_system_proxy:
+            try:
+                from app.runtime.settings import get_runtime_setting
+                return _normalize_proxies(get_runtime_setting("PROXY_HOST"))
+            except Exception:
+                return None
+        return _normalize_proxies(self._proxy)
+
+    def _send_notify(self, title: str, text: str) -> None:
+        tg_tok = self._tg_bot_token
+        tg_cid = self._tg_chat_id
+        if tg_tok and tg_cid:
+            try:
+                import requests
+                resp = requests.post(
+                    f"https://api.telegram.org/bot{tg_tok}/sendMessage",
+                    json={"chat_id": tg_cid, "text": f"{title}\n{text}"[:4000]},
+                    proxies=self._resolve_proxies(),
+                    timeout=20,
+                )
+                if resp.status_code == 200 and resp.json().get("ok"):
+                    return
+                logger.warning(f"[DockerManager] TG 通知返回异常（{resp.status_code}），回退 MP 通知")
+            except Exception as err:
+                logger.warning(f"[DockerManager] TG 通知失败（{err}），回退 MP 通知")
+        try:
+            self.post_message(mtype=MessageType.Manual, title=title, text=text)
+        except Exception as err:
+            logger.warning(f"[DockerManager] MP 通知失败：{err}")
+
+    def get_form(self) -> Tuple[List[dict], Dict[str, Any]]:
+        defaults = {
+            "enabled": False,
+            "socket_path": "/var/run/docker.sock",
+            "schedule": "04:00",
+            "auto_update": False,
+            "cleanup_after_update": True,
+            "prune_unused_all": False,
+            "include_containers": "",
+            "exclude_containers": "qbittorrent,redis,moviepilot",
+            "notify_enabled": True,
+            "notify_on_empty": False,
+            "proxy": "",
+            "use_system_proxy": False,
+            "tg_bot_token": "",
+            "tg_chat_id": "",
+            "run_check_now": False,
+            "run_prune_now": False,
+        }
+        form = [
+            {
+                "component": "VForm",
+                "content": [
+                    {
+                        "component": "VAlert",
+                        "props": {
+                            "type": "info",
+                            "variant": "tonal",
+                            "density": "compact",
+                            "class": "mb-3",
+                            "text": "前提：请在飞牛 Docker 中为 MoviePilot 容器挂载 /var/run/docker.sock:/var/run/docker.sock（插件会自动保护 moviepilot 自身不触发自我更新）。",
+                        },
+                    },
+                    {
+                        "component": "VRow",
+                        "content": [
+                            {"component": "VCol", "props": {"cols": 12, "md": 4}, "content": [{"component": "VSwitch", "props": {"model": "enabled", "label": "启用插件", "color": "primary"}}]},
+                            {"component": "VCol", "props": {"cols": 12, "md": 4}, "content": [{"component": "VSwitch", "props": {"model": "auto_update", "label": "检测到更新自动升级", "color": "primary"}}]},
+                            {"component": "VCol", "props": {"cols": 12, "md": 4}, "content": [{"component": "VSwitch", "props": {"model": "cleanup_after_update", "label": "任务后自动清理旧镜像", "color": "primary"}}]},
+                        ],
+                    },
+                    {
+                        "component": "VRow",
+                        "content": [
+                            {"component": "VCol", "props": {"cols": 12, "md": 6}, "content": [{"component": "VTextField", "props": {"model": "socket_path", "label": "Docker Socket 路径", "placeholder": "/var/run/docker.sock", "variant": "outlined"}}]},
+                            {"component": "VCol", "props": {"cols": 12, "md": 6}, "content": [{"component": "VTextField", "props": {"model": "schedule", "label": "定时计划（小时 / 时间 / Cron）", "placeholder": "例如：04:00 或 24 或 0 4 * * 0", "variant": "outlined"}}]},
+                        ],
+                    },
+                    {
+                        "component": "VRow",
+                        "content": [
+                            {"component": "VCol", "props": {"cols": 12, "md": 6}, "content": [{"component": "VTextField", "props": {"model": "include_containers", "label": "容器白名单（逗号分隔，留空=全部）", "placeholder": "例如：emby,navidrome,audiobookshelf", "variant": "outlined"}}]},
+                            {"component": "VCol", "props": {"cols": 12, "md": 6}, "content": [{"component": "VTextField", "props": {"model": "exclude_containers", "label": "容器黑名单（逗号分隔）", "placeholder": "例如：qbittorrent,redis,moviepilot", "variant": "outlined"}}]},
+                        ],
+                    },
+                    {
+                        "component": "VRow",
+                        "content": [
+                            {"component": "VCol", "props": {"cols": 12, "md": 4}, "content": [{"component": "VSwitch", "props": {"model": "prune_unused_all", "label": "清理全部未使用镜像（默认仅悬空）", "color": "warning"}}]},
+                            {"component": "VCol", "props": {"cols": 12, "md": 4}, "content": [{"component": "VSwitch", "props": {"model": "run_check_now", "label": "保存后立即检测/升级一次", "color": "success"}}]},
+                            {"component": "VCol", "props": {"cols": 12, "md": 4}, "content": [{"component": "VSwitch", "props": {"model": "run_prune_now", "label": "保存后立即清理镜像一次", "color": "error"}}]},
+                        ],
+                    },
+                    {
+                        "component": "VDivider",
+                        "props": {"class": "my-3"},
+                    },
+                    {
+                        "component": "VRow",
+                        "content": [
+                            {"component": "VCol", "props": {"cols": 12, "md": 4}, "content": [{"component": "VSwitch", "props": {"model": "notify_enabled", "label": "启用通知", "color": "primary"}}]},
+                            {"component": "VCol", "props": {"cols": 12, "md": 4}, "content": [{"component": "VSwitch", "props": {"model": "notify_on_empty", "label": "无更新/无清理也通知", "color": "primary"}}]},
+                            {"component": "VCol", "props": {"cols": 12, "md": 4}, "content": [{"component": "VSwitch", "props": {"model": "use_system_proxy", "label": "使用系统代理", "color": "primary"}}]},
+                        ],
+                    },
+                    {
+                        "component": "VRow",
+                        "content": [
+                            {"component": "VCol", "props": {"cols": 12, "md": 4}, "content": [{"component": "VTextField", "props": {"model": "proxy", "label": "自定义代理（可选）", "placeholder": "http://10.0.0.100:7890", "variant": "outlined"}}]},
+                            {"component": "VCol", "props": {"cols": 12, "md": 4}, "content": [{"component": "VTextField", "props": {"model": "tg_bot_token", "label": "TG 机器人 Token（可选）", "type": "password", "variant": "outlined"}}]},
+                            {"component": "VCol", "props": {"cols": 12, "md": 4}, "content": [{"component": "VTextField", "props": {"model": "tg_chat_id", "label": "TG Chat ID（可选）", "variant": "outlined"}}]},
+                        ],
+                    },
+                ],
+            }
+        ]
+        return form, defaults
+
+    def get_page(self) -> List[dict]:
+        snap = self._snapshot()
+        updates = self.get_data("last_updates") or {}
+        history = (self.get_data("history") or [])[:15]
+        img_stats = snap.get("image_stats") or {}
+
+        if not snap.get("docker_ok"):
+            return [
+                {
+                    "component": "VAlert",
+                    "props": {
+                        "type": "error",
+                        "variant": "tonal",
+                        "text": f"Docker 未连接：{snap.get('error', '未知错误')}",
+                    },
+                }
+            ]
+
+        rows = []
+        for c in snap.get("containers") or []:
+            upd = updates.get(c["name"]) or {}
+            badge_text = "受保护" if c["protected"] else ("有新版本" if upd.get("has_update") else "正常")
+            badge_color = "warning" if c["protected"] else ("info" if upd.get("has_update") else ("success" if c["state"] == "running" else "default"))
+            rows.append({
+                "component": "tr",
+                "content": [
+                    {"component": "td", "text": c["name"]},
+                    {"component": "td", "text": c["image"]},
+                    {"component": "td", "text": c["status"]},
+                    {
+                        "component": "td",
+                        "content": [{"component": "VChip", "props": {"size": "x-small", "color": badge_color, "variant": "tonal"}, "text": badge_text}],
+                    },
+                ],
+            })
+
+        hist_rows = []
+        for h in history:
+            hist_rows.append({
+                "component": "tr",
+                "content": [
+                    {"component": "td", "text": h.get("time", "")},
+                    {"component": "td", "text": h.get("trigger", "")},
+                    {"component": "td", "text": h.get("summary", "")},
+                ],
+            })
+
+        return [
+            {
+                "component": "VRow",
+                "props": {"class": "mb-2"},
+                "content": [
+                    {
+                        "component": "VCol",
+                        "props": {"cols": 6, "md": 3},
+                        "content": [{"component": "VCard", "props": {"variant": "outlined", "class": "pa-3"}, "content": [
+                            {"component": "div", "props": {"class": "text-caption text-medium-emphasis"}, "text": "容器总数"},
+                            {"component": "div", "props": {"class": "text-h6"}, "text": str(len(snap.get("containers") or []))},
+                        ]}],
+                    },
+                    {
+                        "component": "VCol",
+                        "props": {"cols": 6, "md": 3},
+                        "content": [{"component": "VCard", "props": {"variant": "outlined", "class": "pa-3"}, "content": [
+                            {"component": "div", "props": {"class": "text-caption text-medium-emphasis"}, "text": "镜像总数 / 占用"},
+                            {"component": "div", "props": {"class": "text-h6"}, "text": f"{img_stats.get('total_count', 0)} / {img_stats.get('total_size', '0 B')}"},
+                        ]}],
+                    },
+                    {
+                        "component": "VCol",
+                        "props": {"cols": 6, "md": 3},
+                        "content": [{"component": "VCard", "props": {"variant": "outlined", "class": "pa-3"}, "content": [
+                            {"component": "div", "props": {"class": "text-caption text-medium-emphasis"}, "text": "悬空旧镜像"},
+                            {"component": "div", "props": {"class": "text-h6"}, "text": f"{img_stats.get('dangling_count', 0)} / {img_stats.get('dangling_size', '0 B')}"},
+                        ]}],
+                    },
+                    {
+                        "component": "VCol",
+                        "props": {"cols": 6, "md": 3},
+                        "content": [{"component": "VCard", "props": {"variant": "outlined", "class": "pa-3"}, "content": [
+                            {"component": "div", "props": {"class": "text-caption text-medium-emphasis"}, "text": "发现更新"},
+                            {"component": "div", "props": {"class": "text-h6"}, "text": str(sum(1 for v in updates.values() if isinstance(v, dict) and v.get("has_update")))},
+                        ]}],
+                    },
+                ],
+            },
+            {
+                "component": "VCard",
+                "props": {"variant": "outlined", "class": "mb-3"},
+                "content": [
+                    {"component": "VCardTitle", "props": {"class": "text-subtitle-1"}, "text": "容器列表"},
+                    {
+                        "component": "VTable",
+                        "props": {"density": "compact"},
+                        "content": [
+                            {
+                                "component": "thead",
+                                "content": [{"component": "tr", "content": [
+                                    {"component": "th", "text": "名称"},
+                                    {"component": "th", "text": "镜像"},
+                                    {"component": "th", "text": "状态"},
+                                    {"component": "th", "text": "更新"},
+                                ]}],
+                            },
+                            {"component": "tbody", "content": rows},
+                        ],
+                    },
+                ],
+            },
+            {
+                "component": "VCard",
+                "props": {"variant": "outlined"},
+                "content": [
+                    {"component": "VCardTitle", "props": {"class": "text-subtitle-1"}, "text": "最近运行记录"},
+                    {
+                        "component": "VTable",
+                        "props": {"density": "compact"},
+                        "content": [
+                            {
+                                "component": "thead",
+                                "content": [{"component": "tr", "content": [
+                                    {"component": "th", "text": "时间"},
+                                    {"component": "th", "text": "触发方式"},
+                                    {"component": "th", "text": "结果"},
+                                ]}],
+                            },
+                            {"component": "tbody", "content": hist_rows or [{"component": "tr", "content": [{"component": "td", "props": {"colspan": 3}, "text": "暂无运行记录"}]}]},
+                        ],
+                    },
+                ],
+            },
+        ]
+
+    def stop_service(self) -> None:
+        pass

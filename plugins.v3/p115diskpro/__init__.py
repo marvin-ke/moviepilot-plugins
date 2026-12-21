@@ -39,7 +39,7 @@ class P115DiskPro(_PluginBase):
         "refs/heads/v2/src/assets/images/misc/u115.png"
     )
     # 插件版本
-    plugin_version = "3.0.8"
+    plugin_version = "3.1.0"
     # 插件作者
     plugin_author = "marvin"
     # 作者主页
@@ -154,6 +154,10 @@ class P115DiskPro(_PluginBase):
         """
         pass
 
+    @staticmethod
+    def get_render_mode() -> Tuple[str, str]:
+        return "vue", "dist/assets"
+
     def get_api(self) -> List[Dict[str, Any]]:
         """
         获取插件 API 端点
@@ -161,6 +165,13 @@ class P115DiskPro(_PluginBase):
         :return List: 插件 API 端点列表
         """
         return [
+            {
+                "path": "/status",
+                "endpoint": self.api_status,
+                "auth": "bear",
+                "methods": ["GET"],
+                "summary": "获取 115 账户、空间、缓存与离线任务状态",
+            },
             {
                 "path": "/clear_cache",
                 "endpoint": self.clear_cache,
@@ -497,6 +508,135 @@ class P115DiskPro(_PluginBase):
             except Exception:
                 pass
         return "-"
+
+    def _build_status_payload(self) -> Dict[str, Any]:
+        uid = self._extract_uid_from_cookie()
+        user_name = "-"
+        vip_text = "未知"
+        total_bytes: Optional[int] = None
+        avail_bytes: Optional[int] = None
+        used_bytes: Optional[int] = None
+        used_pct = 0.0
+        account_err = ""
+
+        offline_tasks: List[Dict[str, Any]] = []
+        offline_total = 0
+        offline_running = 0
+        offline_done = 0
+        offline_failed = 0
+        offline_err = ""
+
+        if self._enabled and self._client is not None and self._p115_api is not None:
+            try:
+                uinfo = self._client.user_info()
+                if isinstance(uinfo, dict):
+                    data = uinfo.get("data") if isinstance(uinfo.get("data"), dict) else uinfo
+                    user_name = str(data.get("user_name") or data.get("uname") or "-")
+                    vip_flag = data.get("is_vip") or data.get("vip")
+                    if vip_flag:
+                        vip_text = "VIP 会员"
+                    elif vip_flag is not None:
+                        vip_text = "普通用户"
+            except Exception:
+                pass
+
+            try:
+                usage = self._p115_api.usage()
+                if usage is not None:
+                    total_bytes = int(usage.total or 0)
+                    avail_bytes = int(usage.available or 0)
+                    used_bytes = max(0, total_bytes - avail_bytes)
+                    used_pct = round((used_bytes * 100.0) / total_bytes, 1) if total_bytes > 0 else 0.0
+                else:
+                    account_err = "未能获取空间容量，请检查 Cookie 是否有效"
+            except Exception as e:
+                account_err = f"获取空间容量异常: {e}"
+
+            try:
+                ol = None
+                for mname in ("offline_list", "offline_task_list"):
+                    fn = getattr(self._client, mname, None)
+                    if callable(fn):
+                        ol = fn({"page": 1})
+                        break
+                if ol is None:
+                    import httpx
+                    r_ol = httpx.get(
+                        "https://115.com/web/lixian/?ct=lixian&ac=task_lists",
+                        params={"page": 1},
+                        headers={
+                            "Cookie": str(self._cookie or ""),
+                            "User-Agent": "Mozilla/5.0",
+                            "Referer": "https://115.com/",
+                        },
+                        timeout=10,
+                    )
+                    ol = r_ol.json()
+                if isinstance(ol, dict):
+                    tasks = ol.get("tasks") or []
+                    offline_total = int(ol.get("count") or len(tasks) or 0)
+                    for t in tasks:
+                        st_code = int(t.get("status", 0) or 0)
+                        if st_code == 2:
+                            offline_done += 1
+                        elif st_code < 0:
+                            offline_failed += 1
+                        else:
+                            offline_running += 1
+                    for t in tasks[:8]:
+                        st_code = int(t.get("status", 0) or 0)
+                        pct = round(float(t.get("percentDone", 0) or 0), 1)
+                        if st_code == 2:
+                            st_label, st_color = "已完成", "success"
+                        elif st_code < 0:
+                            st_label, st_color = "失败", "error"
+                        elif st_code == 1:
+                            st_label, st_color = f"下载中 {pct}%", "info"
+                        else:
+                            st_label, st_color = f"等待中 {pct}%", "warning"
+                        offline_tasks.append({
+                            "name": str(t.get("name") or "-"),
+                            "size": self._fmt_bytes(t.get("size")),
+                            "label": st_label,
+                            "color": st_color,
+                        })
+            except Exception as e:
+                offline_err = f"获取 115 离线任务失败: {e}"
+        else:
+            account_err = "插件未启用或尚未配置有效的 115 Cookie"
+
+        dir_cache_cnt = 0
+        try:
+            dir_cache_cnt = len(ID_TO_DIRNODE_CACHE)
+        except Exception:
+            pass
+
+        return {
+            "success": True,
+            "online": bool(self._enabled and self._p115_api and total_bytes is not None),
+            "disk_name": self._disk_name,
+            "uid": uid,
+            "user_name": user_name,
+            "vip_text": vip_text,
+            "total_bytes": total_bytes,
+            "avail_bytes": avail_bytes,
+            "used_bytes": used_bytes,
+            "total_text": self._fmt_bytes(total_bytes),
+            "avail_text": self._fmt_bytes(avail_bytes),
+            "used_text": self._fmt_bytes(used_bytes),
+            "used_pct": used_pct,
+            "account_err": account_err,
+            "dir_cache_cnt": dir_cache_cnt,
+            "offline_total": offline_total,
+            "offline_running": offline_running,
+            "offline_done": offline_done,
+            "offline_failed": offline_failed,
+            "offline_tasks": offline_tasks,
+            "offline_err": offline_err,
+        }
+
+    def api_status(self) -> Dict[str, Any]:
+        return self._build_status_payload()
 
     def get_page(self) -> List[dict]:
         """
@@ -1364,11 +1504,11 @@ class P115DiskPro(_PluginBase):
         with self._qr_lock:
             return {"success": True, **dict(self._qr_state or {"status": "idle", "message": "未发起扫码"})}
 
-    def qr_start(self, app: str = "") -> Response:
+    def qr_start(self, app: str = "") -> Dict[str, Any]:
         """获取 115 官方扫码二维码并启动后台轮询。"""
         import httpx
 
-        chosen_app = str(app or (getattr(self, "_config_cache", None) or {}).get("qr_app") or "web").strip() or "web"
+        chosen_app = str(app or (getattr(self, "_config_cache", None) or {}).get("qr_app") or "115ipad").strip() or "115ipad"
         try:
             if self._qr_stop_event is not None:
                 self._qr_stop_event.set()
@@ -1383,7 +1523,7 @@ class P115DiskPro(_PluginBase):
             qtime = data.get("time")
             sign = str(data.get("sign") or "").strip()
             if not uid or not sign:
-                return Response(success=False, message=f"获取 115 二维码 token 失败: {j_tok}")
+                return {"success": False, "message": f"获取 115 二维码 token 失败: {j_tok}"}
 
             r_img = httpx.get(
                 f"https://qrcodeapi.115.com/api/1.0/web/1.0/qrcode?uid={uid}",
@@ -1391,7 +1531,7 @@ class P115DiskPro(_PluginBase):
                 timeout=15,
             )
             if r_img.status_code != 200 or not r_img.content:
-                return Response(success=False, message=f"获取 115 二维码图片失败 (HTTP {r_img.status_code})")
+                return {"success": False, "message": f"获取 115 二维码图片失败 (HTTP {r_img.status_code})"}
 
             img_b64 = "data:image/png;base64," + base64.b64encode(r_img.content).decode("ascii")
             stop_ev = threading.Event()
@@ -1402,7 +1542,7 @@ class P115DiskPro(_PluginBase):
                     "app": chosen_app,
                     "img_b64": img_b64,
                     "status": "waiting",
-                    "message": f"请用手机 115 App 扫描下方二维码（终端: {chosen_app}），扫码确认后关闭再重新打开本页面即可生效",
+                    "message": "请扫码...",
                     "created_at": time.time(),
                 }
 
@@ -1413,12 +1553,12 @@ class P115DiskPro(_PluginBase):
                 name="P115DiskPro-QRPoll",
             ).start()
             logger.info(f"【P115DiskPro】已生成 115 扫码二维码（app={chosen_app}），等待手机扫码确认")
-            return Response(success=True, message="二维码已生成，请重新打开/刷新「查看数据」面板扫码")
+            return {"success": True, "img_b64": img_b64, "status": "waiting", "app": chosen_app, "message": "请扫码..."}
         except Exception as err:
             logger.error(f"【P115DiskPro】生成 115 二维码失败: {err}", exc_info=True)
             with self._qr_lock:
                 self._qr_state = {"status": "error", "message": f"生成二维码失败: {err}"}
-            return Response(success=False, message=f"生成二维码失败: {err}")
+            return {"success": False, "message": f"生成二维码失败: {err}"}
 
     def _qr_poll_loop(self, stop_ev: threading.Event, uid: str, qtime: Any, sign: str, chosen_app: str) -> None:
         import httpx
@@ -1461,6 +1601,7 @@ class P115DiskPro(_PluginBase):
                     with self._qr_lock:
                         self._qr_state = {
                             "status": "success",
+                            "cookie": cookie_str,
                             "message": "✅ 115 扫码登录成功！已自动保存 Cookie 并启用「115网盘Pro」",
                         }
                     logger.info("【P115DiskPro】115 扫码登录成功，已自动保存 Cookie 并重载插件")

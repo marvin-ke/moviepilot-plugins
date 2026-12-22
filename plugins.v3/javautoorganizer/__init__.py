@@ -107,7 +107,7 @@ class JavAutoOrganizer(_PluginBase):
     plugin_name = "番号刮削与整理"
     plugin_desc = "自动识别、多源刮削、本地/115 整理入库。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavAutoOrganizerV3.png"
-    plugin_version = "3.1.37"
+    plugin_version = "3.1.38"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "javautoorganizer_"
@@ -356,6 +356,9 @@ class JavAutoOrganizer(_PluginBase):
                 in_place_mkdir = bool(cfg.get("manual_rescrape_in_place_mkdir", False))
                 fill_missing = bool(cfg.get("manual_rescrape_fill_missing", False))
                 sub_only = bool(cfg.get("manual_rescrape_sub_only", False))
+                sub_replace = bool(cfg.get("manual_rescrape_sub_replace", False))
+                if sub_replace:
+                    sub_only = True
                 cfg["manual_rescrape_run_once"] = False
                 self._config = cfg
                 self.update_config(cfg)
@@ -373,6 +376,7 @@ class JavAutoOrganizer(_PluginBase):
                             "in_place": in_place,
                             "in_place_mkdir": in_place_mkdir,
                             "sub_only": sub_only,
+                            "sub_replace": sub_replace,
                             "fill_missing": fill_missing,
                         },
                         daemon=True,
@@ -6014,6 +6018,7 @@ class JavAutoOrganizer(_PluginBase):
         in_place: bool = False,
         in_place_mkdir: bool = False,
         sub_only: bool = False,
+        sub_replace: bool = False,
         fill_missing: bool = False,
     ) -> Dict[str, Any]:
         """Scan specified local or 115 directories and organize/route videos into target library with metadata, artwork & cleanup."""
@@ -6124,7 +6129,9 @@ class JavAutoOrganizer(_PluginBase):
                 stop_reason="",
                 target_dirs=str(dirs_text or "")[:120],
             )
-            task_label = "仅下字幕" if sub_only else ("原地重刮(仅补缺)" if (in_place and fill_missing) else ("原地重刮" if in_place else "手动整理"))
+            if sub_replace:
+                sub_only = True
+            task_label = "重下字幕(删旧)" if sub_replace else ("仅下字幕" if sub_only else ("原地重刮(仅补缺)" if (in_place and fill_missing) else ("原地重刮" if in_place else "手动整理")))
             if targets:
                 dirs_preview = raw_lines[0][:80] + (f" 等 {len(raw_lines)} 项" if len(raw_lines) > 1 else "")
                 self._send_plugin_notify(
@@ -6277,7 +6284,7 @@ class JavAutoOrganizer(_PluginBase):
 
                     # Branch 0A: 仅下载字幕（不重刮封面与 NFO，不移动改名）
                     if sub_only:
-                        if fill_missing and sibling_subs:
+                        if not sub_replace and fill_missing and sibling_subs:
                             self._record_manual_outcome(
                                 results, "跳过", parsed.number, "", video_item.path, video_item.path, src_folder, "fill_missing_sub_skip", "已有同级字幕，补缺跳过"
                             )
@@ -6314,6 +6321,12 @@ class JavAutoOrganizer(_PluginBase):
                             sub_file_p = Path(sub_res.local_path)
                             dest_sub_abs = f"{src_folder.rstrip('/')}/{sub_file_p.name}"
                             if is_local_source:
+                                if sub_replace and sibling_subs:
+                                    for old_s in sibling_subs:
+                                        try:
+                                            Path(getattr(old_s, "path", old_s)).unlink(missing_ok=True)
+                                        except Exception:
+                                            pass
                                 shutil.copy2(sub_file_p, Path(src_folder) / sub_file_p.name)
                             else:
                                 if sc is None:
@@ -6326,6 +6339,12 @@ class JavAutoOrganizer(_PluginBase):
                                             results, "失败", parsed.number, "", video_item.path, dest_sub_abs, src_folder, "upload_sub_failed", "115 未配置或无法定位目录"
                                         )
                                         continue
+                                    if sub_replace and sibling_subs:
+                                        for old_s in sibling_subs:
+                                            try:
+                                                sc.delete_file(old_s)
+                                            except Exception:
+                                                pass
                                     u115_oper.upload(target_dir, sub_file_p, sub_file_p.name)
                             logger.info(f"[JavOrganizer] 仅下载字幕完成 ({parsed.number}): {dest_sub_abs} (source={sub_res.source})")
                             results.append({
@@ -10122,8 +10141,9 @@ class JavAutoOrganizer(_PluginBase):
                             _row(
                                 _switch("manual_rescrape_in_place", "原地重刮", md=3, tip="仅更新封面、NFO 与字幕，不移动或重命名视频文件"),
                                 _switch("manual_rescrape_fill_missing", "重刮补缺", md=3, tip="已有 .nfo 与封面时跳过（开启剧照且缺 extrafanart 会自动补全）"),
-                                _switch("manual_rescrape_in_place_mkdir", "原地整理", md=3, tip="就地一部一文件夹：以视频文件名新建子文件夹并移入同部文件"),
-                                _switch("manual_rescrape_sub_only", "下载字幕", md=3, tip="仅补下中文字幕，不重刮封面与 NFO，不移动或重命名视频"),
+                                _switch("manual_rescrape_in_place_mkdir", "原地整理", md=2, tip="就地一部一文件夹：以视频文件名新建子文件夹并移入同部文件"),
+                                _switch("manual_rescrape_sub_only", "下载字幕", md=2, tip="仅补下中文字幕，不重刮封面与 NFO，不移动或重命名视频"),
+                                _switch("manual_rescrape_sub_replace", "重下字幕(删旧)", md=2, color="warning", tip="重新匹配中文字幕，下载成功后再删除原有同级旧字幕并上传新字幕（找不到新字幕时保留旧字幕）"),
                             ),
                             {"component": "VDivider", "props": {"class": "my-3"}},
                             {"component": "div", "props": {"class": "text-caption text-medium-emphasis mb-2"}, "text": "任务控制与补传"},
@@ -11003,6 +11023,7 @@ class JavAutoOrganizer(_PluginBase):
             "manual_rescrape_in_place_mkdir": False,
             "manual_rescrape_fill_missing": False,
             "manual_rescrape_sub_only": False,
+            "manual_rescrape_sub_replace": False,
             "manual_retry_pending_uploads": False,
             "manual_rescrape_resume_now": False,
             "manual_rescrape_stop_now": False,

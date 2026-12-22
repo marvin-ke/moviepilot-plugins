@@ -39,7 +39,7 @@ class P115DiskPro(_PluginBase):
         "refs/heads/v2/src/assets/images/misc/u115.png"
     )
     # 插件版本
-    plugin_version = "3.1.0"
+    plugin_version = "3.1.1"
     # 插件作者
     plugin_author = "marvin"
     # 作者主页
@@ -561,17 +561,23 @@ class P115DiskPro(_PluginBase):
                         break
                 if ol is None:
                     import httpx
-                    r_ol = httpx.get(
+                    for ol_url in (
                         "https://115.com/web/lixian/?ct=lixian&ac=task_lists",
-                        params={"page": 1},
-                        headers={
-                            "Cookie": str(self._cookie or ""),
-                            "User-Agent": "Mozilla/5.0",
-                            "Referer": "https://115.com/",
-                        },
-                        timeout=10,
-                    )
-                    ol = r_ol.json()
+                        "https://lixian.115.com/lixian/?ct=lixian&ac=task_lists",
+                    ):
+                        r_ol = httpx.get(
+                            ol_url,
+                            params={"page": 1},
+                            headers={
+                                "Cookie": str(self._cookie or ""),
+                                "User-Agent": "Mozilla/5.0",
+                                "Referer": "https://115.com/",
+                            },
+                            timeout=10,
+                        )
+                        if r_ol.text and r_ol.text.strip().startswith("{"):
+                            ol = r_ol.json()
+                            break
                 if isinstance(ol, dict):
                     tasks = ol.get("tasks") or []
                     offline_total = int(ol.get("count") or len(tasks) or 0)
@@ -698,17 +704,23 @@ class P115DiskPro(_PluginBase):
                         break
                 if ol is None:
                     import httpx
-                    r_ol = httpx.get(
+                    for ol_url in (
                         "https://115.com/web/lixian/?ct=lixian&ac=task_lists",
-                        params={"page": 1},
-                        headers={
-                            "Cookie": str(self._cookie or ""),
-                            "User-Agent": "Mozilla/5.0",
-                            "Referer": "https://115.com/",
-                        },
-                        timeout=10,
-                    )
-                    ol = r_ol.json()
+                        "https://lixian.115.com/lixian/?ct=lixian&ac=task_lists",
+                    ):
+                        r_ol = httpx.get(
+                            ol_url,
+                            params={"page": 1},
+                            headers={
+                                "Cookie": str(self._cookie or ""),
+                                "User-Agent": "Mozilla/5.0",
+                                "Referer": "https://115.com/",
+                            },
+                            timeout=10,
+                        )
+                        if r_ol.text and r_ol.text.strip().startswith("{"):
+                            ol = r_ol.json()
+                            break
                 if isinstance(ol, dict):
                     tasks = ol.get("tasks") or []
                     offline_total = int(ol.get("count") or len(tasks) or 0)

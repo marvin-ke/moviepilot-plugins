@@ -201,12 +201,15 @@ onMounted(() => {
             </v-btn>
           </div>
 
-          <div class="d-flex ga-2">
+          <div class="d-flex flex-wrap ga-2">
             <v-btn color="primary" variant="tonal" size="small" prepend-icon="mdi-delete-sweep" :loading="clearing" @click="clearCache">
               清理缓存
             </v-btn>
-            <v-btn variant="text" size="small" prepend-icon="mdi-refresh" :loading="loading" @click="fetchStatus">
+            <v-btn variant="tonal" size="small" prepend-icon="mdi-refresh" :loading="loading" @click="fetchStatus">
               刷新状态
+            </v-btn>
+            <v-btn color="secondary" variant="tonal" size="small" prepend-icon="mdi-cog" @click="emit('switch')">
+              插件设置
             </v-btn>
           </div>
         </v-card>

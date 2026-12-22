@@ -16,7 +16,7 @@ const _hoisted_7 = {
 const _hoisted_8 = { class: "d-flex justify-space-between align-center mb-2" };
 const _hoisted_9 = { class: "text-body-2 mb-3" };
 const _hoisted_10 = { class: "d-flex align-center ga-2 mb-3" };
-const _hoisted_11 = { class: "d-flex ga-2" };
+const _hoisted_11 = { class: "d-flex flex-wrap ga-2" };
 const _hoisted_12 = { key: 0 };
 const _hoisted_13 = {
   colspan: "3",
@@ -47,6 +47,7 @@ const _sfc_main = {
   setup(__props, { emit: __emit }) {
 
 const props = __props;
+const emit = __emit;
 
 const loading = ref(false);
 const clearing = ref(false);
@@ -225,7 +226,7 @@ return (_ctx, _cache) => {
             }, {
               default: _withCtx(() => [
                 _createElementVNode("div", _hoisted_2, [
-                  _cache[5] || (_cache[5] = _createElementVNode("div", { class: "text-subtitle-1 font-weight-bold" }, "115 账户信息", -1)),
+                  _cache[6] || (_cache[6] = _createElementVNode("div", { class: "text-subtitle-1 font-weight-bold" }, "115 账户信息", -1)),
                   _createVNode(_component_v_chip, {
                     size: "small",
                     color: statusData.value.online ? 'success' : 'warning',
@@ -267,7 +268,7 @@ return (_ctx, _cache) => {
             }, {
               default: _withCtx(() => [
                 _createElementVNode("div", _hoisted_8, [
-                  _cache[6] || (_cache[6] = _createElementVNode("div", { class: "text-subtitle-1 font-weight-bold" }, "任务与缓存状态", -1)),
+                  _cache[7] || (_cache[7] = _createElementVNode("div", { class: "text-subtitle-1 font-weight-bold" }, "任务与缓存状态", -1)),
                   _createVNode(_component_v_chip, {
                     size: "small",
                     color: "info",
@@ -298,7 +299,7 @@ return (_ctx, _cache) => {
                     loading: qrBusy.value,
                     onClick: startQrLogin
                   }, {
-                    default: _withCtx(() => [...(_cache[7] || (_cache[7] = [
+                    default: _withCtx(() => [...(_cache[8] || (_cache[8] = [
                       _createTextVNode(" 扫码 ", -1)
                     ]))]),
                     _: 1
@@ -313,23 +314,35 @@ return (_ctx, _cache) => {
                     loading: clearing.value,
                     onClick: clearCache
                   }, {
-                    default: _withCtx(() => [...(_cache[8] || (_cache[8] = [
+                    default: _withCtx(() => [...(_cache[9] || (_cache[9] = [
                       _createTextVNode(" 清理缓存 ", -1)
                     ]))]),
                     _: 1
                   }, 8, ["loading"]),
                   _createVNode(_component_v_btn, {
-                    variant: "text",
+                    variant: "tonal",
                     size: "small",
                     "prepend-icon": "mdi-refresh",
                     loading: loading.value,
                     onClick: fetchStatus
                   }, {
-                    default: _withCtx(() => [...(_cache[9] || (_cache[9] = [
+                    default: _withCtx(() => [...(_cache[10] || (_cache[10] = [
                       _createTextVNode(" 刷新状态 ", -1)
                     ]))]),
                     _: 1
-                  }, 8, ["loading"])
+                  }, 8, ["loading"]),
+                  _createVNode(_component_v_btn, {
+                    color: "secondary",
+                    variant: "tonal",
+                    size: "small",
+                    "prepend-icon": "mdi-cog",
+                    onClick: _cache[2] || (_cache[2] = $event => (emit('switch')))
+                  }, {
+                    default: _withCtx(() => [...(_cache[11] || (_cache[11] = [
+                      _createTextVNode(" 插件设置 ", -1)
+                    ]))]),
+                    _: 1
+                  })
                 ])
               ]),
               _: 1
@@ -346,14 +359,14 @@ return (_ctx, _cache) => {
     }, {
       default: _withCtx(() => [
         _createVNode(_component_v_card_title, { class: "text-subtitle-1" }, {
-          default: _withCtx(() => [...(_cache[10] || (_cache[10] = [
+          default: _withCtx(() => [...(_cache[12] || (_cache[12] = [
             _createTextVNode("115 离线任务列表（最近 8 条）", -1)
           ]))]),
           _: 1
         }),
         _createVNode(_component_v_table, { density: "compact" }, {
           default: _withCtx(() => [
-            _cache[12] || (_cache[12] = _createElementVNode("thead", null, [
+            _cache[14] || (_cache[14] = _createElementVNode("thead", null, [
               _createElementVNode("tr", null, [
                 _createElementVNode("th", null, "任务名称"),
                 _createElementVNode("th", null, "大小"),
@@ -366,7 +379,7 @@ return (_ctx, _cache) => {
                     _createElementVNode("td", _hoisted_13, _toDisplayString(statusData.value.offline_err), 1)
                   ]))
                 : (!statusData.value.offline_tasks?.length)
-                  ? (_openBlock(), _createElementBlock("tr", _hoisted_14, [...(_cache[11] || (_cache[11] = [
+                  ? (_openBlock(), _createElementBlock("tr", _hoisted_14, [...(_cache[13] || (_cache[13] = [
                       _createElementVNode("td", {
                         colspan: "3",
                         class: "text-center text-medium-emphasis"
@@ -400,7 +413,7 @@ return (_ctx, _cache) => {
     }),
     _createVNode(_component_v_dialog, {
       modelValue: qrDialog.value,
-      "onUpdate:modelValue": _cache[4] || (_cache[4] = $event => ((qrDialog).value = $event)),
+      "onUpdate:modelValue": _cache[5] || (_cache[5] = $event => ((qrDialog).value = $event)),
       "max-width": "380",
       persistent: ""
     }, {
@@ -408,12 +421,12 @@ return (_ctx, _cache) => {
         _createVNode(_component_v_card, { class: "pa-5 text-center rounded-xl" }, {
           default: _withCtx(() => [
             _createElementVNode("div", _hoisted_16, [
-              _cache[13] || (_cache[13] = _createElementVNode("div", { class: "text-h6 font-weight-bold flex-grow-1 text-center pl-6" }, " 请用【115生活 App】扫码 ", -1)),
+              _cache[15] || (_cache[15] = _createElementVNode("div", { class: "text-h6 font-weight-bold flex-grow-1 text-center pl-6" }, " 请用【115生活 App】扫码 ", -1)),
               _createVNode(_component_v_btn, {
                 icon: "mdi-close",
                 variant: "text",
                 size: "small",
-                onClick: _cache[2] || (_cache[2] = $event => {stopPoll(); qrDialog.value = false;})
+                onClick: _cache[3] || (_cache[3] = $event => {stopPoll(); qrDialog.value = false;})
               })
             ]),
             _createElementVNode("div", _hoisted_17, " Cookie 类型以所选终端为准（" + _toDisplayString(selectedApp.value) + "） ", 1),
@@ -445,7 +458,7 @@ return (_ctx, _cache) => {
               size: "large",
               color: qrStatus.value === 'success' ? 'success' : (qrStatus.value === 'error' ? 'error' : 'primary'),
               variant: "elevated",
-              onClick: _cache[3] || (_cache[3] = $event => (qrStatus.value === 'error' ? startQrLogin() : null))
+              onClick: _cache[4] || (_cache[4] = $event => (qrStatus.value === 'error' ? startQrLogin() : null))
             }, {
               default: _withCtx(() => [
                 _createTextVNode(_toDisplayString(qrMsg.value), 1)

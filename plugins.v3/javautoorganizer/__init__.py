@@ -107,7 +107,7 @@ class JavAutoOrganizer(_PluginBase):
     plugin_name = "番号刮削与整理"
     plugin_desc = "自动识别、多源刮削、本地/115 整理入库。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavAutoOrganizerV3.png"
-    plugin_version = "3.1.36"
+    plugin_version = "3.1.37"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "javautoorganizer_"
@@ -7965,7 +7965,7 @@ class JavAutoOrganizer(_PluginBase):
         dry_run: bool = True,
         move_unknown: bool = False,
         use_online: bool = True,
-        delay_s: float = 0.3,
+        delay_s: float = 0.0,
     ) -> Dict[str, Any]:
         """Fast 115 folder grouping by actress: lookup cache/online actress name and move whole folders without scraping artwork/NFO."""
         clean_src = "/" + str(src_dir or "").strip().strip("/")
@@ -8052,6 +8052,8 @@ class JavAutoOrganizer(_PluginBase):
                 if not root_item or root_item.type != "dir":
                     return {"success": False, "message": f"115 目录不存在或不是文件夹: {clean_src}"}
                 entries = sc.list_files(root_item, recursion=False) or []
+                dest_root_item = root_item if clean_dest == clean_src else Cloud115Watcher.ensure_u115_folder(sc, clean_dest, storage_name)
+                dest_existing_entries = (sc.list_files(dest_root_item, recursion=False) or []) if dest_root_item else []
 
             skip_names = {n.casefold() for n in SYSTEM_JUNK_DIRS} | {unknown_label.casefold(), multi_label.casefold()}
             subdirs = [
@@ -8070,8 +8072,16 @@ class JavAutoOrganizer(_PluginBase):
             groups: Dict[str, List[str]] = {}
             plan: List[Tuple[Any, str, str]] = []
             _st_lock = threading.Lock()
-            move_q: _queue_mod.Queue = _queue_mod.Queue(maxsize=120)
+            move_q: _queue_mod.Queue = _queue_mod.Queue(maxsize=240)
             ensured_dirs: Dict[str, Any] = {}
+            dest_norm_map: Dict[str, str] = {}
+            for dit in dest_existing_entries:
+                if getattr(dit, "type", "") == "dir":
+                    dname = str(getattr(dit, "name", "") or "").strip()
+                    if dname:
+                        full_d = f"{clean_dest.rstrip('/')}/{dname}"
+                        ensured_dirs[full_d] = dit
+                        dest_norm_map[to_simplified(dname).casefold()] = dname
             mover_thread: Optional[threading.Thread] = None
 
             def _lookup_one(it: Any) -> Tuple[Any, str, str, str]:
@@ -8103,11 +8113,17 @@ class JavAutoOrganizer(_PluginBase):
                         move_q.task_done()
                         break
                     folder_item, actor_folder, fname = payload
-                    target_actor_dir = f"{clean_dest.rstrip('/')}/{actor_folder}"
+                    matched_actor = dest_norm_map.get(to_simplified(actor_folder).casefold(), actor_folder)
+                    target_actor_dir = f"{clean_dest.rstrip('/')}/{matched_actor}"
                     try:
                         with _U115_LOCK:
                             if target_actor_dir not in ensured_dirs:
-                                ensured_dirs[target_actor_dir] = Cloud115Watcher.ensure_u115_folder(sc, target_actor_dir, storage_name)
+                                if dest_root_item is not None:
+                                    ensured_dirs[target_actor_dir] = sc.create_folder(dest_root_item, matched_actor)
+                                else:
+                                    ensured_dirs[target_actor_dir] = Cloud115Watcher.ensure_u115_folder(sc, target_actor_dir, storage_name)
+                                if ensured_dirs.get(target_actor_dir):
+                                    dest_norm_map[to_simplified(matched_actor).casefold()] = matched_actor
                             dest_item = ensured_dirs.get(target_actor_dir)
                             if not dest_item:
                                 with _st_lock:
@@ -8141,7 +8157,7 @@ class JavAutoOrganizer(_PluginBase):
                 mover_thread = threading.Thread(target=_mover_worker, daemon=True)
                 mover_thread.start()
 
-            max_workers = 6 if use_online else 1
+            max_workers = 12 if use_online else 1
             with ThreadPoolExecutor(max_workers=max_workers) as pool:
                 for idx, (it, actor_folder, fname, kind) in enumerate(pool.map(_lookup_one, subdirs), 1):
                     if not self._enabled:

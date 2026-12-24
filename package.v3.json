@@ -268,7 +268,7 @@
     "name": "98堂签到",
     "description": "98堂每日自动签到，支持多账号与点选验证码识别。",
     "labels": "签到,自动化,98堂,多账号",
-    "version": "3.0.35",
+    "version": "3.0.36",
     "icon": "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/SehuatangSignV4.png",
     "author": "marvin",
     "level": 2,
@@ -276,6 +276,7 @@
     "v3": true,
     "system_version": ">=3.0.0",
     "history": {
+      "v3.0.36": "1) 修复删除旧版 `customsitelogin` 后点选识别模型 `ppocrv5-mobile.onnx` 远程下载地址失效（404）导致 `recognition_setup` 启动检查失败及拉取超时触发 `worker deadline` 的问题：将模型托管至仓库根目录 `assets/ppocrv5-mobile.onnx` 并缩短单次下载超时为 30 秒。",
       "v3.0.35": "1) 在共用 TG 机器人命令总控与菜单中新增 `/docker_check`（Docker 检测更新与按需升级）与 `/docker_prune`（Docker 清理无用镜像）快捷按钮及指令转发。",
       "v3.0.34": "1) 在共用 TG 机器人命令总控中新增 `/meta_refresh`（立即刷新媒体库元数据）与 `/meta_status`（查看元数据刷新统计）转发至 `MediaServerManager`（同步加入 TG 菜单与快捷按钮），统一单点轮询零冲突。",
       "v3.0.33": "1) 修复「签到记录 → 奖励」与概览「最近奖励」在重复执行看到「今日已签到」或前置站点已签到时显示为「—」的问题：优先按昨日金钱差额与站点积分奖励日志统计今日总奖励，禁止二次核验覆盖已记录的当日奖励，并自动按连续余额差额回填历史记录缺失的奖励值。",

@@ -11,8 +11,8 @@ MODEL_PATH=Path(__file__).resolve().parent/'models'/'ppocrv5-mobile.onnx'
 MODEL_SHA256='5825fc7ebf84ae7a412be049820b4d86d77620f204a041697b0494669b1742c5'
 MODEL_CACHE_PATH=Path('/config/sehuatangsign/models/ppocrv5-mobile.onnx')
 MODEL_DOWNLOAD_URLS=(
-    'https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/plugins.v3/customsitelogin/models/ppocrv5-mobile.onnx',
-    'https://ghfast.top/https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/plugins.v3/customsitelogin/models/ppocrv5-mobile.onnx',
+    'https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/assets/ppocrv5-mobile.onnx',
+    'https://ghfast.top/https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/assets/ppocrv5-mobile.onnx',
 )
 
 def _resolve_model_path(explicit_path):
@@ -30,7 +30,7 @@ def _resolve_model_path(explicit_path):
     MODEL_CACHE_PATH.parent.mkdir(parents=True, exist_ok=True)
     for url in MODEL_DOWNLOAD_URLS:
         try:
-            resp=requests.get(url, proxies=proxies, timeout=120)
+            resp=requests.get(url, proxies=proxies, timeout=30)
             if resp.status_code==200 and hashlib.sha256(resp.content).hexdigest()==MODEL_SHA256:
                 MODEL_CACHE_PATH.write_bytes(resp.content)
                 return MODEL_CACHE_PATH

@@ -11,11 +11,12 @@ MODEL_PATH=Path(__file__).resolve().parent/'models'/'ppocrv5-mobile.onnx'
 MODEL_SHA256='5825fc7ebf84ae7a412be049820b4d86d77620f204a041697b0494669b1742c5'
 MODEL_CACHE_PATH=Path('/config/sehuatangsign/models/ppocrv5-mobile.onnx')
 MODEL_DOWNLOAD_URLS=(
+    'https://cdn.jsdelivr.net/gh/marvin-ke/moviepilot-plugins@main/assets/ppocrv5-mobile.onnx',
     'https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/assets/ppocrv5-mobile.onnx',
-    'https://ghfast.top/https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/assets/ppocrv5-mobile.onnx',
+    'https://gh-proxy.com/https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/assets/ppocrv5-mobile.onnx',
 )
 
-def _resolve_model_path(explicit_path):
+def _resolve_model_path(explicit_path, proxy=None):
     candidates=[
         Path(explicit_path),
         Path(__file__).resolve().parent.parent/'customsitelogin'/'models'/'ppocrv5-mobile.onnx',
@@ -24,23 +25,26 @@ def _resolve_model_path(explicit_path):
     for p in candidates:
         if p.is_file() and hashlib.sha256(p.read_bytes()).hexdigest()==MODEL_SHA256:
             return p
-    import os, requests
-    proxy=os.environ.get('HTTPS_PROXY') or os.environ.get('https_proxy') or os.environ.get('HTTP_PROXY') or os.environ.get('http_proxy')
-    proxies={'http':proxy,'https':proxy} if proxy else None
+    import os, sys, requests
+    proxy_url=proxy or os.environ.get('HTTPS_PROXY') or os.environ.get('https_proxy') or os.environ.get('HTTP_PROXY') or os.environ.get('http_proxy')
+    proxy_dict={'http':proxy_url,'https':proxy_url} if proxy_url else None
+    proxy_attempts=[proxy_dict, None] if proxy_dict else [None]
     MODEL_CACHE_PATH.parent.mkdir(parents=True, exist_ok=True)
     for url in MODEL_DOWNLOAD_URLS:
-        try:
-            resp=requests.get(url, proxies=proxies, timeout=30)
-            if resp.status_code==200 and hashlib.sha256(resp.content).hexdigest()==MODEL_SHA256:
-                MODEL_CACHE_PATH.write_bytes(resp.content)
-                return MODEL_CACHE_PATH
-        except Exception:
-            continue
+        for px in proxy_attempts:
+            try:
+                resp=requests.get(url, proxies=px, timeout=25)
+                if resp.status_code==200 and hashlib.sha256(resp.content).hexdigest()==MODEL_SHA256:
+                    MODEL_CACHE_PATH.write_bytes(resp.content)
+                    return MODEL_CACHE_PATH
+                print(f'[click_recognizer] bad response from {url} (proxy={bool(px)}): status={resp.status_code} len={len(resp.content)}', file=sys.stderr)
+            except Exception as exc:
+                print(f'[click_recognizer] download failed from {url} (proxy={bool(px)}): {exc}', file=sys.stderr)
     return Path(explicit_path)
 
 class ClickTextRecognizer:
-    def __init__(self, model_path=MODEL_PATH):
-        path=_resolve_model_path(model_path)
+    def __init__(self, model_path=MODEL_PATH, proxy=None):
+        path=_resolve_model_path(model_path, proxy=proxy)
         if not path.is_file() or hashlib.sha256(path.read_bytes()).hexdigest()!=MODEL_SHA256:
             raise ValueError('click recognition model missing or checksum mismatch')
         options=ort.SessionOptions();options.intra_op_num_threads=2;options.inter_op_num_threads=1

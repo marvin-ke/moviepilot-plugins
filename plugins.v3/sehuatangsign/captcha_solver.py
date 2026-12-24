@@ -108,13 +108,13 @@ class CaptchaSolver:
         self.last_decision = {}
         self._click_recognizer = None
 
-    def prepare_click_recognizer(self):
+    def prepare_click_recognizer(self, proxy=None):
         """Load and verify the offline model before fetching a website challenge."""
         if self._click_recognizer is None:
             import importlib.util
             spec=importlib.util.spec_from_file_location('custom_site_click_recognizer',Path(__file__).with_name('click_recognizer.py'))
             module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
-            self._click_recognizer=module.ClickTextRecognizer()
+            self._click_recognizer=module.ClickTextRecognizer(proxy=proxy)
 
     @staticmethod
     def _classify_verification_response(response):

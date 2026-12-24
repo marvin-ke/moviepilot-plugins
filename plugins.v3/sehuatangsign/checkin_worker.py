@@ -106,7 +106,7 @@ def execute(payload):
         return route_request(route,checkin,read_only=read_only,captcha_authorized=captcha_authorized,actions=actions,server_failure=server_failure,start_day=start_day,deadline=deadline,current=now(),monotonic=time.monotonic(),reply_ctx=reply_ctx)
     try:
         if not read_only:
-            stage='recognition_setup';solver=CaptchaSolver();solver.prepare_click_recognizer()
+            stage='recognition_setup';solver=CaptchaSolver();solver.prepare_click_recognizer(proxy=proxy)
         stage='launch'
         browser=launch(headless=True,proxy=proxy,args=['--no-sandbox','--disable-dev-shm-usage'],locale='zh-CN',timezone='Asia/Shanghai')
         context=browser.new_context(viewport={'width':1100,'height':900},device_scale_factor=1)

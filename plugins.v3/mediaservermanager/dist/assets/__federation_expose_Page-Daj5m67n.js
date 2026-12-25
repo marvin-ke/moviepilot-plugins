@@ -1,7 +1,7 @@
 import { importShared } from './__federation_fn_import-JrT3xvdd.js';
 import { _ as _export_sfc } from './_plugin-vue_export-helper-pcqpp-6-.js';
 
-const {createElementVNode:_createElementVNode,toDisplayString:_toDisplayString,createTextVNode:_createTextVNode,resolveComponent:_resolveComponent,withCtx:_withCtx,createVNode:_createVNode,openBlock:_openBlock,createBlock:_createBlock,createCommentVNode:_createCommentVNode,createElementBlock:_createElementBlock,renderList:_renderList,Fragment:_Fragment} = await importShared('vue');
+const {createElementVNode:_createElementVNode,toDisplayString:_toDisplayString,createTextVNode:_createTextVNode,resolveComponent:_resolveComponent,withCtx:_withCtx,createVNode:_createVNode,openBlock:_openBlock,createBlock:_createBlock,createCommentVNode:_createCommentVNode,createElementBlock:_createElementBlock,renderList:_renderList,Fragment:_Fragment,normalizeClass:_normalizeClass} = await importShared('vue');
 
 
 const _hoisted_1 = ["data-theme"];
@@ -35,7 +35,7 @@ const _hoisted_22 = { class: "ms-history-tag" };
 const _hoisted_23 = { class: "ms-history-summary" };
 const _hoisted_24 = {
   key: 0,
-  class: "ms-history-chips"
+  class: "ms-history-chips-wrap"
 };
 const _hoisted_25 = { class: "ms-page-footer" };
 const _hoisted_26 = { class: "d-flex align-center ga-3" };
@@ -102,6 +102,11 @@ const stats = ref({});
 const history = ref([]);
 const cooldownCount = ref(0);
 const cursorCount = ref(0);
+const expandedItems = ref({});
+
+function toggleExpand(key) {
+  expandedItems.value[key] = !expandedItems.value[key];
+}
 
 function statusColor(status) {
   if (status === 'success') return 'success'
@@ -349,18 +354,37 @@ return (_ctx, _cache) => {
                       ]),
                       (Array.isArray(item.items) && item.items.length)
                         ? (_openBlock(), _createElementBlock("div", _hoisted_24, [
-                            (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(item.items, (label, li) => {
-                              return (_openBlock(), _createBlock(_component_v_chip, {
-                                key: `${idx}-${li}`,
-                                size: "x-small",
-                                variant: "outlined"
-                              }, {
-                                default: _withCtx(() => [
-                                  _createTextVNode(_toDisplayString(label), 1)
-                                ]),
-                                _: 2
-                              }, 1024))
-                            }), 128))
+                            _createElementVNode("div", {
+                              class: _normalizeClass(["ms-history-chips", { 'is-collapsed': item.items.length > 5 && !expandedItems.value[`${item.time}-${idx}`] }])
+                            }, [
+                              (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(item.items, (label, li) => {
+                                return (_openBlock(), _createBlock(_component_v_chip, {
+                                  key: `${idx}-${li}`,
+                                  size: "x-small",
+                                  variant: "outlined"
+                                }, {
+                                  default: _withCtx(() => [
+                                    _createTextVNode(_toDisplayString(label), 1)
+                                  ]),
+                                  _: 2
+                                }, 1024))
+                              }), 128))
+                            ], 2),
+                            (item.items.length > 5)
+                              ? (_openBlock(), _createBlock(_component_v_chip, {
+                                  key: 0,
+                                  size: "x-small",
+                                  color: "primary",
+                                  variant: "tonal",
+                                  class: "ms-expand-chip",
+                                  onClick: $event => (toggleExpand(`${item.time}-${idx}`))
+                                }, {
+                                  default: _withCtx(() => [
+                                    _createTextVNode(_toDisplayString(expandedItems.value[`${item.time}-${idx}`] ? '收起' : `展开全部 (${item.items.length})`), 1)
+                                  ]),
+                                  _: 2
+                                }, 1032, ["onClick"]))
+                              : _createCommentVNode("", true)
                           ]))
                         : _createCommentVNode("", true)
                     ]))
@@ -412,6 +436,6 @@ return (_ctx, _cache) => {
 }
 
 };
-const Page = /*#__PURE__*/_export_sfc(_sfc_main, [['__scopeId',"data-v-e8481088"]]);
+const Page = /*#__PURE__*/_export_sfc(_sfc_main, [['__scopeId',"data-v-5e8410b3"]]);
 
 export { Page as default };

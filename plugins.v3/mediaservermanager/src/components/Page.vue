@@ -117,14 +117,29 @@
                 </div>
               </div>
 
-              <div v-if="Array.isArray(item.items) && item.items.length" class="ms-history-chips">
-                <v-chip
-                  v-for="(label, li) in item.items"
-                  :key="`${idx}-${li}`"
-                  size="x-small"
-                  variant="outlined"
+              <div v-if="Array.isArray(item.items) && item.items.length" class="ms-history-chips-wrap">
+                <div
+                  class="ms-history-chips"
+                  :class="{ 'is-collapsed': item.items.length > 5 && !expandedItems[`${item.time}-${idx}`] }"
                 >
-                  {{ label }}
+                  <v-chip
+                    v-for="(label, li) in item.items"
+                    :key="`${idx}-${li}`"
+                    size="x-small"
+                    variant="outlined"
+                  >
+                    {{ label }}
+                  </v-chip>
+                </div>
+                <v-chip
+                  v-if="item.items.length > 5"
+                  size="x-small"
+                  color="primary"
+                  variant="tonal"
+                  class="ms-expand-chip"
+                  @click="toggleExpand(`${item.time}-${idx}`)"
+                >
+                  {{ expandedItems[`${item.time}-${idx}`] ? '收起' : `展开全部 (${item.items.length})` }}
                 </v-chip>
               </div>
             </div>
@@ -213,6 +228,11 @@ const stats = ref({})
 const history = ref([])
 const cooldownCount = ref(0)
 const cursorCount = ref(0)
+const expandedItems = ref({})
+
+function toggleExpand(key) {
+  expandedItems.value[key] = !expandedItems.value[key]
+}
 
 function statusColor(status) {
   if (status === 'success') return 'success'
@@ -497,11 +517,29 @@ onBeforeUnmount(() => {
   color: var(--ms-muted);
 }
 
+.ms-history-chips-wrap {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 8px;
+}
+
 .ms-history-chips {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-  margin-top: 8px;
+  flex: 1;
+  min-width: 0;
+}
+
+.ms-history-chips.is-collapsed {
+  max-height: 24px;
+  overflow: hidden;
+}
+
+.ms-expand-chip {
+  flex-shrink: 0;
+  cursor: pointer;
 }
 
 .ms-page-footer {

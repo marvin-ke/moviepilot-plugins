@@ -1,7 +1,7 @@
 import { importShared } from './__federation_fn_import-JrT3xvdd.js';
 import { _ as _export_sfc, a as _sfc_main$1 } from './_plugin-vue_export-helper-BbZLiPb8.js';
 
-const {createElementVNode:_createElementVNode,toDisplayString:_toDisplayString,createTextVNode:_createTextVNode,resolveComponent:_resolveComponent,withCtx:_withCtx,createVNode:_createVNode,openBlock:_openBlock,createElementBlock:_createElementBlock,createCommentVNode:_createCommentVNode,createBlock:_createBlock,renderList:_renderList,Fragment:_Fragment,normalizeClass:_normalizeClass} = await importShared('vue');
+const {createElementVNode:_createElementVNode,resolveComponent:_resolveComponent,createVNode:_createVNode,openBlock:_openBlock,createElementBlock:_createElementBlock,createCommentVNode:_createCommentVNode,toDisplayString:_toDisplayString,createTextVNode:_createTextVNode,withCtx:_withCtx,createBlock:_createBlock,renderList:_renderList,Fragment:_Fragment,normalizeClass:_normalizeClass} = await importShared('vue');
 
 
 const _hoisted_1 = ["data-theme"];
@@ -159,7 +159,7 @@ return (_ctx, _cache) => {
     }, {
       default: _withCtx(() => [
         _createElementVNode("div", _hoisted_2, [
-          _cache[4] || (_cache[4] = _createElementVNode("div", { class: "dc-header-brand" }, [
+          _cache[3] || (_cache[3] = _createElementVNode("div", { class: "dc-header-brand" }, [
             _createElementVNode("div", { class: "dc-brand-badge" }, "DC"),
             _createElementVNode("div", null, [
               _createElementVNode("div", { class: "dc-eyebrow" }, "DOWNLOADER CLASSIFIER · CONFIG"),
@@ -168,22 +168,11 @@ return (_ctx, _cache) => {
           ], -1)),
           _createElementVNode("div", _hoisted_3, [
             _createVNode(_component_v_btn, {
-              size: "small",
-              variant: "tonal",
-              color: "primary",
-              onClick: _cache[0] || (_cache[0] = $event => (themeOverride.value = theme.value === 'dark' ? 'light' : 'dark'))
-            }, {
-              default: _withCtx(() => [
-                _createTextVNode(_toDisplayString(theme.value === 'dark' ? '浅色' : '深色'), 1)
-              ]),
-              _: 1
-            }),
-            _createVNode(_component_v_btn, {
               icon: "mdi-close",
               size: "small",
               variant: "text",
               "aria-label": "关闭",
-              onClick: _cache[1] || (_cache[1] = $event => (emit('close')))
+              onClick: _cache[0] || (_cache[0] = $event => (emit('close')))
             })
           ])
         ]),
@@ -195,7 +184,7 @@ return (_ctx, _cache) => {
                 size: "28",
                 class: "me-3"
               }),
-              _cache[5] || (_cache[5] = _createElementVNode("span", { class: "text-body-2 text-medium-emphasis" }, "正在加载配置界面…", -1))
+              _cache[4] || (_cache[4] = _createElementVNode("span", { class: "text-body-2 text-medium-emphasis" }, "正在加载配置界面…", -1))
             ]))
           : (loadError.value)
             ? (_openBlock(), _createBlock(_component_v_alert, {
@@ -225,9 +214,9 @@ return (_ctx, _cache) => {
               color: "info",
               variant: "tonal",
               "prepend-icon": "mdi-database-eye-outline",
-              onClick: _cache[2] || (_cache[2] = $event => (emit('switch')))
+              onClick: _cache[1] || (_cache[1] = $event => (emit('switch')))
             }, {
-              default: _withCtx(() => [...(_cache[6] || (_cache[6] = [
+              default: _withCtx(() => [...(_cache[5] || (_cache[5] = [
                 _createTextVNode(" 查看数据 ", -1)
               ]))]),
               _: 1
@@ -242,9 +231,9 @@ return (_ctx, _cache) => {
           _createElementVNode("div", _hoisted_8, [
             _createVNode(_component_v_btn, {
               variant: "text",
-              onClick: _cache[3] || (_cache[3] = $event => (emit('close')))
+              onClick: _cache[2] || (_cache[2] = $event => (emit('close')))
             }, {
-              default: _withCtx(() => [...(_cache[7] || (_cache[7] = [
+              default: _withCtx(() => [...(_cache[6] || (_cache[6] = [
                 _createTextVNode("关闭", -1)
               ]))]),
               _: 1
@@ -257,7 +246,7 @@ return (_ctx, _cache) => {
               disabled: loading.value || Boolean(loadError.value),
               onClick: saveConfig
             }, {
-              default: _withCtx(() => [...(_cache[8] || (_cache[8] = [
+              default: _withCtx(() => [...(_cache[7] || (_cache[7] = [
                 _createTextVNode(" 保存 ", -1)
               ]))]),
               _: 1
@@ -272,6 +261,6 @@ return (_ctx, _cache) => {
 }
 
 };
-const Config = /*#__PURE__*/_export_sfc(_sfc_main, [['__scopeId',"data-v-56e26eaa"]]);
+const Config = /*#__PURE__*/_export_sfc(_sfc_main, [['__scopeId',"data-v-2ddd6369"]]);
 
 export { Config as default };

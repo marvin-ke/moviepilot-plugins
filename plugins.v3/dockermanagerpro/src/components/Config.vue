@@ -117,9 +117,6 @@ function handleSave() {
           </div>
         </div>
         <div class="topbar-actions">
-          <button type="button" class="btn btn-soft" @click="theme = theme === 'dark' ? 'light' : 'dark'">
-            {{ theme === 'dark' ? '浅色' : '深色' }}
-          </button>
           <button type="button" class="btn" @click="emit('switch')">状态数据</button>
           <button type="button" class="btn" @click="emit('close')">关闭</button>
           <button type="button" class="btn btn-primary" @click="handleSave">保存设置</button>

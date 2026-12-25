@@ -200,11 +200,11 @@ return (_ctx, _cache) => {
       default: _withCtx(() => [
         _createElementVNode("div", _hoisted_2, [
           _createElementVNode("div", _hoisted_3, [
-            _cache[10] || (_cache[10] = _createElementVNode("div", { class: "ms-brand-badge" }, "MS", -1)),
+            _cache[9] || (_cache[9] = _createElementVNode("div", { class: "ms-brand-badge" }, "MS", -1)),
             _createElementVNode("div", null, [
-              _cache[9] || (_cache[9] = _createElementVNode("div", { class: "ms-eyebrow" }, "MEDIA SERVER MANAGER · STATUS", -1)),
+              _cache[8] || (_cache[8] = _createElementVNode("div", { class: "ms-eyebrow" }, "MEDIA SERVER MANAGER · STATUS", -1)),
               _createElementVNode("div", _hoisted_4, [
-                _cache[8] || (_cache[8] = _createTextVNode(" 元数据刷新 - 运行数据 ", -1)),
+                _cache[7] || (_cache[7] = _createTextVNode(" 元数据刷新 - 运行数据 ", -1)),
                 _createVNode(_component_v_chip, {
                   size: "x-small",
                   color: running.value ? 'info' : 'success',
@@ -221,22 +221,11 @@ return (_ctx, _cache) => {
           ]),
           _createElementVNode("div", _hoisted_5, [
             _createVNode(_component_v_btn, {
-              size: "small",
-              variant: "tonal",
-              color: "primary",
-              onClick: _cache[0] || (_cache[0] = $event => (themeOverride.value = theme.value === 'dark' ? 'light' : 'dark'))
-            }, {
-              default: _withCtx(() => [
-                _createTextVNode(_toDisplayString(theme.value === 'dark' ? '浅色' : '深色'), 1)
-              ]),
-              _: 1
-            }),
-            _createVNode(_component_v_btn, {
               icon: "mdi-close",
               size: "small",
               variant: "text",
               "aria-label": "关闭",
-              onClick: _cache[1] || (_cache[1] = $event => (emit('close')))
+              onClick: _cache[0] || (_cache[0] = $event => (emit('close')))
             })
           ])
         ]),
@@ -250,9 +239,9 @@ return (_ctx, _cache) => {
                 variant: "tonal",
                 "prepend-icon": "mdi-play-circle-outline",
                 loading: actionBusy.value === 'run_now',
-                onClick: _cache[2] || (_cache[2] = $event => (runAction('run_now', '立即执行')))
+                onClick: _cache[1] || (_cache[1] = $event => (runAction('run_now', '立即执行')))
               }, {
-                default: _withCtx(() => [...(_cache[11] || (_cache[11] = [
+                default: _withCtx(() => [...(_cache[10] || (_cache[10] = [
                   _createTextVNode(" 立即执行 ", -1)
                 ]))]),
                 _: 1
@@ -262,9 +251,9 @@ return (_ctx, _cache) => {
                 variant: "outlined",
                 "prepend-icon": "mdi-broom",
                 loading: actionBusy.value === 'clear_cooldown',
-                onClick: _cache[3] || (_cache[3] = $event => (runAction('clear_cooldown', '清空冷却/游标')))
+                onClick: _cache[2] || (_cache[2] = $event => (runAction('clear_cooldown', '清空冷却/游标')))
               }, {
-                default: _withCtx(() => [...(_cache[12] || (_cache[12] = [
+                default: _withCtx(() => [...(_cache[11] || (_cache[11] = [
                   _createTextVNode(" 清空冷却/游标 ", -1)
                 ]))]),
                 _: 1
@@ -274,9 +263,9 @@ return (_ctx, _cache) => {
                 variant: "text",
                 "prepend-icon": "mdi-delete-outline",
                 loading: actionBusy.value === 'clear_history',
-                onClick: _cache[4] || (_cache[4] = $event => (runAction('clear_history', '清空历史')))
+                onClick: _cache[3] || (_cache[3] = $event => (runAction('clear_history', '清空历史')))
               }, {
-                default: _withCtx(() => [...(_cache[13] || (_cache[13] = [
+                default: _withCtx(() => [...(_cache[12] || (_cache[12] = [
                   _createTextVNode(" 清空历史 ", -1)
                 ]))]),
                 _: 1
@@ -291,7 +280,7 @@ return (_ctx, _cache) => {
                 variant: "tonal",
                 density: "compact",
                 closable: "",
-                "onClick:close": _cache[5] || (_cache[5] = $event => (actionMsg.value = ''))
+                "onClick:close": _cache[4] || (_cache[4] = $event => (actionMsg.value = ''))
               }, {
                 default: _withCtx(() => [
                   _createTextVNode(_toDisplayString(actionMsg.value), 1)
@@ -301,19 +290,19 @@ return (_ctx, _cache) => {
             : _createCommentVNode("", true),
           _createElementVNode("div", _hoisted_10, [
             _createElementVNode("div", _hoisted_11, [
-              _cache[14] || (_cache[14] = _createElementVNode("span", null, "累计运行", -1)),
+              _cache[13] || (_cache[13] = _createElementVNode("span", null, "累计运行", -1)),
               _createElementVNode("strong", null, _toDisplayString(stats.value.total_runs || 0), 1)
             ]),
             _createElementVNode("div", _hoisted_12, [
-              _cache[15] || (_cache[15] = _createElementVNode("span", null, "累计刷新", -1)),
+              _cache[14] || (_cache[14] = _createElementVNode("span", null, "累计刷新", -1)),
               _createElementVNode("strong", null, _toDisplayString(stats.value.total_refreshed || 0), 1)
             ]),
             _createElementVNode("div", _hoisted_13, [
-              _cache[16] || (_cache[16] = _createElementVNode("span", null, "跳过完整 / 冷却", -1)),
+              _cache[15] || (_cache[15] = _createElementVNode("span", null, "跳过完整 / 冷却", -1)),
               _createElementVNode("strong", null, _toDisplayString(stats.value.total_skipped || 0), 1)
             ]),
             _createElementVNode("div", _hoisted_14, [
-              _cache[17] || (_cache[17] = _createElementVNode("span", null, "冷却缓存 / 游标", -1)),
+              _cache[16] || (_cache[16] = _createElementVNode("span", null, "冷却缓存 / 游标", -1)),
               _createElementVNode("strong", null, _toDisplayString(cooldownCount.value) + " / " + _toDisplayString(cursorCount.value), 1)
             ])
           ]),
@@ -394,7 +383,7 @@ return (_ctx, _cache) => {
             loading: loading.value,
             onClick: fetchStatus
           }, {
-            default: _withCtx(() => [...(_cache[18] || (_cache[18] = [
+            default: _withCtx(() => [...(_cache[17] || (_cache[17] = [
               _createTextVNode(" 刷新 ", -1)
             ]))]),
             _: 1
@@ -402,9 +391,9 @@ return (_ctx, _cache) => {
           _createElementVNode("div", _hoisted_26, [
             _createVNode(_component_v_btn, {
               variant: "text",
-              onClick: _cache[6] || (_cache[6] = $event => (emit('close')))
+              onClick: _cache[5] || (_cache[5] = $event => (emit('close')))
             }, {
-              default: _withCtx(() => [...(_cache[19] || (_cache[19] = [
+              default: _withCtx(() => [...(_cache[18] || (_cache[18] = [
                 _createTextVNode("关闭", -1)
               ]))]),
               _: 1
@@ -413,9 +402,9 @@ return (_ctx, _cache) => {
               color: "primary",
               variant: "elevated",
               "prepend-icon": "mdi-cog-outline",
-              onClick: _cache[7] || (_cache[7] = $event => (emit('switch')))
+              onClick: _cache[6] || (_cache[6] = $event => (emit('switch')))
             }, {
-              default: _withCtx(() => [...(_cache[20] || (_cache[20] = [
+              default: _withCtx(() => [...(_cache[19] || (_cache[19] = [
                 _createTextVNode(" 设置 ", -1)
               ]))]),
               _: 1
@@ -430,6 +419,6 @@ return (_ctx, _cache) => {
 }
 
 };
-const Page = /*#__PURE__*/_export_sfc(_sfc_main, [['__scopeId',"data-v-361ecebb"]]);
+const Page = /*#__PURE__*/_export_sfc(_sfc_main, [['__scopeId',"data-v-0b4d761b"]]);
 
 export { Page as default };

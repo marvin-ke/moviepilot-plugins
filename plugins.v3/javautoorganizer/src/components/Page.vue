@@ -12,14 +12,6 @@
       </div>
       <div class="d-flex align-center ga-2">
         <v-btn
-          size="small"
-          variant="tonal"
-          color="primary"
-          @click="themeOverride = theme === 'dark' ? 'light' : 'dark'"
-        >
-          {{ theme === 'dark' ? '浅色' : '深色' }}
-        </v-btn>
-        <v-btn
           icon="mdi-close"
           size="small"
           variant="text"

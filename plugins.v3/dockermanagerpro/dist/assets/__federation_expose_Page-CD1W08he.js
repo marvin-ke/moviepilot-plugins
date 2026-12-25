@@ -1,7 +1,7 @@
 import { importShared } from './__federation_fn_import-JrT3xvdd.js';
 import { u as useHostEnv } from './styles-CLR08uB-.js';
 
-const {unref:_unref,createElementVNode:_createElementVNode,toDisplayString:_toDisplayString,createTextVNode:_createTextVNode,openBlock:_openBlock,createElementBlock:_createElementBlock,createCommentVNode:_createCommentVNode,renderList:_renderList,Fragment:_Fragment,normalizeClass:_normalizeClass} = await importShared('vue');
+const {unref:_unref,createElementVNode:_createElementVNode,createTextVNode:_createTextVNode,openBlock:_openBlock,createElementBlock:_createElementBlock,createCommentVNode:_createCommentVNode,toDisplayString:_toDisplayString,renderList:_renderList,Fragment:_Fragment,normalizeClass:_normalizeClass} = await importShared('vue');
 
 
 const _hoisted_1 = ["data-theme", "data-host"];
@@ -162,7 +162,7 @@ return (_ctx, _cache) => {
   }, [
     _createElementVNode("div", _hoisted_2, [
       _createElementVNode("header", _hoisted_3, [
-        _cache[2] || (_cache[2] = _createElementVNode("div", { class: "brand" }, [
+        _cache[1] || (_cache[1] = _createElementVNode("div", { class: "brand" }, [
           _createElementVNode("div", { class: "brand-badge" }, "DK"),
           _createElementVNode("div", null, [
             _createElementVNode("div", { class: "brand-title" }, "Docker管理Pro"),
@@ -172,42 +172,37 @@ return (_ctx, _cache) => {
         _createElementVNode("div", _hoisted_4, [
           _createElementVNode("button", {
             type: "button",
-            class: "btn btn-soft",
-            onClick: _cache[0] || (_cache[0] = $event => (theme.value = theme.value === 'dark' ? 'light' : 'dark'))
-          }, _toDisplayString(theme.value === 'dark' ? '浅色' : '深色'), 1),
-          _createElementVNode("button", {
-            type: "button",
             class: "btn",
-            onClick: _cache[1] || (_cache[1] = $event => (emit('switch')))
+            onClick: _cache[0] || (_cache[0] = $event => (emit('switch')))
           }, "配置")
         ])
       ]),
       _createElementVNode("div", _hoisted_5, [
         _createElementVNode("div", _hoisted_6, [
           _createElementVNode("div", null, [
-            _cache[8] || (_cache[8] = _createElementVNode("div", { class: "eyebrow" }, "DOCKER MANAGER · RUNTIME STATUS", -1)),
-            _cache[9] || (_cache[9] = _createElementVNode("h1", null, "容器状态", -1)),
+            _cache[7] || (_cache[7] = _createElementVNode("div", { class: "eyebrow" }, "DOCKER MANAGER · RUNTIME STATUS", -1)),
+            _cache[8] || (_cache[8] = _createElementVNode("h1", null, "容器状态", -1)),
             _createElementVNode("div", _hoisted_7, [
               (data.value.docker_ok)
-                ? (_openBlock(), _createElementBlock("span", _hoisted_8, [...(_cache[3] || (_cache[3] = [
+                ? (_openBlock(), _createElementBlock("span", _hoisted_8, [...(_cache[2] || (_cache[2] = [
                     _createElementVNode("i", { class: "status-dot is-on" }, null, -1),
                     _createTextVNode("Docker 连接正常 ", -1)
                   ]))]))
                 : (_openBlock(), _createElementBlock("span", _hoisted_9, " Docker 连接异常 ")),
               _createElementVNode("span", _hoisted_10, [
-                _cache[4] || (_cache[4] = _createTextVNode("容器总数 ", -1)),
+                _cache[3] || (_cache[3] = _createTextVNode("容器总数 ", -1)),
                 _createElementVNode("b", null, _toDisplayString(data.value.containers?.length || 0), 1)
               ]),
               _createElementVNode("span", _hoisted_11, [
-                _cache[5] || (_cache[5] = _createTextVNode("镜像占用 ", -1)),
+                _cache[4] || (_cache[4] = _createTextVNode("镜像占用 ", -1)),
                 _createElementVNode("b", null, _toDisplayString(data.value.image_stats?.total_count || 0) + " / " + _toDisplayString(data.value.image_stats?.total_size || '0 B'), 1)
               ]),
               _createElementVNode("span", _hoisted_12, [
-                _cache[6] || (_cache[6] = _createTextVNode("悬空旧镜像 ", -1)),
+                _cache[5] || (_cache[5] = _createTextVNode("悬空旧镜像 ", -1)),
                 _createElementVNode("b", null, _toDisplayString(data.value.image_stats?.dangling_count || 0) + " / " + _toDisplayString(data.value.image_stats?.dangling_size || '0 B'), 1)
               ]),
               _createElementVNode("span", _hoisted_13, [
-                _cache[7] || (_cache[7] = _createTextVNode("发现更新 ", -1)),
+                _cache[6] || (_cache[6] = _createTextVNode("发现更新 ", -1)),
                 _createElementVNode("b", null, _toDisplayString(updatableCount.value), 1)
               ])
             ])
@@ -244,7 +239,7 @@ return (_ctx, _cache) => {
             ]))
           : _createCommentVNode("", true),
         _createElementVNode("section", _hoisted_20, [
-          _cache[12] || (_cache[12] = _createElementVNode("div", { class: "section-heading" }, [
+          _cache[11] || (_cache[11] = _createElementVNode("div", { class: "section-heading" }, [
             _createElementVNode("div", null, [
               _createElementVNode("span", { class: "section-kicker" }, "01 · CONTAINERS"),
               _createElementVNode("h2", null, "容器列表"),
@@ -253,7 +248,7 @@ return (_ctx, _cache) => {
           ], -1)),
           _createElementVNode("div", _hoisted_21, [
             _createElementVNode("table", null, [
-              _cache[11] || (_cache[11] = _createElementVNode("thead", null, [
+              _cache[10] || (_cache[10] = _createElementVNode("thead", null, [
                 _createElementVNode("tr", null, [
                   _createElementVNode("th", null, "名称"),
                   _createElementVNode("th", null, "镜像"),
@@ -281,7 +276,7 @@ return (_ctx, _cache) => {
                   ]))
                 }), 128)),
                 (!data.value.containers?.length)
-                  ? (_openBlock(), _createElementBlock("tr", _hoisted_26, [...(_cache[10] || (_cache[10] = [
+                  ? (_openBlock(), _createElementBlock("tr", _hoisted_26, [...(_cache[9] || (_cache[9] = [
                       _createElementVNode("td", {
                         colspan: "4",
                         style: {"text-align":"center","color":"var(--muted)","padding":"20px"}
@@ -293,7 +288,7 @@ return (_ctx, _cache) => {
           ])
         ]),
         _createElementVNode("section", _hoisted_27, [
-          _cache[15] || (_cache[15] = _createElementVNode("div", { class: "section-heading" }, [
+          _cache[14] || (_cache[14] = _createElementVNode("div", { class: "section-heading" }, [
             _createElementVNode("div", null, [
               _createElementVNode("span", { class: "section-kicker" }, "02 · HISTORY"),
               _createElementVNode("h2", null, "最近运行记录")
@@ -301,7 +296,7 @@ return (_ctx, _cache) => {
           ], -1)),
           _createElementVNode("div", _hoisted_28, [
             _createElementVNode("table", null, [
-              _cache[14] || (_cache[14] = _createElementVNode("thead", null, [
+              _cache[13] || (_cache[13] = _createElementVNode("thead", null, [
                 _createElementVNode("tr", null, [
                   _createElementVNode("th", null, "时间"),
                   _createElementVNode("th", null, "触发方式"),
@@ -317,7 +312,7 @@ return (_ctx, _cache) => {
                   ]))
                 }), 128)),
                 (!data.value.history?.length)
-                  ? (_openBlock(), _createElementBlock("tr", _hoisted_31, [...(_cache[13] || (_cache[13] = [
+                  ? (_openBlock(), _createElementBlock("tr", _hoisted_31, [...(_cache[12] || (_cache[12] = [
                       _createElementVNode("td", {
                         colspan: "3",
                         style: {"text-align":"center","color":"var(--muted)","padding":"18px"}

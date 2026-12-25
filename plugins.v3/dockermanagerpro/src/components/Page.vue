@@ -113,9 +113,6 @@ onMounted(() => fetchStatus())
           </div>
         </div>
         <div class="topbar-actions">
-          <button type="button" class="btn btn-soft" @click="theme = theme === 'dark' ? 'light' : 'dark'">
-            {{ theme === 'dark' ? '浅色' : '深色' }}
-          </button>
           <button type="button" class="btn" @click="emit('switch')">配置</button>
         </div>
       </header>

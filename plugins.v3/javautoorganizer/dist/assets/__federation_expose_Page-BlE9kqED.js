@@ -1,11 +1,11 @@
 import { importShared } from './__federation_fn_import-JrT3xvdd.js';
-import { _ as _export_sfc, a as _sfc_main$1 } from './_plugin-vue_export-helper-BbZLiPb8.js';
+import { _ as _export_sfc, a as _sfc_main$1 } from './SchemaNode-DyazszGh.js';
 
-const {createElementVNode:_createElementVNode,toDisplayString:_toDisplayString,createTextVNode:_createTextVNode,resolveComponent:_resolveComponent,withCtx:_withCtx,createVNode:_createVNode,openBlock:_openBlock,createElementBlock:_createElementBlock,createCommentVNode:_createCommentVNode,createBlock:_createBlock,renderList:_renderList,Fragment:_Fragment} = await importShared('vue');
+const {createElementVNode:_createElementVNode,resolveComponent:_resolveComponent,createVNode:_createVNode,openBlock:_openBlock,createElementBlock:_createElementBlock,createCommentVNode:_createCommentVNode,toDisplayString:_toDisplayString,createTextVNode:_createTextVNode,withCtx:_withCtx,createBlock:_createBlock,renderList:_renderList,Fragment:_Fragment} = await importShared('vue');
 
 
 const _hoisted_1 = ["data-theme"];
-const _hoisted_2 = { class: "dc-page-header" };
+const _hoisted_2 = { class: "jav-page-header" };
 const _hoisted_3 = { class: "d-flex align-center ga-2" };
 const _hoisted_4 = {
   key: 0,
@@ -13,9 +13,9 @@ const _hoisted_4 = {
 };
 const _hoisted_5 = {
   key: 2,
-  class: "dc-page-body"
+  class: "jav-page-body"
 };
-const _hoisted_6 = { class: "dc-page-footer" };
+const _hoisted_6 = { class: "jav-page-footer" };
 const _hoisted_7 = { class: "d-flex align-center ga-3" };
 
 const {computed,onBeforeUnmount,onMounted,reactive,ref} = await importShared('vue');
@@ -24,27 +24,18 @@ const {computed,onBeforeUnmount,onMounted,reactive,ref} = await importShared('vu
 const _sfc_main = {
   __name: 'Page',
   props: {
-  api: { type: Object, required: true },
+  api: {
+    type: Object,
+    required: true,
+  },
 },
   emits: ['close', 'switch'],
   setup(__props, { emit: __emit }) {
-
-const props = __props;
-const emit = __emit;
-
-const rootRef = ref(null);
-const loading = ref(true);
-const loadError = ref('');
-const pageNodes = ref([]);
-const dummyForm = reactive({});
 
 const themeOverride = ref(null);
 const hostTheme = ref('dark');
 const theme = computed(() => themeOverride.value ?? hostTheme.value);
 let themeObserver = null;
-let dialogContentEl = null;
-let prevMaxWidth = '';
-let prevWidth = '';
 
 function detectTheme() {
   if (typeof document === 'undefined') return 'dark'
@@ -56,14 +47,28 @@ function detectTheme() {
   return window?.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
 }
 
+const props = __props;
+
+const emit = __emit;
+
+const rootRef = ref(null);
+const loading = ref(true);
+const loadError = ref('');
+const pageNodes = ref([]);
+const dummyForm = reactive({});
+
+let dialogContentEl = null;
+let prevMaxWidth = '';
+let prevWidth = '';
+
 function expandHostDialog() {
   const el = rootRef.value?.closest?.('.v-overlay__content');
   if (!el) return
   dialogContentEl = el;
   prevMaxWidth = el.style.maxWidth;
   prevWidth = el.style.width;
-  el.style.maxWidth = '1120px';
-  el.style.width = 'min(1120px, 96vw)';
+  el.style.maxWidth = 'min(1440px, 95vw)';
+  el.style.width = 'min(1440px, 95vw)';
 }
 
 function restoreHostDialog() {
@@ -77,8 +82,10 @@ async function fetchPage() {
   loading.value = true;
   loadError.value = '';
   try {
-    const res = await props.api.get('plugin/DownloaderClassifier/page_schema');
-    if (!res?.success) throw new Error(res?.message || '读取统计页面失败')
+    const res = await props.api.get('plugin/JavAutoOrganizer/page_schema');
+    if (!res?.success) {
+      throw new Error(res?.message || '读取统计页面失败')
+    }
     pageNodes.value = Array.isArray(res.content) ? res.content : [];
   } catch (err) {
     loadError.value = err?.message || '加载数据页面失败，请检查日志。';
@@ -112,40 +119,29 @@ return (_ctx, _cache) => {
   return (_openBlock(), _createElementBlock("div", {
     ref_key: "rootRef",
     ref: rootRef,
-    class: "dc-page-shell",
+    class: "jav-page-shell",
     "data-theme": theme.value
   }, [
     _createVNode(_component_v_theme_provider, {
       theme: theme.value,
-      class: "dc-theme-provider"
+      class: "jav-theme-provider"
     }, {
       default: _withCtx(() => [
         _createElementVNode("div", _hoisted_2, [
-          _cache[4] || (_cache[4] = _createElementVNode("div", { class: "dc-header-brand" }, [
-            _createElementVNode("div", { class: "dc-brand-badge" }, "DC"),
+          _cache[3] || (_cache[3] = _createElementVNode("div", { class: "jav-header-brand" }, [
+            _createElementVNode("div", { class: "jav-brand-badge" }, "JAV"),
             _createElementVNode("div", null, [
-              _createElementVNode("div", { class: "dc-eyebrow" }, "DOWNLOADER CLASSIFIER · STATUS"),
-              _createElementVNode("div", { class: "dc-page-title" }, "下载器分类与标签 - 运行数据")
+              _createElementVNode("div", { class: "jav-eyebrow" }, "JAV AUTO ORGANIZER · STATUS"),
+              _createElementVNode("div", { class: "jav-page-title" }, "番号刮削与整理 - 运行数据")
             ])
           ], -1)),
           _createElementVNode("div", _hoisted_3, [
-            _createVNode(_component_v_btn, {
-              size: "small",
-              variant: "tonal",
-              color: "primary",
-              onClick: _cache[0] || (_cache[0] = $event => (themeOverride.value = theme.value === 'dark' ? 'light' : 'dark'))
-            }, {
-              default: _withCtx(() => [
-                _createTextVNode(_toDisplayString(theme.value === 'dark' ? '浅色' : '深色'), 1)
-              ]),
-              _: 1
-            }),
             _createVNode(_component_v_btn, {
               icon: "mdi-close",
               size: "small",
               variant: "text",
               "aria-label": "关闭",
-              onClick: _cache[1] || (_cache[1] = $event => (emit('close')))
+              onClick: _cache[0] || (_cache[0] = $event => (emit('close')))
             })
           ])
         ]),
@@ -157,7 +153,7 @@ return (_ctx, _cache) => {
                 size: "28",
                 class: "me-3"
               }),
-              _cache[5] || (_cache[5] = _createElementVNode("span", { class: "text-body-2 text-medium-emphasis" }, "正在读取下载器分类与标签数据…", -1))
+              _cache[4] || (_cache[4] = _createElementVNode("span", { class: "text-body-2 text-medium-emphasis" }, "正在读取统计与整理记录…", -1))
             ]))
           : (loadError.value)
             ? (_openBlock(), _createBlock(_component_v_alert, {
@@ -189,7 +185,7 @@ return (_ctx, _cache) => {
             loading: loading.value,
             onClick: fetchPage
           }, {
-            default: _withCtx(() => [...(_cache[6] || (_cache[6] = [
+            default: _withCtx(() => [...(_cache[5] || (_cache[5] = [
               _createTextVNode(" 刷新 ", -1)
             ]))]),
             _: 1
@@ -197,10 +193,10 @@ return (_ctx, _cache) => {
           _createElementVNode("div", _hoisted_7, [
             _createVNode(_component_v_btn, {
               variant: "text",
-              onClick: _cache[2] || (_cache[2] = $event => (emit('close')))
+              onClick: _cache[1] || (_cache[1] = $event => (emit('close')))
             }, {
-              default: _withCtx(() => [...(_cache[7] || (_cache[7] = [
-                _createTextVNode("关闭", -1)
+              default: _withCtx(() => [...(_cache[6] || (_cache[6] = [
+                _createTextVNode(" 关闭 ", -1)
               ]))]),
               _: 1
             }),
@@ -208,9 +204,9 @@ return (_ctx, _cache) => {
               color: "primary",
               variant: "elevated",
               "prepend-icon": "mdi-cog-outline",
-              onClick: _cache[3] || (_cache[3] = $event => (emit('switch')))
+              onClick: _cache[2] || (_cache[2] = $event => (emit('switch')))
             }, {
-              default: _withCtx(() => [...(_cache[8] || (_cache[8] = [
+              default: _withCtx(() => [...(_cache[7] || (_cache[7] = [
                 _createTextVNode(" 设置 ", -1)
               ]))]),
               _: 1
@@ -225,6 +221,6 @@ return (_ctx, _cache) => {
 }
 
 };
-const Page = /*#__PURE__*/_export_sfc(_sfc_main, [['__scopeId',"data-v-ecfe6458"]]);
+const Page = /*#__PURE__*/_export_sfc(_sfc_main, [['__scopeId',"data-v-23d88026"]]);
 
 export { Page as default };

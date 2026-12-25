@@ -88,7 +88,7 @@ class DockerManagerPro(_PluginBase):
     plugin_name = "Docker管理Pro"
     plugin_desc = "直连 docker.sock 与远程 Docker API 自动检测镜像更新、白名单安全升级容器（支持失败自动回滚）与清理无用镜像。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/DockerCopilotPro.png"
-    plugin_version = "3.1.2"
+    plugin_version = "3.1.3"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "dockermanagerpro_"
@@ -276,11 +276,16 @@ class DockerManagerPro(_PluginBase):
             }
         ]
 
-    def _is_container_allowed(self, cname: str, host_label: str = "") -> bool:
+    @staticmethod
+    def _is_local_socket(client: DockerSocketClient) -> bool:
+        sp = str(getattr(client, "socket_path", "") or "").strip().lower()
+        return not (sp.startswith("tcp://") or sp.startswith("http://") or sp.startswith("https://"))
+
+    def _is_container_allowed(self, cname: str, host_label: str = "", protect_self: bool = True) -> bool:
         low = cname.strip().casefold()
         hlow = host_label.strip().casefold()
         scoped = f"{hlow}/{low}" if hlow else ""
-        if low in _PROTECTED_NAMES or low in self._exclude_containers or (scoped and scoped in self._exclude_containers):
+        if (protect_self and low in _PROTECTED_NAMES) or low in self._exclude_containers or (scoped and scoped in self._exclude_containers):
             return False
         if self._include_containers:
             return low in self._include_containers or (bool(scoped) and scoped in self._include_containers)
@@ -512,7 +517,7 @@ class DockerManagerPro(_PluginBase):
                         names = [str(n).lstrip("/") for n in (c.get("Names") or []) if n]
                         cname = names[0] if names else ""
                         image = str(c.get("Image") or "").strip()
-                        if not cname or "_bak_" in cname or not image or not self._is_container_allowed(cname, hlabel):
+                        if not cname or "_bak_" in cname or not image or not self._is_container_allowed(cname, hlabel, protect_self=self._is_local_socket(client)):
                             continue
                         if image.startswith("sha256:"):
                             continue
@@ -744,7 +749,7 @@ class DockerManagerPro(_PluginBase):
                             "variant": "tonal",
                             "density": "compact",
                             "class": "mb-3",
-                            "text": "前提：本机请在飞牛 Docker 挂载 /var/run/docker.sock:/var/run/docker.sock；远程飞牛可填 副机=tcp://IP:2375（逗号分隔多台）。插件会自动保护 moviepilot 自身不触发自我更新。",
+                            "text": "前提：本机请在飞牛 Docker 挂载 /var/run/docker.sock:/var/run/docker.sock；远程飞牛可填 副机=tcp://IP:2375（逗号分隔多台）。插件会自动保护本机 moviepilot 自身不触发自我更新，远程 tcp:// 节点可正常升级。",
                         },
                     },
                     {

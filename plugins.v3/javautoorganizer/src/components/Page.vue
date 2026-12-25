@@ -1,18 +1,31 @@
 <template>
-  <div ref="rootRef" class="jav-page-shell">
-    <!-- 顶部标题栏：简洁标题 + 关闭按钮 -->
+  <div ref="rootRef" class="jav-page-shell" :data-theme="theme">
+    <!-- 顶部标题栏：简洁标题 + 主题切换 + 关闭按钮 -->
     <div class="jav-page-header">
-      <div class="jav-page-title">
-        <v-icon icon="mdi-chart-box-outline" size="20" color="primary" />
-        <span>番号刮削与整理 - 运行数据</span>
+      <div class="jav-header-brand">
+        <div class="jav-brand-badge">JAV</div>
+        <div>
+          <div class="jav-eyebrow">JAV AUTO ORGANIZER · STATUS</div>
+          <div class="jav-page-title">番号刮削与整理 - 运行数据</div>
+        </div>
       </div>
-      <v-btn
-        icon="mdi-close"
-        size="small"
-        variant="text"
-        aria-label="关闭"
-        @click="emit('close')"
-      />
+      <div class="d-flex align-center ga-2">
+        <v-btn
+          size="small"
+          variant="tonal"
+          color="primary"
+          @click="themeOverride = theme === 'dark' ? 'light' : 'dark'"
+        >
+          {{ theme === 'dark' ? '浅色' : '深色' }}
+        </v-btn>
+        <v-btn
+          icon="mdi-close"
+          size="small"
+          variant="text"
+          aria-label="关闭"
+          @click="emit('close')"
+        />
+      </div>
     </div>
 
     <div v-if="loading" class="d-flex align-center justify-center py-12">
@@ -58,8 +71,23 @@
 </template>
 
 <script setup>
-import { onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import SchemaNode from './SchemaNode.vue'
+
+const themeOverride = ref(null)
+const hostTheme = ref('dark')
+const theme = computed(() => themeOverride.value ?? hostTheme.value)
+let themeObserver = null
+
+function detectTheme() {
+  if (typeof document === 'undefined') return 'dark'
+  const root = document.documentElement
+  const shellTheme = root.dataset?.mpShellTheme
+  if (shellTheme === 'light' || shellTheme === 'dark') return shellTheme
+  if (document.body?.classList?.contains('v-theme--light') || root.classList?.contains('v-theme--light')) return 'light'
+  if (document.body?.classList?.contains('v-theme--dark') || root.classList?.contains('v-theme--dark')) return 'dark'
+  return window?.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+}
 
 const props = defineProps({
   api: {
@@ -114,55 +142,119 @@ async function fetchPage() {
 }
 
 onMounted(() => {
+  hostTheme.value = detectTheme()
+  if (typeof MutationObserver !== 'undefined' && typeof document !== 'undefined') {
+    themeObserver = new MutationObserver(() => { hostTheme.value = detectTheme() })
+    themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'data-mp-shell-theme'] })
+    if (document.body) themeObserver.observe(document.body, { attributes: true, attributeFilter: ['class'] })
+  }
   expandHostDialog()
   void fetchPage()
 })
 
 onBeforeUnmount(() => {
+  themeObserver?.disconnect()
   restoreHostDialog()
 })
 </script>
 
 <style scoped>
 .jav-page-shell {
+  --jav-primary: #4f6ef7;
+  --jav-border: #dbe2f0;
+  --jav-glass: rgba(248, 250, 255, 0.72);
+  --jav-glass-strong: rgba(243, 246, 255, 0.9);
+  --jav-text: #0f172a;
   display: flex;
   flex-direction: column;
   width: 100%;
   padding: 16px 20px 14px;
   box-sizing: border-box;
+  border-radius: 14px;
+  color: var(--jav-text);
+  background:
+    radial-gradient(820px 520px at 4% -6%, rgb(96 165 250 / 22%), transparent 60%),
+    radial-gradient(720px 520px at 104% 0%, rgb(139 92 246 / 18%), transparent 62%),
+    linear-gradient(165deg, #f8faff, #f1f5ff 46%, #f4f7ff);
+}
+
+.jav-page-shell[data-theme='dark'] {
+  --jav-primary: #60a5fa;
+  --jav-border: rgba(148, 163, 184, 0.16);
+  --jav-glass: rgba(20, 26, 40, 0.7);
+  --jav-glass-strong: rgba(14, 19, 30, 0.9);
+  --jav-text: #f8fafc;
+  background:
+    radial-gradient(820px 520px at 4% -6%, rgb(56 189 248 / 14%), transparent 60%),
+    radial-gradient(720px 520px at 104% 0%, rgb(139 92 246 / 14%), transparent 62%),
+    radial-gradient(820px 580px at 46% 112%, rgb(96 165 250 / 10%), transparent 60%),
+    linear-gradient(165deg, #0d121d, #0f1522 48%, #0b0f19);
 }
 
 .jav-page-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding-bottom: 12px;
-  margin-bottom: 12px;
-  border-bottom: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
+  padding: 12px 16px;
+  margin-bottom: 14px;
+  border-radius: 12px;
+  border: 1px solid var(--jav-border);
+  background: var(--jav-glass-strong);
+  backdrop-filter: blur(20px) saturate(150%);
+}
+
+.jav-header-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.jav-brand-badge {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #3b82f6, #6366f1);
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  font-size: 12px;
+  flex-shrink: 0;
+}
+
+.jav-eyebrow {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--jav-primary);
 }
 
 .jav-page-title {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 16px;
-  font-weight: 600;
-  color: rgb(var(--v-theme-on-surface));
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--jav-text);
 }
 
 .jav-page-body {
-  height: min(660px, 68vh);
+  height: clamp(460px, 68vh, 740px);
   overflow-y: auto;
-  padding-right: 4px;
+  padding: 14px;
+  border-radius: 14px;
+  border: 1px solid var(--jav-border);
+  background: var(--jav-glass);
+  backdrop-filter: blur(20px) saturate(150%);
 }
 
 .jav-page-footer {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding-top: 12px;
-  margin-top: 12px;
-  border-top: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
+  padding: 12px 16px;
+  margin-top: 14px;
+  border-radius: 12px;
+  border: 1px solid var(--jav-border);
+  background: var(--jav-glass-strong);
 }
 
 @media (max-width: 760px) {

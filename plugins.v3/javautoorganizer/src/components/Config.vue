@@ -1,18 +1,31 @@
 <template>
-  <div ref="rootRef" class="jav-config-shell">
+  <div ref="rootRef" class="jav-config-shell" :data-theme="theme">
     <!-- 顶部标题栏 -->
     <div class="jav-header-bar">
-      <div class="jav-header-title">
-        <v-icon icon="mdi-movie-open-cog-outline" size="20" color="primary" />
-        <span>番号刮削与整理 - 插件配置</span>
+      <div class="jav-header-brand">
+        <div class="jav-brand-badge">JAV</div>
+        <div>
+          <div class="jav-eyebrow">JAV AUTO ORGANIZER · CONFIG</div>
+          <div class="jav-header-title">番号刮削与整理 - 插件配置</div>
+        </div>
       </div>
-      <v-btn
-        icon="mdi-close"
-        size="small"
-        variant="text"
-        aria-label="关闭"
-        @click="emit('close')"
-      />
+      <div class="d-flex align-center ga-2">
+        <v-btn
+          size="small"
+          variant="tonal"
+          color="primary"
+          @click="themeOverride = theme === 'dark' ? 'light' : 'dark'"
+        >
+          {{ theme === 'dark' ? '浅色' : '深色' }}
+        </v-btn>
+        <v-btn
+          icon="mdi-close"
+          size="small"
+          variant="text"
+          aria-label="关闭"
+          @click="emit('close')"
+        />
+      </div>
     </div>
 
     <div v-if="loading" class="d-flex align-center justify-center py-12">
@@ -88,6 +101,21 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import SchemaNode from './SchemaNode.vue'
+
+const themeOverride = ref(null)
+const hostTheme = ref('dark')
+const theme = computed(() => themeOverride.value ?? hostTheme.value)
+let themeObserver = null
+
+function detectTheme() {
+  if (typeof document === 'undefined') return 'dark'
+  const root = document.documentElement
+  const shellTheme = root.dataset?.mpShellTheme
+  if (shellTheme === 'light' || shellTheme === 'dark') return shellTheme
+  if (document.body?.classList?.contains('v-theme--light') || root.classList?.contains('v-theme--light')) return 'light'
+  if (document.body?.classList?.contains('v-theme--dark') || root.classList?.contains('v-theme--dark')) return 'dark'
+  return window?.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+}
 
 const props = defineProps({
   api: {
@@ -261,11 +289,18 @@ async function saveConfig() {
 }
 
 onMounted(() => {
+  hostTheme.value = detectTheme()
+  if (typeof MutationObserver !== 'undefined' && typeof document !== 'undefined') {
+    themeObserver = new MutationObserver(() => { hostTheme.value = detectTheme() })
+    themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'data-mp-shell-theme'] })
+    if (document.body) themeObserver.observe(document.body, { attributes: true, attributeFilter: ['class'] })
+  }
   expandHostDialog()
   void fetchSchema()
 })
 
 onBeforeUnmount(() => {
+  themeObserver?.disconnect()
   if (noticeTimer) window.clearTimeout(noticeTimer)
   restoreHostDialog()
 })
@@ -273,36 +308,89 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .jav-config-shell {
+  --jav-primary: #4f6ef7;
+  --jav-border: #dbe2f0;
+  --jav-glass: rgba(248, 250, 255, 0.72);
+  --jav-glass-strong: rgba(243, 246, 255, 0.9);
+  --jav-text: #0f172a;
+  --jav-muted: #64748b;
   display: flex;
   flex-direction: column;
   width: 100%;
   padding: 16px 20px 14px;
   box-sizing: border-box;
+  border-radius: 14px;
+  color: var(--jav-text);
+  background:
+    radial-gradient(820px 520px at 4% -6%, rgb(96 165 250 / 22%), transparent 60%),
+    radial-gradient(720px 520px at 104% 0%, rgb(139 92 246 / 18%), transparent 62%),
+    linear-gradient(165deg, #f8faff, #f1f5ff 46%, #f4f7ff);
+}
+
+.jav-config-shell[data-theme='dark'] {
+  --jav-primary: #60a5fa;
+  --jav-border: rgba(148, 163, 184, 0.16);
+  --jav-glass: rgba(20, 26, 40, 0.7);
+  --jav-glass-strong: rgba(14, 19, 30, 0.9);
+  --jav-text: #f8fafc;
+  --jav-muted: #94a3b8;
+  background:
+    radial-gradient(820px 520px at 4% -6%, rgb(56 189 248 / 14%), transparent 60%),
+    radial-gradient(720px 520px at 104% 0%, rgb(139 92 246 / 14%), transparent 62%),
+    radial-gradient(820px 580px at 46% 112%, rgb(96 165 250 / 10%), transparent 60%),
+    linear-gradient(165deg, #0d121d, #0f1522 48%, #0b0f19);
 }
 
 .jav-header-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding-bottom: 12px;
-  margin-bottom: 12px;
-  border-bottom: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
+  padding: 12px 16px;
+  margin-bottom: 14px;
+  border-radius: 12px;
+  border: 1px solid var(--jav-border);
+  background: var(--jav-glass-strong);
+  backdrop-filter: blur(20px) saturate(150%);
+}
+
+.jav-header-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.jav-brand-badge {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #3b82f6, #6366f1);
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  font-size: 12px;
+  flex-shrink: 0;
+}
+
+.jav-eyebrow {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--jav-primary);
 }
 
 .jav-header-title {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 16px;
-  font-weight: 600;
-  color: rgb(var(--v-theme-on-surface));
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--jav-text);
 }
 
 .jav-split-layout {
   display: flex;
   gap: 14px;
   align-items: stretch;
-  height: min(660px, 68vh);
+  height: clamp(460px, 68vh, 740px);
 }
 
 .jav-side-nav {
@@ -312,9 +400,10 @@ onBeforeUnmount(() => {
   flex-direction: column;
   gap: 5px;
   padding: 10px;
-  border-radius: 12px;
-  border: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
-  background: rgba(var(--v-theme-surface-variant), 0.16);
+  border-radius: 14px;
+  border: 1px solid var(--jav-border);
+  background: var(--jav-glass);
+  backdrop-filter: blur(20px) saturate(150%);
   height: 100%;
   overflow-y: auto;
 }
@@ -326,26 +415,28 @@ onBeforeUnmount(() => {
   width: 100%;
   padding: 10px 12px;
   border: 0;
-  border-radius: 8px;
+  border-radius: 9px;
   background: transparent;
-  color: rgba(var(--v-theme-on-surface), 0.88);
-  font-size: 14.5px;
+  color: var(--jav-text);
+  opacity: 0.84;
+  font-size: 13.5px;
   font-weight: 600;
   line-height: 1.25;
   text-align: left;
   cursor: pointer;
-  transition: background-color 0.16s ease, color 0.16s ease;
+  transition: background-color 0.16s ease, color 0.16s ease, opacity 0.16s ease;
   white-space: nowrap;
 }
 
 .jav-nav-item:hover {
-  background: rgba(96, 165, 250, 0.10);
-  color: rgb(var(--v-theme-on-surface));
+  opacity: 1;
+  background: rgba(96, 165, 250, 0.12);
 }
 
 .jav-nav-item.is-active {
-  background: rgba(96, 165, 250, 0.16);
-  color: #60a5fa;
+  opacity: 1;
+  background: rgba(96, 165, 250, 0.18);
+  color: var(--jav-primary);
   font-weight: 700;
 }
 
@@ -362,9 +453,10 @@ onBeforeUnmount(() => {
 .jav-main-pane {
   flex: 1;
   min-width: 0;
-  border-radius: 12px;
-  border: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
-  background: rgba(var(--v-theme-surface), 0.65);
+  border-radius: 14px;
+  border: 1px solid var(--jav-border);
+  background: var(--jav-glass);
+  backdrop-filter: blur(20px) saturate(150%);
   padding: 16px;
   height: 100%;
   overflow-y: auto;
@@ -378,9 +470,11 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding-top: 12px;
-  margin-top: 12px;
-  border-top: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
+  padding: 12px 16px;
+  margin-top: 14px;
+  border-radius: 12px;
+  border: 1px solid var(--jav-border);
+  background: var(--jav-glass-strong);
 }
 
 .jav-save-notice {

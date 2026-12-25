@@ -1,27 +1,28 @@
 import { importShared } from './__federation_fn_import-JrT3xvdd.js';
 import { _ as _export_sfc, a as _sfc_main$1 } from './SchemaNode-DyazszGh.js';
 
-const {resolveComponent:_resolveComponent,createVNode:_createVNode,createElementVNode:_createElementVNode,openBlock:_openBlock,createElementBlock:_createElementBlock,createCommentVNode:_createCommentVNode,toDisplayString:_toDisplayString,createTextVNode:_createTextVNode,withCtx:_withCtx,createBlock:_createBlock,renderList:_renderList,Fragment:_Fragment,normalizeClass:_normalizeClass} = await importShared('vue');
+const {createElementVNode:_createElementVNode,toDisplayString:_toDisplayString,createTextVNode:_createTextVNode,resolveComponent:_resolveComponent,withCtx:_withCtx,createVNode:_createVNode,openBlock:_openBlock,createElementBlock:_createElementBlock,createCommentVNode:_createCommentVNode,createBlock:_createBlock,renderList:_renderList,Fragment:_Fragment,normalizeClass:_normalizeClass} = await importShared('vue');
 
 
-const _hoisted_1 = { class: "jav-header-bar" };
-const _hoisted_2 = { class: "jav-header-title" };
-const _hoisted_3 = {
+const _hoisted_1 = ["data-theme"];
+const _hoisted_2 = { class: "jav-header-bar" };
+const _hoisted_3 = { class: "d-flex align-center ga-2" };
+const _hoisted_4 = {
   key: 0,
   class: "d-flex align-center justify-center py-12"
 };
-const _hoisted_4 = {
+const _hoisted_5 = {
   key: 2,
   class: "jav-split-layout"
 };
-const _hoisted_5 = { class: "jav-side-nav" };
-const _hoisted_6 = ["onClick"];
-const _hoisted_7 = { class: "jav-nav-text" };
-const _hoisted_8 = { class: "jav-main-pane" };
-const _hoisted_9 = { class: "jav-main-scroll" };
-const _hoisted_10 = { class: "jav-footer-bar" };
-const _hoisted_11 = { class: "d-flex align-center ga-3" };
+const _hoisted_6 = { class: "jav-side-nav" };
+const _hoisted_7 = ["onClick"];
+const _hoisted_8 = { class: "jav-nav-text" };
+const _hoisted_9 = { class: "jav-main-pane" };
+const _hoisted_10 = { class: "jav-main-scroll" };
+const _hoisted_11 = { class: "jav-footer-bar" };
 const _hoisted_12 = { class: "d-flex align-center ga-3" };
+const _hoisted_13 = { class: "d-flex align-center ga-3" };
 
 const {computed,onBeforeUnmount,onMounted,reactive,ref,watch} = await importShared('vue');
 
@@ -41,6 +42,21 @@ const _sfc_main = {
 },
   emits: ['save', 'close', 'switch'],
   setup(__props, { emit: __emit }) {
+
+const themeOverride = ref(null);
+const hostTheme = ref('dark');
+const theme = computed(() => themeOverride.value ?? hostTheme.value);
+let themeObserver = null;
+
+function detectTheme() {
+  if (typeof document === 'undefined') return 'dark'
+  const root = document.documentElement;
+  const shellTheme = root.dataset?.mpShellTheme;
+  if (shellTheme === 'light' || shellTheme === 'dark') return shellTheme
+  if (document.body?.classList?.contains('v-theme--light') || root.classList?.contains('v-theme--light')) return 'light'
+  if (document.body?.classList?.contains('v-theme--dark') || root.classList?.contains('v-theme--dark')) return 'dark'
+  return window?.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+}
 
 const props = __props;
 
@@ -204,52 +220,72 @@ async function saveConfig() {
 }
 
 onMounted(() => {
+  hostTheme.value = detectTheme();
+  if (typeof MutationObserver !== 'undefined' && typeof document !== 'undefined') {
+    themeObserver = new MutationObserver(() => { hostTheme.value = detectTheme(); });
+    themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'data-mp-shell-theme'] });
+    if (document.body) themeObserver.observe(document.body, { attributes: true, attributeFilter: ['class'] });
+  }
   expandHostDialog();
   void fetchSchema();
 });
 
 onBeforeUnmount(() => {
+  themeObserver?.disconnect();
   if (noticeTimer) window.clearTimeout(noticeTimer);
   restoreHostDialog();
 });
 
 return (_ctx, _cache) => {
-  const _component_v_icon = _resolveComponent("v-icon");
   const _component_v_btn = _resolveComponent("v-btn");
   const _component_v_progress_circular = _resolveComponent("v-progress-circular");
   const _component_v_alert = _resolveComponent("v-alert");
+  const _component_v_icon = _resolveComponent("v-icon");
 
   return (_openBlock(), _createElementBlock("div", {
     ref_key: "rootRef",
     ref: rootRef,
-    class: "jav-config-shell"
+    class: "jav-config-shell",
+    "data-theme": theme.value
   }, [
-    _createElementVNode("div", _hoisted_1, [
-      _createElementVNode("div", _hoisted_2, [
-        _createVNode(_component_v_icon, {
-          icon: "mdi-movie-open-cog-outline",
-          size: "20",
-          color: "primary"
+    _createElementVNode("div", _hoisted_2, [
+      _cache[4] || (_cache[4] = _createElementVNode("div", { class: "jav-header-brand" }, [
+        _createElementVNode("div", { class: "jav-brand-badge" }, "JAV"),
+        _createElementVNode("div", null, [
+          _createElementVNode("div", { class: "jav-eyebrow" }, "JAV AUTO ORGANIZER · CONFIG"),
+          _createElementVNode("div", { class: "jav-header-title" }, "番号刮削与整理 - 插件配置")
+        ])
+      ], -1)),
+      _createElementVNode("div", _hoisted_3, [
+        _createVNode(_component_v_btn, {
+          size: "small",
+          variant: "tonal",
+          color: "primary",
+          onClick: _cache[0] || (_cache[0] = $event => (themeOverride.value = theme.value === 'dark' ? 'light' : 'dark'))
+        }, {
+          default: _withCtx(() => [
+            _createTextVNode(_toDisplayString(theme.value === 'dark' ? '浅色' : '深色'), 1)
+          ]),
+          _: 1
         }),
-        _cache[3] || (_cache[3] = _createElementVNode("span", null, "番号刮削与整理 - 插件配置", -1))
-      ]),
-      _createVNode(_component_v_btn, {
-        icon: "mdi-close",
-        size: "small",
-        variant: "text",
-        "aria-label": "关闭",
-        onClick: _cache[0] || (_cache[0] = $event => (emit('close')))
-      })
+        _createVNode(_component_v_btn, {
+          icon: "mdi-close",
+          size: "small",
+          variant: "text",
+          "aria-label": "关闭",
+          onClick: _cache[1] || (_cache[1] = $event => (emit('close')))
+        })
+      ])
     ]),
     (loading.value)
-      ? (_openBlock(), _createElementBlock("div", _hoisted_3, [
+      ? (_openBlock(), _createElementBlock("div", _hoisted_4, [
           _createVNode(_component_v_progress_circular, {
             indeterminate: "",
             color: "primary",
             size: "28",
             class: "me-3"
           }),
-          _cache[4] || (_cache[4] = _createElementVNode("span", { class: "text-body-2 text-medium-emphasis" }, "正在加载配置界面…", -1))
+          _cache[5] || (_cache[5] = _createElementVNode("span", { class: "text-body-2 text-medium-emphasis" }, "正在加载配置界面…", -1))
         ]))
       : (loadError.value)
         ? (_openBlock(), _createBlock(_component_v_alert, {
@@ -263,8 +299,8 @@ return (_ctx, _cache) => {
             ]),
             _: 1
           }))
-        : (_openBlock(), _createElementBlock("div", _hoisted_4, [
-            _createElementVNode("aside", _hoisted_5, [
+        : (_openBlock(), _createElementBlock("div", _hoisted_5, [
+            _createElementVNode("aside", _hoisted_6, [
               (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(navTabs.value, (tab) => {
                 return (_openBlock(), _createElementBlock("button", {
                   key: tab.value,
@@ -277,12 +313,12 @@ return (_ctx, _cache) => {
                     size: "19",
                     class: "jav-nav-icon"
                   }, null, 8, ["icon"]),
-                  _createElementVNode("span", _hoisted_7, _toDisplayString(tab.title), 1)
-                ], 10, _hoisted_6))
+                  _createElementVNode("span", _hoisted_8, _toDisplayString(tab.title), 1)
+                ], 10, _hoisted_7))
               }), 128))
             ]),
-            _createElementVNode("div", _hoisted_8, [
-              _createElementVNode("div", _hoisted_9, [
+            _createElementVNode("div", _hoisted_9, [
+              _createElementVNode("div", _hoisted_10, [
                 (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(activeNodes.value, (node, idx) => {
                   return (_openBlock(), _createBlock(_sfc_main$1, {
                     key: `${activeTab.value}-${idx}`,
@@ -294,15 +330,15 @@ return (_ctx, _cache) => {
               ])
             ])
           ])),
-    _createElementVNode("div", _hoisted_10, [
-      _createElementVNode("div", _hoisted_11, [
+    _createElementVNode("div", _hoisted_11, [
+      _createElementVNode("div", _hoisted_12, [
         _createVNode(_component_v_btn, {
           color: "info",
           variant: "tonal",
           "prepend-icon": "mdi-database-eye-outline",
-          onClick: _cache[1] || (_cache[1] = $event => (emit('switch')))
+          onClick: _cache[2] || (_cache[2] = $event => (emit('switch')))
         }, {
-          default: _withCtx(() => [...(_cache[5] || (_cache[5] = [
+          default: _withCtx(() => [...(_cache[6] || (_cache[6] = [
             _createTextVNode(" 查看数据 ", -1)
           ]))]),
           _: 1
@@ -314,12 +350,12 @@ return (_ctx, _cache) => {
             }, _toDisplayString(saveNotice.value), 3))
           : _createCommentVNode("", true)
       ]),
-      _createElementVNode("div", _hoisted_12, [
+      _createElementVNode("div", _hoisted_13, [
         _createVNode(_component_v_btn, {
           variant: "text",
-          onClick: _cache[2] || (_cache[2] = $event => (emit('close')))
+          onClick: _cache[3] || (_cache[3] = $event => (emit('close')))
         }, {
-          default: _withCtx(() => [...(_cache[6] || (_cache[6] = [
+          default: _withCtx(() => [...(_cache[7] || (_cache[7] = [
             _createTextVNode(" 关闭 ", -1)
           ]))]),
           _: 1
@@ -332,18 +368,18 @@ return (_ctx, _cache) => {
           disabled: loading.value || Boolean(loadError.value),
           onClick: saveConfig
         }, {
-          default: _withCtx(() => [...(_cache[7] || (_cache[7] = [
+          default: _withCtx(() => [...(_cache[8] || (_cache[8] = [
             _createTextVNode(" 保存 ", -1)
           ]))]),
           _: 1
         }, 8, ["loading", "disabled"])
       ])
     ])
-  ], 512))
+  ], 8, _hoisted_1))
 }
 }
 
 };
-const Config = /*#__PURE__*/_export_sfc(_sfc_main, [['__scopeId',"data-v-d65fdc57"]]);
+const Config = /*#__PURE__*/_export_sfc(_sfc_main, [['__scopeId',"data-v-b97c05b7"]]);
 
 export { Config as default };

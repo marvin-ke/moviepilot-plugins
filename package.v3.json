@@ -165,7 +165,7 @@
     "name": "下载器分类与标签",
     "description": "自动标签、自动做种、自动删种。",
     "labels": "下载管理,仪表板",
-    "version": "3.0.19",
+    "version": "3.0.20",
     "release": true,
     "icon": "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/DownloaderClassifierV2.png",
     "author": "marvin",
@@ -173,6 +173,7 @@
     "v3": true,
     "system_version": ">=3.0.0",
     "history": {
+      "v3.0.20": "1) 优化运行数据页「最近打标 / 做种 / 删种记录」：取消种子名称 42 字截断，改为完整显示并在空间不足时自动换行到下一行；同时优化右侧「标签 / 原因」列自动换行，消除横向裁切。",
       "v3.0.19": "1) 移除顶栏多余的「浅色 / 深色」手动切换按钮。",
       "v3.0.18": "1) 修复切换「浅色」主题时配置页与运行数据页内部卡片、表格、折叠面板及输入框仍继承宿主深色主题导致发黑的问题（接入 `v-theme-provider` 并补充浅色玻璃拟态覆盖样式），同时优化运行数据页内容区自适应高度。",
       "v3.0.17": "1) 升级为独立 Vue 前端（`render_mode = vue`），采用与「98堂签到」一致的深海午夜蓝 + 电光青紫玻璃拟态主题，支持自动跟随宿主浅色/深色主题与视口自适应高度。",

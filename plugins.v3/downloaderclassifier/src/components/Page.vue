@@ -258,4 +258,22 @@ onBeforeUnmount(() => {
   background: var(--dc-glass);
   backdrop-filter: blur(20px) saturate(150%);
 }
+
+.dc-page-body :deep(.v-table > .v-table__wrapper > table) {
+  width: 100%;
+  table-layout: auto;
+}
+
+.dc-page-body :deep(.dc-col-name) {
+  white-space: normal;
+  word-break: break-all;
+  overflow-wrap: anywhere;
+  min-width: 180px;
+}
+
+.dc-page-body :deep(.dc-col-detail) {
+  white-space: normal;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}
 </style>

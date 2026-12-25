@@ -36,7 +36,7 @@ class DownloaderClassifier(_PluginBase):
     # 插件图标
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/DownloaderClassifierV2.png"
     # 插件版本
-    plugin_version = "3.0.19"
+    plugin_version = "3.0.20"
     # 插件作者
     plugin_author = "marvin"
     # 作者主页
@@ -908,7 +908,6 @@ class DownloaderClassifier(_PluginBase):
         for r in rows[:50]:
             act = str(r.get("action") or "-")
             t_name = str(r.get("name") or "-")
-            short_name = t_name[:42] + ("…" if len(t_name) > 42 else "")
             detail_raw = str(r.get("detail") or "-")
             if act == "打标" and detail_raw != "-":
                 detail_parts = [p.strip() for p in detail_raw.split(" | ") if p.strip()]
@@ -925,8 +924,8 @@ class DownloaderClassifier(_PluginBase):
                     {"component": "td", "props": {"class": "text-caption text-no-wrap"}, "text": str(r.get("time") or "-")},
                     {"component": "td", "props": {"class": "text-no-wrap"}, "content": [_chip(act, action_colors.get(act, "secondary"))]},
                     {"component": "td", "props": {"class": "text-caption text-no-wrap"}, "text": str(r.get("downloader") or "-")},
-                    {"component": "td", "props": {"class": "text-body-2"}, "text": short_name},
-                    {"component": "td", "content": detail_nodes},
+                    {"component": "td", "props": {"class": "text-body-2 dc-col-name py-2"}, "text": t_name},
+                    {"component": "td", "props": {"class": "dc-col-detail py-2"}, "content": detail_nodes},
                 ],
             })
 
@@ -971,11 +970,11 @@ class DownloaderClassifier(_PluginBase):
                                     "content": [{
                                         "component": "tr",
                                         "content": [
-                                            {"component": "th", "text": "时间"},
-                                            {"component": "th", "text": "操作"},
-                                            {"component": "th", "text": "下载器"},
-                                            {"component": "th", "text": "种子名称"},
-                                            {"component": "th", "text": "标签 / 原因"},
+                                            {"component": "th", "props": {"class": "text-no-wrap"}, "text": "时间"},
+                                            {"component": "th", "props": {"class": "text-no-wrap"}, "text": "操作"},
+                                            {"component": "th", "props": {"class": "text-no-wrap"}, "text": "下载器"},
+                                            {"component": "th", "props": {"class": "text-no-wrap"}, "text": "种子名称"},
+                                            {"component": "th", "props": {"class": "text-no-wrap"}, "text": "标签 / 原因"},
                                         ],
                                     }],
                                 },

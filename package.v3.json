@@ -418,7 +418,7 @@
     "name": "115网盘Pro",
     "description": "更快更强的独立 115 网盘存储模块。",
     "labels": "云盘,115",
-    "version": "3.1.1",
+    "version": "3.1.2",
     "release": true,
     "v3": true,
     "icon": "https://raw.githubusercontent.com/jxxghp/MoviePilot-Frontend/refs/heads/v2/src/assets/images/misc/u115.png",
@@ -426,6 +426,7 @@
     "system_version": ">=3.2.12",
     "level": 1,
     "history": {
+      "v3.1.2": "1) 升级配置页与运行数据页为与「98堂签到」一致的深海午夜蓝 + 电光青紫玻璃拟态风格，支持弹窗随网页宽度自适应与离线任务名称完整换行显示。",
       "v3.1.1": "1) 在数据面板补回「插件设置」切换按钮；2) 修复非网页端 Cookie（如 TV 端）查询离线列表时偶发返回空文本报 `Expecting value: line 1 column 1` 的异常。",
       "v3.1.0": "1) 升级为独立 Vue 前端界面（`Config.vue` + `Page.vue`）：配置页与数据面板均内置「终端下拉选择 + 扫码按钮」，点击「扫码」直接弹出居中二维码窗口并每 2 秒实时轮询扫码状态，手机确认后自动回填 Cookie 并上线，无需手动刷新页面。",
       "v3.0.8": "1) 将数据面板扫码按钮收纳为可展开选择的「📱 扫码登录 115（点击展开选择终端）」折叠选择器，包含 `115生活_*` 与 `115_*` 全系列 9 种终端，界面更整洁。",
@@ -443,7 +444,7 @@
     "name": "115网盘Pro2",
     "description": "第二个独立 115 网盘存储模块，可同时挂载第二个 115 账号（支持官方扫码登录）。",
     "labels": "云盘,115",
-    "version": "3.1.1",
+    "version": "3.1.2",
     "release": true,
     "v3": true,
     "icon": "https://raw.githubusercontent.com/jxxghp/MoviePilot-Frontend/refs/heads/v2/src/assets/images/misc/u115.png",
@@ -451,6 +452,7 @@
     "system_version": ">=3.2.12",
     "level": 1,
     "history": {
+      "v3.1.2": "1) 升级配置页与运行数据页为与「98堂签到」一致的深海午夜蓝 + 电光青紫玻璃拟态风格，支持弹窗随网页宽度自适应与离线任务名称完整换行显示。",
       "v3.1.1": "1) 在数据面板补回「插件设置」切换按钮；2) 修复非网页端 Cookie（如 TV 端）查询离线列表时偶发返回空文本报 `Expecting value: line 1 column 1` 的异常。",
       "v3.1.0": "1) 升级为独立 Vue 前端界面（`Config.vue` + `Page.vue`）：配置页与数据面板均内置「终端下拉选择 + 扫码按钮」，点击「扫码」直接弹出居中二维码窗口并每 2 秒实时轮询扫码状态，手机确认后自动回填 Cookie 并上线，无需手动刷新页面。",
       "v3.0.8": "1) 将数据面板扫码按钮收纳为可展开选择的「📱 扫码登录 115（点击展开选择终端）」折叠选择器，包含 `115生活_*` 与 `115_*` 全系列 9 种终端，界面更整洁。",

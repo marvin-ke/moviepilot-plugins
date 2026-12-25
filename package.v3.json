@@ -441,7 +441,7 @@
     "name": "Docker管理Pro",
     "description": "直连 docker.sock 与远程 Docker API 自动检测镜像更新、白名单安全升级容器（支持失败自动回滚）与清理无用镜像。",
     "labels": "Docker,容器,清理",
-    "version": "3.1.8",
+    "version": "3.1.9",
     "release": true,
     "v3": true,
     "icon": "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/DockerCopilotPro.png",
@@ -449,6 +449,7 @@
     "system_version": ">=3.0.0",
     "level": 1,
     "history": {
+      "v3.1.9": "1) 数据详情页「容器列表」与「最近运行记录」表格改为固定高度（380px / 220px）+ 固定表头内部滚动，完整收拢在弹窗窗口范围内；2) 移除上一版的「显示 TG Token 明文」开关。",
       "v3.1.8": "1) 新增「显示 TG Token 明文」开关：开启并保存后重新打开配置页即可直接查看明文 Bot Token，方便核对密钥是否已更换。",
       "v3.1.7": "1) 强制「容器白名单 / 容器黑名单」输入框保持单行不换行（横向滚动），保留完整边框与下拉菜单，不再因多选把弹窗撑高。",
       "v3.1.6": "1) 取消容器黑白名单折叠面板与高度裁剪，恢复与上方输入框一致的标准双列展示（边框完整不裁切），并在标题直接显示已选数量。",

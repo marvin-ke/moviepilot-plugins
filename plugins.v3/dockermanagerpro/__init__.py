@@ -88,7 +88,7 @@ class DockerManagerPro(_PluginBase):
     plugin_name = "Docker管理Pro"
     plugin_desc = "直连 docker.sock 与远程 Docker API 自动检测镜像更新、白名单安全升级容器（支持失败自动回滚）与清理无用镜像。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/DockerCopilotPro.png"
-    plugin_version = "3.1.3"
+    plugin_version = "3.1.4"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "dockermanagerpro_"
@@ -112,6 +112,7 @@ class DockerManagerPro(_PluginBase):
         self._use_system_proxy = False
         self._tg_bot_token = ""
         self._tg_chat_id = ""
+        self._tg_notify_only = False
         self._clients: List[Tuple[str, DockerSocketClient]] = [
             (lbl, DockerSocketClient(ep)) for lbl, ep in parse_docker_hosts(self._socket_path)
         ]
@@ -136,6 +137,7 @@ class DockerManagerPro(_PluginBase):
             self._use_system_proxy = bool(cfg.get("use_system_proxy", False))
             self._tg_bot_token = str(cfg.get("tg_bot_token") or "").strip()
             self._tg_chat_id = str(cfg.get("tg_chat_id") or "").strip()
+            self._tg_notify_only = bool(cfg.get("tg_notify_only", False))
             self._clients = [
                 (lbl, DockerSocketClient(ep)) for lbl, ep in parse_docker_hosts(self._socket_path)
             ]
@@ -735,6 +737,7 @@ class DockerManagerPro(_PluginBase):
             "use_system_proxy": False,
             "tg_bot_token": "",
             "tg_chat_id": "",
+            "tg_notify_only": False,
             "run_check_now": False,
             "run_prune_now": False,
         }
@@ -819,6 +822,12 @@ class DockerManagerPro(_PluginBase):
                             {"component": "VCol", "props": {"cols": 12, "md": 4}, "content": [{"component": "VTextField", "props": {"model": "proxy", "label": "自定义代理（可选）", "placeholder": "http://10.0.0.100:7890", "variant": "outlined"}}]},
                             {"component": "VCol", "props": {"cols": 12, "md": 4}, "content": [{"component": "VTextField", "props": {"model": "tg_bot_token", "label": "TG 机器人 Token（可选）", "type": "password", "variant": "outlined"}}]},
                             {"component": "VCol", "props": {"cols": 12, "md": 4}, "content": [{"component": "VTextField", "props": {"model": "tg_chat_id", "label": "TG Chat ID（可选）", "variant": "outlined"}}]},
+                        ],
+                    },
+                    {
+                        "component": "VRow",
+                        "content": [
+                            {"component": "VCol", "props": {"cols": 12, "md": 6}, "content": [{"component": "VSwitch", "props": {"model": "tg_notify_only", "label": "TG 仅发通知（不轮询命令，多机共用同一 Bot 时副机开启）"}}]},
                         ],
                     },
                 ],
@@ -968,7 +977,7 @@ class DockerManagerPro(_PluginBase):
 
     def _restart_tg_bot(self) -> None:
         self._stop_tg_bot()
-        if not self._enabled:
+        if not self._enabled or self._tg_notify_only:
             return
         tok = str(self._tg_bot_token or "").strip()
         if not tok:

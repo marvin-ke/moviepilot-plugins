@@ -1,5 +1,6 @@
 <template>
   <div ref="rootRef" class="dc-page-shell" :data-theme="theme">
+    <v-theme-provider :theme="theme" class="dc-theme-provider">
     <div class="dc-page-header">
       <div class="dc-header-brand">
         <div class="dc-brand-badge">DC</div>
@@ -64,6 +65,7 @@
         </v-btn>
       </div>
     </div>
+    </v-theme-provider>
   </div>
 </template>
 
@@ -229,8 +231,34 @@ onBeforeUnmount(() => {
   color: var(--dc-text);
 }
 
+.dc-theme-provider {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  background: transparent;
+}
+
+.dc-page-shell[data-theme='light'] .dc-page-body :deep(.v-card),
+.dc-page-shell[data-theme='light'] .dc-page-body :deep(.v-table) {
+  background: rgba(255, 255, 255, 0.78) !important;
+  color: #0f172a !important;
+  border-color: rgba(15, 23, 42, 0.1) !important;
+}
+
+.dc-page-shell[data-theme='light'] .dc-page-body :deep(.v-table th),
+.dc-page-shell[data-theme='light'] .dc-page-body :deep(.v-table td) {
+  color: #0f172a !important;
+  border-bottom-color: rgba(15, 23, 42, 0.08) !important;
+}
+
+.dc-page-shell[data-theme='dark'] .dc-page-body :deep(.v-card),
+.dc-page-shell[data-theme='dark'] .dc-page-body :deep(.v-table) {
+  background: rgba(15, 23, 42, 0.56) !important;
+}
+
 .dc-page-body {
-  height: clamp(460px, 68vh, 740px);
+  height: auto;
+  max-height: calc(88vh - 150px);
   overflow-y: auto;
   padding: 14px;
   border-radius: 14px;

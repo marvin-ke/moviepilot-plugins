@@ -1,5 +1,6 @@
 <template>
   <div ref="rootRef" class="dc-config-shell" :data-theme="theme">
+    <v-theme-provider :theme="theme" class="dc-theme-provider">
     <div class="dc-header-bar">
       <div class="dc-header-brand">
         <div class="dc-brand-badge">DC</div>
@@ -71,6 +72,7 @@
         </v-btn>
       </div>
     </div>
+    </v-theme-provider>
   </div>
 </template>
 
@@ -291,5 +293,32 @@ onBeforeUnmount(() => {
 
 .dc-save-notice.is-error {
   color: #f87171;
+}
+.dc-theme-provider {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  background: transparent;
+}
+
+.dc-config-shell[data-theme='light'] .dc-main-pane :deep(.v-card),
+.dc-config-shell[data-theme='light'] .dc-main-pane :deep(.v-expansion-panel),
+.dc-config-shell[data-theme='light'] .dc-main-pane :deep(.v-expansion-panel-text__wrapper),
+.dc-config-shell[data-theme='light'] .dc-main-pane :deep(.v-table) {
+  background: rgba(255, 255, 255, 0.78) !important;
+  color: #0f172a !important;
+  border-color: rgba(15, 23, 42, 0.1) !important;
+}
+
+.dc-config-shell[data-theme='light'] .dc-main-pane :deep(.v-expansion-panel-title),
+.dc-config-shell[data-theme='light'] .dc-main-pane :deep(.v-label),
+.dc-config-shell[data-theme='light'] .dc-main-pane :deep(.v-field__input) {
+  color: #0f172a !important;
+}
+
+.dc-config-shell[data-theme='dark'] .dc-main-pane :deep(.v-card),
+.dc-config-shell[data-theme='dark'] .dc-main-pane :deep(.v-expansion-panel),
+.dc-config-shell[data-theme='dark'] .dc-main-pane :deep(.v-table) {
+  background: rgba(15, 23, 42, 0.56) !important;
 }
 </style>

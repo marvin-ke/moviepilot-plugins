@@ -107,7 +107,7 @@ class JavAutoOrganizer(_PluginBase):
     plugin_name = "番号刮削与整理"
     plugin_desc = "自动识别、多源刮削、本地/115 整理入库。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavAutoOrganizerV3.png"
-    plugin_version = "3.1.41"
+    plugin_version = "3.1.42"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "javautoorganizer_"
@@ -2318,6 +2318,7 @@ class JavAutoOrganizer(_PluginBase):
                         stem=stem,
                         source_video=local_video_for_sub,
                         expected_duration_sec=expected_duration_sec,
+                        meta=meta,
                     )
                 if sub_res and sub_res.language == "chs" and bool(self._config.get("sub_auto_badge", True)):
                     parsed.has_chinese_sub = True
@@ -2970,6 +2971,7 @@ class JavAutoOrganizer(_PluginBase):
                     stem=parsed.output_stem,
                     source_video=None,
                     expected_duration_sec=expected_dur,
+                    meta=meta,
                 )
                 if pre_sub_res and pre_sub_res.language == "chs" and bool(self._config.get("sub_auto_badge", True)):
                     parsed.has_chinese_sub = True
@@ -6115,8 +6117,9 @@ class JavAutoOrganizer(_PluginBase):
                         f"本地与 115 均未找到路径: {clean_path}",
                     )
 
+            use_pipeline = (not sub_only) and (not sub_replace) and not (override_number.strip() and len(targets) == 1) and (not fill_missing) and len(targets) > 1
             logger.info(
-                f"[JavOrganizer] 启动手动整理入库: 共 {len(targets)} 个待处理视频 (forced_tag={forced_tag or 'auto'}, on_exists={on_exists_mode})"
+                f"[JavOrganizer] 启动手动整理入库: 共 {len(targets)} 个待处理视频 (forced_tag={forced_tag or 'auto'}, on_exists={on_exists_mode}, pipeline={'on' if use_pipeline else 'off'})"
             )
             self._save_manual_status(
                 running=True,
@@ -6156,6 +6159,30 @@ class JavAutoOrganizer(_PluginBase):
             stop_reason = ""
             consecutive_115_fail = 0
             saved_resume_on_stop = False
+            prefetch_pool: Optional[ThreadPoolExecutor] = (
+                ThreadPoolExecutor(max_workers=1, thread_name_prefix="javorg_prefetch") if use_pipeline else None
+            )
+            next_prefetched: Optional[Tuple[int, Any]] = None
+
+            def _prefetch_one(t_idx: int) -> Tuple[Optional[ParsedFile], List[FileItem], Optional[JavMetadata], Optional[Exception]]:
+                pf_src_folder, _, pf_video_item, pf_all_subs, _, pf_is_single = targets[t_idx]
+                pf_folder_name = PurePosixPath(pf_src_folder).name
+                try:
+                    pf_parsed = parse_file(pf_video_item.path, extra_context=pf_folder_name)
+                    if not pf_parsed:
+                        pf_parsed = parse_file(f"{pf_folder_name}{PurePosixPath(pf_video_item.name).suffix or '.mp4'}")
+                    if not pf_parsed:
+                        return None, [], None, None
+                    pf_subs = self._match_manual_sibling_subs(pf_video_item.name, pf_parsed.number, pf_all_subs, pf_is_single)
+                    pf_parsed = self._enrich_parsed_from_mteam(pf_parsed)
+                    self._apply_sibling_sub_badge(pf_parsed, pf_subs)
+                    if forced_tag:
+                        apply_forced_feature_tag(pf_parsed, forced_tag)
+                    pf_meta = self._scrape_and_translate(pf_parsed, force_refresh=force_scrape)
+                    return pf_parsed, pf_subs, pf_meta, None
+                except Exception as pf_ex:
+                    return None, [], None, pf_ex
+
             try:
                 for idx, (src_folder, src_diritem, video_item, all_subs, is_local_source, is_single_video_dir) in enumerate(targets):
                     if _MANUAL_STOP_EVENT.is_set():
@@ -6249,22 +6276,37 @@ class JavAutoOrganizer(_PluginBase):
                                 break
 
                     src_folder_name = PurePosixPath(src_folder).name
-                    parsed = parse_file(video_item.path, extra_context=src_folder_name)
-                    if not parsed:
-                        parsed = parse_file(f"{src_folder_name}{PurePosixPath(video_item.name).suffix or '.mp4'}")
-                    if apply_override:
-                        ov = parse_file(f"{override_clean}.mp4")
-                        if parsed:
-                            parsed.number = ov.number if ov else override_clean
-                            if ov:
-                                parsed.category = ov.category
+                    prefetched_meta: Optional[JavMetadata] = None
+                    used_prefetch = False
+                    if prefetch_pool is not None and next_prefetched is not None and next_prefetched[0] == idx:
+                        _, pf_fut = next_prefetched
+                        next_prefetched = None
+                        pf_parsed, pf_subs, pf_meta, pf_err = pf_fut.result()
+                        if pf_err is not None:
+                            logger.warn(f"[JavOrganizer] 预取刮削异常 ({src_folder_name})，回退主线程: {pf_err}")
                         else:
-                            parsed = ov or ParsedFile(
-                                raw_name=video_item.name,
-                                number=override_clean,
-                                category="censored",
-                                ext=PurePosixPath(video_item.name).suffix or ".mp4",
-                            )
+                            parsed = pf_parsed
+                            sibling_subs = pf_subs
+                            prefetched_meta = pf_meta
+                            used_prefetch = True
+
+                    if not used_prefetch:
+                        parsed = parse_file(video_item.path, extra_context=src_folder_name)
+                        if not parsed:
+                            parsed = parse_file(f"{src_folder_name}{PurePosixPath(video_item.name).suffix or '.mp4'}")
+                        if apply_override:
+                            ov = parse_file(f"{override_clean}.mp4")
+                            if parsed:
+                                parsed.number = ov.number if ov else override_clean
+                                if ov:
+                                    parsed.category = ov.category
+                            else:
+                                parsed = ov or ParsedFile(
+                                    raw_name=video_item.name,
+                                    number=override_clean,
+                                    category="censored",
+                                    ext=PurePosixPath(video_item.name).suffix or ".mp4",
+                                )
 
                     if not parsed:
                         msg = f"无法识别番号，请在“强制指定番号”中填写后重试: {video_item.name}"
@@ -6273,11 +6315,12 @@ class JavAutoOrganizer(_PluginBase):
                         )
                         continue
 
-                    sibling_subs = self._match_manual_sibling_subs(video_item.name, parsed.number, all_subs, is_single_video_dir)
-                    parsed = self._enrich_parsed_from_mteam(parsed)
-                    self._apply_sibling_sub_badge(parsed, sibling_subs)
-                    if forced_tag:
-                        apply_forced_feature_tag(parsed, forced_tag)
+                    if not used_prefetch:
+                        sibling_subs = self._match_manual_sibling_subs(video_item.name, parsed.number, all_subs, is_single_video_dir)
+                        parsed = self._enrich_parsed_from_mteam(parsed)
+                        self._apply_sibling_sub_badge(parsed, sibling_subs)
+                        if forced_tag:
+                            apply_forced_feature_tag(parsed, forced_tag)
 
                     old_stem = PurePosixPath(video_item.name).stem
                     use_crack_model = bool(self._config.get("watermark_crack_model", True))
@@ -6297,8 +6340,8 @@ class JavAutoOrganizer(_PluginBase):
                             continue
                         local_video_p = Path(video_item.path) if is_local_source else None
                         exp_dur = probe_video_duration_sec(local_video_p) if (local_video_p and local_video_p.exists()) else None
+                        cached_meta = self._scraper.get_cached(parsed.number)
                         if not exp_dur:
-                            cached_meta = self._scraper.get_cached(parsed.number)
                             if cached_meta and getattr(cached_meta, "runtime", 0):
                                 try:
                                     if int(cached_meta.runtime) > 0:
@@ -6312,6 +6355,7 @@ class JavAutoOrganizer(_PluginBase):
                                 stem=old_stem,
                                 source_video=local_video_p,
                                 expected_duration_sec=exp_dur,
+                                meta=cached_meta,
                             )
                             if not sub_res or not sub_res.local_path or not Path(sub_res.local_path).exists():
                                 self._record_manual_outcome(
@@ -6362,13 +6406,23 @@ class JavAutoOrganizer(_PluginBase):
                             })
                         continue
 
-                    meta = self._scrape_and_translate(parsed, force_refresh=force_scrape)
+                    meta = prefetched_meta if used_prefetch else self._scrape_and_translate(parsed, force_refresh=force_scrape)
                     if not meta or meta.source == "local":
                         msg = f"未匹配到在线元数据 ({parsed.number})"
                         self._record_manual_outcome(
                             results, "失败", parsed.number, "", video_item.path, video_item.path, src_folder, "no_online_meta", msg
                         )
                         continue
+
+                    # Overlap next item's scrape + Sakura translation with current item's 115 upload/move
+                    if (
+                        prefetch_pool is not None
+                        and idx + 1 < len(targets)
+                        and (next_prefetched is None or next_prefetched[0] != idx + 1)
+                        and not _MANUAL_STOP_EVENT.is_set()
+                        and self._enabled
+                    ):
+                        next_prefetched = (idx + 1, prefetch_pool.submit(_prefetch_one, idx + 1))
 
                     # Branch 0B: 原地重刮（更新封面、NFO 与字幕，不移动或改名视频）
                     if in_place:
@@ -7132,6 +7186,9 @@ class JavAutoOrganizer(_PluginBase):
             except Exception as loop_err:
                 stop_reason = f"异常中断: {loop_err}"
                 logger.exception(f"[JavOrganizer] 手动整理任务异常中断: {loop_err}")
+            finally:
+                if prefetch_pool is not None:
+                    prefetch_pool.shutdown(wait=False, cancel_futures=True)
 
         if not stop_reason and not saved_resume_on_stop:
             self._clear_manual_resume_info()

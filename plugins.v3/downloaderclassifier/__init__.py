@@ -36,7 +36,7 @@ class DownloaderClassifier(_PluginBase):
     # 插件图标
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/DownloaderClassifierV2.png"
     # 插件版本
-    plugin_version = "3.0.16"
+    plugin_version = "3.0.17"
     # 插件作者
     plugin_author = "marvin"
     # 作者主页
@@ -197,11 +197,46 @@ class DownloaderClassifier(_PluginBase):
         """
         pass
 
+    @staticmethod
+    def get_render_mode() -> Tuple[str, Optional[str]]:
+        entry = os.path.join(os.path.dirname(__file__), "dist", "assets", "remoteEntry.js")
+        return ("vue", "dist/assets") if os.path.isfile(entry) else ("vuetify", None)
+
+    def api_form_schema(self) -> Dict[str, Any]:
+        form, defaults = self.get_form()
+        return {
+            "success": True,
+            "content": form,
+            "defaults": defaults,
+            "config": self.get_config() or {},
+        }
+
+    def api_page_schema(self) -> Dict[str, Any]:
+        return {
+            "success": True,
+            "content": self.get_page(),
+        }
+
     def get_api(self) -> List[Dict[str, Any]]:
         """
         获取插件API
         """
-        pass
+        return [
+            {
+                "path": "/form_schema",
+                "endpoint": self.api_form_schema,
+                "methods": ["GET"],
+                "auth": "bear",
+                "summary": "获取下载器分类与标签表单结构",
+            },
+            {
+                "path": "/page_schema",
+                "endpoint": self.api_page_schema,
+                "methods": ["GET"],
+                "auth": "bear",
+                "summary": "获取下载器分类与标签数据页面",
+            },
+        ]
 
     def get_service(self) -> List[Dict[str, Any]]:
         """

@@ -155,7 +155,7 @@
     "name": "下载器分类与标签",
     "description": "自动标签、自动做种、自动删种。",
     "labels": "下载管理,仪表板",
-    "version": "3.0.16",
+    "version": "3.0.17",
     "release": true,
     "icon": "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/DownloaderClassifierV2.png",
     "author": "marvin",
@@ -163,6 +163,7 @@
     "v3": true,
     "system_version": ">=3.0.0",
     "history": {
+      "v3.0.17": "1) 升级为独立 Vue 前端（`render_mode = vue`），采用与「98堂签到」一致的深海午夜蓝 + 电光青紫玻璃拟态主题，支持自动跟随宿主浅色/深色主题与视口自适应高度。",
       "v3.0.16": "1) 启用带版本号新图标文件名（DownloaderClassifierV2.png），彻底刷新 MoviePilot 图标缓存。",
       "v3.0.15": "1) 更换全新深色磨砂玻璃下载托盘与标签主题图标（DownloaderClassifier.png）。",
       "v3.0.14": "1) 将「已订阅影片下载历史」拆分为独立插件「订阅追剧日历」，本插件聚焦下载器打标、做种与删种。",

@@ -241,6 +241,7 @@ return (_ctx, _cache) => {
   const _component_v_progress_circular = _resolveComponent("v-progress-circular");
   const _component_v_alert = _resolveComponent("v-alert");
   const _component_v_icon = _resolveComponent("v-icon");
+  const _component_v_theme_provider = _resolveComponent("v-theme-provider");
 
   return (_openBlock(), _createElementBlock("div", {
     ref_key: "rootRef",
@@ -248,138 +249,146 @@ return (_ctx, _cache) => {
     class: "jav-config-shell",
     "data-theme": theme.value
   }, [
-    _createElementVNode("div", _hoisted_2, [
-      _cache[4] || (_cache[4] = _createElementVNode("div", { class: "jav-header-brand" }, [
-        _createElementVNode("div", { class: "jav-brand-badge" }, "JAV"),
-        _createElementVNode("div", null, [
-          _createElementVNode("div", { class: "jav-eyebrow" }, "JAV AUTO ORGANIZER · CONFIG"),
-          _createElementVNode("div", { class: "jav-header-title" }, "番号刮削与整理 - 插件配置")
-        ])
-      ], -1)),
-      _createElementVNode("div", _hoisted_3, [
-        _createVNode(_component_v_btn, {
-          size: "small",
-          variant: "tonal",
-          color: "primary",
-          onClick: _cache[0] || (_cache[0] = $event => (themeOverride.value = theme.value === 'dark' ? 'light' : 'dark'))
-        }, {
-          default: _withCtx(() => [
-            _createTextVNode(_toDisplayString(theme.value === 'dark' ? '浅色' : '深色'), 1)
-          ]),
-          _: 1
-        }),
-        _createVNode(_component_v_btn, {
-          icon: "mdi-close",
-          size: "small",
-          variant: "text",
-          "aria-label": "关闭",
-          onClick: _cache[1] || (_cache[1] = $event => (emit('close')))
-        })
-      ])
-    ]),
-    (loading.value)
-      ? (_openBlock(), _createElementBlock("div", _hoisted_4, [
-          _createVNode(_component_v_progress_circular, {
-            indeterminate: "",
-            color: "primary",
-            size: "28",
-            class: "me-3"
-          }),
-          _cache[5] || (_cache[5] = _createElementVNode("span", { class: "text-body-2 text-medium-emphasis" }, "正在加载配置界面…", -1))
-        ]))
-      : (loadError.value)
-        ? (_openBlock(), _createBlock(_component_v_alert, {
-            key: 1,
-            type: "error",
-            variant: "tonal",
-            class: "mb-4"
-          }, {
-            default: _withCtx(() => [
-              _createTextVNode(_toDisplayString(loadError.value), 1)
-            ]),
-            _: 1
-          }))
-        : (_openBlock(), _createElementBlock("div", _hoisted_5, [
-            _createElementVNode("aside", _hoisted_6, [
-              (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(navTabs.value, (tab) => {
-                return (_openBlock(), _createElementBlock("button", {
-                  key: tab.value,
-                  type: "button",
-                  class: _normalizeClass(["jav-nav-item", { 'is-active': activeTab.value === tab.value }]),
-                  onClick: $event => (activeTab.value = tab.value)
-                }, [
-                  _createVNode(_component_v_icon, {
-                    icon: tab.icon,
-                    size: "19",
-                    class: "jav-nav-icon"
-                  }, null, 8, ["icon"]),
-                  _createElementVNode("span", _hoisted_8, _toDisplayString(tab.title), 1)
-                ], 10, _hoisted_7))
-              }), 128))
-            ]),
-            _createElementVNode("div", _hoisted_9, [
-              _createElementVNode("div", _hoisted_10, [
-                (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(activeNodes.value, (node, idx) => {
-                  return (_openBlock(), _createBlock(_sfc_main$1, {
-                    key: `${activeTab.value}-${idx}`,
-                    node: node,
-                    form: form,
-                    api: props.api
-                  }, null, 8, ["node", "form", "api"]))
-                }), 128))
-              ])
+    _createVNode(_component_v_theme_provider, {
+      theme: theme.value,
+      class: "jav-theme-provider"
+    }, {
+      default: _withCtx(() => [
+        _createElementVNode("div", _hoisted_2, [
+          _cache[4] || (_cache[4] = _createElementVNode("div", { class: "jav-header-brand" }, [
+            _createElementVNode("div", { class: "jav-brand-badge" }, "JAV"),
+            _createElementVNode("div", null, [
+              _createElementVNode("div", { class: "jav-eyebrow" }, "JAV AUTO ORGANIZER · CONFIG"),
+              _createElementVNode("div", { class: "jav-header-title" }, "番号刮削与整理 - 插件配置")
             ])
-          ])),
-    _createElementVNode("div", _hoisted_11, [
-      _createElementVNode("div", _hoisted_12, [
-        _createVNode(_component_v_btn, {
-          color: "info",
-          variant: "tonal",
-          "prepend-icon": "mdi-database-eye-outline",
-          onClick: _cache[2] || (_cache[2] = $event => (emit('switch')))
-        }, {
-          default: _withCtx(() => [...(_cache[6] || (_cache[6] = [
-            _createTextVNode(" 查看数据 ", -1)
-          ]))]),
-          _: 1
-        }),
-        (saveNotice.value)
-          ? (_openBlock(), _createElementBlock("span", {
-              key: 0,
-              class: _normalizeClass(["jav-save-notice", { 'is-error': saveNoticeError.value }])
-            }, _toDisplayString(saveNotice.value), 3))
-          : _createCommentVNode("", true)
+          ], -1)),
+          _createElementVNode("div", _hoisted_3, [
+            _createVNode(_component_v_btn, {
+              size: "small",
+              variant: "tonal",
+              color: "primary",
+              onClick: _cache[0] || (_cache[0] = $event => (themeOverride.value = theme.value === 'dark' ? 'light' : 'dark'))
+            }, {
+              default: _withCtx(() => [
+                _createTextVNode(_toDisplayString(theme.value === 'dark' ? '浅色' : '深色'), 1)
+              ]),
+              _: 1
+            }),
+            _createVNode(_component_v_btn, {
+              icon: "mdi-close",
+              size: "small",
+              variant: "text",
+              "aria-label": "关闭",
+              onClick: _cache[1] || (_cache[1] = $event => (emit('close')))
+            })
+          ])
+        ]),
+        (loading.value)
+          ? (_openBlock(), _createElementBlock("div", _hoisted_4, [
+              _createVNode(_component_v_progress_circular, {
+                indeterminate: "",
+                color: "primary",
+                size: "28",
+                class: "me-3"
+              }),
+              _cache[5] || (_cache[5] = _createElementVNode("span", { class: "text-body-2 text-medium-emphasis" }, "正在加载配置界面…", -1))
+            ]))
+          : (loadError.value)
+            ? (_openBlock(), _createBlock(_component_v_alert, {
+                key: 1,
+                type: "error",
+                variant: "tonal",
+                class: "mb-4"
+              }, {
+                default: _withCtx(() => [
+                  _createTextVNode(_toDisplayString(loadError.value), 1)
+                ]),
+                _: 1
+              }))
+            : (_openBlock(), _createElementBlock("div", _hoisted_5, [
+                _createElementVNode("aside", _hoisted_6, [
+                  (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(navTabs.value, (tab) => {
+                    return (_openBlock(), _createElementBlock("button", {
+                      key: tab.value,
+                      type: "button",
+                      class: _normalizeClass(["jav-nav-item", { 'is-active': activeTab.value === tab.value }]),
+                      onClick: $event => (activeTab.value = tab.value)
+                    }, [
+                      _createVNode(_component_v_icon, {
+                        icon: tab.icon,
+                        size: "19",
+                        class: "jav-nav-icon"
+                      }, null, 8, ["icon"]),
+                      _createElementVNode("span", _hoisted_8, _toDisplayString(tab.title), 1)
+                    ], 10, _hoisted_7))
+                  }), 128))
+                ]),
+                _createElementVNode("div", _hoisted_9, [
+                  _createElementVNode("div", _hoisted_10, [
+                    (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(activeNodes.value, (node, idx) => {
+                      return (_openBlock(), _createBlock(_sfc_main$1, {
+                        key: `${activeTab.value}-${idx}`,
+                        node: node,
+                        form: form,
+                        api: props.api
+                      }, null, 8, ["node", "form", "api"]))
+                    }), 128))
+                  ])
+                ])
+              ])),
+        _createElementVNode("div", _hoisted_11, [
+          _createElementVNode("div", _hoisted_12, [
+            _createVNode(_component_v_btn, {
+              color: "info",
+              variant: "tonal",
+              "prepend-icon": "mdi-database-eye-outline",
+              onClick: _cache[2] || (_cache[2] = $event => (emit('switch')))
+            }, {
+              default: _withCtx(() => [...(_cache[6] || (_cache[6] = [
+                _createTextVNode(" 查看数据 ", -1)
+              ]))]),
+              _: 1
+            }),
+            (saveNotice.value)
+              ? (_openBlock(), _createElementBlock("span", {
+                  key: 0,
+                  class: _normalizeClass(["jav-save-notice", { 'is-error': saveNoticeError.value }])
+                }, _toDisplayString(saveNotice.value), 3))
+              : _createCommentVNode("", true)
+          ]),
+          _createElementVNode("div", _hoisted_13, [
+            _createVNode(_component_v_btn, {
+              variant: "text",
+              onClick: _cache[3] || (_cache[3] = $event => (emit('close')))
+            }, {
+              default: _withCtx(() => [...(_cache[7] || (_cache[7] = [
+                _createTextVNode(" 关闭 ", -1)
+              ]))]),
+              _: 1
+            }),
+            _createVNode(_component_v_btn, {
+              color: "primary",
+              variant: "elevated",
+              "prepend-icon": "mdi-content-save",
+              loading: saving.value,
+              disabled: loading.value || Boolean(loadError.value),
+              onClick: saveConfig
+            }, {
+              default: _withCtx(() => [...(_cache[8] || (_cache[8] = [
+                _createTextVNode(" 保存 ", -1)
+              ]))]),
+              _: 1
+            }, 8, ["loading", "disabled"])
+          ])
+        ])
       ]),
-      _createElementVNode("div", _hoisted_13, [
-        _createVNode(_component_v_btn, {
-          variant: "text",
-          onClick: _cache[3] || (_cache[3] = $event => (emit('close')))
-        }, {
-          default: _withCtx(() => [...(_cache[7] || (_cache[7] = [
-            _createTextVNode(" 关闭 ", -1)
-          ]))]),
-          _: 1
-        }),
-        _createVNode(_component_v_btn, {
-          color: "primary",
-          variant: "elevated",
-          "prepend-icon": "mdi-content-save",
-          loading: saving.value,
-          disabled: loading.value || Boolean(loadError.value),
-          onClick: saveConfig
-        }, {
-          default: _withCtx(() => [...(_cache[8] || (_cache[8] = [
-            _createTextVNode(" 保存 ", -1)
-          ]))]),
-          _: 1
-        }, 8, ["loading", "disabled"])
-      ])
-    ])
+      _: 1
+    }, 8, ["theme"])
   ], 8, _hoisted_1))
 }
 }
 
 };
-const Config = /*#__PURE__*/_export_sfc(_sfc_main, [['__scopeId',"data-v-b97c05b7"]]);
+const Config = /*#__PURE__*/_export_sfc(_sfc_main, [['__scopeId',"data-v-116eab6f"]]);
 
 export { Config as default };

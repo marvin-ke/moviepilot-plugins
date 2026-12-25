@@ -1,5 +1,6 @@
 <template>
   <div ref="rootRef" class="jav-config-shell" :data-theme="theme">
+    <v-theme-provider :theme="theme" class="jav-theme-provider">
     <!-- 顶部标题栏 -->
     <div class="jav-header-bar">
       <div class="jav-header-brand">
@@ -95,6 +96,7 @@
         </v-btn>
       </div>
     </div>
+    </v-theme-provider>
   </div>
 </template>
 
@@ -528,5 +530,33 @@ onBeforeUnmount(() => {
     flex-wrap: wrap;
     gap: 8px;
   }
+}
+
+.jav-theme-provider {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  background: transparent;
+}
+
+.jav-config-shell[data-theme='light'] .jav-main-pane :deep(.v-card),
+.jav-config-shell[data-theme='light'] .jav-main-pane :deep(.v-expansion-panel),
+.jav-config-shell[data-theme='light'] .jav-main-pane :deep(.v-expansion-panel-text__wrapper),
+.jav-config-shell[data-theme='light'] .jav-main-pane :deep(.v-table) {
+  background: rgba(255, 255, 255, 0.78) !important;
+  color: #0f172a !important;
+  border-color: rgba(15, 23, 42, 0.1) !important;
+}
+
+.jav-config-shell[data-theme='light'] .jav-main-pane :deep(.v-expansion-panel-title),
+.jav-config-shell[data-theme='light'] .jav-main-pane :deep(.v-label),
+.jav-config-shell[data-theme='light'] .jav-main-pane :deep(.v-field__input) {
+  color: #0f172a !important;
+}
+
+.jav-config-shell[data-theme='dark'] .jav-main-pane :deep(.v-card),
+.jav-config-shell[data-theme='dark'] .jav-main-pane :deep(.v-expansion-panel),
+.jav-config-shell[data-theme='dark'] .jav-main-pane :deep(.v-table) {
+  background: rgba(15, 23, 42, 0.56) !important;
 }
 </style>

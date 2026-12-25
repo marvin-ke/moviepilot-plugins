@@ -107,7 +107,7 @@ class JavAutoOrganizer(_PluginBase):
     plugin_name = "番号刮削与整理"
     plugin_desc = "自动识别、多源刮削、本地/115 整理入库。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavAutoOrganizerV3.png"
-    plugin_version = "3.1.45"
+    plugin_version = "3.1.47"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "javautoorganizer_"
@@ -9562,7 +9562,6 @@ class JavAutoOrganizer(_PluginBase):
             ("scrape_ai_tab", "刮削与翻译", "mdi-translate"),
             ("artwork_sub_tab", "封面与字幕", "mdi-image-multiple-outline"),
             ("tools_tab", "手动工具", "mdi-wrench-outline"),
-            ("mteam_tab", "馒头与清理", "mdi-download-box-outline"),
             ("offline_tab", "115 批量离线", "mdi-cloud-upload-outline"),
             ("dedup_tab", "去重与清理", "mdi-broom"),
             ("tgbot_tab", "TG 机器人", "mdi-robot-outline"),
@@ -10060,49 +10059,6 @@ class JavAutoOrganizer(_PluginBase):
             ),
             _row(
                 _field("VPathField", "local_sub_dir", "本地字幕库目录（可选）", md=12, storage="local", placeholder="/pt/subtitles（优先于在线下载匹配）"),
-            ),
-        ]
-
-        mteam_tab_panel = [
-            *_section_header("馒头与清理", "控制 M-Team LTX 自动搜索推种过滤条件、并发限流与入库后自动删种。"),
-            _panels(
-                "_exp_mteam",
-                [
-                    (
-                        "M-Team LTX 自动检索与过滤",
-                        "mdi-magnify-scan",
-                        [
-                            _row(
-                                _switch("mteam_enabled", "启用自动滚动拉取", md=3),
-                                _switch("mteam_run_once", "保存后立即拉取一批", md=3),
-                                _switch("mteam_only_free", "仅限 Free / 站免", md=3),
-                                _switch("mteam_only_chinese", "仅限中字标签/标题", md=3),
-                            ),
-                            _row(
-                                _field("VTextField", "mteam_keyword", "搜索关键词", md=3, placeholder="LTX"),
-                                _field("VTextField", "mteam_min_seeders", "最少做种数", md=3, type="number"),
-                                _field("VTextField", "mteam_max_pages", "每次最多翻页", md=3, type="number"),
-                                _field("VTextField", "mteam_interval", "轮询间隔(分钟)", md=3, type="number"),
-                            ),
-                        ],
-                    ),
-                    (
-                        "并发限流、空间保护与自动删种",
-                        "mdi-harddisk",
-                        [
-                            _row(
-                                _field("VTextField", "mteam_max_active", "qB 最大同时下载数", md=3, type="number"),
-                                _field("VTextField", "mteam_batch_limit", "单轮最多推送部数", md=3, type="number"),
-                                _field("VTextField", "mteam_max_size_gb", "单部体积上限(GB)", md=3, type="number", hint="填 0 表示不限制体积", persistentHint=True),
-                                _field("VTextField", "mteam_min_free_gb", "/pt 最低剩余空间(GB)", md=3, type="number"),
-                            ),
-                            _row(
-                                _switch("qb_auto_delete_enabled", "整理完成后自动删种", md=6),
-                                _field("VTextField", "qb_auto_delete_delay", "延迟删种(分钟)", md=6, type="number"),
-                            ),
-                        ],
-                    ),
-                ],
             ),
         ]
 
@@ -10966,7 +10922,6 @@ class JavAutoOrganizer(_PluginBase):
             "naming_tab": naming_tab_panel,
             "scrape_ai_tab": scrape_ai_tab_panel,
             "artwork_sub_tab": artwork_sub_tab_panel,
-            "mteam_tab": mteam_tab_panel,
             "tools_tab": tools_tab_panel,
             "offline_tab": offline_tab_panel,
             "dedup_tab": dedup_tab_panel,

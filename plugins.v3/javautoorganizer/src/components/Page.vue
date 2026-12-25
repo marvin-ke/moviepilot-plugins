@@ -1,5 +1,6 @@
 <template>
   <div ref="rootRef" class="jav-page-shell" :data-theme="theme">
+    <v-theme-provider :theme="theme" class="jav-theme-provider">
     <!-- 顶部标题栏：简洁标题 + 主题切换 + 关闭按钮 -->
     <div class="jav-page-header">
       <div class="jav-header-brand">
@@ -67,6 +68,7 @@
         </v-btn>
       </div>
     </div>
+    </v-theme-provider>
   </div>
 </template>
 
@@ -189,6 +191,31 @@ onBeforeUnmount(() => {
     radial-gradient(720px 520px at 104% 0%, rgb(139 92 246 / 14%), transparent 62%),
     radial-gradient(820px 580px at 46% 112%, rgb(96 165 250 / 10%), transparent 60%),
     linear-gradient(165deg, #0d121d, #0f1522 48%, #0b0f19);
+}
+
+.jav-theme-provider {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  background: transparent;
+}
+
+.jav-page-shell[data-theme='light'] .jav-page-body :deep(.v-card),
+.jav-page-shell[data-theme='light'] .jav-page-body :deep(.v-table) {
+  background: rgba(255, 255, 255, 0.78) !important;
+  color: #0f172a !important;
+  border-color: rgba(15, 23, 42, 0.1) !important;
+}
+
+.jav-page-shell[data-theme='light'] .jav-page-body :deep(.v-table th),
+.jav-page-shell[data-theme='light'] .jav-page-body :deep(.v-table td) {
+  color: #0f172a !important;
+  border-bottom-color: rgba(15, 23, 42, 0.08) !important;
+}
+
+.jav-page-shell[data-theme='dark'] .jav-page-body :deep(.v-card),
+.jav-page-shell[data-theme='dark'] .jav-page-body :deep(.v-table) {
+  background: rgba(15, 23, 42, 0.56) !important;
 }
 
 .jav-page-header {

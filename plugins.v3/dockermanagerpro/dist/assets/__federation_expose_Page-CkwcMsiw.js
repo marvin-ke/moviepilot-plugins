@@ -1,10 +1,10 @@
 import { importShared } from './__federation_fn_import-JrT3xvdd.js';
-/* empty css                */
+import { u as useHostEnv } from './styles-D7G6hDZg.js';
 
-const {createElementVNode:_createElementVNode,toDisplayString:_toDisplayString,createTextVNode:_createTextVNode,openBlock:_openBlock,createElementBlock:_createElementBlock,createCommentVNode:_createCommentVNode,renderList:_renderList,Fragment:_Fragment,normalizeClass:_normalizeClass} = await importShared('vue');
+const {unref:_unref,createElementVNode:_createElementVNode,toDisplayString:_toDisplayString,createTextVNode:_createTextVNode,openBlock:_openBlock,createElementBlock:_createElementBlock,createCommentVNode:_createCommentVNode,renderList:_renderList,Fragment:_Fragment,normalizeClass:_normalizeClass} = await importShared('vue');
 
 
-const _hoisted_1 = ["data-theme"];
+const _hoisted_1 = ["data-theme", "data-host"];
 const _hoisted_2 = { class: "app-shell" };
 const _hoisted_3 = { class: "topbar" };
 const _hoisted_4 = { class: "topbar-actions" };
@@ -66,7 +66,11 @@ const emit = __emit;
 const loading = ref(false);
 const busyAction = ref('');
 const toastMsg = ref('');
-const theme = ref('dark');
+const { themeOverride, hostTheme, isShell } = useHostEnv();
+const theme = computed({
+  get: () => themeOverride.value ?? hostTheme.value,
+  set: v => { themeOverride.value = v; },
+});
 const data = ref({
   docker_ok: false,
   docker_errors: [],
@@ -153,7 +157,8 @@ onMounted(() => fetchStatus());
 return (_ctx, _cache) => {
   return (_openBlock(), _createElementBlock("div", {
     class: "dmpro-root",
-    "data-theme": theme.value
+    "data-theme": theme.value,
+    "data-host": _unref(isShell) ? 'app' : 'web'
   }, [
     _createElementVNode("div", _hoisted_2, [
       _createElementVNode("header", _hoisted_3, [

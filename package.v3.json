@@ -441,7 +441,7 @@
     "name": "Docker管理Pro",
     "description": "直连 docker.sock 与远程 Docker API 自动检测镜像更新、白名单安全升级容器（支持失败自动回滚）与清理无用镜像。",
     "labels": "Docker,容器,清理",
-    "version": "3.2.2",
+    "version": "3.2.3",
     "release": true,
     "v3": true,
     "icon": "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/DockerCopilotPro.png",
@@ -449,6 +449,7 @@
     "system_version": ">=3.0.0",
     "level": 1,
     "history": {
+      "v3.2.3": "1) 接入宿主环境自适应（`hostEnv.js`）：自动跟随 MoviePilot 网页/App 壳的浅色/深色主题与视口尺寸，表格高度随窗口自适应伸缩（`clamp`），App 壳内自动全屏贴边展示。",
       "v3.2.2": "1) 将「使用系统代理 / 自定义代理」说明文案统一为与「98堂签到」一致；2) 数据页面顶部重构为「98堂签到」同款 `DOCKER MANAGER · RUNTIME STATUS` 标题区、状态胶囊（`summary-chip`）与操作按钮组。",
       "v3.2.1": "1) 将 `Docker管理Pro` 前端整体重构为与「98堂签到」一致的深海午夜蓝 + 电光青紫玻璃拟态风格（`.topbar` 顶栏、`01/02/03` 编号卡片、自定义单行下拉勾选与原生开关、Token `[显示 / 隐藏]` 按钮、固定高度内部滚动表格）。",
       "v3.2.0": "1) 升级为独立 Vue 自定义前端页面（`render_mode = vue`）：`TG 机器人 Token` 右侧新增实时 `[显示 / 隐藏]` 按钮；2) `容器白名单 / 黑名单` 原生单行横向滚动展示并保留下拉勾选；3) 数据详情页表格固定在弹窗窗口内滚动，支持行内点击「可更新」徽章直接升级单容器。",

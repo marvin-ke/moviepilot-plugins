@@ -1,10 +1,10 @@
 import { importShared } from './__federation_fn_import-JrT3xvdd.js';
-/* empty css                */
+import { u as useHostEnv } from './styles-D7G6hDZg.js';
 
-const {createElementVNode:_createElementVNode,toDisplayString:_toDisplayString,vModelCheckbox:_vModelCheckbox,withDirectives:_withDirectives,vModelText:_vModelText,normalizeClass:_normalizeClass,withModifiers:_withModifiers,openBlock:_openBlock,createElementBlock:_createElementBlock,createCommentVNode:_createCommentVNode,renderList:_renderList,Fragment:_Fragment,vModelDynamic:_vModelDynamic} = await importShared('vue');
+const {unref:_unref,createElementVNode:_createElementVNode,toDisplayString:_toDisplayString,vModelCheckbox:_vModelCheckbox,withDirectives:_withDirectives,vModelText:_vModelText,normalizeClass:_normalizeClass,withModifiers:_withModifiers,openBlock:_openBlock,createElementBlock:_createElementBlock,createCommentVNode:_createCommentVNode,renderList:_renderList,Fragment:_Fragment,vModelDynamic:_vModelDynamic} = await importShared('vue');
 
 
-const _hoisted_1 = ["data-theme"];
+const _hoisted_1 = ["data-theme", "data-host"];
 const _hoisted_2 = { class: "app-shell" };
 const _hoisted_3 = { class: "topbar" };
 const _hoisted_4 = { class: "topbar-actions" };
@@ -103,7 +103,11 @@ watch(() => props.initialConfig, val => {
 const containerOptions = ref([]);
 const showToken = ref(false);
 const openMenu = ref('');
-const theme = ref('dark');
+const { themeOverride, hostTheme, isShell } = useHostEnv();
+const theme = computed({
+  get: () => themeOverride.value ?? hostTheme.value,
+  set: v => { themeOverride.value = v; },
+});
 
 const includeSummary = computed(() => {
   const list = draft.value.include_containers || [];
@@ -164,7 +168,8 @@ function handleSave() {
 return (_ctx, _cache) => {
   return (_openBlock(), _createElementBlock("div", {
     class: "dmpro-root",
-    "data-theme": theme.value
+    "data-theme": theme.value,
+    "data-host": _unref(isShell) ? 'app' : 'web'
   }, [
     _createElementVNode("div", _hoisted_2, [
       _createElementVNode("header", _hoisted_3, [

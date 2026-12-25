@@ -23,11 +23,23 @@
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
+  min-height: calc(100vh - 48px);
   border-radius: 14px;
-  overflow: hidden;
+  overflow: clip;
   color: var(--text);
   font: 13px/1.5 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
   -webkit-font-smoothing: antialiased;
+}
+
+.dmpro-root[data-host='app'] {
+  position: fixed;
+  inset: 0;
+  width: auto;
+  height: auto;
+  min-height: 0;
+  border-radius: 0;
+  overflow: hidden auto;
+  -webkit-overflow-scrolling: touch;
 }
 
 .dmpro-root[data-theme='dark'] {
@@ -91,6 +103,7 @@
 }
 
 .dmpro-root .app-shell {
+  min-height: calc(100vh - 48px);
   display: flex;
   flex-direction: column;
   background:
@@ -168,10 +181,13 @@
 }
 
 .dmpro-root .content-wrap {
-  padding: 18px 22px 22px;
+  width: 100%;
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 20px 26px 28px;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 18px;
 }
 
 .dmpro-root .panel {
@@ -527,7 +543,7 @@
 
 .dmpro-root .table-scroll {
   margin-top: 12px;
-  max-height: 310px;
+  max-height: clamp(240px, 44vh, 520px);
   overflow: auto;
   border: 1px solid var(--line);
   border-radius: 10px;
@@ -535,7 +551,7 @@
 }
 
 .dmpro-root .table-scroll-sm {
-  max-height: 170px;
+  max-height: clamp(160px, 24vh, 280px);
 }
 
 .dmpro-root table {

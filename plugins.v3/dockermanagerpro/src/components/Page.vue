@@ -1,5 +1,6 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
+import { useHostEnv } from '../hostEnv'
 import '../styles.css'
 
 const props = defineProps({
@@ -11,7 +12,11 @@ const emit = defineEmits(['action', 'switch', 'close'])
 const loading = ref(false)
 const busyAction = ref('')
 const toastMsg = ref('')
-const theme = ref('dark')
+const { themeOverride, hostTheme, isShell } = useHostEnv()
+const theme = computed({
+  get: () => themeOverride.value ?? hostTheme.value,
+  set: v => { themeOverride.value = v },
+})
 const data = ref({
   docker_ok: false,
   docker_errors: [],
@@ -97,7 +102,7 @@ onMounted(() => fetchStatus())
 </script>
 
 <template>
-  <div class="dmpro-root" :data-theme="theme">
+  <div class="dmpro-root" :data-theme="theme" :data-host="isShell ? 'app' : 'web'">
     <div class="app-shell">
       <header class="topbar">
         <div class="brand">

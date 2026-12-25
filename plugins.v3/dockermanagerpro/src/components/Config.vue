@@ -1,5 +1,6 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useHostEnv } from '../hostEnv'
 import '../styles.css'
 
 const props = defineProps({
@@ -41,7 +42,11 @@ watch(() => props.initialConfig, val => {
 const containerOptions = ref([])
 const showToken = ref(false)
 const openMenu = ref('')
-const theme = ref('dark')
+const { themeOverride, hostTheme, isShell } = useHostEnv()
+const theme = computed({
+  get: () => themeOverride.value ?? hostTheme.value,
+  set: v => { themeOverride.value = v },
+})
 
 const includeSummary = computed(() => {
   const list = draft.value.include_containers || []
@@ -101,7 +106,7 @@ function handleSave() {
 </script>
 
 <template>
-  <div class="dmpro-root" :data-theme="theme">
+  <div class="dmpro-root" :data-theme="theme" :data-host="isShell ? 'app' : 'web'">
     <div class="app-shell">
       <header class="topbar">
         <div class="brand">

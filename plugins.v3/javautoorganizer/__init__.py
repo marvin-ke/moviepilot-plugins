@@ -107,7 +107,7 @@ class JavAutoOrganizer(_PluginBase):
     plugin_name = "番号刮削与整理"
     plugin_desc = "自动识别、多源刮削、本地/115 整理入库。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavAutoOrganizerV3.png"
-    plugin_version = "3.1.42"
+    plugin_version = "3.1.43"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "javautoorganizer_"
@@ -11268,14 +11268,14 @@ class JavAutoOrganizer(_PluginBase):
                             {
                                 "component": "span",
                                 "props": {
-                                    "class": "text-caption text-medium-emphasis px-2 py-0 rounded me-2 text-no-wrap",
-                                    "style": "background:rgba(255,255,255,0.08);line-height:20px;font-size:11px;",
+                                    "class": "text-caption text-medium-emphasis px-2 py-0 rounded me-2 text-no-wrap flex-shrink-0",
+                                    "style": "background:rgba(148,163,184,0.14);line-height:20px;font-size:11px;",
                                 },
                                 "text": label,
                             },
                             {
                                 "component": "div",
-                                "props": {"class": "text-caption", "style": "word-break:break-all;line-height:20px;"},
+                                "props": {"class": "text-caption", "style": "word-break:break-word;overflow-wrap:anywhere;line-height:20px;"},
                                 "content": text_spans,
                             },
                         ],
@@ -11295,31 +11295,11 @@ class JavAutoOrganizer(_PluginBase):
             title_txt = str(r.get("title") or "")
             src_txt = str(r.get("src_path") or "").strip() or "-"
             dest_txt = str(r.get("dest_path") or "").strip() or "-"
-            show_path = dest_txt if dest_txt != "-" else src_txt
-            show_label = _storage_badge(show_path, dest_txt == "-", etype)
             path_tooltip = f"刮削/源: {src_txt}\n媒体库: {dest_txt}"
-            path_node = {
-                "component": "div",
-                "props": {"class": "d-flex align-center", "style": "min-width:0;overflow:hidden;"},
-                "content": [
-                    {
-                        "component": "span",
-                        "props": {
-                            "class": "text-caption text-medium-emphasis px-2 py-0 rounded me-2 text-no-wrap flex-shrink-0",
-                            "style": "background:rgba(148,163,184,0.14);line-height:20px;font-size:11px;",
-                        },
-                        "text": show_label,
-                    },
-                    {
-                        "component": "span",
-                        "props": {
-                            "class": "text-caption",
-                            "style": "overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:inline-block;min-width:0;",
-                        },
-                        "text": show_path,
-                    },
-                ],
-            }
+            path_children = [
+                _path_line_node(src_txt, _storage_badge(src_txt, True, etype), is_target=False),
+                _path_line_node(dest_txt, _storage_badge(dest_txt, False, etype), is_target=True),
+            ]
             trs.append(
                 {
                     "component": "tr",
@@ -11330,7 +11310,7 @@ class JavAutoOrganizer(_PluginBase):
                         {"component": "td", "props": {"class": "jav-col-title text-no-wrap", "title": title_txt}, "text": title_txt or "-"},
                         {"component": "td", "props": {"class": "text-no-wrap"}, "content": badge_nodes},
                         {"component": "td", "props": {"class": "text-caption text-no-wrap"}, "text": str(r.get("subtitle_source") or "-")},
-                        {"component": "td", "props": {"class": "jav-col-path text-no-wrap", "title": path_tooltip}, "content": [path_node]},
+                        {"component": "td", "props": {"class": "jav-col-path py-2", "title": path_tooltip}, "content": path_children},
                         {"component": "td", "props": {"class": "text-no-wrap", "title": msg_txt}, "content": status_children},
                     ],
                 }
@@ -11523,7 +11503,7 @@ class JavAutoOrganizer(_PluginBase):
                                     {"component": "VDivider"},
                                     {
                                         "component": "VTable",
-                                        "props": {"hover": True, "density": "compact"},
+                                        "props": {"hover": True, "density": "comfortable"},
                                         "content": [
                                             {
                                                 "component": "thead",

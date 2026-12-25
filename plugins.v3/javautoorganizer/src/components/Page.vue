@@ -259,9 +259,9 @@ onBeforeUnmount(() => {
 }
 
 .jav-page-body :deep(.jav-col-path) {
-  max-width: 280px;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  min-width: 360px;
+  max-width: 520px;
+  white-space: normal;
 }
 
 @media (min-width: 1280px) {
@@ -270,7 +270,8 @@ onBeforeUnmount(() => {
   }
 
   .jav-page-body :deep(.jav-col-path) {
-    max-width: 380px;
+    min-width: 420px;
+    max-width: 600px;
   }
 }
 

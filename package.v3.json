@@ -2,13 +2,14 @@
   "JavAutoOrganizer": {
     "name": "番号刮削与整理",
     "description": "自动识别、多源刮削、本地/115 整理入库。",
-    "version": "3.1.42",
+    "version": "3.1.43",
     "icon": "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavAutoOrganizerV3.png",
     "author": "marvin",
     "level": 1,
     "v3": true,
     "system_version": ">=3.0.0",
     "history": {
+      "v3.1.43": "1) 优化「最近整理记录」路径列展示为 MoviePilot 原生上下时间线样式（空心圆源路径 → 竖线连接 → 紫点媒体库目标路径，目录灰字 + 文件名高亮加粗），并为路径列分配 `360–600px` 充裕宽度避免被挤压竖排换行。",
       "v3.1.42": "1) 移植对比上游 v1.5.1–v1.5.5 核心优化：a) **手动整理双线程 1-item 预取流水线**与 **Sakura 标题+简介单次两行合并翻译**（降低 prefill 开销，大幅提速批量整理）；b) **增强脏文件名番号解析**（支持 `h_067natr00368`、`20120405NFDM-242`、双连字符 `1FSTU--036`、`hhb/hmb` 黏连、`MURIKURI-015` 等 2-8 位前缀、`DMM/Short CID` 归并与 `www998Tla@` 等域名噪音剥离）；c) **升级字幕严格门禁与迅雷哈希名内容验证兜底**（拒绝 `U+FFFD` 乱码、拦截 `<10` 分钟预告及 `0.65–1.25` 之外的时长错配，并对无直连命名的迅雷哈希名中字校验正文番号/女优名/片名关键词后放行 `thunder_verified`）。",
       "v3.1.41": "1) 优化运行数据页自适应弹窗宽高：弹窗随浏览器窗口大小自动伸缩，内容区自适应高度并去除多余留白；2) 优化「最近整理记录」表格：每条记录严格单行显示，超长标题与路径自动省略号隐藏（悬停可查看完整路径/状态详情）。",
       "v3.1.40": "1) 将 `font.ttf` / `chaohei.ttf` / `yasong.ttf` 三个大字体文件（合计 ~8MB）移出插件目录至仓库根目录 `assets/fonts/`，改为绘制水印时按需自动拉取并持久化缓存至 `/config/plugins/JavOrganizer/fonts/`，大幅缩短插件安装与更新耗时。",

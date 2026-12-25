@@ -1,5 +1,6 @@
 <script setup>
-import { onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import '../styles.css'
 
 const props = defineProps({
   initialConfig: { type: Object, default: () => ({}) },
@@ -39,6 +40,38 @@ watch(() => props.initialConfig, val => {
 
 const containerOptions = ref([])
 const showToken = ref(false)
+const openMenu = ref('')
+const theme = ref('dark')
+
+const includeSummary = computed(() => {
+  const list = draft.value.include_containers || []
+  if (!list.length) return '留空 = 检查全部容器'
+  return `已选 ${list.length} 个（${list.slice(0, 2).join(', ')}${list.length > 2 ? ' ...' : ''}）`
+})
+
+const excludeSummary = computed(() => {
+  const list = draft.value.exclude_containers || []
+  if (!list.length) return '未选择（不跳过）'
+  return `已选 ${list.length} 个（${list.slice(0, 2).join(', ')}${list.length > 2 ? ' ...' : ''}）`
+})
+
+function toggleOption(field, value) {
+  const arr = Array.isArray(draft.value[field]) ? [...draft.value[field]] : []
+  const idx = arr.indexOf(value)
+  if (idx >= 0) arr.splice(idx, 1)
+  else arr.push(value)
+  draft.value[field] = arr
+}
+
+function isSelected(field, value) {
+  return Array.isArray(draft.value[field]) && draft.value[field].includes(value)
+}
+
+function onDocClick(e) {
+  if (!e.target?.closest?.('.dmpro-dropdown-anchor')) {
+    openMenu.value = ''
+  }
+}
 
 async function loadOptions() {
   if (!props.api?.get) return
@@ -49,11 +82,18 @@ async function loadOptions() {
       containerOptions.value = data.container_options
     }
   } catch {
-    // ignore if status endpoint unavailable
+    // ignore
   }
 }
 
-onMounted(() => loadOptions())
+onMounted(() => {
+  document.addEventListener('click', onDocClick)
+  loadOptions()
+})
+
+onBeforeUnmount(() => {
+  document.removeEventListener('click', onDocClick)
+})
 
 function handleSave() {
   emit('save', clone(draft.value))
@@ -61,185 +101,216 @@ function handleSave() {
 </script>
 
 <template>
-  <v-card variant="flat" class="pa-4 dm-config-card">
-    <v-alert type="info" variant="tonal" density="compact" class="mb-4">
-      前提：本机请在飞牛 Docker 挂载 /var/run/docker.sock:/var/run/docker.sock；远程飞牛可填 副机=tcp://IP:2375（逗号分隔多台）。插件会自动保护本机 moviepilot 自身不触发自我更新，远程 tcp:// 节点可正常升级。
-    </v-alert>
-
-    <v-row dense class="mb-2">
-      <v-col cols="12" md="4">
-        <v-switch v-model="draft.enabled" label="启用插件" color="primary" density="compact" hide-details />
-      </v-col>
-      <v-col cols="12" md="4">
-        <v-switch v-model="draft.auto_update" label="检测到更新自动升级" color="primary" density="compact" hide-details />
-      </v-col>
-      <v-col cols="12" md="4">
-        <v-switch v-model="draft.cleanup_after_update" label="任务后自动清理旧镜像" color="primary" density="compact" hide-details />
-      </v-col>
-    </v-row>
-
-    <v-row dense class="mb-1">
-      <v-col cols="12" md="6">
-        <v-text-field
-          v-model="draft.socket_path"
-          label="Docker 连接地址（支持多台，逗号分隔）"
-          placeholder="/var/run/docker.sock, 副机=tcp://192.168.1.20:2375"
-          variant="outlined"
-          density="compact"
-        />
-      </v-col>
-      <v-col cols="12" md="6">
-        <v-text-field
-          v-model="draft.schedule"
-          label="定时计划（小时 / 时间 / Cron）"
-          placeholder="例如：04:00 或 1 或 0 * * * *"
-          variant="outlined"
-          density="compact"
-        />
-      </v-col>
-    </v-row>
-
-    <v-row dense class="mb-1">
-      <v-col cols="12" md="6">
-        <v-combobox
-          v-model="draft.include_containers"
-          :items="containerOptions"
-          item-title="title"
-          item-value="value"
-          :return-object="false"
-          :label="`容器白名单（已选 ${draft.include_containers?.length || 0} 个，留空=全部）`"
-          placeholder="留空则检查全部容器"
-          multiple
-          clearable
-          variant="outlined"
-          density="compact"
-          class="dm-singleline-select"
-        />
-      </v-col>
-      <v-col cols="12" md="6">
-        <v-combobox
-          v-model="draft.exclude_containers"
-          :items="containerOptions"
-          item-title="title"
-          item-value="value"
-          :return-object="false"
-          :label="`容器黑名单（已选 ${draft.exclude_containers?.length || 0} 个，跳过不升级）`"
-          placeholder="例如：qbittorrent, redis, moviepilot"
-          multiple
-          clearable
-          variant="outlined"
-          density="compact"
-          class="dm-singleline-select"
-        />
-      </v-col>
-    </v-row>
-
-    <v-row dense class="mb-2">
-      <v-col cols="12" md="4">
-        <v-switch v-model="draft.prune_unused_all" label="清理全部未使用镜像（默认仅悬空）" color="warning" density="compact" hide-details />
-      </v-col>
-      <v-col cols="12" md="4">
-        <v-switch v-model="draft.run_check_now" label="保存后立即检测/升级一次" color="primary" density="compact" hide-details />
-      </v-col>
-      <v-col cols="12" md="4">
-        <v-switch v-model="draft.run_prune_now" label="保存后立即清理镜像一次" color="primary" density="compact" hide-details />
-      </v-col>
-    </v-row>
-
-    <v-divider class="my-2" />
-
-    <v-row dense class="mb-2">
-      <v-col cols="12" md="4">
-        <v-switch v-model="draft.notify_enabled" label="启用通知" color="primary" density="compact" hide-details />
-      </v-col>
-      <v-col cols="12" md="4">
-        <v-switch v-model="draft.notify_on_empty" label="无更新/无清理也通知" color="primary" density="compact" hide-details />
-      </v-col>
-      <v-col cols="12" md="4">
-        <v-switch v-model="draft.use_system_proxy" label="使用系统代理" color="primary" density="compact" hide-details />
-      </v-col>
-    </v-row>
-
-    <v-row dense class="mb-1">
-      <v-col cols="12" md="4">
-        <v-text-field
-          v-model="draft.proxy"
-          label="自定义代理（可选）"
-          placeholder="http://10.0.0.100:7890"
-          variant="outlined"
-          density="compact"
-        />
-      </v-col>
-      <v-col cols="12" md="4">
-        <div class="d-flex align-start ga-2">
-          <v-text-field
-            v-model="draft.tg_bot_token"
-            label="TG 机器人 Token（可选）"
-            :type="showToken ? 'text' : 'password'"
-            variant="outlined"
-            density="compact"
-            class="flex-grow-1"
-          />
-          <v-btn
-            variant="outlined"
-            size="small"
-            height="40"
-            @click="showToken = !showToken"
-          >
-            {{ showToken ? '隐藏' : '显示' }}
-          </v-btn>
+  <div class="dmpro-root" :data-theme="theme">
+    <div class="app-shell">
+      <header class="topbar">
+        <div class="brand">
+          <div class="brand-badge">DK</div>
+          <div>
+            <div class="brand-title">Docker管理Pro</div>
+            <div class="brand-sub">多节点容器检测升级与镜像清理</div>
+          </div>
         </div>
-      </v-col>
-      <v-col cols="12" md="4">
-        <v-text-field
-          v-model="draft.tg_chat_id"
-          label="TG Chat ID（可选）"
-          variant="outlined"
-          density="compact"
-        />
-      </v-col>
-    </v-row>
+        <div class="topbar-actions">
+          <button type="button" class="btn btn-soft" @click="theme = theme === 'dark' ? 'light' : 'dark'">
+            {{ theme === 'dark' ? '浅色' : '深色' }}
+          </button>
+          <button type="button" class="btn" @click="emit('switch')">状态数据</button>
+          <button type="button" class="btn" @click="emit('close')">关闭</button>
+          <button type="button" class="btn btn-primary" @click="handleSave">保存设置</button>
+        </div>
+      </header>
 
-    <v-row dense class="mb-2">
-      <v-col cols="12" md="8">
-        <v-switch
-          v-model="draft.tg_notify_only"
-          label="TG 仅发通知（不轮询命令，多机共用同一 Bot 时副机开启）"
-          color="primary"
-          density="compact"
-          hide-details
-        />
-      </v-col>
-    </v-row>
+      <div class="content-wrap">
+        <section class="panel">
+          <div class="section-heading">
+            <div>
+              <span class="section-kicker">01 · GENERAL</span>
+              <h2>基础与定时设置</h2>
+              <p>本机挂载 /var/run/docker.sock；远程节点支持 副机=tcp://IP:2375（自动保护本机 MP）</p>
+            </div>
+          </div>
 
-    <div class="d-flex justify-space-between align-center mt-4">
-      <v-btn color="info" variant="tonal" prepend-icon="mdi-database-eye" @click="emit('switch')">
-        查看数据
-      </v-btn>
-      <div class="d-flex ga-2">
-        <v-btn variant="text" @click="emit('close')">关闭</v-btn>
-        <v-btn color="primary" variant="elevated" prepend-icon="mdi-content-save" @click="handleSave">
-          保存
-        </v-btn>
+          <div class="config-grid">
+            <label class="setting-row">
+              <span><strong>启用插件</strong><small>按定时计划自动检测与清理。</small></span>
+              <input v-model="draft.enabled" type="checkbox" role="switch" /><i class="switch" />
+            </label>
+            <label class="setting-row">
+              <span><strong>检测到更新自动升级</strong><small>发现新版镜像自动重建容器并失败回滚。</small></span>
+              <input v-model="draft.auto_update" type="checkbox" role="switch" /><i class="switch" />
+            </label>
+            <label class="setting-row">
+              <span><strong>任务后自动清理旧镜像</strong><small>升级完成后自动清理多余旧镜像释放空间。</small></span>
+              <input v-model="draft.cleanup_after_update" type="checkbox" role="switch" /><i class="switch" />
+            </label>
+            <label class="setting-row">
+              <span><strong>清理全部未使用镜像</strong><small>开启后将清理所有未被容器引用的旧镜像。</small></span>
+              <input v-model="draft.prune_unused_all" type="checkbox" role="switch" /><i class="switch" />
+            </label>
+
+            <div class="config-field">
+              <label>Docker 连接地址（支持多台，逗号分隔）</label>
+              <input
+                v-model="draft.socket_path"
+                type="text"
+                placeholder="/var/run/docker.sock, 副机=tcp://192.168.1.20:2375"
+              />
+            </div>
+
+            <div class="config-field">
+              <label>定时计划（小时 / 时间 / Cron）</label>
+              <input
+                v-model="draft.schedule"
+                type="text"
+                placeholder="例如：04:00 或 1 或 0 * * * *"
+              />
+            </div>
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="section-heading">
+            <div>
+              <span class="section-kicker">02 · CONTAINERS</span>
+              <h2>容器黑白名单</h2>
+              <p>单行下拉勾选，留空代表检测全部容器（支持多主机独立选择）</p>
+            </div>
+          </div>
+
+          <div class="config-grid">
+            <div class="config-field dmpro-dropdown-anchor">
+              <label>容器白名单（已选 {{ draft.include_containers?.length || 0 }} 个）</label>
+              <button
+                type="button"
+                class="dropdown-trigger"
+                @click.stop="openMenu = openMenu === 'include' ? '' : 'include'"
+              >
+                <span class="dropdown-trigger-text" :class="{ 'dropdown-trigger-muted': !(draft.include_containers?.length) }">
+                  {{ includeSummary }}
+                </span>
+                <span>{{ openMenu === 'include' ? '▴' : '▾' }}</span>
+              </button>
+              <div v-if="openMenu === 'include'" class="dropdown-menu">
+                <div v-if="draft.include_containers?.length" class="dropdown-item" @click="draft.include_containers = []">
+                  <span style="color: var(--error); font-weight: 600;">清空已选（恢复全部）</span>
+                </div>
+                <label v-for="item in containerOptions" :key="item.value" class="dropdown-item">
+                  <input
+                    type="checkbox"
+                    :checked="isSelected('include_containers', item.value)"
+                    @change="toggleOption('include_containers', item.value)"
+                  />
+                  <span>{{ item.title }}</span>
+                </label>
+                <div v-if="!containerOptions.length" class="dropdown-item">
+                  <span style="color: var(--muted);">暂无容器列表（请先保存连接地址）</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="config-field dmpro-dropdown-anchor">
+              <label>容器黑名单（已选 {{ draft.exclude_containers?.length || 0 }} 个）</label>
+              <button
+                type="button"
+                class="dropdown-trigger"
+                @click.stop="openMenu = openMenu === 'exclude' ? '' : 'exclude'"
+              >
+                <span class="dropdown-trigger-text" :class="{ 'dropdown-trigger-muted': !(draft.exclude_containers?.length) }">
+                  {{ excludeSummary }}
+                </span>
+                <span>{{ openMenu === 'exclude' ? '▴' : '▾' }}</span>
+              </button>
+              <div v-if="openMenu === 'exclude'" class="dropdown-menu">
+                <div v-if="draft.exclude_containers?.length" class="dropdown-item" @click="draft.exclude_containers = []">
+                  <span style="color: var(--error); font-weight: 600;">清空黑名单</span>
+                </div>
+                <label v-for="item in containerOptions" :key="item.value" class="dropdown-item">
+                  <input
+                    type="checkbox"
+                    :checked="isSelected('exclude_containers', item.value)"
+                    @change="toggleOption('exclude_containers', item.value)"
+                  />
+                  <span>{{ item.title }}</span>
+                </label>
+                <div v-if="!containerOptions.length" class="dropdown-item">
+                  <span style="color: var(--muted);">暂无容器列表（请先保存连接地址）</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="section-heading">
+            <div>
+              <span class="section-kicker">03 · NOTIFY &amp; ACTIONS</span>
+              <h2>通知、代理与 TG 机器人</h2>
+              <p>支持独立 Bot 或多台副机共用同一 Bot（副机开启「仅发通知」防冲突）</p>
+            </div>
+          </div>
+
+          <div class="config-grid">
+            <label class="setting-row">
+              <span><strong>启用通知</strong><small>发现更新或升级完成后发送汇总通知。</small></span>
+              <input v-model="draft.notify_enabled" type="checkbox" role="switch" /><i class="switch" />
+            </label>
+            <label class="setting-row">
+              <span><strong>无更新/无清理也通知</strong><small>每次定时任务结束均发送状态报告。</small></span>
+              <input v-model="draft.notify_on_empty" type="checkbox" role="switch" /><i class="switch" />
+            </label>
+            <label class="setting-row">
+              <span><strong>使用系统代理</strong><small>查询远端镜像或发送 TG 通知时走系统代理。</small></span>
+              <input v-model="draft.use_system_proxy" type="checkbox" role="switch" /><i class="switch" />
+            </label>
+            <label class="setting-row">
+              <span><strong>TG 仅发通知（不轮询命令）</strong><small>多台共用同一 Bot Token 时副机开启防冲突。</small></span>
+              <input v-model="draft.tg_notify_only" type="checkbox" role="switch" /><i class="switch" />
+            </label>
+
+            <div class="config-field">
+              <label>自定义代理（可选）</label>
+              <input v-model="draft.proxy" type="text" placeholder="http://10.0.0.100:7890" />
+            </div>
+
+            <div class="config-field">
+              <label>TG Chat ID（可选）</label>
+              <input v-model="draft.tg_chat_id" type="text" placeholder="例如：866309914" />
+            </div>
+
+            <div class="config-field config-wide">
+              <label>TG 机器人 Token（可选）</label>
+              <div class="password-control">
+                <input
+                  v-model="draft.tg_bot_token"
+                  :type="showToken ? 'text' : 'password'"
+                  placeholder="留空则默认走 MP 系统通知"
+                />
+                <button type="button" class="btn btn-inline" @click="showToken = !showToken">
+                  {{ showToken ? '隐藏' : '显示' }}
+                </button>
+              </div>
+            </div>
+
+            <label class="setting-row">
+              <span><strong>保存后立即检测/升级一次</strong><small>保存设置后立刻后台运行一次检测。</small></span>
+              <input v-model="draft.run_check_now" type="checkbox" role="switch" /><i class="switch" />
+            </label>
+            <label class="setting-row">
+              <span><strong>保存后立即清理镜像一次</strong><small>保存设置后立刻后台清理无用旧镜像。</small></span>
+              <input v-model="draft.run_prune_now" type="checkbox" role="switch" /><i class="switch" />
+            </label>
+          </div>
+        </section>
+
+        <div class="settings-savebar">
+          <button type="button" class="btn" @click="emit('switch')">查看数据</button>
+          <div style="display: flex; gap: 8px;">
+            <button type="button" class="btn" @click="emit('close')">关闭</button>
+            <button type="button" class="btn btn-primary" @click="handleSave">保存</button>
+          </div>
+        </div>
       </div>
     </div>
-  </v-card>
+  </div>
 </template>
-
-<style scoped>
-.dm-singleline-select :deep(.v-field__input) {
-  flex-wrap: nowrap !important;
-  overflow-x: auto !important;
-  overflow-y: hidden !important;
-  max-height: 40px !important;
-  scrollbar-width: none;
-}
-.dm-singleline-select :deep(.v-field__input::-webkit-scrollbar) {
-  display: none;
-}
-.dm-singleline-select :deep(.v-combobox__selection),
-.dm-singleline-select :deep(.v-select__selection) {
-  white-space: nowrap !important;
-  flex-shrink: 0 !important;
-}
-</style>

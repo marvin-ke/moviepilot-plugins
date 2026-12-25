@@ -441,7 +441,7 @@
     "name": "Docker管理Pro",
     "description": "直连 docker.sock 与远程 Docker API 自动检测镜像更新、白名单安全升级容器（支持失败自动回滚）与清理无用镜像。",
     "labels": "Docker,容器,清理",
-    "version": "3.2.0",
+    "version": "3.2.1",
     "release": true,
     "v3": true,
     "icon": "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/DockerCopilotPro.png",
@@ -449,6 +449,7 @@
     "system_version": ">=3.0.0",
     "level": 1,
     "history": {
+      "v3.2.1": "1) 将 `Docker管理Pro` 前端整体重构为与「98堂签到」一致的深海午夜蓝 + 电光青紫玻璃拟态风格（`.topbar` 顶栏、`01/02/03` 编号卡片、自定义单行下拉勾选与原生开关、Token `[显示 / 隐藏]` 按钮、固定高度内部滚动表格）。",
       "v3.2.0": "1) 升级为独立 Vue 自定义前端页面（`render_mode = vue`）：`TG 机器人 Token` 右侧新增实时 `[显示 / 隐藏]` 按钮；2) `容器白名单 / 黑名单` 原生单行横向滚动展示并保留下拉勾选；3) 数据详情页表格固定在弹窗窗口内滚动，支持行内点击「可更新」徽章直接升级单容器。",
       "v3.1.9": "1) 数据详情页「容器列表」与「最近运行记录」表格改为固定高度（380px / 220px）+ 固定表头内部滚动，完整收拢在弹窗窗口范围内；2) 移除上一版的「显示 TG Token 明文」开关。",
       "v3.1.8": "1) 新增「显示 TG Token 明文」开关：开启并保存后重新打开配置页即可直接查看明文 Bot Token，方便核对密钥是否已更换。",

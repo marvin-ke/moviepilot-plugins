@@ -57,13 +57,7 @@ const viewIcons: Record<View, string> = { signin: 'check', settings: 'settings' 
 const view = ref<View>('signin');
 // App 客户端自带主题，插件默认跟随；用户手动切换后以本次选择为准。
 const { host } = useHostEnvironment();
-const themeOverride = ref<'light' | 'dark' | null>(null);
-const theme = computed<'light' | 'dark'>({
-  get: () => themeOverride.value ?? host.value.theme ?? 'dark',
-  set: (value) => {
-    themeOverride.value = value;
-  },
-});
+const theme = computed<'dark'>(() => 'dark');
 // 只有 App 本地联邦壳才套满幅布局；兼容网页容器按网页布局走。
 const hostAttributes = computed(() => ({
   'data-host': host.value.isShell ? 'app' : 'web',
@@ -430,15 +424,6 @@ onBeforeUnmount(() => {
         </nav>
         <div class="topbar-actions">
           <span class="live-pill"><i />只读缓存</span>
-          <button
-            class="icon-button"
-            type="button"
-            :aria-label="theme === 'dark' ? '切换浅色主题' : '切换深色主题'"
-            :aria-pressed="theme === 'dark'"
-            @click="theme = theme === 'dark' ? 'light' : 'dark'"
-          >
-            <Icon :name="theme === 'dark' ? 'sun' : 'moon'" />
-          </button>
           <button
             v-if="canClose"
             class="icon-button"

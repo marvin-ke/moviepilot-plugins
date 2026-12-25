@@ -42,7 +42,7 @@ class SehuatangSign(_PluginBase):
     plugin_name = "98堂签到"
     plugin_desc = "98堂每日自动签到，支持多账号与点选验证码识别。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/SehuatangSignV4.png"
-    plugin_version = "3.0.37"
+    plugin_version = "3.0.38"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "sehuatangsign_"
@@ -996,6 +996,14 @@ class SehuatangSign(_PluginBase):
             daemon=True,
         ).start()
 
+    @staticmethod
+    def _mask_tg_token(err: Any, token: str = "") -> str:
+        """脱敏异常信息中的 Telegram Bot Token。"""
+        text = str(err)
+        if token:
+            text = text.replace(token, "***")
+        return re.sub(r"/bot[^/\s'\"]+", "/bot***", text)
+
     def _tg_api(
         self,
         token: str,
@@ -1030,7 +1038,7 @@ class SehuatangSign(_PluginBase):
         try:
             self._tg_api(token, "sendMessage", payload, timeout=15)
         except Exception as e:
-            logger.warning(f"98堂 TG 命令回复失败：{e}")
+            logger.warning(f"98堂 TG 命令回复失败：{self._mask_tg_token(e, token)}")
 
     def _dispatch_tg_command(self, token: str, chat_id: str, raw_cmd: str):
         cmd = str(raw_cmd or "").strip().split()[0].split("@")[0].lower()
@@ -1133,7 +1141,9 @@ class SehuatangSign(_PluginBase):
             self._tg_api(token, "setMyCommands", {"commands": commands}, timeout=15)
             logger.info("98堂 TG 机器人命令总控已启动（/sign_all, /98_sign, /yd_sign, /chh_sign）")
         except Exception as e:
-            logger.warning(f"98堂 TG 机器人注册菜单失败（将继续尝试监听命令）：{e}")
+            logger.warning(
+                f"98堂 TG 机器人注册菜单失败（将继续尝试监听命令）：{self._mask_tg_token(e, token)}"
+            )
 
         offset = 0
         backoff = 3
@@ -1188,6 +1198,17 @@ class SehuatangSign(_PluginBase):
             except Exception as e:
                 if stop_ev.is_set() or self._stopped:
                     break
-                logger.warning(f"98堂 TG 命令轮询异常（{backoff}s 后重试）：{e}")
+                msg = self._mask_tg_token(e, token)
+                is_transient = isinstance(
+                    e,
+                    (
+                        requests.exceptions.ConnectionError,
+                        requests.exceptions.Timeout,
+                    ),
+                )
+                if is_transient and backoff == 3:
+                    logger.debug(f"98堂 TG 命令轮询连接波动（{backoff}s 后重试）：{msg}")
+                else:
+                    logger.warning(f"98堂 TG 命令轮询异常（{backoff}s 后重试）：{msg}")
                 stop_ev.wait(backoff)
                 backoff = min(60, backoff * 2)

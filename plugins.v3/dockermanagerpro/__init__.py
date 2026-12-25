@@ -88,7 +88,7 @@ class DockerManagerPro(_PluginBase):
     plugin_name = "Docker管理Pro"
     plugin_desc = "直连 docker.sock 与远程 Docker API 自动检测镜像更新、白名单安全升级容器（支持失败自动回滚）与清理无用镜像。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/DockerCopilotPro.png"
-    plugin_version = "3.1.9"
+    plugin_version = "3.2.0"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "dockermanagerpro_"
@@ -241,6 +241,10 @@ class DockerManagerPro(_PluginBase):
             },
         ]
 
+    @staticmethod
+    def get_render_mode() -> Tuple[str, str]:
+        return "vue", "dist/assets"
+
     def _build_trigger(self) -> Optional[Any]:
         spec = _parse_schedule_spec(self._schedule)
         if not spec:
@@ -320,11 +324,12 @@ class DockerManagerPro(_PluginBase):
                     "id": str(c.get("Id") or "")[:12],
                     "host": host_label,
                     "name": cname,
+                    "update_key": f"{host_label}/{cname}" if multi else cname,
                     "display_name": f"[{host_label}] {cname}" if multi else cname,
                     "image": image,
                     "state": str(c.get("State") or ""),
                     "status": str(c.get("Status") or ""),
-                    "protected": cname.casefold() in _PROTECTED_NAMES,
+                    "protected": self._is_local_socket(client) and (cname.casefold() in _PROTECTED_NAMES),
                 })
             images = client.list_images(dangling_only=False)
             dangling = client.list_images(dangling_only=True)
@@ -357,6 +362,7 @@ class DockerManagerPro(_PluginBase):
             **snap,
             "updates": self.get_data("last_updates") or {},
             "history": (self.get_data("history") or [])[:20],
+            "container_options": self._container_options(),
         }
 
     def api_check_updates(self) -> Dict[str, Any]:

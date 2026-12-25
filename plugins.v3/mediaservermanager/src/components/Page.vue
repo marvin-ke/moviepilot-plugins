@@ -1,11 +1,208 @@
+<template>
+  <div ref="rootRef" class="ms-page-shell" :data-theme="theme">
+    <v-theme-provider :theme="theme" class="ms-theme-provider">
+      <!-- 顶部标题栏 -->
+      <div class="ms-page-header">
+        <div class="ms-header-brand">
+          <div class="ms-brand-badge">MS</div>
+          <div>
+            <div class="ms-eyebrow">MEDIA SERVER MANAGER · STATUS</div>
+            <div class="ms-page-title">
+              元数据刷新 - 运行数据
+              <v-chip size="x-small" :color="running ? 'info' : 'success'" variant="tonal" class="ms-2">
+                {{ running ? '运行中' : '空闲' }}
+              </v-chip>
+            </div>
+          </div>
+        </div>
+        <div class="d-flex align-center ga-2">
+          <v-btn
+            size="small"
+            variant="tonal"
+            color="primary"
+            @click="themeOverride = theme === 'dark' ? 'light' : 'dark'"
+          >
+            {{ theme === 'dark' ? '浅色' : '深色' }}
+          </v-btn>
+          <v-btn
+            icon="mdi-close"
+            size="small"
+            variant="text"
+            aria-label="关闭"
+            @click="emit('close')"
+          />
+        </div>
+      </div>
+
+      <div class="ms-page-body">
+        <div class="ms-toolbar mb-3">
+          <span class="ms-subnote">
+            最近运行时间：{{ stats.last_run_at || '暂无记录' }} · 最多保留最近 30 次执行记录与每次更新明细
+          </span>
+          <div class="d-flex align-center flex-wrap ga-2">
+            <v-btn
+              size="small"
+              color="primary"
+              variant="tonal"
+              prepend-icon="mdi-play-circle-outline"
+              :loading="actionBusy === 'run_now'"
+              @click="runAction('run_now', '立即执行')"
+            >
+              立即执行
+            </v-btn>
+            <v-btn
+              size="small"
+              variant="outlined"
+              prepend-icon="mdi-broom"
+              :loading="actionBusy === 'clear_cooldown'"
+              @click="runAction('clear_cooldown', '清空冷却/游标')"
+            >
+              清空冷却/游标
+            </v-btn>
+            <v-btn
+              size="small"
+              variant="text"
+              prepend-icon="mdi-delete-outline"
+              :loading="actionBusy === 'clear_history'"
+              @click="runAction('clear_history', '清空历史')"
+            >
+              清空历史
+            </v-btn>
+          </div>
+        </div>
+
+        <v-alert v-if="actionMsg" class="mb-3" :type="actionType" variant="tonal" density="compact" closable @click:close="actionMsg = ''">
+          {{ actionMsg }}
+        </v-alert>
+
+        <div class="ms-stats-grid mb-4">
+          <div class="ms-stat-card">
+            <span>累计运行</span>
+            <strong>{{ stats.total_runs || 0 }}</strong>
+          </div>
+          <div class="ms-stat-card">
+            <span>累计刷新</span>
+            <strong>{{ stats.total_refreshed || 0 }}</strong>
+          </div>
+          <div class="ms-stat-card">
+            <span>跳过完整 / 冷却</span>
+            <strong>{{ stats.total_skipped || 0 }}</strong>
+          </div>
+          <div class="ms-stat-card">
+            <span>冷却缓存 / 游标</span>
+            <strong>{{ cooldownCount }} / {{ cursorCount }}</strong>
+          </div>
+        </div>
+
+        <div class="ms-history-card">
+          <div class="ms-history-title">
+            <v-icon icon="mdi-history" size="18" color="primary" class="me-2" />
+            历史更新记录（{{ history.length }} 条）
+          </div>
+
+          <div v-if="!history.length" class="ms-empty-state">
+            暂无刷新历史记录，可点击上方「立即执行」或等待定时 / 入库事件触发。
+          </div>
+
+          <div v-else class="ms-history-list">
+            <div v-for="(item, idx) in history" :key="`${item.time}-${idx}`" class="ms-history-item">
+              <div class="ms-history-item__top">
+                <div class="ms-history-item__meta">
+                  <v-chip size="x-small" :color="statusColor(item.status)" variant="tonal">{{ statusLabel(item.status) }}</v-chip>
+                  <span class="ms-history-time">{{ item.time }}</span>
+                  <span class="ms-history-tag">{{ item.trigger }} · {{ item.mode }}</span>
+                </div>
+                <div class="ms-history-summary">
+                  {{ item.summary }}（{{ item.duration_s ?? '-' }}s）
+                </div>
+              </div>
+
+              <div v-if="Array.isArray(item.items) && item.items.length" class="ms-history-chips">
+                <v-chip
+                  v-for="(label, li) in item.items"
+                  :key="`${idx}-${li}`"
+                  size="x-small"
+                  variant="outlined"
+                >
+                  {{ label }}
+                </v-chip>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="ms-page-footer">
+        <v-btn
+          color="info"
+          variant="tonal"
+          prepend-icon="mdi-refresh"
+          :loading="loading"
+          @click="fetchStatus"
+        >
+          刷新
+        </v-btn>
+        <div class="d-flex align-center ga-3">
+          <v-btn variant="text" @click="emit('close')">关闭</v-btn>
+          <v-btn
+            color="primary"
+            variant="elevated"
+            prepend-icon="mdi-cog-outline"
+            @click="emit('switch')"
+          >
+            设置
+          </v-btn>
+        </div>
+      </div>
+    </v-theme-provider>
+  </div>
+</template>
+
 <script setup>
-import { onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 
 const props = defineProps({
   api: { type: Object, default: () => ({}) },
   pluginId: { type: String, default: 'MediaServerManager' },
 })
 const emit = defineEmits(['action', 'switch', 'close'])
+
+const themeOverride = ref(null)
+const hostTheme = ref('dark')
+const theme = computed(() => themeOverride.value ?? hostTheme.value)
+let themeObserver = null
+
+function detectTheme() {
+  if (typeof document === 'undefined') return 'dark'
+  const root = document.documentElement
+  const shellTheme = root.dataset?.mpShellTheme
+  if (shellTheme === 'light' || shellTheme === 'dark') return shellTheme
+  if (document.body?.classList?.contains('v-theme--light') || root.classList?.contains('v-theme--light')) return 'light'
+  if (document.body?.classList?.contains('v-theme--dark') || root.classList?.contains('v-theme--dark')) return 'dark'
+  return window?.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+}
+
+const rootRef = ref(null)
+let dialogContentEl = null
+let prevMaxWidth = ''
+let prevWidth = ''
+
+function expandHostDialog() {
+  const el = rootRef.value?.closest?.('.v-overlay__content')
+  if (!el) return
+  dialogContentEl = el
+  prevMaxWidth = el.style.maxWidth
+  prevWidth = el.style.width
+  el.style.maxWidth = 'min(1280px, 95vw)'
+  el.style.width = 'min(1280px, 95vw)'
+}
+
+function restoreHostDialog() {
+  if (!dialogContentEl) return
+  dialogContentEl.style.maxWidth = prevMaxWidth
+  dialogContentEl.style.width = prevWidth
+  dialogContentEl = null
+}
 
 const loading = ref(false)
 const running = ref(false)
@@ -73,161 +270,258 @@ async function runAction(path, label) {
   }
 }
 
-onMounted(fetchStatus)
+onMounted(() => {
+  hostTheme.value = detectTheme()
+  if (typeof MutationObserver !== 'undefined' && typeof document !== 'undefined') {
+    themeObserver = new MutationObserver(() => { hostTheme.value = detectTheme() })
+    themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'data-mp-shell-theme'] })
+    if (document.body) themeObserver.observe(document.body, { attributes: true, attributeFilter: ['class'] })
+  }
+  expandHostDialog()
+  void fetchStatus()
+})
+
+onBeforeUnmount(() => {
+  themeObserver?.disconnect()
+  restoreHostDialog()
+})
 </script>
 
-<template>
-  <div class="meta-page">
-    <section class="panel">
-      <div class="panel-header">
-        <div class="panel-title">
-          <h2>元数据刷新 · 数据面板</h2>
-          <VChip size="x-small" :color="running ? 'info' : 'success'" variant="tonal">
-            {{ running ? '运行中' : '空闲' }}
-          </VChip>
-        </div>
-        <div class="panel-actions">
-          <VBtn
-            size="small"
-            variant="outlined"
-            prepend-icon="mdi-refresh"
-            :loading="loading"
-            @click="fetchStatus"
-          >
-            刷新
-          </VBtn>
-          <VBtn
-            size="small"
-            color="primary"
-            variant="tonal"
-            prepend-icon="mdi-play-circle-outline"
-            :loading="actionBusy === 'run_now'"
-            @click="runAction('run_now', '立即执行')"
-          >
-            立即执行
-          </VBtn>
-          <VBtn
-            size="small"
-            variant="outlined"
-            prepend-icon="mdi-broom"
-            :loading="actionBusy === 'clear_cooldown'"
-            @click="runAction('clear_cooldown', '清空冷却/游标')"
-          >
-            清空冷却/游标
-          </VBtn>
-          <VBtn
-            size="small"
-            variant="text"
-            prepend-icon="mdi-delete-outline"
-            :loading="actionBusy === 'clear_history'"
-            @click="runAction('clear_history', '清空历史')"
-          >
-            清空历史
-          </VBtn>
-          <VBtn
-            size="small"
-            color="primary"
-            variant="flat"
-            prepend-icon="mdi-cog-outline"
-            @click="emit('switch')"
-          >
-            设置
-          </VBtn>
-        </div>
-      </div>
-
-      <p class="panel-subtitle">
-        最近运行时间：{{ stats.last_run_at || '暂无记录' }} · 最多保留最近 30 次执行记录与每次更新明细
-      </p>
-
-      <VAlert v-if="actionMsg" class="mt-3" :type="actionType" variant="tonal" density="compact" closable @click:close="actionMsg = ''">
-        {{ actionMsg }}
-      </VAlert>
-
-      <div class="stats-grid mt-4">
-        <div class="stat-card">
-          <span>累计运行</span>
-          <strong>{{ stats.total_runs || 0 }}</strong>
-        </div>
-        <div class="stat-card">
-          <span>累计刷新</span>
-          <strong>{{ stats.total_refreshed || 0 }}</strong>
-        </div>
-        <div class="stat-card">
-          <span>跳过完整 / 冷却</span>
-          <strong>{{ stats.total_skipped || 0 }}</strong>
-        </div>
-        <div class="stat-card">
-          <span>冷却缓存 / 游标</span>
-          <strong>{{ cooldownCount }} / {{ cursorCount }}</strong>
-        </div>
-      </div>
-    </section>
-
-    <section class="panel mt-4">
-      <div class="section-head">
-        <h3>历史更新记录（{{ history.length }} 条）</h3>
-      </div>
-
-      <div v-if="!history.length" class="empty-state">
-        暂无刷新历史记录，可点击上方「立即执行」或等待定时 / 入库事件触发。
-      </div>
-
-      <div v-else class="history-list">
-        <div v-for="(item, idx) in history" :key="`${item.time}-${idx}`" class="history-card">
-          <div class="history-card__top">
-            <div class="history-card__meta">
-              <VChip size="x-small" :color="statusColor(item.status)" variant="tonal">{{ statusLabel(item.status) }}</VChip>
-              <span class="history-time">{{ item.time }}</span>
-              <span class="history-tag">{{ item.trigger }} · {{ item.mode }}</span>
-            </div>
-            <div class="history-card__summary">
-              {{ item.summary }}（{{ item.duration_s ?? '-' }}s）
-            </div>
-          </div>
-
-          <div v-if="Array.isArray(item.items) && item.items.length" class="history-items">
-            <VChip
-              v-for="(label, li) in item.items"
-              :key="`${idx}-${li}`"
-              size="x-small"
-              variant="outlined"
-              class="item-chip"
-            >
-              {{ label }}
-            </VChip>
-          </div>
-        </div>
-      </div>
-    </section>
-  </div>
-</template>
-
 <style scoped>
-.meta-page { --line: rgba(var(--v-border-color), .18); padding: 4px 2px; color: rgb(var(--v-theme-on-surface)); }
-.panel { border: 1px solid var(--line); border-radius: 16px; background: rgb(var(--v-theme-surface)); padding: 20px 22px; }
-.panel-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-.panel-title { display: flex; align-items: center; gap: 10px; }
-.panel-title h2 { margin: 0; font-size: 19px; line-height: 1.3; }
-.panel-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.panel-subtitle { margin: 8px 0 0; font-size: 13px; color: rgba(var(--v-theme-on-surface), .58); }
-.stats-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
-.stat-card { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; background: rgba(var(--v-theme-on-surface), .025); }
-.stat-card span { display: block; font-size: 12px; color: rgba(var(--v-theme-on-surface), .56); }
-.stat-card strong { display: block; margin-top: 4px; font-size: 20px; line-height: 1.2; }
-.section-head { margin-bottom: 12px; }
-.section-head h3 { margin: 0; font-size: 16px; }
-.empty-state { padding: 32px 16px; text-align: center; font-size: 13px; color: rgba(var(--v-theme-on-surface), .56); border: 1px dashed var(--line); border-radius: 12px; }
-.history-list { display: flex; flex-direction: column; gap: 10px; max-height: 440px; overflow-y: auto; }
-.history-card { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; background: rgba(var(--v-theme-on-surface), .02); }
-.history-card__top { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
-.history-card__meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; }
-.history-time { color: rgba(var(--v-theme-on-surface), .65); font-variant-numeric: tabular-nums; }
-.history-tag { color: rgba(var(--v-theme-on-surface), .82); }
-.history-card__summary { font-size: 12px; color: rgba(var(--v-theme-on-surface), .74); }
-.history-items { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
-.item-chip { font-size: 11px; }
-@media (max-width: 680px) {
-  .stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.ms-page-shell {
+  --ms-primary: #4f6ef7;
+  --ms-border: #dbe2f0;
+  --ms-glass: rgba(248, 250, 255, 0.72);
+  --ms-glass-strong: rgba(243, 246, 255, 0.9);
+  --ms-card: rgba(255, 255, 255, 0.74);
+  --ms-text: #0f172a;
+  --ms-muted: #64748b;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  padding: 16px 20px 14px;
+  box-sizing: border-box;
+  border-radius: 14px;
+  color: var(--ms-text);
+  background:
+    radial-gradient(820px 520px at 4% -6%, rgb(96 165 250 / 22%), transparent 60%),
+    radial-gradient(720px 520px at 104% 0%, rgb(139 92 246 / 18%), transparent 62%),
+    linear-gradient(165deg, #f8faff, #f1f5ff 46%, #f4f7ff);
+}
+
+.ms-page-shell[data-theme='dark'] {
+  --ms-primary: #60a5fa;
+  --ms-border: rgba(148, 163, 184, 0.16);
+  --ms-glass: rgba(20, 26, 40, 0.7);
+  --ms-glass-strong: rgba(14, 19, 30, 0.9);
+  --ms-card: rgba(15, 23, 42, 0.56);
+  --ms-text: #f8fafc;
+  --ms-muted: rgba(226, 232, 240, 0.65);
+  background:
+    radial-gradient(820px 520px at 4% -6%, rgb(56 189 248 / 14%), transparent 60%),
+    radial-gradient(720px 520px at 104% 0%, rgb(139 92 246 / 14%), transparent 62%),
+    radial-gradient(820px 580px at 46% 112%, rgb(96 165 250 / 10%), transparent 60%),
+    linear-gradient(165deg, #0d121d, #0f1522 48%, #0b0f19);
+}
+
+.ms-theme-provider {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  background: transparent;
+}
+
+.ms-page-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+  margin-bottom: 14px;
+  border-radius: 12px;
+  border: 1px solid var(--ms-border);
+  background: var(--ms-glass-strong);
+  backdrop-filter: blur(20px) saturate(150%);
+}
+
+.ms-header-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.ms-brand-badge {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #3b82f6, #6366f1);
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  font-size: 12px;
+  flex-shrink: 0;
+}
+
+.ms-eyebrow {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--ms-primary);
+}
+
+.ms-page-title {
+  display: flex;
+  align-items: center;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ms-text);
+}
+
+.ms-page-body {
+  height: auto;
+  max-height: calc(88vh - 150px);
+  overflow-y: auto;
+  padding: 16px;
+  border-radius: 14px;
+  border: 1px solid var(--ms-border);
+  background: var(--ms-glass);
+  backdrop-filter: blur(20px) saturate(150%);
+}
+
+.ms-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.ms-subnote {
+  font-size: 12.5px;
+  color: var(--ms-muted);
+}
+
+.ms-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.ms-stat-card {
+  border: 1px solid var(--ms-border);
+  border-radius: 12px;
+  padding: 12px 14px;
+  background: var(--ms-card);
+}
+
+.ms-stat-card span {
+  display: block;
+  font-size: 12px;
+  color: var(--ms-muted);
+}
+
+.ms-stat-card strong {
+  display: block;
+  margin-top: 4px;
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--ms-text);
+}
+
+.ms-history-card {
+  border: 1px solid var(--ms-border);
+  border-radius: 12px;
+  padding: 14px 16px;
+  background: var(--ms-card);
+}
+
+.ms-history-title {
+  display: flex;
+  align-items: center;
+  font-size: 14.5px;
+  font-weight: 700;
+  margin-bottom: 12px;
+  color: var(--ms-text);
+}
+
+.ms-empty-state {
+  padding: 28px 16px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--ms-muted);
+  border: 1px dashed var(--ms-border);
+  border-radius: 10px;
+}
+
+.ms-history-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ms-history-item {
+  border: 1px solid var(--ms-border);
+  border-radius: 10px;
+  padding: 10px 14px;
+  background: rgba(148, 163, 184, 0.04);
+}
+
+.ms-history-item__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.ms-history-item__meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 12px;
+}
+
+.ms-history-time {
+  color: var(--ms-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.ms-history-tag {
+  color: var(--ms-text);
+}
+
+.ms-history-summary {
+  font-size: 12px;
+  color: var(--ms-muted);
+}
+
+.ms-history-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.ms-page-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+  margin-top: 14px;
+  border-radius: 12px;
+  border: 1px solid var(--ms-border);
+  background: var(--ms-glass-strong);
+}
+
+@media (max-width: 760px) {
+  .ms-page-shell {
+    padding: 10px 12px;
+  }
+
+  .ms-stats-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 </style>

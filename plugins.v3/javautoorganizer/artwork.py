@@ -4,6 +4,7 @@ from __future__ import annotations
 import base64
 import os
 import re
+import threading
 from concurrent.futures import ThreadPoolExecutor
 from io import BytesIO
 from pathlib import Path
@@ -14,11 +15,18 @@ from PIL import Image, ImageDraw, ImageFont
 
 ASSETS_DIR = Path(__file__).resolve().parent / "assets"
 ASSETS_FONT = ASSETS_DIR / "font.ttf"
+FONT_CACHE_DIR = Path("/config/plugins/JavOrganizer/fonts")
 CUSTOM_FONT_DIRS = [
-    Path("/config/plugins/JavOrganizer/fonts"),
+    FONT_CACHE_DIR,
     Path("/config/plugins/JavOrganizer"),
 ]
 ALLOWED_FONT_EXTS = {".ttf", ".otf", ".ttc"}
+_PRESET_FONT_FILES = {"font.ttf", "chaohei.ttf", "yasong.ttf"}
+_FONT_DOWNLOAD_LOCK = threading.Lock()
+_FONT_URL_BASES = (
+    "https://cdn.jsdelivr.net/gh/marvin-ke/moviepilot-plugins@main/assets/fonts",
+    "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/assets/fonts",
+)
 
 WATERMARK_FONTS = [
     {"id": "pmzd", "title": "庞门正道标题体（默认 · 粗黑醒目）", "path": str(ASSETS_DIR / "font.ttf")},
@@ -32,6 +40,7 @@ FONT_PATH_MAP: Dict[str, str] = {f["id"]: f["path"] for f in WATERMARK_FONTS if 
 
 FALLBACK_FONTS = [
     str(ASSETS_FONT),
+    str(FONT_CACHE_DIR / "font.ttf"),
     "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc",
     "/usr/share/fonts/truetype/fonts-japanese-gothic.ttf",
     "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
@@ -84,6 +93,41 @@ CUTE_GLASS_COLORS = {
 _PREVIEW_CACHE: Dict[Tuple[str, str, str, str, bool], str] = {}
 
 
+def _ensure_preset_font(filename: str) -> Optional[str]:
+    """Download a preset font on demand into persistent cache if missing."""
+    if filename not in _PRESET_FONT_FILES:
+        return None
+    cached = FONT_CACHE_DIR / filename
+    if cached.is_file() and cached.stat().st_size > 100_000:
+        return str(cached)
+    with _FONT_DOWNLOAD_LOCK:
+        if cached.is_file() and cached.stat().st_size > 100_000:
+            return str(cached)
+        try:
+            FONT_CACHE_DIR.mkdir(parents=True, exist_ok=True)
+        except OSError:
+            return None
+        proxy = (
+            os.environ.get("HTTPS_PROXY")
+            or os.environ.get("https_proxy")
+            or os.environ.get("HTTP_PROXY")
+            or os.environ.get("http_proxy")
+        )
+        proxies = {"http": proxy, "https": proxy} if proxy else None
+        proxy_attempts = [proxies, None] if proxies else [None]
+        for base in _FONT_URL_BASES:
+            url = f"{base}/{filename}"
+            for px in proxy_attempts:
+                try:
+                    resp = requests.get(url, proxies=px, timeout=25)
+                    if resp.status_code == 200 and len(resp.content) > 100_000:
+                        cached.write_bytes(resp.content)
+                        return str(cached)
+                except Exception:
+                    continue
+    return None
+
+
 def resolve_font_path(font_id: str = "pmzd", custom_font: str = "") -> Tuple[Optional[str], bool]:
     """Resolve a preset or custom font path. Returns (resolved_path, is_custom_fallback)."""
     fid = (font_id or "pmzd").strip()
@@ -105,11 +149,15 @@ def resolve_font_path(font_id: str = "pmzd", custom_font: str = "") -> Tuple[Opt
 
     preset = FONT_PATH_MAP.get(fid)
     if preset:
+        preset_path = Path(preset)
         try:
-            if Path(preset).is_file():
+            if preset_path.is_file():
                 return preset, False
         except OSError:
             pass
+        cached = _ensure_preset_font(preset_path.name)
+        if cached:
+            return cached, False
     return None, False
 
 

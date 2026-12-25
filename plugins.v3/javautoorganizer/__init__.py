@@ -107,7 +107,7 @@ class JavAutoOrganizer(_PluginBase):
     plugin_name = "番号刮削与整理"
     plugin_desc = "自动识别、多源刮削、本地/115 整理入库。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavAutoOrganizerV3.png"
-    plugin_version = "3.1.44"
+    plugin_version = "3.1.45"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "javautoorganizer_"
@@ -9562,7 +9562,6 @@ class JavAutoOrganizer(_PluginBase):
             ("scrape_ai_tab", "刮削与翻译", "mdi-translate"),
             ("artwork_sub_tab", "封面与字幕", "mdi-image-multiple-outline"),
             ("tools_tab", "手动工具", "mdi-wrench-outline"),
-            ("external_tab", "外部联动", "mdi-connection"),
             ("mteam_tab", "馒头与清理", "mdi-download-box-outline"),
             ("offline_tab", "115 批量离线", "mdi-cloud-upload-outline"),
             ("dedup_tab", "去重与清理", "mdi-broom"),
@@ -10061,17 +10060,6 @@ class JavAutoOrganizer(_PluginBase):
             ),
             _row(
                 _field("VPathField", "local_sub_dir", "本地字幕库目录（可选）", md=12, storage="local", placeholder="/pt/subtitles（优先于在线下载匹配）"),
-            ),
-        ]
-
-        external_tab_panel = [
-            *_section_header("外部联动", "入库 115 后自动触发 OneSTRM Webhook 生成 .strm，并局部刷新 Emby 与高清女优头像。"),
-            _row(
-                _field("VTextField", "webhook_url", "OneSTRM Webhook", md=12, placeholder="http://172.17.0.1:18003/update_db/moviepilot"),
-            ),
-            _row(
-                _switch("emby_refresh_enabled", "自动刷新 Emby 与女优头像", md=6),
-                _field("VTextField", "emby_refresh_delay", "刷新延迟(秒)", md=6, type="number"),
             ),
         ]
 
@@ -10978,7 +10966,6 @@ class JavAutoOrganizer(_PluginBase):
             "naming_tab": naming_tab_panel,
             "scrape_ai_tab": scrape_ai_tab_panel,
             "artwork_sub_tab": artwork_sub_tab_panel,
-            "external_tab": external_tab_panel,
             "mteam_tab": mteam_tab_panel,
             "tools_tab": tools_tab_panel,
             "offline_tab": offline_tab_panel,

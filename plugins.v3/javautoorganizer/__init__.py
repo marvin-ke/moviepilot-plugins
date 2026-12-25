@@ -107,7 +107,7 @@ class JavAutoOrganizer(_PluginBase):
     plugin_name = "番号刮削与整理"
     plugin_desc = "自动识别、多源刮削、本地/115 整理入库。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavAutoOrganizerV3.png"
-    plugin_version = "3.1.43"
+    plugin_version = "3.1.44"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "javautoorganizer_"
@@ -10196,11 +10196,13 @@ class JavAutoOrganizer(_PluginBase):
                             {"component": "VDivider", "props": {"class": "my-3"}},
                             {"component": "div", "props": {"class": "text-caption text-medium-emphasis mb-2"}, "text": "原地重刮 / 补缺模式（不移动原目录）"},
                             _row(
-                                _switch("manual_rescrape_in_place", "原地重刮", md=3, tip="仅更新封面、NFO 与字幕，不移动或重命名视频文件"),
-                                _switch("manual_rescrape_fill_missing", "重刮补缺", md=3, tip="已有 .nfo 与封面时跳过（开启剧照且缺 extrafanart 会自动补全）"),
-                                _switch("manual_rescrape_in_place_mkdir", "原地整理", md=2, tip="就地一部一文件夹：以视频文件名新建子文件夹并移入同部文件"),
-                                _switch("manual_rescrape_sub_only", "下载字幕", md=2, tip="仅补下中文字幕，不重刮封面与 NFO，不移动或重命名视频"),
-                                _switch("manual_rescrape_sub_replace", "重下字幕(删旧)", md=2, color="warning", tip="重新匹配中文字幕，下载成功后再删除原有同级旧字幕并上传新字幕（找不到新字幕时保留旧字幕）"),
+                                _switch("manual_rescrape_in_place", "原地重刮", md=4, tip="仅更新封面、NFO 与字幕，不移动或重命名视频文件"),
+                                _switch("manual_rescrape_fill_missing", "重刮补缺", md=4, tip="已有 .nfo 与封面时跳过（开启剧照且缺 extrafanart 会自动补全）"),
+                                _switch("manual_rescrape_in_place_mkdir", "原地整理", md=4, tip="就地一部一文件夹：以视频文件名新建子文件夹并移入同部文件"),
+                            ),
+                            _row(
+                                _switch("manual_rescrape_sub_only", "下载字幕", md=4, tip="仅补下中文字幕，不重刮封面与 NFO，不移动或重命名视频"),
+                                _switch("manual_rescrape_sub_replace", "重下字幕(删旧)", md=4, color="warning", tip="重新匹配中文字幕，下载成功后再删除原有同级旧字幕并上传新字幕（找不到新字幕时保留旧字幕）"),
                             ),
                             {"component": "VDivider", "props": {"class": "my-3"}},
                             {"component": "div", "props": {"class": "text-caption text-medium-emphasis mb-2"}, "text": "任务控制与补传"},

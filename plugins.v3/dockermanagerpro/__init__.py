@@ -88,7 +88,7 @@ class DockerManagerPro(_PluginBase):
     plugin_name = "Docker管理Pro"
     plugin_desc = "直连 docker.sock 与远程 Docker API 自动检测镜像更新、白名单安全升级容器（支持失败自动回滚）与清理无用镜像。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/DockerCopilotPro.png"
-    plugin_version = "3.1.5"
+    plugin_version = "3.1.6"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "dockermanagerpro_"
@@ -720,8 +720,6 @@ class DockerManagerPro(_PluginBase):
 
     def get_form(self) -> Tuple[List[dict], Dict[str, Any]]:
         container_items = self._container_options()
-        inc_label = f"已选 {len(self._include_containers)} 个" if self._include_containers else "全部"
-        exc_label = f"已选 {len(self._exclude_containers)} 个" if self._exclude_containers else "无"
         defaults = {
             "enabled": False,
             "socket_path": "/var/run/docker.sock",
@@ -771,30 +769,10 @@ class DockerManagerPro(_PluginBase):
                         ],
                     },
                     {
-                        "component": "VExpansionPanels",
-                        "props": {"variant": "accordion", "class": "mb-3"},
+                        "component": "VRow",
                         "content": [
-                            {
-                                "component": "VExpansionPanel",
-                                "props": {
-                                    "title": f"容器黑白名单（白名单：{inc_label} ｜ 黑名单：{exc_label}，点击展开）"
-                                },
-                                "content": [
-                                    {
-                                        "component": "VExpansionPanelText",
-                                        "content": [
-                                            {
-                                                "component": "VRow",
-                                                "props": {"style": "max-height: 76px; overflow-y: auto;"},
-                                                "content": [
-                                                    {"component": "VCol", "props": {"cols": 12, "md": 6}, "content": [{"component": "VCombobox", "props": {"model": "include_containers", "label": "容器白名单（点开勾选，留空=全部）", "items": container_items, "itemTitle": "title", "itemValue": "value", "returnObject": False, "multiple": True, "clearable": True, "density": "compact", "placeholder": "留空则检查全部容器", "variant": "outlined"}}]},
-                                                    {"component": "VCol", "props": {"cols": 12, "md": 6}, "content": [{"component": "VCombobox", "props": {"model": "exclude_containers", "label": "容器黑名单（点开勾选，跳过不升级）", "items": container_items, "itemTitle": "title", "itemValue": "value", "returnObject": False, "multiple": True, "clearable": True, "density": "compact", "placeholder": "例如：qbittorrent, redis, moviepilot", "variant": "outlined"}}]},
-                                                ],
-                                            }
-                                        ],
-                                    }
-                                ],
-                            }
+                            {"component": "VCol", "props": {"cols": 12, "md": 6}, "content": [{"component": "VCombobox", "props": {"model": "include_containers", "label": f"容器白名单（已选 {len(self._include_containers)} 个，留空=全部）", "items": container_items, "itemTitle": "title", "itemValue": "value", "returnObject": False, "multiple": True, "clearable": True, "placeholder": "留空则检查全部容器", "variant": "outlined"}}]},
+                            {"component": "VCol", "props": {"cols": 12, "md": 6}, "content": [{"component": "VCombobox", "props": {"model": "exclude_containers", "label": f"容器黑名单（已选 {len(self._exclude_containers)} 个，跳过不升级）", "items": container_items, "itemTitle": "title", "itemValue": "value", "returnObject": False, "multiple": True, "clearable": True, "placeholder": "例如：qbittorrent, redis, moviepilot", "variant": "outlined"}}]},
                         ],
                     },
                     {

@@ -2,13 +2,14 @@
   "JavAutoOrganizer": {
     "name": "番号刮削与整理",
     "description": "自动识别、多源刮削、本地/115 整理入库。",
-    "version": "3.1.47",
+    "version": "3.1.48",
     "icon": "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavAutoOrganizerV3.png",
     "author": "marvin",
     "level": 1,
     "v3": true,
     "system_version": ">=3.0.0",
     "history": {
+      "v3.1.48": "1) 修复「最近整理记录」路径列在网页较窄时撑出横向滚动条的问题：移除固定 `min-width` 并为路径容器补充 `min-width: 0` 弹性折行，使路径按网页可用宽度自动换行显示、无需左右拖动。",
       "v3.1.47": "1) 修复切换「浅色」主题时配置页与运行数据页内部卡片、表格、折叠面板及输入框仍继承宿主深色主题导致发黑的问题（接入 `v-theme-provider` 并补充浅色玻璃拟态覆盖样式）。",
       "v3.1.46": "1) 移除设置页中的「馒头与清理」选项卡与对应面板。",
       "v3.1.45": "1) 移除设置页中的「外部联动」选项卡与对应面板。",

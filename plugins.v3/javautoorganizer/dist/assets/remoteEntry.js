@@ -2,8 +2,8 @@ const currentImports = {};
       const exportSet = new Set(['Module', '__esModule', 'default', '_export_sfc']);
       let moduleMap = {
 "./Page":()=>{
-      dynamicLoadingCss(["__federation_expose_Page-_mpMCfQc.css","SchemaNode-BKJCqTUW.css"], false, './Page');
-      return __federation_import('./__federation_expose_Page-BRssIbz-.js').then(module =>Object.keys(module).every(item => exportSet.has(item)) ? () => module.default : () => module)},
+      dynamicLoadingCss(["__federation_expose_Page-Cdhz0JT2.css","SchemaNode-BKJCqTUW.css"], false, './Page');
+      return __federation_import('./__federation_expose_Page-DowyCPQo.js').then(module =>Object.keys(module).every(item => exportSet.has(item)) ? () => module.default : () => module)},
 "./Config":()=>{
       dynamicLoadingCss(["__federation_expose_Config-v5D2ESvq.css","SchemaNode-BKJCqTUW.css"], false, './Config');
       return __federation_import('./__federation_expose_Config-B0WJ_Z08.js').then(module =>Object.keys(module).every(item => exportSet.has(item)) ? () => module.default : () => module)},};

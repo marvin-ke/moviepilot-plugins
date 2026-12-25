@@ -107,7 +107,7 @@ class JavAutoOrganizer(_PluginBase):
     plugin_name = "番号刮削与整理"
     plugin_desc = "自动识别、多源刮削、本地/115 整理入库。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavAutoOrganizerV3.png"
-    plugin_version = "3.1.47"
+    plugin_version = "3.1.48"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "javautoorganizer_"
@@ -11198,16 +11198,16 @@ class JavAutoOrganizer(_PluginBase):
             text_spans.append({"component": "span", "props": {"class": "font-weight-medium"}, "text": fname})
             return {
                 "component": "div",
-                "props": {"class": "d-flex align-stretch"},
+                "props": {"class": "d-flex align-stretch", "style": "min-width:0;width:100%;"},
                 "content": [
                     {
                         "component": "div",
-                        "props": {"class": "d-flex flex-column align-center me-2", "style": "width:10px;"},
+                        "props": {"class": "d-flex flex-column align-center me-2 flex-shrink-0", "style": "width:10px;"},
                         "content": line_col,
                     },
                     {
                         "component": "div",
-                        "props": {"class": "d-flex align-start flex-grow-1" + (" pt-1" if is_target else " pb-1")},
+                        "props": {"class": "d-flex align-start flex-grow-1" + (" pt-1" if is_target else " pb-1"), "style": "min-width:0;"},
                         "content": [
                             {
                                 "component": "span",
@@ -11219,7 +11219,7 @@ class JavAutoOrganizer(_PluginBase):
                             },
                             {
                                 "component": "div",
-                                "props": {"class": "text-caption", "style": "word-break:break-word;overflow-wrap:anywhere;line-height:20px;"},
+                                "props": {"class": "text-caption", "style": "min-width:0;flex:1;word-break:break-all;overflow-wrap:anywhere;line-height:20px;"},
                                 "content": text_spans,
                             },
                         ],

@@ -274,31 +274,35 @@ onBeforeUnmount(() => {
   backdrop-filter: blur(20px) saturate(150%);
 }
 
+.jav-page-body :deep(.v-table > .v-table__wrapper > table) {
+  width: 100%;
+  table-layout: auto;
+}
+
 .jav-page-body :deep(.v-table th),
 .jav-page-body :deep(.v-table td) {
   white-space: nowrap;
+  padding-left: 10px;
+  padding-right: 10px;
 }
 
 .jav-page-body :deep(.jav-col-title) {
-  max-width: 190px;
+  max-width: 150px;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .jav-page-body :deep(.jav-col-path) {
-  min-width: 360px;
-  max-width: 520px;
-  white-space: normal;
+  width: 100%;
+  min-width: 0;
+  white-space: normal !important;
+  word-break: break-all;
+  overflow-wrap: anywhere;
 }
 
 @media (min-width: 1280px) {
   .jav-page-body :deep(.jav-col-title) {
-    max-width: 250px;
-  }
-
-  .jav-page-body :deep(.jav-col-path) {
-    min-width: 420px;
-    max-width: 600px;
+    max-width: 200px;
   }
 }
 

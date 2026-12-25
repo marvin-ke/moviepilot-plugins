@@ -441,7 +441,7 @@
     "name": "Docker管理Pro",
     "description": "直连 docker.sock 与远程 Docker API 自动检测镜像更新、白名单安全升级容器（支持失败自动回滚）与清理无用镜像。",
     "labels": "Docker,容器,清理",
-    "version": "3.2.3",
+    "version": "3.2.4",
     "release": true,
     "v3": true,
     "icon": "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/DockerCopilotPro.png",
@@ -449,6 +449,7 @@
     "system_version": ">=3.0.0",
     "level": 1,
     "history": {
+      "v3.2.4": "1) 取消内容区最大宽度限制，100% 铺满当前容器宽度；2) 表格区域改为随视口高度自适应（`clamp(260px, 46vh, 620px)`）并支持鼠标拖拽右下角自由调整高度（`resize: vertical`）。",
       "v3.2.3": "1) 接入宿主环境自适应（`hostEnv.js`）：自动跟随 MoviePilot 网页/App 壳的浅色/深色主题与视口尺寸，表格高度随窗口自适应伸缩（`clamp`），App 壳内自动全屏贴边展示。",
       "v3.2.2": "1) 将「使用系统代理 / 自定义代理」说明文案统一为与「98堂签到」一致；2) 数据页面顶部重构为「98堂签到」同款 `DOCKER MANAGER · RUNTIME STATUS` 标题区、状态胶囊（`summary-chip`）与操作按钮组。",
       "v3.2.1": "1) 将 `Docker管理Pro` 前端整体重构为与「98堂签到」一致的深海午夜蓝 + 电光青紫玻璃拟态风格（`.topbar` 顶栏、`01/02/03` 编号卡片、自定义单行下拉勾选与原生开关、Token `[显示 / 隐藏]` 按钮、固定高度内部滚动表格）。",

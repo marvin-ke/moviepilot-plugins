@@ -88,7 +88,7 @@ class DockerManagerPro(_PluginBase):
     plugin_name = "Docker管理Pro"
     plugin_desc = "直连 docker.sock 与远程 Docker API 自动检测镜像更新、白名单安全升级容器（支持失败自动回滚）与清理无用镜像。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/DockerCopilotPro.png"
-    plugin_version = "3.1.4"
+    plugin_version = "3.1.5"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "dockermanagerpro_"
@@ -785,6 +785,7 @@ class DockerManagerPro(_PluginBase):
                                         "content": [
                                             {
                                                 "component": "VRow",
+                                                "props": {"style": "max-height: 76px; overflow-y: auto;"},
                                                 "content": [
                                                     {"component": "VCol", "props": {"cols": 12, "md": 6}, "content": [{"component": "VCombobox", "props": {"model": "include_containers", "label": "容器白名单（点开勾选，留空=全部）", "items": container_items, "itemTitle": "title", "itemValue": "value", "returnObject": False, "multiple": True, "clearable": True, "density": "compact", "placeholder": "留空则检查全部容器", "variant": "outlined"}}]},
                                                     {"component": "VCol", "props": {"cols": 12, "md": 6}, "content": [{"component": "VCombobox", "props": {"model": "exclude_containers", "label": "容器黑名单（点开勾选，跳过不升级）", "items": container_items, "itemTitle": "title", "itemValue": "value", "returnObject": False, "multiple": True, "clearable": True, "density": "compact", "placeholder": "例如：qbittorrent, redis, moviepilot", "variant": "outlined"}}]},

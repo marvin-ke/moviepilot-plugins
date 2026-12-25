@@ -58,13 +58,13 @@
 
           <div class="p115-card">
             <div class="d-flex justify-space-between align-center mb-3">
-              <div class="p115-section-title">任务与快捷扫码</div>
+              <div class="p115-section-title">快捷扫码与缓存</div>
               <v-chip size="x-small" color="info" variant="tonal">
-                进行中 {{ statusData.offline_running }} / 总计 {{ statusData.offline_total }}
+                扫码后自动保存
               </v-chip>
             </div>
             <div class="p115-meta-line mb-3">
-              离线任务：总计 {{ statusData.offline_total }} · 进行中 {{ statusData.offline_running }} · 已完成 {{ statusData.offline_done }} · 失败 {{ statusData.offline_failed }}
+              选择终端并扫码确认后，将自动保存 Cookie 并启用插件，无需额外点保存。
             </div>
 
             <div class="d-flex align-center ga-2 mb-3">
@@ -89,37 +89,6 @@
               </v-btn>
             </div>
           </div>
-        </div>
-
-        <div class="p115-card p115-table-card">
-          <div class="p115-section-title px-4 pt-3 pb-2">
-            <v-icon icon="mdi-cloud-download-outline" size="18" color="primary" class="me-2" />
-            115 离线任务列表（最近 8 条）
-          </div>
-          <v-table density="compact">
-            <thead>
-              <tr>
-                <th class="text-no-wrap">任务名称</th>
-                <th class="text-no-wrap">大小</th>
-                <th class="text-no-wrap">状态</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-if="statusData.offline_err">
-                <td colspan="3" class="text-center text-warning py-4">{{ statusData.offline_err }}</td>
-              </tr>
-              <tr v-else-if="!statusData.offline_tasks?.length">
-                <td colspan="3" class="text-center text-medium-emphasis py-4">暂无 115 离线任务</td>
-              </tr>
-              <tr v-for="(item, idx) in statusData.offline_tasks" :key="idx">
-                <td class="p115-task-name">{{ item.name }}</td>
-                <td class="text-no-wrap">{{ item.size }}</td>
-                <td class="text-no-wrap">
-                  <v-chip size="x-small" :color="item.color" variant="tonal">{{ item.label }}</v-chip>
-                </td>
-              </tr>
-            </tbody>
-          </v-table>
         </div>
       </div>
 

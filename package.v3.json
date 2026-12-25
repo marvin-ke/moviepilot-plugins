@@ -441,7 +441,7 @@
     "name": "Docker管理Pro",
     "description": "直连 docker.sock 与远程 Docker API 自动检测镜像更新、白名单安全升级容器（支持失败自动回滚）与清理无用镜像。",
     "labels": "Docker,容器,清理",
-    "version": "3.1.6",
+    "version": "3.1.7",
     "release": true,
     "v3": true,
     "icon": "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/DockerCopilotPro.png",
@@ -449,6 +449,7 @@
     "system_version": ">=3.0.0",
     "level": 1,
     "history": {
+      "v3.1.7": "1) 强制「容器白名单 / 容器黑名单」输入框保持单行不换行（横向滚动），保留完整边框与下拉菜单，不再因多选把弹窗撑高。",
       "v3.1.6": "1) 取消容器黑白名单折叠面板与高度裁剪，恢复与上方输入框一致的标准双列展示（边框完整不裁切），并在标题直接显示已选数量。",
       "v3.1.5": "1) 限制「容器白名单 / 容器黑名单」输入框区域最大高度（`max-height: 76px` 内部滚动），即使勾选二三十个容器也固定保持紧凑高度，不再把整个配置弹窗撑长。",
       "v3.1.4": "1) 新增「TG 仅发通知（不轮询命令）」开关：多台 MoviePilot 共用同一个 TG Bot Token 时，副机开启此项即可正常发通知且不抢主机 `getUpdates`（避免 `409 Conflict`）。",

@@ -114,8 +114,8 @@ function expandHostDialog() {
   dialogContentEl = el
   prevMaxWidth = el.style.maxWidth
   prevWidth = el.style.width
-  el.style.maxWidth = '1120px'
-  el.style.width = 'min(1120px, 96vw)'
+  el.style.maxWidth = 'min(1440px, 95vw)'
+  el.style.width = 'min(1440px, 95vw)'
 }
 
 function restoreHostDialog() {
@@ -237,13 +237,41 @@ onBeforeUnmount(() => {
 }
 
 .jav-page-body {
-  height: clamp(460px, 68vh, 740px);
+  height: auto;
+  max-height: calc(88vh - 150px);
   overflow-y: auto;
   padding: 14px;
   border-radius: 14px;
   border: 1px solid var(--jav-border);
   background: var(--jav-glass);
   backdrop-filter: blur(20px) saturate(150%);
+}
+
+.jav-page-body :deep(.v-table th),
+.jav-page-body :deep(.v-table td) {
+  white-space: nowrap;
+}
+
+.jav-page-body :deep(.jav-col-title) {
+  max-width: 190px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.jav-page-body :deep(.jav-col-path) {
+  max-width: 280px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@media (min-width: 1280px) {
+  .jav-page-body :deep(.jav-col-title) {
+    max-width: 250px;
+  }
+
+  .jav-page-body :deep(.jav-col-path) {
+    max-width: 380px;
+  }
 }
 
 .jav-page-footer {

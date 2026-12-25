@@ -358,16 +358,10 @@ return (_ctx, _cache) => {
                               class: _normalizeClass(["ms-history-chips", { 'is-collapsed': item.items.length > 5 && !expandedItems.value[`${item.time}-${idx}`] }])
                             }, [
                               (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(item.items, (label, li) => {
-                                return (_openBlock(), _createBlock(_component_v_chip, {
+                                return (_openBlock(), _createElementBlock("span", {
                                   key: `${idx}-${li}`,
-                                  size: "x-small",
-                                  variant: "outlined"
-                                }, {
-                                  default: _withCtx(() => [
-                                    _createTextVNode(_toDisplayString(label), 1)
-                                  ]),
-                                  _: 2
-                                }, 1024))
+                                  class: "ms-item-tag"
+                                }, _toDisplayString(label), 1))
                               }), 128))
                             ], 2),
                             (item.items.length > 5)
@@ -436,6 +430,6 @@ return (_ctx, _cache) => {
 }
 
 };
-const Page = /*#__PURE__*/_export_sfc(_sfc_main, [['__scopeId',"data-v-5e8410b3"]]);
+const Page = /*#__PURE__*/_export_sfc(_sfc_main, [['__scopeId',"data-v-361ecebb"]]);
 
 export { Page as default };

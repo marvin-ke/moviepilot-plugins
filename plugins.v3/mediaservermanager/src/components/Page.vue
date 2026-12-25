@@ -122,14 +122,13 @@
                   class="ms-history-chips"
                   :class="{ 'is-collapsed': item.items.length > 5 && !expandedItems[`${item.time}-${idx}`] }"
                 >
-                  <v-chip
+                  <span
                     v-for="(label, li) in item.items"
                     :key="`${idx}-${li}`"
-                    size="x-small"
-                    variant="outlined"
+                    class="ms-item-tag"
                   >
                     {{ label }}
-                  </v-chip>
+                  </span>
                 </div>
                 <v-chip
                   v-if="item.items.length > 5"
@@ -522,6 +521,7 @@ onBeforeUnmount(() => {
   align-items: flex-start;
   gap: 8px;
   margin-top: 8px;
+  min-width: 0;
 }
 
 .ms-history-chips {
@@ -535,6 +535,16 @@ onBeforeUnmount(() => {
 .ms-history-chips.is-collapsed {
   max-height: 24px;
   overflow: hidden;
+}
+
+.ms-item-tag {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 6px;
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--ms-muted);
+  background: rgba(148, 163, 184, 0.12);
 }
 
 .ms-expand-chip {

@@ -260,7 +260,7 @@ function handleSave() {
               <input v-model="draft.notify_on_empty" type="checkbox" role="switch" /><i class="switch" />
             </label>
             <label class="setting-row">
-              <span><strong>使用系统代理</strong><small>查询远端镜像或发送 TG 通知时走系统代理。</small></span>
+              <span><strong>使用系统代理</strong><small>使用 MoviePilot 系统设置中的代理服务器（推荐开启）。</small></span>
               <input v-model="draft.use_system_proxy" type="checkbox" role="switch" /><i class="switch" />
             </label>
             <label class="setting-row">
@@ -271,6 +271,7 @@ function handleSave() {
             <div class="config-field">
               <label>自定义代理（可选）</label>
               <input v-model="draft.proxy" type="text" placeholder="http://10.0.0.100:7890" />
+              <small>用于查询远端镜像与 TG 机器人通知；开启「使用系统代理」时忽略此项。</small>
             </div>
 
             <div class="config-field">

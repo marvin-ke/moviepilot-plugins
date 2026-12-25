@@ -108,15 +108,6 @@ onMounted(() => fetchStatus())
           </div>
         </div>
         <div class="topbar-actions">
-          <button type="button" class="btn btn-primary" :disabled="!!busyAction" @click="runCheckNow">
-            {{ busyAction === 'check' ? '检测中...' : '立即检测/升级' }}
-          </button>
-          <button type="button" class="btn btn-warn" :disabled="!!busyAction" @click="runPruneNow">
-            {{ busyAction === 'prune' ? '清理中...' : '清理旧镜像' }}
-          </button>
-          <button type="button" class="btn" :disabled="loading" @click="fetchStatus">
-            {{ loading ? '刷新中...' : '刷新' }}
-          </button>
           <button type="button" class="btn btn-soft" @click="theme = theme === 'dark' ? 'light' : 'dark'">
             {{ theme === 'dark' ? '浅色' : '深色' }}
           </button>
@@ -125,28 +116,39 @@ onMounted(() => fetchStatus())
       </header>
 
       <div class="content-wrap">
+        <div class="page-heading">
+          <div>
+            <div class="eyebrow">DOCKER MANAGER · RUNTIME STATUS</div>
+            <h1>容器状态</h1>
+            <div class="summary-line">
+              <span v-if="data.docker_ok" class="summary-chip">
+                <i class="status-dot is-on" />Docker 连接正常
+              </span>
+              <span v-else class="summary-chip is-warning">
+                Docker 连接异常
+              </span>
+              <span class="summary-chip">容器总数 <b>{{ data.containers?.length || 0 }}</b></span>
+              <span class="summary-chip">镜像占用 <b>{{ data.image_stats?.total_count || 0 }} / {{ data.image_stats?.total_size || '0 B' }}</b></span>
+              <span class="summary-chip">悬空旧镜像 <b>{{ data.image_stats?.dangling_count || 0 }} / {{ data.image_stats?.dangling_size || '0 B' }}</b></span>
+              <span class="summary-chip">发现更新 <b>{{ updatableCount }}</b></span>
+            </div>
+          </div>
+          <div class="topbar-actions">
+            <button type="button" class="btn btn-primary" :disabled="!!busyAction" @click="runCheckNow">
+              {{ busyAction === 'check' ? '检测中...' : '立即检测/升级' }}
+            </button>
+            <button type="button" class="btn btn-warn" :disabled="!!busyAction" @click="runPruneNow">
+              {{ busyAction === 'prune' ? '清理中...' : '清理旧镜像' }}
+            </button>
+            <button type="button" class="btn" :disabled="loading" @click="fetchStatus">
+              {{ loading ? '正在读取...' : '刷新数据' }}
+            </button>
+          </div>
+        </div>
+
         <div v-if="toastMsg" class="notice-bar">{{ toastMsg }}</div>
         <div v-if="!data.docker_ok && data.docker_errors?.length" class="notice-bar notice-err">
           <div v-for="err in data.docker_errors" :key="err">{{ err }}</div>
-        </div>
-
-        <div class="kpi-grid">
-          <div class="kpi-card">
-            <div class="kpi-label">容器总数</div>
-            <div class="kpi-value">{{ data.containers?.length || 0 }}</div>
-          </div>
-          <div class="kpi-card">
-            <div class="kpi-label">镜像总数 / 占用</div>
-            <div class="kpi-value">{{ data.image_stats?.total_count || 0 }} / {{ data.image_stats?.total_size || '0 B' }}</div>
-          </div>
-          <div class="kpi-card">
-            <div class="kpi-label">悬空旧镜像</div>
-            <div class="kpi-value">{{ data.image_stats?.dangling_count || 0 }} / {{ data.image_stats?.dangling_size || '0 B' }}</div>
-          </div>
-          <div class="kpi-card">
-            <div class="kpi-label">发现更新</div>
-            <div class="kpi-value">{{ updatableCount }}</div>
-          </div>
         </div>
 
         <section class="panel">

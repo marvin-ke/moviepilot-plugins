@@ -386,7 +386,7 @@ return (_ctx, _cache) => {
           ])
         ]),
         _createElementVNode("section", _hoisted_24, [
-          _cache[57] || (_cache[57] = _createElementVNode("div", { class: "section-heading" }, [
+          _cache[58] || (_cache[58] = _createElementVNode("div", { class: "section-heading" }, [
             _createElementVNode("div", null, [
               _createElementVNode("span", { class: "section-kicker" }, "03 · NOTIFY & ACTIONS"),
               _createElementVNode("h2", null, "通知、代理与 TG 机器人"),
@@ -425,7 +425,7 @@ return (_ctx, _cache) => {
             _createElementVNode("label", _hoisted_28, [
               _cache[46] || (_cache[46] = _createElementVNode("span", null, [
                 _createElementVNode("strong", null, "使用系统代理"),
-                _createElementVNode("small", null, "查询远端镜像或发送 TG 通知时走系统代理。")
+                _createElementVNode("small", null, "使用 MoviePilot 系统设置中的代理服务器（推荐开启）。")
               ], -1)),
               _withDirectives(_createElementVNode("input", {
                 "onUpdate:modelValue": _cache[15] || (_cache[15] = $event => ((draft.value.use_system_proxy) = $event)),
@@ -458,10 +458,11 @@ return (_ctx, _cache) => {
                 placeholder: "http://10.0.0.100:7890"
               }, null, 512), [
                 [_vModelText, draft.value.proxy]
-              ])
+              ]),
+              _cache[51] || (_cache[51] = _createElementVNode("small", null, "用于查询远端镜像与 TG 机器人通知；开启「使用系统代理」时忽略此项。", -1))
             ]),
             _createElementVNode("div", _hoisted_31, [
-              _cache[51] || (_cache[51] = _createElementVNode("label", null, "TG Chat ID（可选）", -1)),
+              _cache[52] || (_cache[52] = _createElementVNode("label", null, "TG Chat ID（可选）", -1)),
               _withDirectives(_createElementVNode("input", {
                 "onUpdate:modelValue": _cache[18] || (_cache[18] = $event => ((draft.value.tg_chat_id) = $event)),
                 type: "text",
@@ -471,7 +472,7 @@ return (_ctx, _cache) => {
               ])
             ]),
             _createElementVNode("div", _hoisted_32, [
-              _cache[52] || (_cache[52] = _createElementVNode("label", null, "TG 机器人 Token（可选）", -1)),
+              _cache[53] || (_cache[53] = _createElementVNode("label", null, "TG 机器人 Token（可选）", -1)),
               _createElementVNode("div", _hoisted_33, [
                 _withDirectives(_createElementVNode("input", {
                   "onUpdate:modelValue": _cache[19] || (_cache[19] = $event => ((draft.value.tg_bot_token) = $event)),
@@ -488,7 +489,7 @@ return (_ctx, _cache) => {
               ])
             ]),
             _createElementVNode("label", _hoisted_35, [
-              _cache[53] || (_cache[53] = _createElementVNode("span", null, [
+              _cache[54] || (_cache[54] = _createElementVNode("span", null, [
                 _createElementVNode("strong", null, "保存后立即检测/升级一次"),
                 _createElementVNode("small", null, "保存设置后立刻后台运行一次检测。")
               ], -1)),
@@ -499,10 +500,10 @@ return (_ctx, _cache) => {
               }, null, 512), [
                 [_vModelCheckbox, draft.value.run_check_now]
               ]),
-              _cache[54] || (_cache[54] = _createElementVNode("i", { class: "switch" }, null, -1))
+              _cache[55] || (_cache[55] = _createElementVNode("i", { class: "switch" }, null, -1))
             ]),
             _createElementVNode("label", _hoisted_36, [
-              _cache[55] || (_cache[55] = _createElementVNode("span", null, [
+              _cache[56] || (_cache[56] = _createElementVNode("span", null, [
                 _createElementVNode("strong", null, "保存后立即清理镜像一次"),
                 _createElementVNode("small", null, "保存设置后立刻后台清理无用旧镜像。")
               ], -1)),
@@ -513,7 +514,7 @@ return (_ctx, _cache) => {
               }, null, 512), [
                 [_vModelCheckbox, draft.value.run_prune_now]
               ]),
-              _cache[56] || (_cache[56] = _createElementVNode("i", { class: "switch" }, null, -1))
+              _cache[57] || (_cache[57] = _createElementVNode("i", { class: "switch" }, null, -1))
             ])
           ])
         ]),

@@ -182,12 +182,12 @@ onMounted(() => {
 </script>
 
 <template>
-  <v-card flat :class="['mls-card', standalone ? 'mls-card-fit' : '']">
+  <v-theme-provider theme="dark">
+  <v-card flat :class="['mls-card', standalone ? 'mls-card-fit' : '']" data-theme="dark">
     <div class="mls-head">
-      <v-avatar color="primary" variant="tonal" rounded="lg" size="40" class="mr-3">
-        <v-icon icon="mdi-music-circle-outline" size="24" />
-      </v-avatar>
+      <div class="ms-brand-badge mr-3">MS</div>
       <div class="mls-head-text">
+        <div class="ms-eyebrow">MUSIC SCRAPER · CONFIG</div>
         <div class="text-h6">音乐刮削助手 · 配置</div>
         <div class="text-caption text-medium-emphasis">
           每个开关最后都落到音乐文件上且无法回滚，先看它管流水线哪一环
@@ -412,28 +412,79 @@ onMounted(() => {
       {{ snackbar.text }}
     </v-snackbar>
   </v-card>
+  </v-theme-provider>
 </template>
 
 <style scoped>
 /* 仅插件内局部样式；不得写全局 v- 或 mdi- 类规则（构建有 postcss 门禁）。 */
-.mls-card { width: 100%; display: flex; flex-direction: column; }
-.mls-head { display: flex; align-items: center; gap: 8px; padding: 14px 18px; }
+.mls-card {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  background: radial-gradient(circle at top right, rgba(34, 211, 238, 0.12), transparent 38%),
+    radial-gradient(circle at bottom left, rgba(168, 85, 247, 0.14), transparent 42%),
+    #0b1021 !important;
+  color: #e2e8f0;
+  border-radius: 14px;
+  overflow: hidden;
+}
+.mls-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 18px;
+  background: rgba(15, 23, 42, 0.88);
+  border-bottom: 1px solid rgba(56, 189, 248, 0.18);
+}
+.ms-brand-badge {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  font-size: 14px;
+  color: #f8fafc;
+  background: linear-gradient(135deg, #06b6d4 0%, #8b5cf6 100%);
+  box-shadow: 0 4px 14px rgba(34, 211, 238, 0.28);
+  flex-shrink: 0;
+}
+.ms-eyebrow {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 1.2px;
+  color: #22d3ee;
+}
 .mls-head-text { min-width: 0; }
-.mls-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 4px 18px 16px; }
+.mls-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 12px 18px 16px; }
 /* 侧栏对话框里整张卡要被限高：限在卡片上、让正文自己滚，
    底部的保存条才不会顶出可视区被裁掉（宿主那层滚动交给 v-dialog 做不了这件事）。 */
 .mls-card-fit { max-height: 86vh; }
-.mls-group { padding: 16px 0; }
-.mls-group + .mls-group { border-top: 1px solid rgba(var(--v-border-color), var(--v-border-opacity)); }
-.mls-group-title { font-size: 13px; font-weight: 600; margin-bottom: 10px; opacity: .8; }
-.mls-docs { margin-top: 14px; padding-top: 10px; border-top: 1px solid rgba(var(--v-border-color), var(--v-border-opacity)); }
+.mls-group {
+  padding: 14px 16px;
+  margin-bottom: 12px;
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  backdrop-filter: blur(10px);
+}
+.mls-group-title { font-size: 13px; font-weight: 700; margin-bottom: 10px; color: #f1f5f9; }
+.mls-docs { margin-top: 14px; padding-top: 10px; border-top: 1px solid rgba(148, 163, 184, 0.16); }
 .mls-warn { color: rgb(var(--v-theme-warning)); }
 .mls-chips { display: flex; flex-wrap: wrap; gap: 6px; }
-.mls-source-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 4px 12px; padding: 8px 12px; border-radius: 10px; background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(var(--v-border-color), var(--v-border-opacity)); }
-.mls-order-box { padding: 8px 12px; border-radius: 10px; background: rgba(255, 255, 255, 0.02); border: 1px dashed rgba(var(--v-border-color), var(--v-border-opacity)); }
+.mls-source-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 4px 12px; padding: 8px 12px; border-radius: 10px; background: rgba(30, 41, 59, 0.52); border: 1px solid rgba(148, 163, 184, 0.14); }
+.mls-order-box { padding: 8px 12px; border-radius: 10px; background: rgba(30, 41, 59, 0.42); border: 1px dashed rgba(56, 189, 248, 0.25); }
 .mls-order-list { display: flex; flex-wrap: wrap; gap: 6px; }
-.mls-order-item { display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border-radius: 8px; background: rgba(var(--v-theme-primary), 0.1); border: 1px solid rgba(var(--v-theme-primary), 0.25); font-size: 12px; }
-.mls-order-rank { font-weight: 700; opacity: 0.75; }
+.mls-order-item { display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border-radius: 8px; background: rgba(34, 211, 238, 0.12); border: 1px solid rgba(34, 211, 238, 0.28); font-size: 12px; }
+.mls-order-rank { font-weight: 700; color: #22d3ee; }
 .mls-order-name { margin-right: 2px; }
-.mls-actions { display: flex; align-items: center; gap: 8px; padding: 10px 16px; }
+.mls-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 18px;
+  background: rgba(15, 23, 42, 0.9);
+  border-top: 1px solid rgba(56, 189, 248, 0.16);
+}
 </style>

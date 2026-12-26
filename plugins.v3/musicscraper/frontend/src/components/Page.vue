@@ -676,15 +676,15 @@ onMounted(() => {
 </script>
 
 <template>
-  <v-card flat class="mls-page">
+  <v-theme-provider theme="dark">
+  <v-card flat class="mls-page" data-theme="dark">
     <div class="mls-head">
-      <v-avatar color="primary" variant="tonal" rounded="lg" size="34" class="mr-3">
-        <v-icon icon="mdi-music-circle-outline" size="22" />
-      </v-avatar>
+      <div class="ms-brand-badge mr-3">MS</div>
       <div class="mls-head-text">
+        <div class="ms-eyebrow">MUSIC SCRAPER · DASHBOARD</div>
         <div class="text-h6">音乐刮削助手</div>
         <div class="text-caption text-medium-emphasis">
-          直连平台检索补标签 · 逐文件核对与补齐在下方分桶里
+          直连平台与本地 LrcAPI 检索补标签 · 逐文件核对与补齐在下方分桶里
         </div>
       </div>
       <v-spacer />
@@ -1269,21 +1269,54 @@ onMounted(() => {
       </v-card>
     </v-dialog>
   </v-card>
+  </v-theme-provider>
 </template>
 
 <style scoped>
 /* 仅插件内局部样式；不得写全局 v- 或 mdi- 类规则（构建有 postcss 门禁）。 */
-.mls-page { width: 100%; }
-.mls-head { display: flex; align-items: center; gap: 8px; padding: 12px 16px; }
+.mls-page {
+  width: 100%;
+  background: radial-gradient(circle at top right, rgba(34, 211, 238, 0.12), transparent 38%),
+    radial-gradient(circle at bottom left, rgba(168, 85, 247, 0.14), transparent 42%),
+    #0b1021 !important;
+  color: #e2e8f0;
+  border-radius: 14px;
+  overflow: hidden;
+}
+.mls-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 18px;
+  background: rgba(15, 23, 42, 0.88);
+  border-bottom: 1px solid rgba(56, 189, 248, 0.18);
+}
+.ms-brand-badge {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  font-size: 14px;
+  color: #f8fafc;
+  background: linear-gradient(135deg, #06b6d4 0%, #8b5cf6 100%);
+  box-shadow: 0 4px 14px rgba(34, 211, 238, 0.28);
+  flex-shrink: 0;
+}
+.ms-eyebrow {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 1.2px;
+  color: #22d3ee;
+}
 .mls-head-text { min-width: 0; }
 .mls-body { display: flex; min-height: 440px; }
 .mls-nav {
-  /* 208px：默认 176px 时"失败待重试"+图标+数字徽标三段挤在一行，Vuetify 的 nav 标题
-     是 nowrap+ellipsis，最长的两个桶名都被切成"失败待重…"。徽标只在部分桶出现，
-     按最长的一项给宽度。 */
   flex: 0 0 208px;
-  border-right: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
-  background: rgba(var(--v-theme-on-surface), .02);
+  border-right: 1px solid rgba(56, 189, 248, 0.14);
+  background: rgba(15, 23, 42, 0.55);
 }
 .mls-nav-item { margin: 2px 8px; }
 .mls-content { flex: 1 1 auto; min-width: 0; overflow-y: auto; }

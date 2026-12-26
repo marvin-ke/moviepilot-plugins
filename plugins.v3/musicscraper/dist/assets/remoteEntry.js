@@ -5,11 +5,11 @@ const currentImports = {};
       dynamicLoadingCss(["__federation_expose_Page-Dv59F5sx.css","flow-BPuz2pUp.css"], false, './Page');
       return __federation_import('./__federation_expose_Page-C45BYOTl.js').then(module =>Object.keys(module).every(item => exportSet.has(item)) ? () => module.default : () => module)},
 "./Config":()=>{
-      dynamicLoadingCss(["__federation_expose_Config-DO6RR7Jm.css","flow-BPuz2pUp.css"], false, './Config');
-      return __federation_import('./__federation_expose_Config-lHnJsuQn.js').then(module =>Object.keys(module).every(item => exportSet.has(item)) ? () => module.default : () => module)},
+      dynamicLoadingCss(["__federation_expose_Config-CrJKkLvK.css","flow-BPuz2pUp.css"], false, './Config');
+      return __federation_import('./__federation_expose_Config-BYvy1RRZ.js').then(module =>Object.keys(module).every(item => exportSet.has(item)) ? () => module.default : () => module)},
 "./AppPage":()=>{
-      dynamicLoadingCss(["__federation_expose_AppPage-B8LTy-Ai.css","__federation_expose_Page-Dv59F5sx.css","flow-BPuz2pUp.css","__federation_expose_Config-DO6RR7Jm.css"], false, './AppPage');
-      return __federation_import('./__federation_expose_AppPage-DuNhcroT.js').then(module =>Object.keys(module).every(item => exportSet.has(item)) ? () => module.default : () => module)},};
+      dynamicLoadingCss(["__federation_expose_AppPage-B8LTy-Ai.css","__federation_expose_Page-Dv59F5sx.css","flow-BPuz2pUp.css","__federation_expose_Config-CrJKkLvK.css"], false, './AppPage');
+      return __federation_import('./__federation_expose_AppPage-BPWk4KUS.js').then(module =>Object.keys(module).every(item => exportSet.has(item)) ? () => module.default : () => module)},};
       const seen = {};
       const dynamicLoadingCss = (cssFilePaths, dontAppendStylesToHead, exposeItemName) => {
         const metaUrl = import.meta.url;

@@ -862,7 +862,7 @@ class MusicScraper(_PluginBase):
         "侧栏「整理」下常驻数据页，失败与有缺项逐文件可查可补。"
     )
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/MusicScraper.png"
-    plugin_version = "3.1.1"
+    plugin_version = "3.1.2"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "musicscraper_"
@@ -888,6 +888,8 @@ class MusicScraper(_PluginBase):
     # 是否允许在本地已有/候选自带的歌词之外，主动去识别源拉歌词回填
     _fill_lyrics: bool = False
     _direct_write: bool = True
+    _lyric_mode: str = "embed"
+    _cover_mode: str = "embed"
     _clean_lyrics_yaml: bool = True
     _lrcapi_url: str = "https://lrc.422000.xyz:42222"
     _lrcapi_token: str = "123456"
@@ -930,6 +932,10 @@ class MusicScraper(_PluginBase):
             self._min_score = self._clamp_min_score(config.get("min_score"))
             self._fill_lyrics = bool(config.get("fill_lyrics"))
             self._direct_write = bool(config.get("direct_write", True))
+            lm = str(config.get("lyric_mode") or "embed").strip().lower()
+            self._lyric_mode = lm if lm in ("embed", "sidecar", "both") else "embed"
+            cm = str(config.get("cover_mode") or "embed").strip().lower()
+            self._cover_mode = cm if cm in ("embed", "sidecar", "both") else "embed"
             self._clean_lyrics_yaml = bool(config.get("clean_lyrics_yaml", True))
             self._lrcapi_url = str(config.get("lrcapi_url") if config.get("lrcapi_url") is not None else "https://lrc.422000.xyz:42222").strip().rstrip("/")
             self._lrcapi_token = str(config.get("lrcapi_token") if config.get("lrcapi_token") is not None else "123456").strip()
@@ -996,6 +1002,8 @@ class MusicScraper(_PluginBase):
             "min_score": self._min_score,
             "fill_lyrics": self._fill_lyrics,
             "direct_write": self._direct_write,
+            "lyric_mode": self._lyric_mode,
+            "cover_mode": self._cover_mode,
             "clean_lyrics_yaml": self._clean_lyrics_yaml,
             "lrcapi_url": self._lrcapi_url,
             "lrcapi_token": self._lrcapi_token,
@@ -1895,6 +1903,8 @@ class MusicScraper(_PluginBase):
             # 回写后就成了「表单没定义却在配置里存在」的野键，整体替换的护栏也拦不住。
             "fill_lyrics": False,
             "direct_write": True,
+            "lyric_mode": "embed",
+            "cover_mode": "embed",
             "clean_lyrics_yaml": True,
             "lrcapi_url": "https://lrc.422000.xyz:42222",
             "lrcapi_token": "123456",
@@ -2721,6 +2731,8 @@ class MusicScraper(_PluginBase):
                 path, info=info, picked=picked,
                 current_tags=tags if tags is not None else _read_music_tags(path),
                 overwrite=overwrite,
+                lyric_mode=self._lyric_mode,
+                cover_mode=self._cover_mode,
             )
             if ok_dw:
                 logger.info(f"[music-scraper] 直接写入成功: {path.name} → {info.title}（{source or '未知源'}）")
@@ -2771,8 +2783,10 @@ class MusicScraper(_PluginBase):
 
     @staticmethod
     def _write_candidate_direct(path: Path, *, info: Any, picked: dict,
-                                current_tags: Dict[str, Any], overwrite: bool) -> Tuple[bool, str]:
-        """不走 MP ScrapingChain，直接通过 mutagen + AudioMetadataHelper 将标签、歌词与封面内嵌写回音频文件。"""
+                                current_tags: Dict[str, Any], overwrite: bool,
+                                lyric_mode: str = "embed",
+                                cover_mode: str = "embed") -> Tuple[bool, str]:
+        """不走 MP ScrapingChain，直接将标签、歌词与封面内嵌或外挂写回。"""
         fields: Dict[str, str] = {}
         cand_map = {
             "title": str(getattr(info, "title", "") or picked.get("title") or "").strip(),
@@ -2780,7 +2794,6 @@ class MusicScraper(_PluginBase):
             "album": str(getattr(info, "album", "") or picked.get("album") or "").strip(),
             "year": str(getattr(info, "year", "") or picked.get("year") or "").strip(),
             "tracknumber": str(getattr(info, "tracknumber", "") or picked.get("tracknumber") or "").strip(),
-            "lyrics": str(getattr(info, "lyrics", "") or picked.get("lyrics") or "").strip(),
         }
         for k, v in cand_map.items():
             if not v:
@@ -2788,14 +2801,38 @@ class MusicScraper(_PluginBase):
             if overwrite or not str(current_tags.get(k) or "").strip():
                 fields[k] = v
 
+        lyric_text = str(getattr(info, "lyrics", "") or picked.get("lyrics") or "").strip()
+        if lyric_text and lyric_mode in ("embed", "both"):
+            if overwrite or not str(current_tags.get("lyrics") or "").strip():
+                fields["lyrics"] = lyric_text
+
         if fields and not _write_music_tags(path, fields):
             return False, "mutagen 写入标签失败"
 
+        if lyric_text and lyric_mode in ("sidecar", "both"):
+            lrc_path = path.with_suffix(".lrc")
+            if overwrite or not lrc_path.exists():
+                try:
+                    lrc_path.write_text(lyric_text, encoding="utf-8")
+                except OSError as err:
+                    logger.warning(f"[music-scraper] 写入外挂歌词失败 {lrc_path.name}: {err}")
+
         cover_url = str(getattr(info, "album_img", "") or picked.get("album_img") or "").strip()
-        if cover_url and (overwrite or not current_tags.get("cover")):
+        need_embed_cover = cover_mode in ("embed", "both") and (overwrite or not current_tags.get("cover"))
+        need_sidecar_cover = cover_mode in ("sidecar", "both")
+        if cover_url and (need_embed_cover or need_sidecar_cover):
             cover, why = _fetch_cover(cover_url)
             if cover:
-                _embed_cover(path, cover[0], cover[1])
+                if need_embed_cover:
+                    _embed_cover(path, cover[0], cover[1])
+                if need_sidecar_cover:
+                    ext = ".png" if "png" in (cover[1] or "").lower() else ".jpg"
+                    cover_path = path.parent / f"cover{ext}"
+                    if overwrite or not cover_path.exists():
+                        try:
+                            cover_path.write_bytes(cover[0])
+                        except OSError as err:
+                            logger.warning(f"[music-scraper] 写入外挂封面失败 {cover_path.name}: {err}")
             else:
                 logger.debug(f"[music-scraper] 封面下载跳过 ({why}): {cover_url}")
         return True, ""

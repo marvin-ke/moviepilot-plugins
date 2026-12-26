@@ -31,6 +31,8 @@ const DEFAULTS = {
   // 关掉时歌词仍由宿主 lrclib / AMLL 取
   fill_lyrics: false,
   direct_write: true,
+  lyric_mode: 'embed',
+  cover_mode: 'embed',
   clean_lyrics_yaml: true,
   lrcapi_url: 'https://lrc.422000.xyz:42222',
   lrcapi_token: '123456'
@@ -191,6 +193,12 @@ function notify(msg: string, color = 'info') {
 const modeItems = [
   { title: '只补缺（推荐）', value: '' },
   { title: '强制覆盖已有标签', value: 'force_all' }
+]
+
+const writeTargetItems = [
+  { title: '仅内嵌到歌曲文件（推荐）', value: 'embed' },
+  { title: '仅外挂文件（.lrc / cover.jpg）', value: 'sidecar' },
+  { title: '内嵌 + 外挂同时保存', value: 'both' }
 ]
 
 const resourceItems = [
@@ -458,12 +466,33 @@ onMounted(() => {
 
         <v-switch
           v-model="config.direct_write"
-          label="直接内嵌写入标签、封面与歌词（不走 MP 刮削链，无 115 刷屏日志与 .yaml 文件）"
+          label="直接写入标签、封面与歌词（不走 MP 刮削链，无 115 刷屏日志与 .yaml 文件）"
           hide-details
           color="primary"
           inset
           class="mt-2"
         />
+
+        <v-row v-if="config.direct_write" dense class="mt-2">
+          <v-col cols="12" md="6">
+            <v-select
+              v-model="config.lyric_mode"
+              :items="writeTargetItems"
+              label="歌词写入方式（内嵌 / 外挂）"
+              density="compact"
+              hide-details
+            />
+          </v-col>
+          <v-col cols="12" md="6">
+            <v-select
+              v-model="config.cover_mode"
+              :items="writeTargetItems"
+              label="专辑封面写入方式（内嵌 / 外挂）"
+              density="compact"
+              hide-details
+            />
+          </v-col>
+        </v-row>
 
         <v-switch
           v-model="config.fill_lyrics"

@@ -1,0 +1,7 @@
+[project]
+name = "moviepilot-plugin-navidromeradiopro"
+dynamic = ["version"]
+requires-python = ">=3.12"
+dependencies = [
+    "aiohttp_sse_client2>=0.3.0",
+]

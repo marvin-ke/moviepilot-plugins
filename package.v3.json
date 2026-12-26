@@ -539,5 +539,20 @@
     "history": {
       "v1.0.0": "1) 初始发布：支持自动同步 MoviePilot 已启用站点及手动添加自定义站点；2) 支持每站独立保活周期（默认 30 天）与提前提醒天数（默认 5 天），看板按逾期/临期/安全紧迫度排序展示剩余天数与进度条；3) 支持一键「刚登录」打卡与修改上次登录日期，支持 Cron 定时巡检及独立 TG Bot / MoviePilot 系统通知推送。"
     }
+  },
+  "NavidromeRadioPro": {
+    "name": "Navidrome电台源Pro",
+    "description": "自动同步公开电台（央广网、云听、喜马拉雅）到 Navidrome 网络电台。",
+    "labels": "媒体工具,音乐,Navidrome",
+    "version": "1.0.0",
+    "release": true,
+    "v3": true,
+    "icon": "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/NavidromeRadioPro.png",
+    "author": "marvin",
+    "level": 1,
+    "system_version": ">=3.0.0",
+    "history": {
+      "v1.0.0": "1) 独立迁移并升级为深海午夜蓝 + 电光青紫玻璃拟态 Vue 前端（支持配置页与同步状态看板）；2) 支持自动读取 MoviePilot 中的 Navidrome 服务器并同步央广网、云听、喜马拉雅公开电台，支持一键立即同步与 Cron 定时刷新。"
+    }
   }
 }

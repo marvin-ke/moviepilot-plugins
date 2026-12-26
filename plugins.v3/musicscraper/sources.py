@@ -35,7 +35,7 @@ from typing import Any, Dict, List, Optional, Tuple
 # 界面「每个源只留最高分」的排列，以及打分与完整度都并列时取先答的那一个。
 # 把命中率最高、字段最全的中文源排在前面，只给文本兜底的 MusicBrainz 排最后
 # （它答得出繁体与别名，答不出封面）。
-RESOURCES = ("netease", "qmusic", "kugou", "migu", "musicbrainz")
+RESOURCES = ("netease", "qmusic", "kugou", "migu", "musicbrainz", "lrcapi")
 
 # 解析故障的原因。两种都不是"这个文件查不到"的结论，调用方据此决定要不要给文件记失败：
 # UNREACHABLE 是没拿到可解析的对象（连不上 / 超时 / 返回的不是 JSON / 被反爬页截了），
@@ -392,25 +392,106 @@ def _preferred_release(releases: Any) -> Optional[Dict[str, Any]]:
     return usable[0]
 
 
+def _lrcapi_request(keyword: str, limit: int = _SEARCH_LIMIT, *,
+                    base_url: str = "", token: str = "",
+                    identity: Optional[Dict[str, Any]] = None) -> Optional[Dict[str, Any]]:
+    url = (base_url or "").strip().rstrip("/")
+    if not url:
+        return None
+    ident = identity or {}
+    title = str(ident.get("title") or keyword or "").strip()
+    artist = str(ident.get("artist") or "").strip()
+    album = str(ident.get("album") or "").strip()
+    if not title:
+        return None
+    headers: Dict[str, str] = {"user-agent": _USER_AGENT}
+    tok = (token or "").strip()
+    if tok:
+        headers["Authorization"] = tok
+    params: Dict[str, Any] = {"title": title}
+    if artist:
+        params["artist"] = artist
+    if album:
+        params["album"] = album
+    return {
+        "url": f"{url}/jsonapi",
+        "headers": headers,
+        "params": params,
+    }
+
+
+def _lrcapi_candidates(payload: Any, *, base_url: str = "") -> Tuple[List[Dict[str, Any]], Optional[str]]:
+    if isinstance(payload, list):
+        items = payload
+    elif isinstance(payload, dict):
+        items = payload.get("data") or payload.get("results") or payload.get("songs")
+        if items is None and any(k in payload for k in ("title", "name", "lyrics", "lrc")):
+            items = [payload]
+        elif not isinstance(items, list):
+            return [], API_ERROR
+    else:
+        return [], API_ERROR
+
+    root = (base_url or "").strip().rstrip("/")
+    out: List[Dict[str, Any]] = []
+    for item in items[:_SEARCH_LIMIT]:
+        if not isinstance(item, dict):
+            continue
+        title = str(item.get("title") or item.get("name") or "").strip()
+        artists = item.get("artists") or item.get("artist") or ""
+        album = str(item.get("album") or "").strip()
+        cover = str(item.get("cover") or "").strip()
+        if cover.startswith("/") and root:
+            cover = f"{root}{cover}"
+        lyrics = _usable_lyric(str(item.get("lrc") or item.get("lyrics") or ""))
+        if not (title or lyrics or cover):
+            continue
+        cand = _candidate(
+            "lrcapi",
+            title=title,
+            artists=artists,
+            album=album,
+            cover=cover or None,
+            year=item.get("year"),
+            track=item.get("track"),
+            disc=item.get("disc"),
+            song_id=item.get("id") or title,
+        )
+        if lyrics:
+            cand["lyrics"] = lyrics
+        out.append(cand)
+    return out, None
+
+
 _SPECS = {
     "netease": (_netease_request, _netease_candidates),
     "qmusic": (_qmusic_request, _qmusic_candidates),
     "kugou": (_kugou_request, _kugou_candidates),
     "migu": (_migu_request, _migu_candidates),
     "musicbrainz": (_musicbrainz_request, _musicbrainz_candidates),
+    "lrcapi": (_lrcapi_request, _lrcapi_candidates),
 }
 
 
 def build_request(resource: str, keyword: str,
-                  limit: int = _SEARCH_LIMIT) -> Optional[Dict[str, Any]]:
+                  limit: int = _SEARCH_LIMIT,
+                  *, lrcapi_url: str = "", lrcapi_token: str = "",
+                  identity: Optional[Dict[str, Any]] = None) -> Optional[Dict[str, Any]]:
     """返回该源的请求描述（url / headers / params 或 json）；不认识的源返回 None。"""
+    if resource == "lrcapi":
+        return _lrcapi_request(
+            keyword, limit, base_url=lrcapi_url, token=lrcapi_token, identity=identity
+        )
     spec = _SPECS.get(resource)
     return spec[0](keyword, limit) if spec else None
 
 
-def parse_candidates(resource: str, payload: Any) -> Tuple[List[Dict[str, Any]], Optional[str]]:
+def parse_candidates(resource: str, payload: Any, *,
+                     lrcapi_url: str = "") -> Tuple[List[Dict[str, Any]], Optional[str]]:
     """把响应解析成候选，返回 (候选, 故障标记)。形状不认识时报故障而不是空候选：
     平台改版和曲库里查不到是两件事，后者该记文件失败，前者不该。"""
+    if resource == "lrcapi":
+        return _lrcapi_candidates(payload, base_url=lrcapi_url)
     spec = _SPECS.get(resource)
     if not spec:
         return [], UNREACHABLE

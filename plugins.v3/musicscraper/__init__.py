@@ -861,7 +861,7 @@ class MusicScraper(_PluginBase):
         "侧栏「整理」下常驻数据页，失败与有缺项逐文件可查可补。"
     )
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/MusicScraper.png"
-    plugin_version = "3.0.0"
+    plugin_version = "3.0.1"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "musicscraper_"
@@ -886,6 +886,8 @@ class MusicScraper(_PluginBase):
     _min_score: int = 3
     # 是否允许在本地已有/候选自带的歌词之外，主动去识别源拉歌词回填
     _fill_lyrics: bool = False
+    _lrcapi_url: str = "http://10.0.0.20:28883"
+    _lrcapi_token: str = ""
 
     # 失败自动重试上限：retries 达到该值后，定时扫描不再自动重试（仅手动重试）。
     MAX_RETRY: int = 5
@@ -923,6 +925,8 @@ class MusicScraper(_PluginBase):
             self._active_resources = _normalize_resources(raw_resources, warn=True)
             self._min_score = self._clamp_min_score(config.get("min_score"))
             self._fill_lyrics = bool(config.get("fill_lyrics"))
+            self._lrcapi_url = str(config.get("lrcapi_url") if config.get("lrcapi_url") is not None else "http://10.0.0.20:28883").strip().rstrip("/")
+            self._lrcapi_token = str(config.get("lrcapi_token") or "").strip()
             if any(key in config for key in _LEGACY_CONFIG_KEYS):
                 logger.warning(
                     "[music-scraper] 识别源已全部由插件直连平台，不再支持 Music Tag Web 后端："
@@ -985,6 +989,8 @@ class MusicScraper(_PluginBase):
             "resources": list(self._active_resources) if self._resources_listed else [],
             "min_score": self._min_score,
             "fill_lyrics": self._fill_lyrics,
+            "lrcapi_url": self._lrcapi_url,
+            "lrcapi_token": self._lrcapi_token,
         }
 
     @staticmethod
@@ -1750,6 +1756,8 @@ class MusicScraper(_PluginBase):
             # writeback 一定会带这个键（onlyonce 回写里就有），defaults 不声明它，
             # 回写后就成了「表单没定义却在配置里存在」的野键，整体替换的护栏也拦不住。
             "fill_lyrics": False,
+            "lrcapi_url": "http://10.0.0.20:28883",
+            "lrcapi_token": "",
         }
 
     # ---------------- 状态账 ----------------
@@ -2793,7 +2801,13 @@ class MusicScraper(_PluginBase):
         keyword = _sources.build_keyword(identity["title"], identity["artist"])
         specs = []
         for resource in self._active_resources:
-            spec = _sources.build_request(resource, keyword)
+            spec = _sources.build_request(
+                resource,
+                keyword,
+                lrcapi_url=self._lrcapi_url,
+                lrcapi_token=self._lrcapi_token,
+                identity=identity,
+            )
             if spec:
                 specs.append((resource, spec))
         if not specs:
@@ -2808,7 +2822,9 @@ class MusicScraper(_PluginBase):
         for (resource, _spec), (payload, error) in zip(specs, outcomes):
             if error:
                 continue
-            candidates, parse_error = _sources.parse_candidates(resource, payload)
+            candidates, parse_error = _sources.parse_candidates(
+                resource, payload, lrcapi_url=self._lrcapi_url
+            )
             if parse_error:
                 # 只有解析成候选才算"这个源答了"：200 + JSON 但形状不认识（平台改版）
                 # 和"曲库里查不到"是两件事 —— 把它算成答案，整库会被记成无候选、烧满重试

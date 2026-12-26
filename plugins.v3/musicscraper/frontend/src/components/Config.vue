@@ -29,7 +29,9 @@ const DEFAULTS = {
   resources: [] as string[],
   min_score: 3,
   // 关掉时歌词仍由宿主 lrclib / AMLL 取
-  fill_lyrics: false
+  fill_lyrics: false,
+  lrcapi_url: 'http://10.0.0.20:28883',
+  lrcapi_token: ''
 }
 
 const DOCS_URL = ''
@@ -53,6 +55,7 @@ const config = ref<Record<string, any>>({
 })
 
 const saving = ref(false)
+const showLrcToken = ref(false)
 const audioExtensions = ref<string[]>([])
 const snackbar = ref({ show: false, text: '', color: 'info' })
 
@@ -80,19 +83,32 @@ const modeItems = [
 ]
 
 const resourceItems = [
-  { title: '网易云 netease', value: 'netease' },
-  { title: 'QQ 音乐 qmusic', value: 'qmusic' },
-  { title: '酷狗 kugou', value: 'kugou' },
-  { title: '咪咕 migu', value: 'migu' },
-  { title: 'MusicBrainz', value: 'musicbrainz' }
+  { title: '网易云 (netease)', value: 'netease' },
+  { title: 'QQ 音乐 (qmusic)', value: 'qmusic' },
+  { title: '酷狗 (kugou)', value: 'kugou' },
+  { title: '咪咕 (migu)', value: 'migu' },
+  { title: 'MusicBrainz', value: 'musicbrainz' },
+  { title: '本地 LrcAPI (lrcapi)', value: 'lrcapi' }
 ]
 
 const picked = computed(() => toResourceList(config.value.resources))
 const sourceNote = computed(() =>
   picked.value.length
-    ? `全部源一次问完（发出时随机错峰，防风控）；分数与完整度都并列时，按这个顺序取先`
-    : `留空 = 全部源（${resourceItems.map(i => i.title.split(' ')[0]).join(' / ')}）`
+    ? `已勾选 ${picked.value.length} 个刮削源，将并行检索并按分数与完整度择优`
+    : `未单独勾选时默认启用全部可用源（${resourceItems.map(i => i.title.split(' ')[0]).join(' / ')}）`
 )
+
+function selectAllSources() {
+  config.value.resources = resourceItems.map(i => i.value)
+}
+
+function selectCommonSources() {
+  config.value.resources = ['netease', 'qmusic', 'lrcapi']
+}
+
+function clearSources() {
+  config.value.resources = []
+}
 
 function saveConfig() {
   if (props.standalone) return saveStandalone()
@@ -234,19 +250,51 @@ onMounted(() => {
               hide-details
             />
           </v-col>
-          <v-col cols="12" md="8">
-            <v-select
-              v-model="config.resources"
-              :items="resourceItems"
-              label="识别源（可多选，留空=全部源）"
-              multiple
-              chips
-              closable-chips
+          <v-col cols="12" md="8" class="d-flex align-center flex-wrap ga-2">
+            <span class="text-caption text-grey">快捷选择刮削源：</span>
+            <v-btn size="x-small" variant="tonal" color="primary" @click="selectAllSources">全选</v-btn>
+            <v-btn size="x-small" variant="tonal" color="info" @click="selectCommonSources">常用（网易云+QQ+本地）</v-btn>
+            <v-btn size="x-small" variant="text" @click="clearSources">清空（默认全部）</v-btn>
+          </v-col>
+        </v-row>
+
+        <div class="mls-source-grid mt-3">
+          <v-checkbox
+            v-for="item in resourceItems"
+            :key="item.value"
+            v-model="config.resources"
+            :value="item.value"
+            :label="item.title"
+            color="primary"
+            density="compact"
+            hide-details
+          />
+        </div>
+        <div class="text-caption text-grey mt-2">{{ sourceNote }}。</div>
+
+        <v-row dense class="mt-2">
+          <v-col cols="12" md="7">
+            <v-text-field
+              v-model="config.lrcapi_url"
+              label="本地 LrcAPI 服务地址（本地刮削源）"
+              placeholder="http://10.0.0.20:28883"
               density="compact"
+              hide-details
+            />
+          </v-col>
+          <v-col cols="12" md="5">
+            <v-text-field
+              v-model="config.lrcapi_token"
+              :type="showLrcToken ? 'text' : 'password'"
+              label="LrcAPI 密钥（Authorization，可选）"
+              placeholder="如开启鉴权请填写"
+              density="compact"
+              hide-details
+              :append-inner-icon="showLrcToken ? 'mdi-eye-off-outline' : 'mdi-eye-outline'"
+              @click:append-inner="showLrcToken = !showLrcToken"
             />
           </v-col>
         </v-row>
-        <div class="text-caption text-grey mt-2">{{ sourceNote }}。</div>
 
         <v-switch
           v-model="config.fill_lyrics"
@@ -335,5 +383,6 @@ onMounted(() => {
 .mls-docs { margin-top: 14px; padding-top: 10px; border-top: 1px solid rgba(var(--v-border-color), var(--v-border-opacity)); }
 .mls-warn { color: rgb(var(--v-theme-warning)); }
 .mls-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.mls-source-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 4px 12px; padding: 8px 12px; border-radius: 10px; background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(var(--v-border-color), var(--v-border-opacity)); }
 .mls-actions { display: flex; align-items: center; gap: 8px; padding: 10px 16px; }
 </style>

@@ -3,7 +3,7 @@ import { F as FlowPipeline, a as FLOW_STEPS, _ as _export_sfc } from './flow-BW_
 
 const {defineComponent:_defineComponent} = await importShared('vue');
 
-const {resolveComponent:_resolveComponent,createVNode:_createVNode,withCtx:_withCtx,createElementVNode:_createElementVNode,unref:_unref,toDisplayString:_toDisplayString,renderList:_renderList,Fragment:_Fragment,openBlock:_openBlock,createElementBlock:_createElementBlock,createTextVNode:_createTextVNode,createBlock:_createBlock,createCommentVNode:_createCommentVNode,normalizeClass:_normalizeClass} = await importShared('vue');
+const {resolveComponent:_resolveComponent,createVNode:_createVNode,withCtx:_withCtx,createElementVNode:_createElementVNode,unref:_unref,toDisplayString:_toDisplayString,createTextVNode:_createTextVNode,renderList:_renderList,Fragment:_Fragment,openBlock:_openBlock,createElementBlock:_createElementBlock,createBlock:_createBlock,createCommentVNode:_createCommentVNode,normalizeClass:_normalizeClass} = await importShared('vue');
 
 const _hoisted_1 = { class: "mls-head" };
 const _hoisted_2 = { class: "mls-body" };
@@ -12,13 +12,14 @@ const _hoisted_4 = { class: "mls-group" };
 const _hoisted_5 = { class: "text-caption text-grey mt-2" };
 const _hoisted_6 = { class: "mt-2" };
 const _hoisted_7 = { class: "mls-group" };
-const _hoisted_8 = { class: "text-caption text-grey mt-2" };
-const _hoisted_9 = { class: "mls-group" };
-const _hoisted_10 = {
+const _hoisted_8 = { class: "mls-source-grid mt-3" };
+const _hoisted_9 = { class: "text-caption text-grey mt-2" };
+const _hoisted_10 = { class: "mls-group" };
+const _hoisted_11 = {
   key: 0,
   class: "mls-chips mt-2"
 };
-const _hoisted_11 = { class: "mls-actions" };
+const _hoisted_12 = { class: "mls-actions" };
 const {ref,computed,inject,onMounted} = await importShared('vue');
 const _sfc_main = /* @__PURE__ */ _defineComponent({
   __name: "Config",
@@ -49,7 +50,9 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
       resources: [],
       min_score: 3,
       // 关掉时歌词仍由宿主 lrclib / AMLL 取
-      fill_lyrics: false
+      fill_lyrics: false,
+      lrcapi_url: "http://10.0.0.20:28883",
+      lrcapi_token: ""
     };
     function toResourceList(value) {
       const raw = Array.isArray(value) ? value : String(value ?? "").split(/[;,]/);
@@ -66,6 +69,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
       resources: toResourceList((props.initialConfig || {}).resources)
     });
     const saving = ref(false);
+    const showLrcToken = ref(false);
     const audioExtensions = ref([]);
     const snackbar = ref({ show: false, text: "", color: "info" });
     const toast = inject("moviepilot:toast", null);
@@ -83,16 +87,26 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
       { title: "强制覆盖已有标签", value: "force_all" }
     ];
     const resourceItems = [
-      { title: "网易云 netease", value: "netease" },
-      { title: "QQ 音乐 qmusic", value: "qmusic" },
-      { title: "酷狗 kugou", value: "kugou" },
-      { title: "咪咕 migu", value: "migu" },
-      { title: "MusicBrainz", value: "musicbrainz" }
+      { title: "网易云 (netease)", value: "netease" },
+      { title: "QQ 音乐 (qmusic)", value: "qmusic" },
+      { title: "酷狗 (kugou)", value: "kugou" },
+      { title: "咪咕 (migu)", value: "migu" },
+      { title: "MusicBrainz", value: "musicbrainz" },
+      { title: "本地 LrcAPI (lrcapi)", value: "lrcapi" }
     ];
     const picked = computed(() => toResourceList(config.value.resources));
     const sourceNote = computed(
-      () => picked.value.length ? `全部源一次问完（发出时随机错峰，防风控）；分数与完整度都并列时，按这个顺序取先` : `留空 = 全部源（${resourceItems.map((i) => i.title.split(" ")[0]).join(" / ")}）`
+      () => picked.value.length ? `已勾选 ${picked.value.length} 个刮削源，将并行检索并按分数与完整度择优` : `未单独勾选时默认启用全部可用源（${resourceItems.map((i) => i.title.split(" ")[0]).join(" / ")}）`
     );
+    function selectAllSources() {
+      config.value.resources = resourceItems.map((i) => i.value);
+    }
+    function selectCommonSources() {
+      config.value.resources = ["netease", "qmusic", "lrcapi"];
+    }
+    function clearSources() {
+      config.value.resources = [];
+    }
     function saveConfig() {
       if (props.standalone) return saveStandalone();
       emit("save", config.value);
@@ -144,9 +158,10 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
       const _component_v_col = _resolveComponent("v-col");
       const _component_v_text_field = _resolveComponent("v-text-field");
       const _component_v_row = _resolveComponent("v-row");
+      const _component_v_btn = _resolveComponent("v-btn");
+      const _component_v_checkbox = _resolveComponent("v-checkbox");
       const _component_v_textarea = _resolveComponent("v-textarea");
       const _component_v_chip = _resolveComponent("v-chip");
-      const _component_v_btn = _resolveComponent("v-btn");
       const _component_v_snackbar = _resolveComponent("v-snackbar");
       const _component_v_card = _resolveComponent("v-card");
       return _openBlock(), _createBlock(_component_v_card, {
@@ -170,7 +185,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
               ]),
               _: 1
             }),
-            _cache[13] || (_cache[13] = _createElementVNode("div", { class: "mls-head-text" }, [
+            _cache[16] || (_cache[16] = _createElementVNode("div", { class: "mls-head-text" }, [
               _createElementVNode("div", { class: "text-h6" }, "音乐刮削助手 · 配置"),
               _createElementVNode("div", { class: "text-caption text-medium-emphasis" }, " 每个开关最后都落到音乐文件上且无法回滚，先看它管流水线哪一环 ")
             ], -1)),
@@ -187,19 +202,19 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
           _createVNode(_component_v_divider),
           _createElementVNode("div", _hoisted_2, [
             _createElementVNode("section", _hoisted_3, [
-              _cache[14] || (_cache[14] = _createElementVNode("div", { class: "mls-group-title" }, "流程", -1)),
+              _cache[17] || (_cache[17] = _createElementVNode("div", { class: "mls-group-title" }, "流程", -1)),
               _createVNode(FlowPipeline, {
                 steps: _unref(FLOW_STEPS),
                 variant: "config",
                 running: true
               }, null, 8, ["steps"]),
-              _cache[15] || (_cache[15] = _createElementVNode("div", { class: "mls-docs" }, [
+              _cache[18] || (_cache[18] = _createElementVNode("div", { class: "mls-docs" }, [
                 _createElementVNode("div", { class: "text-caption mls-warn" }, " 分数调到 1 会把翻唱、钢琴版当成原曲；强制覆盖会替换手工改过的标签 —— 两者都写进文件、无法回滚，先小范围试一轮再全库跑。 "),
                 _createElementVNode("div", { class: "text-caption text-grey mt-1" }, " 目录结构兜底、同分时取哪一份与各源现状可在数据看板中核对。 ")
               ], -1))
             ]),
             _createElementVNode("section", _hoisted_4, [
-              _cache[17] || (_cache[17] = _createElementVNode("div", { class: "mls-group-title" }, "运行与写入", -1)),
+              _cache[20] || (_cache[20] = _createElementVNode("div", { class: "mls-group-title" }, "运行与写入", -1)),
               _createVNode(_component_v_row, { dense: "" }, {
                 default: _withCtx(() => [
                   _createVNode(_component_v_col, {
@@ -254,11 +269,11 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                   color: "primary",
                   inset: ""
                 }, null, 8, ["modelValue"]),
-                _cache[16] || (_cache[16] = _createElementVNode("div", { class: "text-caption text-grey mt-1" }, " 数据页（逐文件核对与补齐）在这个入口里；关掉不影响周期扫描，也不影响宿主「插件管理 → 配置」。 ", -1))
+                _cache[19] || (_cache[19] = _createElementVNode("div", { class: "text-caption text-grey mt-1" }, " 数据页（逐文件核对与补齐）在这个入口里；关掉不影响周期扫描，也不影响宿主「插件管理 → 配置」。 ", -1))
               ])
             ]),
             _createElementVNode("section", _hoisted_7, [
-              _cache[18] || (_cache[18] = _createElementVNode("div", { class: "mls-group-title" }, "识别与匹配", -1)),
+              _cache[25] || (_cache[25] = _createElementVNode("div", { class: "mls-group-title" }, "识别与匹配", -1)),
               _createVNode(_component_v_row, { dense: "" }, {
                 default: _withCtx(() => [
                   _createVNode(_component_v_col, {
@@ -281,44 +296,125 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                   }),
                   _createVNode(_component_v_col, {
                     cols: "12",
-                    md: "8"
+                    md: "8",
+                    class: "d-flex align-center flex-wrap ga-2"
                   }, {
                     default: _withCtx(() => [
-                      _createVNode(_component_v_select, {
-                        modelValue: config.value.resources,
-                        "onUpdate:modelValue": _cache[6] || (_cache[6] = ($event) => config.value.resources = $event),
-                        items: resourceItems,
-                        label: "识别源（可多选，留空=全部源）",
-                        multiple: "",
-                        chips: "",
-                        "closable-chips": "",
-                        density: "compact"
-                      }, null, 8, ["modelValue"])
+                      _cache[24] || (_cache[24] = _createElementVNode("span", { class: "text-caption text-grey" }, "快捷选择刮削源：", -1)),
+                      _createVNode(_component_v_btn, {
+                        size: "x-small",
+                        variant: "tonal",
+                        color: "primary",
+                        onClick: selectAllSources
+                      }, {
+                        default: _withCtx(() => [..._cache[21] || (_cache[21] = [
+                          _createTextVNode("全选", -1)
+                        ])]),
+                        _: 1
+                      }),
+                      _createVNode(_component_v_btn, {
+                        size: "x-small",
+                        variant: "tonal",
+                        color: "info",
+                        onClick: selectCommonSources
+                      }, {
+                        default: _withCtx(() => [..._cache[22] || (_cache[22] = [
+                          _createTextVNode("常用（网易云+QQ+本地）", -1)
+                        ])]),
+                        _: 1
+                      }),
+                      _createVNode(_component_v_btn, {
+                        size: "x-small",
+                        variant: "text",
+                        onClick: clearSources
+                      }, {
+                        default: _withCtx(() => [..._cache[23] || (_cache[23] = [
+                          _createTextVNode("清空（默认全部）", -1)
+                        ])]),
+                        _: 1
+                      })
                     ]),
                     _: 1
                   })
                 ]),
                 _: 1
               }),
-              _createElementVNode("div", _hoisted_8, _toDisplayString(sourceNote.value) + "。", 1),
+              _createElementVNode("div", _hoisted_8, [
+                (_openBlock(), _createElementBlock(_Fragment, null, _renderList(resourceItems, (item) => {
+                  return _createVNode(_component_v_checkbox, {
+                    key: item.value,
+                    modelValue: config.value.resources,
+                    "onUpdate:modelValue": _cache[6] || (_cache[6] = ($event) => config.value.resources = $event),
+                    value: item.value,
+                    label: item.title,
+                    color: "primary",
+                    density: "compact",
+                    "hide-details": ""
+                  }, null, 8, ["modelValue", "value", "label"]);
+                }), 64))
+              ]),
+              _createElementVNode("div", _hoisted_9, _toDisplayString(sourceNote.value) + "。", 1),
+              _createVNode(_component_v_row, {
+                dense: "",
+                class: "mt-2"
+              }, {
+                default: _withCtx(() => [
+                  _createVNode(_component_v_col, {
+                    cols: "12",
+                    md: "7"
+                  }, {
+                    default: _withCtx(() => [
+                      _createVNode(_component_v_text_field, {
+                        modelValue: config.value.lrcapi_url,
+                        "onUpdate:modelValue": _cache[7] || (_cache[7] = ($event) => config.value.lrcapi_url = $event),
+                        label: "本地 LrcAPI 服务地址（本地刮削源）",
+                        placeholder: "http://10.0.0.20:28883",
+                        density: "compact",
+                        "hide-details": ""
+                      }, null, 8, ["modelValue"])
+                    ]),
+                    _: 1
+                  }),
+                  _createVNode(_component_v_col, {
+                    cols: "12",
+                    md: "5"
+                  }, {
+                    default: _withCtx(() => [
+                      _createVNode(_component_v_text_field, {
+                        modelValue: config.value.lrcapi_token,
+                        "onUpdate:modelValue": _cache[8] || (_cache[8] = ($event) => config.value.lrcapi_token = $event),
+                        type: showLrcToken.value ? "text" : "password",
+                        label: "LrcAPI 密钥（Authorization，可选）",
+                        placeholder: "如开启鉴权请填写",
+                        density: "compact",
+                        "hide-details": "",
+                        "append-inner-icon": showLrcToken.value ? "mdi-eye-off-outline" : "mdi-eye-outline",
+                        "onClick:appendInner": _cache[9] || (_cache[9] = ($event) => showLrcToken.value = !showLrcToken.value)
+                      }, null, 8, ["modelValue", "type", "append-inner-icon"])
+                    ]),
+                    _: 1
+                  })
+                ]),
+                _: 1
+              }),
               _createVNode(_component_v_switch, {
                 modelValue: config.value.fill_lyrics,
-                "onUpdate:modelValue": _cache[7] || (_cache[7] = ($event) => config.value.fill_lyrics = $event),
+                "onUpdate:modelValue": _cache[10] || (_cache[10] = ($event) => config.value.fill_lyrics = $event),
                 label: "缺歌词时主动去识别源抓（默认交给宿主）",
                 "hide-details": "",
                 color: "primary",
                 inset: "",
                 class: "mt-2"
               }, null, 8, ["modelValue"]),
-              _cache[19] || (_cache[19] = _createElementVNode("div", { class: "text-caption text-grey mt-2" }, " 曲名 / 艺人 / 专辑 各 1 分，默认要 3 分全中才写；分数只是门槛，低于阈值只记失败、不碰文件。 过了门槛的候选不止一个时，比谁给得全（年份 / 音轨 / 碟号 / 封面）。 调低到 1-2 就可能把翻唱、纯音乐版当成原曲，标签写进文件无法回滚。 ", -1)),
-              _cache[20] || (_cache[20] = _createElementVNode("div", { class: "text-caption text-grey mt-1" }, " 五个源都是插件直连的公开检索接口，不必部署任何服务；只发清洗后的「曲名-艺人」， 库内路径与目录结构不出本机。 ", -1)),
-              _cache[21] || (_cache[21] = _createElementVNode("div", { class: "text-caption text-grey mt-1" }, " 比对用的本地身份优先读文件已有标签，缺哪项就按目录结构兜底；猜不出来宁可判未达阈值， 也不拿目录名凑假身份改写标签。 ", -1))
+              _cache[26] || (_cache[26] = _createElementVNode("div", { class: "text-caption text-grey mt-2" }, " 曲名 / 艺人 / 专辑 各 1 分，默认要 3 分全中才写；分数只是门槛，低于阈值只记失败、不碰文件。 过了门槛的候选不止一个时，比谁给得全（年份 / 音轨 / 碟号 / 封面）。 调低到 1-2 就可能把翻唱、纯音乐版当成原曲，标签写进文件无法回滚。 ", -1)),
+              _cache[27] || (_cache[27] = _createElementVNode("div", { class: "text-caption text-grey mt-1" }, " 五个源都是插件直连的公开检索接口，不必部署任何服务；只发清洗后的「曲名-艺人」， 库内路径与目录结构不出本机。 ", -1)),
+              _cache[28] || (_cache[28] = _createElementVNode("div", { class: "text-caption text-grey mt-1" }, " 比对用的本地身份优先读文件已有标签，缺哪项就按目录结构兜底；猜不出来宁可判未达阈值， 也不拿目录名凑假身份改写标签。 ", -1))
             ]),
-            _createElementVNode("section", _hoisted_9, [
-              _cache[22] || (_cache[22] = _createElementVNode("div", { class: "mls-group-title" }, "音乐库范围", -1)),
+            _createElementVNode("section", _hoisted_10, [
+              _cache[29] || (_cache[29] = _createElementVNode("div", { class: "mls-group-title" }, "音乐库范围", -1)),
               _createVNode(_component_v_textarea, {
                 modelValue: config.value.scraper_paths,
-                "onUpdate:modelValue": _cache[8] || (_cache[8] = ($event) => config.value.scraper_paths = $event),
+                "onUpdate:modelValue": _cache[11] || (_cache[11] = ($event) => config.value.scraper_paths = $event),
                 rows: 4,
                 "auto-grow": "",
                 label: "音乐库路径（一行一个目录）",
@@ -327,15 +423,15 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
               }, null, 8, ["modelValue"]),
               _createVNode(_component_v_textarea, {
                 modelValue: config.value.exclude_paths,
-                "onUpdate:modelValue": _cache[9] || (_cache[9] = ($event) => config.value.exclude_paths = $event),
+                "onUpdate:modelValue": _cache[12] || (_cache[12] = ($event) => config.value.exclude_paths = $event),
                 rows: 1,
                 "auto-grow": "",
                 label: "排除路径",
                 "hide-details": "",
                 class: "mt-2"
               }, null, 8, ["modelValue"]),
-              _cache[23] || (_cache[23] = _createElementVNode("div", { class: "text-caption text-grey mt-2" }, " 只处理宿主音频白名单与本插件支持列表的交集；.trickplay 缓存目录整棵跳过， 指向库外的软链不碰 —— 写标签是按路径落到真实文件的。 ", -1)),
-              audioExtensions.value.length ? (_openBlock(), _createElementBlock("div", _hoisted_10, [
+              _cache[30] || (_cache[30] = _createElementVNode("div", { class: "text-caption text-grey mt-2" }, " 只处理宿主音频白名单与本插件支持列表的交集；.trickplay 缓存目录整棵跳过， 指向库外的软链不碰 —— 写标签是按路径落到真实文件的。 ", -1)),
+              audioExtensions.value.length ? (_openBlock(), _createElementBlock("div", _hoisted_11, [
                 (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(audioExtensions.value, (ext) => {
                   return _openBlock(), _createBlock(_component_v_chip, {
                     key: ext,
@@ -353,15 +449,15 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
             ])
           ]),
           _createVNode(_component_v_divider),
-          _createElementVNode("div", _hoisted_11, [
+          _createElementVNode("div", _hoisted_12, [
             !__props.standalone ? (_openBlock(), _createBlock(_component_v_btn, {
               key: 0,
               variant: "text",
               class: "text-none",
               "prepend-icon": "mdi-database-eye-outline",
-              onClick: _cache[10] || (_cache[10] = ($event) => emit("switch"))
+              onClick: _cache[13] || (_cache[13] = ($event) => emit("switch"))
             }, {
-              default: _withCtx(() => [..._cache[24] || (_cache[24] = [
+              default: _withCtx(() => [..._cache[31] || (_cache[31] = [
                 _createTextVNode(" 查看数据页 ", -1)
               ])]),
               _: 1
@@ -370,9 +466,9 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
               variant: "text",
               class: "text-none",
               "prepend-icon": "mdi-close",
-              onClick: _cache[11] || (_cache[11] = ($event) => emit("close"))
+              onClick: _cache[14] || (_cache[14] = ($event) => emit("close"))
             }, {
-              default: _withCtx(() => [..._cache[25] || (_cache[25] = [
+              default: _withCtx(() => [..._cache[32] || (_cache[32] = [
                 _createTextVNode(" 关闭 ", -1)
               ])]),
               _: 1
@@ -386,7 +482,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
               loading: saving.value,
               onClick: saveConfig
             }, {
-              default: _withCtx(() => [..._cache[26] || (_cache[26] = [
+              default: _withCtx(() => [..._cache[33] || (_cache[33] = [
                 _createTextVNode(" 保存配置 ", -1)
               ])]),
               _: 1
@@ -394,7 +490,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
           ]),
           _createVNode(_component_v_snackbar, {
             modelValue: snackbar.value.show,
-            "onUpdate:modelValue": _cache[12] || (_cache[12] = ($event) => snackbar.value.show = $event),
+            "onUpdate:modelValue": _cache[15] || (_cache[15] = ($event) => snackbar.value.show = $event),
             color: snackbar.value.color,
             timeout: "3500",
             location: "bottom"
@@ -411,6 +507,6 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
   }
 });
 
-const Config = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-2de532bc"]]);
+const Config = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-9a56c997"]]);
 
 export { Config as default };

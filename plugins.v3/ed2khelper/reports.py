@@ -98,16 +98,20 @@ class Report:
         self.path = self.directory / self.filename
         self.rows = []
         with ZipFile(_TEMPLATE) as template:
-            sheet = ET.fromstring(template.read(_SHEET))
             self.parts = {name: template.read(name) for name in template.namelist() if name != _SHEET}
-        data = sheet.find(_NS + "sheetData")
-        first_row = data.find(_NS + "row[@r='6']")
-        self.styles = [first_row.find(_NS + f"c[@r='{col}6']").attrib["s"] for col in "BC"]
-        data.remove(first_row)
-        # Fragments below inherit the spreadsheet namespace from sheetData.
-        data.set("xmlns", _NS[1:-1])
-        data.append(ET.Comment("ed2kRows"))
-        self.prefix, self.suffix = ET.tostring(sheet, encoding="utf-8", xml_declaration=True).split(b"<!--ed2kRows-->")
+        clean_sheet = (
+            '<?xml version="1.0" encoding="UTF-8"?>'
+            '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+            '<sheetViews><sheetView showGridLines="1" workbookViewId="0"/></sheetViews>'
+            '<sheetFormatPr defaultRowHeight="20"/>'
+            '<cols>'
+            '<col min="1" max="1" width="58" hidden="0" customWidth="1"/>'
+            '<col min="2" max="2" width="135" hidden="0" customWidth="1"/>'
+            '</cols>'
+            '<sheetData><!--ed2kRows--></sheetData>'
+            '</worksheet>'
+        ).encode("utf-8")
+        self.prefix, self.suffix = clean_sheet.split(b"<!--ed2kRows-->")
 
     def append(self, filename, link):
         self.add_rows([(filename, link)])
@@ -119,12 +123,12 @@ class Report:
 
     def add_rows(self, rows):
         for filename, link in rows:
-            self.rows.append(self._fragment(len(self.rows) + 6, filename, link))
+            self.rows.append(self._fragment(len(self.rows) + 1, filename, link))
 
     def _fragment(self, index, filename, link):
-        row = ET.Element("row", r=str(index), customHeight="1", ht=str(_row_height(filename, link)))
-        for column, style, value in zip("BC", self.styles, (filename, link)):
-            cell = ET.SubElement(row, "c", r=f"{column}{index}", s=style, t="inlineStr")
+        row = ET.Element("row", r=str(index), customHeight="1", ht="20")
+        for column, value in zip("AB", (filename, link)):
+            cell = ET.SubElement(row, "c", r=f"{column}{index}", t="inlineStr")
             node = ET.SubElement(ET.SubElement(cell, "is"), "t", {_SPACE: "preserve"})
             node.text = _EXCEL_ESCAPE.sub("_x005F_", _INVALID_XML.sub("\ufffd", value))
         return ET.tostring(row, encoding="utf-8")

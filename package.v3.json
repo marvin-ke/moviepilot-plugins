@@ -524,5 +524,20 @@
       "v3.0.1": "1) 数据页面升级为与「番号刮削与整理」一致的 4 格统计概览 + 实时任务进度条（每 2 秒自动刷新进度）+ 「最近生成记录」表格（支持单行/换行完整文件名与一键复制 eD2k 链接）。",
       "v3.0.0": "1) 独立首发版本：更名为「ed2k生成助手」（独立插件 ID `Ed2kHelper`），采用深海午夜蓝 + 电光青紫玻璃拟态 Vue 前端（01/02/03 卡片工作台、动态目录增删、一键单文件/批量生成、断点续跑与 Excel 报表下载），并配备全新深色玻璃风格图标。"
     }
+  },
+  "PTKeepAlive": {
+    "name": "PT站保活提醒",
+    "description": "追踪各 PT 站上次登录时间与保活周期，临期/逾期自动推送提醒，支持一键打卡与 TG Bot 通知。",
+    "labels": "站点,PT,提醒",
+    "version": "1.0.0",
+    "release": true,
+    "v3": true,
+    "icon": "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/PTKeepAlive.png",
+    "author": "marvin",
+    "level": 2,
+    "system_version": ">=3.2.12",
+    "history": {
+      "v1.0.0": "1) 初始发布：支持自动同步 MoviePilot 已启用站点及手动添加自定义站点；2) 支持每站独立保活周期（默认 30 天）与提前提醒天数（默认 5 天），看板按逾期/临期/安全紧迫度排序展示剩余天数与进度条；3) 支持一键「刚登录」打卡与修改上次登录日期，支持 Cron 定时巡检及独立 TG Bot / MoviePilot 系统通知推送。"
+    }
   }
 }

@@ -231,15 +231,15 @@
             <div class="d-flex flex-wrap ga-2 mb-3">
               <v-chip
                 v-for="r in data.roots"
-                :key="r"
+                :key="r.raw || r"
                 size="small"
-                :color="data.browser?.root === r ? 'primary' : 'default'"
-                :variant="data.browser?.root === r ? 'tonal' : 'outlined'"
-                prepend-icon="mdi-folder-home-outline"
+                :color="(data.browser?.storage === r.storage && data.browser?.root === r.path) ? 'primary' : 'default'"
+                :variant="(data.browser?.storage === r.storage && data.browser?.root === r.path) ? 'tonal' : 'outlined'"
+                :prepend-icon="r.storage === 'local' ? 'mdi-folder-home-outline' : 'mdi-cloud-outline'"
                 class="ed2k-click-chip"
-                @click="browsePath(r, 1)"
+                @click="browsePath(r.storage || 'local', r.path || r, 1)"
               >
-                {{ r }}
+                {{ r.label || r }}
               </v-chip>
             </div>
 
@@ -249,6 +249,9 @@
             <div v-else-if="data.browser" class="ed2k-browser-box">
               <div class="ed2k-browser-bar">
                 <div class="ed2k-browser-path">
+                  <v-chip size="x-small" color="info" variant="tonal">
+                    {{ data.browser.storage === 'local' ? '本地' : data.browser.storage }}
+                  </v-chip>
                   <span>{{ data.browser.path }}</span>
                   <span class="ed2k-muted-text">第 {{ data.browser.page }}/{{ data.browser.pages }} 页</span>
                 </div>
@@ -258,7 +261,7 @@
                     size="small"
                     variant="tonal"
                     prepend-icon="mdi-arrow-up"
-                    @click="browsePath(data.browser.parent, 1)"
+                    @click="browsePath(data.browser.storage || 'local', data.browser.parent, 1)"
                   >
                     上一级
                   </v-btn>
@@ -269,7 +272,7 @@
                     variant="elevated"
                     prepend-icon="mdi-lightning-bolt"
                     :disabled="data.running"
-                    @click="generateBatch(data.browser.path)"
+                    @click="generateBatch(data.browser.storage || 'local', data.browser.path)"
                   >
                     批量生成本目录 ({{ data.browser.file_count }} 个)
                   </v-btn>
@@ -281,7 +284,7 @@
               </div>
               <div v-else class="ed2k-entry-list">
                 <div v-for="item in data.browser.entries" :key="item.path" class="ed2k-entry-row">
-                  <div class="ed2k-entry-name" :class="{ 'is-dir': !item.is_file }" @click="!item.is_file && browsePath(item.path, 1)">
+                  <div class="ed2k-entry-name" :class="{ 'is-dir': !item.is_file }" @click="!item.is_file && browsePath(item.storage || 'local', item.path, 1)">
                     <v-icon :icon="item.is_file ? 'mdi-file-video-outline' : 'mdi-folder'" size="18" :color="item.is_file ? 'info' : 'warning'" class="me-2" />
                     <span>{{ item.name }}</span>
                   </div>
@@ -291,7 +294,7 @@
                     color="primary"
                     variant="tonal"
                     :disabled="data.running"
-                    @click="generateSingle(item.path)"
+                    @click="generateSingle(item.storage || 'local', item.path)"
                   >
                     生成 eD2k
                   </v-btn>
@@ -299,7 +302,7 @@
                     v-else
                     size="x-small"
                     variant="text"
-                    @click="browsePath(item.path, 1)"
+                    @click="browsePath(item.storage || 'local', item.path, 1)"
                   >
                     打开
                   </v-btn>
@@ -307,10 +310,10 @@
               </div>
 
               <div v-if="data.browser.pages > 1" class="d-flex justify-end ga-2 mt-3">
-                <v-btn size="small" variant="tonal" :disabled="data.browser.page <= 1" @click="browsePath(data.browser.path, data.browser.page - 1)">
+                <v-btn size="small" variant="tonal" :disabled="data.browser.page <= 1" @click="browsePath(data.browser.storage || 'local', data.browser.path, data.browser.page - 1)">
                   上一页
                 </v-btn>
-                <v-btn size="small" variant="tonal" :disabled="data.browser.page >= data.browser.pages" @click="browsePath(data.browser.path, data.browser.page + 1)">
+                <v-btn size="small" variant="tonal" :disabled="data.browser.page >= data.browser.pages" @click="browsePath(data.browser.storage || 'local', data.browser.path, data.browser.page + 1)">
                   下一页
                 </v-btn>
               </div>
@@ -482,20 +485,20 @@ async function fetchDashboard(silent = false) {
   }
 }
 
-async function browsePath(path, page = 1) {
-  const res = await props.api.post(`plugin/${props.pluginId}/browse`, { path, page })
+async function browsePath(storage, path, page = 1) {
+  const res = await props.api.post(`plugin/${props.pluginId}/browse`, { storage, path, page })
   if (res && !res.success && res.message) showToast(res.message, 'warning')
   await fetchDashboard()
 }
 
-async function generateSingle(path) {
-  const res = await props.api.post(`plugin/${props.pluginId}/generate`, { storage: 'local', type: 'file', path })
+async function generateSingle(storage, path) {
+  const res = await props.api.post(`plugin/${props.pluginId}/generate`, { storage, type: 'file', path })
   if (res?.message) showToast(res.message, res.success ? 'success' : 'warning')
   await fetchDashboard()
 }
 
-async function generateBatch(path) {
-  const res = await props.api.post(`plugin/${props.pluginId}/generate_batch`, { path })
+async function generateBatch(storage, path) {
+  const res = await props.api.post(`plugin/${props.pluginId}/generate_batch`, { storage, path })
   if (res?.message) showToast(res.message, res.success ? 'success' : 'warning')
   await fetchDashboard()
 }

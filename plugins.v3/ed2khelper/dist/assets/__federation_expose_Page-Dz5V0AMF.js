@@ -195,20 +195,20 @@ async function fetchDashboard(silent = false) {
   }
 }
 
-async function browsePath(path, page = 1) {
-  const res = await props.api.post(`plugin/${props.pluginId}/browse`, { path, page });
+async function browsePath(storage, path, page = 1) {
+  const res = await props.api.post(`plugin/${props.pluginId}/browse`, { storage, path, page });
   if (res && !res.success && res.message) showToast(res.message, 'warning');
   await fetchDashboard();
 }
 
-async function generateSingle(path) {
-  const res = await props.api.post(`plugin/${props.pluginId}/generate`, { storage: 'local', type: 'file', path });
+async function generateSingle(storage, path) {
+  const res = await props.api.post(`plugin/${props.pluginId}/generate`, { storage, type: 'file', path });
   if (res?.message) showToast(res.message, res.success ? 'success' : 'warning');
   await fetchDashboard();
 }
 
-async function generateBatch(path) {
-  const res = await props.api.post(`plugin/${props.pluginId}/generate_batch`, { path });
+async function generateBatch(storage, path) {
+  const res = await props.api.post(`plugin/${props.pluginId}/generate_batch`, { storage, path });
   if (res?.message) showToast(res.message, res.success ? 'success' : 'warning');
   await fetchDashboard();
 }
@@ -601,19 +601,19 @@ return (_ctx, _cache) => {
                     _createElementVNode("div", _hoisted_44, [
                       (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(data.value.roots, (r) => {
                         return (_openBlock(), _createBlock(_component_v_chip, {
-                          key: r,
+                          key: r.raw || r,
                           size: "small",
-                          color: data.value.browser?.root === r ? 'primary' : 'default',
-                          variant: data.value.browser?.root === r ? 'tonal' : 'outlined',
-                          "prepend-icon": "mdi-folder-home-outline",
+                          color: (data.value.browser?.storage === r.storage && data.value.browser?.root === r.path) ? 'primary' : 'default',
+                          variant: (data.value.browser?.storage === r.storage && data.value.browser?.root === r.path) ? 'tonal' : 'outlined',
+                          "prepend-icon": r.storage === 'local' ? 'mdi-folder-home-outline' : 'mdi-cloud-outline',
                           class: "ed2k-click-chip",
-                          onClick: $event => (browsePath(r, 1))
+                          onClick: $event => (browsePath(r.storage || 'local', r.path || r, 1))
                         }, {
                           default: _withCtx(() => [
-                            _createTextVNode(_toDisplayString(r), 1)
+                            _createTextVNode(_toDisplayString(r.label || r), 1)
                           ]),
                           _: 2
-                        }, 1032, ["color", "variant", "onClick"]))
+                        }, 1032, ["color", "variant", "prepend-icon", "onClick"]))
                       }), 128))
                     ]),
                     (data.value.browser?.error)
@@ -622,6 +622,16 @@ return (_ctx, _cache) => {
                         ? (_openBlock(), _createElementBlock("div", _hoisted_46, [
                             _createElementVNode("div", _hoisted_47, [
                               _createElementVNode("div", _hoisted_48, [
+                                _createVNode(_component_v_chip, {
+                                  size: "x-small",
+                                  color: "info",
+                                  variant: "tonal"
+                                }, {
+                                  default: _withCtx(() => [
+                                    _createTextVNode(_toDisplayString(data.value.browser.storage === 'local' ? '本地' : data.value.browser.storage), 1)
+                                  ]),
+                                  _: 1
+                                }),
                                 _createElementVNode("span", null, _toDisplayString(data.value.browser.path), 1),
                                 _createElementVNode("span", _hoisted_49, "第 " + _toDisplayString(data.value.browser.page) + "/" + _toDisplayString(data.value.browser.pages) + " 页", 1)
                               ]),
@@ -632,7 +642,7 @@ return (_ctx, _cache) => {
                                       size: "small",
                                       variant: "tonal",
                                       "prepend-icon": "mdi-arrow-up",
-                                      onClick: _cache[2] || (_cache[2] = $event => (browsePath(data.value.browser.parent, 1)))
+                                      onClick: _cache[2] || (_cache[2] = $event => (browsePath(data.value.browser.storage || 'local', data.value.browser.parent, 1)))
                                     }, {
                                       default: _withCtx(() => [...(_cache[27] || (_cache[27] = [
                                         _createTextVNode(" 上一级 ", -1)
@@ -648,7 +658,7 @@ return (_ctx, _cache) => {
                                       variant: "elevated",
                                       "prepend-icon": "mdi-lightning-bolt",
                                       disabled: data.value.running,
-                                      onClick: _cache[3] || (_cache[3] = $event => (generateBatch(data.value.browser.path)))
+                                      onClick: _cache[3] || (_cache[3] = $event => (generateBatch(data.value.browser.storage || 'local', data.value.browser.path)))
                                     }, {
                                       default: _withCtx(() => [
                                         _createTextVNode(" 批量生成本目录 (" + _toDisplayString(data.value.browser.file_count) + " 个) ", 1)
@@ -668,7 +678,7 @@ return (_ctx, _cache) => {
                                     }, [
                                       _createElementVNode("div", {
                                         class: _normalizeClass(["ed2k-entry-name", { 'is-dir': !item.is_file }]),
-                                        onClick: $event => (!item.is_file && browsePath(item.path, 1))
+                                        onClick: $event => (!item.is_file && browsePath(item.storage || 'local', item.path, 1))
                                       }, [
                                         _createVNode(_component_v_icon, {
                                           icon: item.is_file ? 'mdi-file-video-outline' : 'mdi-folder',
@@ -685,7 +695,7 @@ return (_ctx, _cache) => {
                                             color: "primary",
                                             variant: "tonal",
                                             disabled: data.value.running,
-                                            onClick: $event => (generateSingle(item.path))
+                                            onClick: $event => (generateSingle(item.storage || 'local', item.path))
                                           }, {
                                             default: _withCtx(() => [...(_cache[28] || (_cache[28] = [
                                               _createTextVNode(" 生成 eD2k ", -1)
@@ -696,7 +706,7 @@ return (_ctx, _cache) => {
                                             key: 1,
                                             size: "x-small",
                                             variant: "text",
-                                            onClick: $event => (browsePath(item.path, 1))
+                                            onClick: $event => (browsePath(item.storage || 'local', item.path, 1))
                                           }, {
                                             default: _withCtx(() => [...(_cache[29] || (_cache[29] = [
                                               _createTextVNode(" 打开 ", -1)
@@ -712,7 +722,7 @@ return (_ctx, _cache) => {
                                     size: "small",
                                     variant: "tonal",
                                     disabled: data.value.browser.page <= 1,
-                                    onClick: _cache[4] || (_cache[4] = $event => (browsePath(data.value.browser.path, data.value.browser.page - 1)))
+                                    onClick: _cache[4] || (_cache[4] = $event => (browsePath(data.value.browser.storage || 'local', data.value.browser.path, data.value.browser.page - 1)))
                                   }, {
                                     default: _withCtx(() => [...(_cache[30] || (_cache[30] = [
                                       _createTextVNode(" 上一页 ", -1)
@@ -723,7 +733,7 @@ return (_ctx, _cache) => {
                                     size: "small",
                                     variant: "tonal",
                                     disabled: data.value.browser.page >= data.value.browser.pages,
-                                    onClick: _cache[5] || (_cache[5] = $event => (browsePath(data.value.browser.path, data.value.browser.page + 1)))
+                                    onClick: _cache[5] || (_cache[5] = $event => (browsePath(data.value.browser.storage || 'local', data.value.browser.path, data.value.browser.page + 1)))
                                   }, {
                                     default: _withCtx(() => [...(_cache[31] || (_cache[31] = [
                                       _createTextVNode(" 下一页 ", -1)
@@ -901,6 +911,6 @@ return (_ctx, _cache) => {
 }
 
 };
-const Page = /*#__PURE__*/_export_sfc(_sfc_main, [['__scopeId',"data-v-0d3837fe"]]);
+const Page = /*#__PURE__*/_export_sfc(_sfc_main, [['__scopeId',"data-v-8620c8da"]]);
 
 export { Page as default };

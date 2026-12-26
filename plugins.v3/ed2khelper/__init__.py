@@ -3,13 +3,14 @@ from __future__ import annotations
 
 import os
 import sqlite3
+import tempfile
 import threading
 import time
 from base64 import b64encode
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from datetime import datetime
 from json import dumps
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from zipfile import BadZipFile
@@ -18,7 +19,10 @@ from fastapi import Depends
 from pydantic import BaseModel, Field
 
 from app.api.dependencies.auth import get_current_active_superuser
+from app.chain.storage import StorageChain
+from app.helper.storage import StorageHelper
 from app.plugins import _PluginBase
+from app.schemas import FileItem
 from app.schemas.types import MessageType, NotificationChannel
 from app.sdk.config import settings
 from app.sdk.services import NotificationHelper
@@ -235,17 +239,33 @@ def _directory_entries(path, *, include_dirs, extensions):
 
 
 class Target(BaseModel):
-    storage: Literal["local"]
-    type: Literal["file"]
+    storage: str = Field(default="local", min_length=1, max_length=128)
+    type: Literal["file"] = "file"
     path: str = Field(min_length=1, max_length=4096)
 
 
 class Directory(BaseModel):
+    storage: str = Field(default="local", min_length=1, max_length=128)
     path: str = Field(min_length=1, max_length=4096)
 
 
 class Browse(Directory):
     page: int = Field(default=1, ge=1, le=1000)
+
+
+class ListDirsRequest(BaseModel):
+    storage: str = Field(default="local", min_length=1, max_length=128)
+    path: str = Field(default="/", max_length=4096)
+
+
+def _parse_root_entry(raw: str) -> tuple[str, str]:
+    s = str(raw or "").strip()
+    if "::" in s:
+        st, p = s.split("::", 1)
+        st = st.strip() or "local"
+        p = p.strip() or "/"
+        return st, p
+    return "local", s
 
 
 class ReportChoice(BaseModel):
@@ -294,7 +314,7 @@ class Ed2kHelper(_PluginBase):
     plugin_name = "ed2k生成助手"
     plugin_desc = "为本地视频/文件并行生成 eD2k 链接，支持断点续跑、历史去重与 Excel 报表导出。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/Ed2kHelper.png"
-    plugin_version = "3.0.1"
+    plugin_version = "3.0.2"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "ed2khelper_"
@@ -349,13 +369,61 @@ class Ed2kHelper(_PluginBase):
         for line in self._root_config:
             if not line:
                 continue
+            st, p = _parse_root_entry(line)
+            if st != "local":
+                continue
             try:
-                path = _readable_directory(line)
+                path = _readable_directory(p)
             except (ValueError, OSError, RuntimeError):
                 continue
             if path not in result:
                 result.append(path)
         return tuple(sorted(result, key=lambda path: -len(path.parts)))
+
+    def _all_roots(self):
+        items = []
+        seen = set()
+        for line in self._root_config:
+            if not line:
+                continue
+            st, p = _parse_root_entry(line)
+            if st == "local":
+                try:
+                    lp = str(_readable_directory(p))
+                except (ValueError, OSError, RuntimeError):
+                    continue
+                key = ("local", lp)
+                if key not in seen:
+                    seen.add(key)
+                    items.append({"storage": "local", "path": lp, "label": lp, "raw": lp})
+            else:
+                norm = "/" + p.strip("/") if p.strip("/") else "/"
+                key = (st, norm)
+                if key not in seen:
+                    seen.add(key)
+                    items.append({"storage": st, "path": norm, "label": f"[{st}] {norm}", "raw": f"{st}::{norm}"})
+        return items
+
+    @staticmethod
+    def _storage_options():
+        opts = [
+            {"title": "本地存储 (local)", "value": "local"},
+            {"title": "115网盘Pro", "value": "115网盘Pro"},
+            {"title": "115网盘Pro2", "value": "115网盘Pro2"},
+        ]
+        seen = {"local", "115网盘Pro", "115网盘Pro2"}
+        skip = {"u115", "115网盘Plus"}
+        try:
+            for item in (StorageHelper().get_storagies() or []):
+                stype = getattr(item, "type", None) or (item.get("type") if isinstance(item, dict) else None)
+                sname = getattr(item, "name", None) or (item.get("name") if isinstance(item, dict) else None) or stype
+                if not stype or stype in seen or stype in skip:
+                    continue
+                opts.append({"title": f"{sname} ({stype})" if sname != stype else stype, "value": stype})
+                seen.add(stype)
+        except Exception:
+            pass
+        return opts
 
     @staticmethod
     def _channels():
@@ -428,6 +496,7 @@ class Ed2kHelper(_PluginBase):
             {"path": "/status", "endpoint": self.api_status, "methods": ["GET", "POST"], "auth": "bear"},
             {"path": "/dashboard", "endpoint": self.api_dashboard, "methods": ["GET"], "auth": "bear"},
             {"path": "/download_report", "endpoint": self.api_download_report, "methods": ["GET"], "auth": "bear"},
+            {"path": "/list_dirs", "endpoint": self.api_list_dirs, "methods": ["POST"], "auth": "bear"},
             {"path": "/browse", "endpoint": self.api_browse, "methods": ["POST"], "auth": "bear"},
             {"path": "/select_report", "endpoint": self.api_select_report, "methods": ["POST"], "auth": "bear"},
             {"path": "/cleanup_report", "endpoint": self.api_cleanup_report, "methods": ["POST"], "auth": "bear"},
@@ -495,7 +564,9 @@ class Ed2kHelper(_PluginBase):
             choice = self._report_choice
             cleanup = self._cleanup_choice
             roots = self._roots() if enabled else ()
+            all_roots = self._all_roots() if enabled else []
         running = enabled and _JOB_LOCK.locked()
+        storage_options = self._storage_options()
 
         # Channels for Config.vue
         try:
@@ -551,37 +622,76 @@ class Ed2kHelper(_PluginBase):
 
         # Browser
         browser = None
-        if enabled and roots:
+        if enabled and all_roots:
             if not view:
-                view = (roots[0], 1)
+                first_r = all_roots[0]
+                view = (first_r["storage"], first_r["path"], 1)
                 with self._state_lock:
                     self._view = view
-            b_path, b_page = view
-            try:
-                checked = checked_path(str(b_path), roots, directory=True)
-                b_root = matching_root(checked, roots)
-                children = _directory_entries(checked, include_dirs=True, extensions=self._extensions)
-                b_pages = max(1, (len(children) + _PAGE_SIZE - 1) // _PAGE_SIZE)
-                b_page = min(b_page, b_pages)
-                file_count = sum(1 for is_file, _ in children if is_file)
-                entries = [
-                    {"is_file": bool(is_f), "name": name, "path": str(checked / name)}
-                    for is_f, name in children[(b_page - 1) * _PAGE_SIZE:b_page * _PAGE_SIZE]
-                ]
-                browser = {
-                    "path": str(checked),
-                    "root": str(b_root),
-                    "parent": str(checked.parent) if checked != b_root else None,
-                    "page": b_page,
-                    "pages": b_pages,
-                    "file_count": file_count,
-                    "entries": entries,
-                    "error": "",
-                }
-            except DirectoryTooLarge:
-                browser = {"path": str(b_path), "error": "此目录过大；请配置更具体的子目录后再浏览。", "entries": []}
-            except (ValueError, OSError, RuntimeError):
-                browser = {"path": str(b_path), "error": "此目录暂不可访问。", "entries": []}
+            elif len(view) == 2:
+                view = ("local", str(view[0]), view[1])
+            b_storage, b_path, b_page = view
+            if b_storage == "local":
+                try:
+                    checked = checked_path(str(b_path), roots, directory=True)
+                    b_root = matching_root(checked, roots)
+                    children = _directory_entries(checked, include_dirs=True, extensions=self._extensions)
+                    b_pages = max(1, (len(children) + _PAGE_SIZE - 1) // _PAGE_SIZE)
+                    b_page = min(b_page, b_pages)
+                    file_count = sum(1 for is_file, _ in children if is_file)
+                    entries = [
+                        {"is_file": bool(is_f), "name": name, "path": str(checked / name), "storage": "local"}
+                        for is_f, name in children[(b_page - 1) * _PAGE_SIZE:b_page * _PAGE_SIZE]
+                    ]
+                    browser = {
+                        "storage": "local",
+                        "path": str(checked),
+                        "root": str(b_root),
+                        "parent": str(checked.parent) if checked != b_root else None,
+                        "page": b_page,
+                        "pages": b_pages,
+                        "file_count": file_count,
+                        "entries": entries,
+                        "error": "",
+                    }
+                except DirectoryTooLarge:
+                    browser = {"storage": "local", "path": str(b_path), "error": "此目录过大；请配置更具体的子目录后再浏览。", "entries": []}
+                except (ValueError, OSError, RuntimeError):
+                    browser = {"storage": "local", "path": str(b_path), "error": "此目录暂不可访问。", "entries": []}
+            else:
+                try:
+                    norm_path = "/" + str(b_path).strip("/") if str(b_path).strip("/") else "/"
+                    sc = StorageChain()
+                    raw_items = sc.list_files(FileItem(storage=b_storage, path=norm_path, type="dir"), recursion=False) or []
+                    children = []
+                    for it in raw_items:
+                        if getattr(it, "type", "") == "dir":
+                            children.append((False, it.name, it.path))
+                        elif matches_extension(it.name, self._extensions):
+                            children.append((True, it.name, it.path))
+                    children.sort(key=lambda x: (x[0], x[1].casefold(), x[1]))
+                    b_pages = max(1, (len(children) + _PAGE_SIZE - 1) // _PAGE_SIZE)
+                    b_page = min(b_page, b_pages)
+                    file_count = sum(1 for is_f, _, _ in children if is_f)
+                    entries = [
+                        {"is_file": is_f, "name": name, "path": p, "storage": b_storage}
+                        for is_f, name, p in children[(b_page - 1) * _PAGE_SIZE:b_page * _PAGE_SIZE]
+                    ]
+                    matching_r = next((r["path"] for r in all_roots if r["storage"] == b_storage and (norm_path == r["path"] or norm_path.startswith(r["path"].rstrip("/") + "/") or r["path"] == "/")), norm_path)
+                    parent_p = str(PurePosixPath(norm_path).parent) if norm_path != matching_r and norm_path != "/" else None
+                    browser = {
+                        "storage": b_storage,
+                        "path": norm_path,
+                        "root": matching_r,
+                        "parent": parent_p,
+                        "page": b_page,
+                        "pages": b_pages,
+                        "file_count": file_count,
+                        "entries": entries,
+                        "error": "",
+                    }
+                except Exception as err:
+                    browser = {"storage": b_storage, "path": str(b_path), "error": f"读取云盘目录失败：{err}", "entries": []}
 
         try:
             saved_prog = dict(self._progress_info or self.get_data("ed2k_progress") or {})
@@ -606,7 +716,8 @@ class Ed2kHelper(_PluginBase):
             "enabled": enabled,
             "running": running,
             "status": status,
-            "roots": [str(r) for r in roots],
+            "roots": all_roots,
+            "storage_options": storage_options,
             "extensions": extensions,
             "channels": channels,
             "stats": {
@@ -709,15 +820,57 @@ class Ed2kHelper(_PluginBase):
                 _JOB_LOCK.release()
         return _result(True, "")
 
+    def api_list_dirs(self, request: ListDirsRequest, _=Depends(get_current_active_superuser)):
+        st = (request.storage or "local").strip() or "local"
+        raw_path = (request.path or "/").strip() or "/"
+        if st == "local":
+            p = Path(raw_path)
+            if not p.exists() or not p.is_dir():
+                p = Path("/")
+            cur = str(p.resolve()) if p != Path("/") else "/"
+            parent = str(p.parent) if cur != "/" else None
+            dirs = []
+            try:
+                with os.scandir(cur) as it:
+                    for entry in it:
+                        try:
+                            if entry.is_dir(follow_symlinks=True) and not entry.name.startswith("."):
+                                dirs.append({"name": entry.name, "path": str(Path(cur) / entry.name)})
+                        except OSError:
+                            continue
+                dirs.sort(key=lambda x: x["name"].casefold())
+            except OSError as err:
+                return {"success": False, "message": f"无法读取目录 {cur}: {err}", "path": cur, "parent": parent, "dirs": []}
+            return {"success": True, "storage": "local", "path": cur, "parent": parent, "dirs": dirs[:200]}
+        else:
+            norm = "/" + raw_path.strip("/") if raw_path.strip("/") else "/"
+            parent = str(PurePosixPath(norm).parent) if norm != "/" else None
+            dirs = []
+            try:
+                sc = StorageChain()
+                items = sc.list_files(FileItem(storage=st, path=norm, type="dir"), recursion=False) or []
+                for item in items:
+                    if getattr(item, "type", "") == "dir":
+                        dirs.append({"name": item.name, "path": item.path})
+                dirs.sort(key=lambda x: x["name"].casefold())
+            except Exception as err:
+                return {"success": False, "message": f"读取 {st} 目录失败: {err}", "path": norm, "parent": parent, "dirs": []}
+            return {"success": True, "storage": st, "path": norm, "parent": parent, "dirs": dirs[:200]}
+
     def api_browse(self, request: Browse, _=Depends(get_current_active_superuser)):
         with self._state_lock:
             if not self._enabled:
                 return _result(False, "插件尚未启用。")
-            try:
-                path = checked_path(request.path, self._roots(), directory=True)
-            except (ValueError, OSError, RuntimeError):
-                return _result(False, "目录不可访问或不在允许范围内。")
-            self._view = (path, request.page)
+            st = (request.storage or "local").strip() or "local"
+            if st == "local":
+                try:
+                    path = checked_path(request.path, self._roots(), directory=True)
+                except (ValueError, OSError, RuntimeError):
+                    return _result(False, "目录不可访问或不在允许范围内。")
+                self._view = ("local", str(path), request.page)
+            else:
+                norm = "/" + request.path.strip("/") if request.path.strip("/") else "/"
+                self._view = (st, norm, request.page)
         return _result(True, "")
 
     def api_generate(self, request: Target, _=Depends(get_current_active_superuser)):
@@ -727,21 +880,136 @@ class Ed2kHelper(_PluginBase):
             extensions = self._extensions
             if not matches_extension(request.path, extensions):
                 return _result(False, "文件扩展名不在插件设置的允许列表中。")
-            try:
-                path = checked_path(request.path, extensions=extensions)
-            except (ValueError, OSError, RuntimeError):
-                return _result(False, "只能处理可读的普通本地文件。")
-            return self._start_job(path, batch=False)
+            st = (request.storage or "local").strip() or "local"
+            if st == "local":
+                try:
+                    path = checked_path(request.path, extensions=extensions)
+                except (ValueError, OSError, RuntimeError):
+                    return _result(False, "只能处理可读的普通本地文件。")
+                return self._start_job(path, batch=False)
+            return self._start_cloud_job(st, request.path, batch=False)
 
     def api_generate_batch(self, request: Directory, _=Depends(get_current_active_superuser)):
         with self._state_lock:
             if not self._enabled:
                 return _result(False, "插件尚未启用。")
-            try:
-                path = checked_path(request.path, directory=True)
-            except (ValueError, OSError, RuntimeError):
-                return _result(False, "目录不可访问。")
-            return self._start_job(path, batch=True)
+            st = (request.storage or "local").strip() or "local"
+            if st == "local":
+                try:
+                    path = checked_path(request.path, directory=True)
+                except (ValueError, OSError, RuntimeError):
+                    return _result(False, "目录不可访问。")
+                return self._start_job(path, batch=True)
+            return self._start_cloud_job(st, request.path, batch=True)
+
+    def _start_cloud_job(self, storage: str, raw_path: str, *, batch: bool):
+        if not _JOB_LOCK.acquire(blocking=False):
+            return _result(False, "已有 eD2k 任务在运行，请等完成后再试。")
+        norm = "/" + raw_path.strip("/") if raw_path.strip("/") else "/"
+        message = f"正在从「{storage}」读取并计算 eD2k..."
+        self._status = message
+        self._cleanup_choice = None
+        try:
+            data_path = self.get_data_path()
+            args = (data_path, storage, norm, batch, self._selected, self._epoch, self._extensions)
+            threading.Thread(target=self._run_cloud_job, args=args, name="ed2k-cloud-hash", daemon=True).start()
+        except Exception:
+            _JOB_LOCK.release()
+            self._status = "无法启动云盘计算任务。"
+            return _result(False, self._status)
+        return _result(True, message)
+
+    def _run_cloud_job(self, data_path: Path, storage: str, norm_path: str, batch: bool, selected: str, epoch: int, extensions):
+        status = "云盘计算任务未完成。"
+        try:
+            sc = StorageChain()
+            if batch:
+                raw_items = sc.list_files(FileItem(storage=storage, path=norm_path, type="dir"), recursion=False) or []
+                file_items = [it for it in raw_items if getattr(it, "type", "") != "dir" and matches_extension(it.name, extensions)]
+                file_items.sort(key=lambda it: (it.name.casefold(), it.name))
+            else:
+                file_items = [FileItem(storage=storage, path=norm_path, name=PurePosixPath(norm_path).name, type="file")]
+                try:
+                    info = sc.get_file_item(storage=storage, path=Path(norm_path))
+                    if info:
+                        file_items = [info]
+                except Exception:
+                    pass
+
+            total_cnt = len(file_items)
+            if not total_cnt:
+                status = "当前云盘目录没有匹配扩展名的文件。"
+                self._save_progress_snapshot({
+                    "running": False, "label": "已完成", "mode": "批量" if batch else "单文件",
+                    "target_path": f"[{storage}] {norm_path}", "percent": 100.0,
+                    "done_text": "0", "total_text": "0", "speed_text": "-", "eta_text": "-",
+                    "saved": 0, "skipped": 0, "failed": 0, "processed_files": 0, "total_files": 0,
+                    "updated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+                })
+                return
+
+            saved, failed = 0, 0
+            first = None
+            report = None
+            mode_label = "批量" if batch else "单文件"
+            for idx, fitem in enumerate(file_items, start=1):
+                if self._cancelled(epoch):
+                    status = "任务已中断。"
+                    return
+                fsize = int(getattr(fitem, "size", 0) or 0)
+                self._save_progress_snapshot({
+                    "running": True, "label": "进行中", "mode": mode_label,
+                    "target_path": f"[{storage}] {norm_path}",
+                    "percent": round((idx - 1) / total_cnt * 100.0, 1),
+                    "done_text": f"第 {idx}/{total_cnt} 个", "total_text": fitem.name,
+                    "speed_text": "下载计算中", "eta_text": "-",
+                    "saved": saved, "skipped": 0, "failed": failed,
+                    "processed_files": idx - 1, "total_files": total_cnt,
+                    "updated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+                })
+                row = None
+                try:
+                    with tempfile.TemporaryDirectory(prefix="ed2k115_") as tmp_dir:
+                        dl_path = sc.download_file(fitem, Path(tmp_dir))
+                        if dl_path and Path(dl_path).exists():
+                            row = file_link(Path(dl_path), cancelled=lambda: self._cancelled(epoch), extensions=extensions)
+                            if row:
+                                row = (fitem.name, row[1])
+                except Exception:
+                    row = None
+                if row:
+                    if report is None:
+                        report = Report(data_path, None)
+                    report.append(*row)
+                    saved += 1
+                    first = first or row
+                    self._record_ed2k_item(mode=mode_label, name=row[0], size_bytes=fsize, ed2k=row[1], status="成功")
+                else:
+                    failed += 1
+                    self._record_ed2k_item(mode=mode_label, name=fitem.name, size_bytes=fsize, ed2k="", status="失败")
+
+            self._save_progress_snapshot({
+                "running": False, "label": "已完成", "mode": mode_label,
+                "target_path": f"[{storage}] {norm_path}", "percent": 100.0,
+                "done_text": str(saved + failed), "total_text": str(total_cnt),
+                "speed_text": "-", "eta_text": "-",
+                "saved": saved, "skipped": 0, "failed": failed,
+                "processed_files": saved + failed, "total_files": total_cnt,
+                "updated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            })
+            if report and saved:
+                self._report_choice = (report.filename, 1)
+                status = f"云盘批量完成：成功 {saved}，失败 {failed}。" if batch else "已生成云盘文件 eD2k 并保存 Excel。"
+                status = self._notify(selected, saved, first, report.path, status, batch)
+            else:
+                status = f"云盘计算失败（成功 {saved}，失败 {failed}）。"
+        except Exception as err:
+            status = f"云盘任务异常：{err}"
+        finally:
+            with self._state_lock:
+                if not self._cancelled(epoch):
+                    self._status = status
+                _JOB_LOCK.release()
 
     def api_resume(self, request: ResumeChoice, _=Depends(get_current_active_superuser)):
         with self._state_lock:

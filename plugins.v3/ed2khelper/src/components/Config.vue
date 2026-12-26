@@ -30,7 +30,7 @@
             <div class="ed2k-switch-box">
               <div>
                 <strong>启用 ed2k 生成助手</strong>
-                <span>开启本地目录浏览、单文件与批量 eD2k 生成</span>
+                <span>开启本地/115目录浏览、单文件与批量 eD2k 生成</span>
               </div>
               <v-switch v-model="draft.enabled" color="primary" hide-details />
             </div>
@@ -44,18 +44,19 @@
           </div>
         </div>
 
-        <!-- 02 本地目录列表 -->
+        <!-- 02 扫描目录列表（支持本地与 115 下拉选择） -->
         <div class="ed2k-card mb-3">
           <div class="d-flex align-center justify-space-between flex-wrap ga-2 mb-3">
             <div>
-              <div class="ed2k-section-title">02 · 本地扫描目录</div>
-              <div class="ed2k-section-desc">填写容器内可读的本地目录路径，可在「查看数据」中直接浏览并生成 eD2k。</div>
+              <div class="ed2k-section-title">02 · 扫描目录（本地 / 115 网盘）</div>
+              <div class="ed2k-section-desc">选择存储位置后，可手动输入或点击右侧图标下拉浏览选择本地目录或 115 网盘目录（最多 8 个）。</div>
             </div>
             <v-btn
               size="small"
               color="primary"
               variant="tonal"
               prepend-icon="mdi-plus"
+              :disabled="rootList.length >= 8"
               @click="addRootRow"
             >
               添加目录
@@ -63,17 +64,38 @@
           </div>
 
           <div class="ed2k-roots-list">
-            <div v-for="(dir, idx) in rootList" :key="idx" class="ed2k-root-item">
-              <v-text-field
-                v-model="rootList[idx]"
-                :label="`本地目录 ${idx + 1}`"
-                placeholder="/downloads 或 /media/movies"
+            <div v-for="(item, idx) in rootList" :key="idx" class="ed2k-root-item">
+              <v-select
+                v-model="item.storage"
+                :items="storageOptions"
+                item-title="title"
+                item-value="value"
+                label="存储位置"
                 variant="outlined"
                 density="compact"
-                prepend-inner-icon="mdi-folder-outline"
+                hide-details
+                class="ed2k-storage-select"
+              />
+              <v-text-field
+                v-model="item.path"
+                :label="`目录路径 ${idx + 1}`"
+                :placeholder="item.storage === 'local' ? '/downloads 或 /media/movies' : '/LTX999 或 /媒体库'"
+                variant="outlined"
+                density="compact"
                 hide-details
                 class="flex-grow-1"
-              />
+              >
+                <template #append-inner>
+                  <v-btn
+                    icon="mdi-folder-search-outline"
+                    size="x-small"
+                    variant="text"
+                    color="primary"
+                    title="浏览选择目录"
+                    @click="openDirPicker(idx)"
+                  />
+                </template>
+              </v-text-field>
               <v-btn
                 v-if="rootList.length > 1"
                 icon="mdi-delete-outline"
@@ -141,6 +163,71 @@
           </v-btn>
         </div>
       </div>
+
+      <!-- 目录选择弹窗 -->
+      <v-dialog v-model="pickerOpen" max-width="640">
+        <v-card class="ed2k-picker-card">
+          <div class="d-flex align-center justify-space-between px-4 py-3">
+            <div class="d-flex align-center ga-2">
+              <v-icon icon="mdi-folder-search-outline" color="primary" size="20" />
+              <span class="font-weight-bold text-subtitle-1">
+                选择目录（{{ pickerStorage === 'local' ? '本地存储' : pickerStorage }}）
+              </span>
+            </div>
+            <v-btn icon="mdi-close" size="small" variant="text" @click="pickerOpen = false" />
+          </div>
+          <v-divider />
+
+          <div class="px-4 py-3">
+            <div class="d-flex align-center justify-space-between flex-wrap ga-2 mb-3">
+              <div class="ed2k-picker-path">{{ pickerPath }}</div>
+              <v-btn
+                v-if="pickerParent"
+                size="small"
+                variant="tonal"
+                prepend-icon="mdi-arrow-up"
+                :loading="pickerLoading"
+                @click="loadPickerDirs(pickerParent)"
+              >
+                上一级
+              </v-btn>
+            </div>
+
+            <v-alert v-if="pickerErr" type="warning" variant="tonal" density="compact" class="mb-3">
+              {{ pickerErr }}
+            </v-alert>
+
+            <div v-if="pickerLoading" class="d-flex justify-center py-8">
+              <v-progress-circular indeterminate color="primary" size="26" />
+            </div>
+            <div v-else-if="!pickerDirs.length" class="text-center text-medium-emphasis py-6 text-body-2">
+              当前目录下没有子文件夹，可直接点击下方「选择当前目录」。
+            </div>
+            <div v-else class="ed2k-picker-list">
+              <div
+                v-for="d in pickerDirs"
+                :key="d.path"
+                class="ed2k-picker-row"
+                @click="loadPickerDirs(d.path)"
+              >
+                <div class="d-flex align-center ga-2">
+                  <v-icon icon="mdi-folder" color="warning" size="18" />
+                  <span class="text-body-2">{{ d.name }}</span>
+                </div>
+                <v-icon icon="mdi-chevron-right" size="18" class="text-medium-emphasis" />
+              </div>
+            </div>
+          </div>
+
+          <v-divider />
+          <div class="d-flex align-center justify-end ga-2 px-4 py-3">
+            <v-btn variant="text" @click="pickerOpen = false">取消</v-btn>
+            <v-btn color="primary" variant="elevated" prepend-icon="mdi-check" @click="confirmPickerDir">
+              选择当前目录
+            </v-btn>
+          </div>
+        </v-card>
+      </v-dialog>
     </v-theme-provider>
   </div>
 </template>
@@ -166,8 +253,8 @@ function expandHostDialog() {
   dialogContentEl = el
   prevMaxWidth = el.style.maxWidth
   prevWidth = el.style.width
-  el.style.maxWidth = 'min(1040px, 95vw)'
-  el.style.width = 'min(1040px, 95vw)'
+  el.style.maxWidth = 'min(1080px, 95vw)'
+  el.style.width = 'min(1080px, 95vw)'
 }
 
 function restoreHostDialog() {
@@ -187,19 +274,43 @@ const draft = ref({
   ...clone(props.initialConfig),
 })
 
+const storageOptions = ref([
+  { title: '本地存储 (local)', value: 'local' },
+  { title: '115网盘Pro', value: '115网盘Pro' },
+  { title: '115网盘Pro2', value: '115网盘Pro2' },
+])
+
+function parseEntry(raw) {
+  const s = String(raw || '').trim()
+  if (!s) return null
+  const idx = s.indexOf('::')
+  if (idx > 0) {
+    return { storage: s.slice(0, idx).trim() || 'local', path: s.slice(idx + 2).trim() || '/' }
+  }
+  return { storage: 'local', path: s }
+}
+
 const rootList = ref([])
 function syncRootsFromConfig(cfg) {
-  const lines = []
-  const legacy = String(cfg?.root_dirs || '').splitlines ? String(cfg.root_dirs).split(/\r?\n/) : String(cfg?.root_dirs || '').split(/\r?\n/)
-  for (let i = 1; i <= 50; i++) {
-    const val = String(cfg?.[`root_dir_${i}`] || '').trim()
-    if (val && !lines.includes(val)) lines.push(val)
+  const items = []
+  const seen = new Set()
+  for (let i = 1; i <= 8; i++) {
+    const val = String(cfg?.[`local_root_${i}`] || cfg?.[`root_dir_${i}`] || '').trim()
+    const parsed = parseEntry(val)
+    if (parsed && !seen.has(`${parsed.storage}::${parsed.path}`)) {
+      seen.add(`${parsed.storage}::${parsed.path}`)
+      items.push(parsed)
+    }
   }
+  const legacy = String(cfg?.roots || cfg?.root_dirs || '').split(/\r?\n/)
   for (const line of legacy) {
-    const s = String(line || '').trim()
-    if (s && !lines.includes(s)) lines.push(s)
+    const parsed = parseEntry(line)
+    if (parsed && !seen.has(`${parsed.storage}::${parsed.path}`)) {
+      seen.add(`${parsed.storage}::${parsed.path}`)
+      items.push(parsed)
+    }
   }
-  rootList.value = lines.length ? lines : ['']
+  rootList.value = items.length ? items : [{ storage: 'local', path: '' }]
 }
 syncRootsFromConfig(props.initialConfig)
 
@@ -217,12 +328,15 @@ const channelItems = computed(() => {
   return list
 })
 
-async function loadChannels() {
+async function loadMeta() {
   if (!props.api?.get) return
   try {
     const res = await props.api.get(`plugin/${props.pluginId}/dashboard`)
-    if (res?.success && Array.isArray(res.channels)) {
-      channels.value = res.channels
+    if (res?.success) {
+      if (Array.isArray(res.channels)) channels.value = res.channels
+      if (Array.isArray(res.storage_options) && res.storage_options.length) {
+        storageOptions.value = res.storage_options
+      }
     }
   } catch {
     // ignore
@@ -230,20 +344,74 @@ async function loadChannels() {
 }
 
 function addRootRow() {
-  if (rootList.value.length < 50) rootList.value.push('')
+  if (rootList.value.length < 8) rootList.value.push({ storage: 'local', path: '' })
 }
 
 function removeRootRow(idx) {
   rootList.value.splice(idx, 1)
 }
 
+// 目录浏览选择弹窗
+const pickerOpen = ref(false)
+const pickerIdx = ref(0)
+const pickerStorage = ref('local')
+const pickerPath = ref('/')
+const pickerParent = ref(null)
+const pickerDirs = ref([])
+const pickerLoading = ref(false)
+const pickerErr = ref('')
+
+async function loadPickerDirs(path) {
+  pickerLoading.value = true
+  pickerErr.value = ''
+  try {
+    const res = await props.api.post(`plugin/${props.pluginId}/list_dirs`, {
+      storage: pickerStorage.value,
+      path: path || '/',
+    })
+    if (res) {
+      pickerPath.value = res.path || path || '/'
+      pickerParent.value = res.parent || null
+      pickerDirs.value = Array.isArray(res.dirs) ? res.dirs : []
+      if (!res.success && res.message) pickerErr.value = res.message
+    }
+  } catch (err) {
+    pickerErr.value = `读取目录失败：${err?.message || err}`
+  } finally {
+    pickerLoading.value = false
+  }
+}
+
+function openDirPicker(idx) {
+  pickerIdx.value = idx
+  const row = rootList.value[idx] || { storage: 'local', path: '/' }
+  pickerStorage.value = row.storage || 'local'
+  pickerOpen.value = true
+  void loadPickerDirs(row.path || '/')
+}
+
+function confirmPickerDir() {
+  if (rootList.value[pickerIdx.value]) {
+    rootList.value[pickerIdx.value].path = pickerPath.value
+  }
+  pickerOpen.value = false
+}
+
 const savedNotice = ref(false)
 function handleSave() {
   const payload = clone(draft.value)
   delete payload.root_dirs
-  const cleaned = rootList.value.map(v => String(v || '').trim()).filter(Boolean)
-  for (let i = 1; i <= 50; i++) {
-    payload[`root_dir_${i}`] = cleaned[i - 1] || ''
+  delete payload.roots
+  const cleaned = rootList.value
+    .map(it => {
+      const p = String(it.path || '').trim()
+      if (!p) return ''
+      const st = String(it.storage || 'local').trim() || 'local'
+      return st === 'local' ? p : `${st}::${p}`
+    })
+    .filter(Boolean)
+  for (let i = 1; i <= 8; i++) {
+    payload[`local_root_${i}`] = cleaned[i - 1] || ''
   }
   emit('save', payload)
   savedNotice.value = true
@@ -252,7 +420,7 @@ function handleSave() {
 
 onMounted(() => {
   expandHostDialog()
-  void loadChannels()
+  void loadMeta()
 })
 onBeforeUnmount(() => restoreHostDialog())
 </script>
@@ -401,7 +569,48 @@ onBeforeUnmount(() => restoreHostDialog())
 .ed2k-root-item {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
+}
+
+.ed2k-storage-select {
+  width: 210px;
+  max-width: 210px;
+  flex-shrink: 0;
+}
+
+.ed2k-picker-card {
+  background: #111827 !important;
+  color: #f8fafc !important;
+  border: 1px solid rgba(148, 163, 184, 0.2);
+}
+
+.ed2k-picker-path {
+  font-size: 13px;
+  font-weight: 600;
+  color: #60a5fa;
+  overflow-wrap: anywhere;
+}
+
+.ed2k-picker-list {
+  max-height: 320px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ed2k-picker-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 12px;
+  border-radius: 8px;
+  cursor: pointer;
+  background: rgba(148, 163, 184, 0.06);
+}
+
+.ed2k-picker-row:hover {
+  background: rgba(96, 165, 250, 0.16);
 }
 
 .ed2k-footer-bar {
@@ -427,6 +636,15 @@ onBeforeUnmount(() => restoreHostDialog())
 
   .ed2k-grid-2 {
     grid-template-columns: 1fr;
+  }
+
+  .ed2k-root-item {
+    flex-wrap: wrap;
+  }
+
+  .ed2k-storage-select {
+    width: 100%;
+    max-width: 100%;
   }
 }
 </style>

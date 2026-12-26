@@ -85,6 +85,7 @@ _AUDIO_EXT_CACHE: Dict[str, Any] = {"ts": 0.0, "exts": None}
 _KEY_DONE = "done"
 _KEY_FAILED = "failed"
 _KEY_RUNS = "runs"
+_KEY_RECENT = "recent_records"
 # 定向重试（手动点某一行/批量重试）的汇总单独存这里：它只覆盖几个文件，混进 runs
 # 会把整盘汇总刷成 scanned=1、pending=0，看起来像库已经扫完了。
 _KEY_TARGETED_RUNS = "last_targeted"
@@ -861,7 +862,7 @@ class MusicScraper(_PluginBase):
         "侧栏「整理」下常驻数据页，失败与有缺项逐文件可查可补。"
     )
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/MusicScraper.png"
-    plugin_version = "3.0.3"
+    plugin_version = "3.1.0"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "musicscraper_"
@@ -888,6 +889,7 @@ class MusicScraper(_PluginBase):
     _fill_lyrics: bool = False
     _lrcapi_url: str = "https://lrc.422000.xyz:42222"
     _lrcapi_token: str = "123456"
+    _live_progress: Optional[Dict[str, Any]] = None
 
     # 失败自动重试上限：retries 达到该值后，定时扫描不再自动重试（仅手动重试）。
     MAX_RETRY: int = 5
@@ -1197,6 +1199,20 @@ class MusicScraper(_PluginBase):
                 "summary": "触发一次扫描",
             },
             {
+                "path": "/storage_options",
+                "endpoint": self.api_storage_options,
+                "methods": ["GET"],
+                "auth": "bear",
+                "summary": "获取可用存储列表（本地/115网盘）",
+            },
+            {
+                "path": "/browse_dirs",
+                "endpoint": self.api_browse_dirs,
+                "methods": ["GET"],
+                "auth": "bear",
+                "summary": "浏览本地或115网盘目录",
+            },
+            {
                 "path": "/config",
                 "endpoint": self.api_get_config,
                 "methods": ["GET"],
@@ -1419,7 +1435,22 @@ class MusicScraper(_PluginBase):
         # 把它当成"已处理"跳过，而这个文件其实一次都没被刮削过。
         if diff or known:
             done[path] = entry
-            self.save_data(_KEY_DONE, done)
+            # 云盘路径（如 115网盘Pro:/音乐）：下载临时文件刮削写回后清理
+        cloud_res = self._scan_cloud_entries(
+            done=done, failed=failed,
+            effective_force=effective_force,
+            effective_overwrite=effective_overwrite,
+            now_iso=now_iso,
+            base_ok=ok, base_failed=failed_n, base_skipped=from_cache + skipped_tagged,
+            base_scanned=scanned, local_total=len(files),
+        )
+        ok += cloud_res["ok"]
+        written += cloud_res["written"]
+        failed_n += cloud_res["failed"]
+        from_cache += cloud_res["skipped"]
+        scanned += cloud_res["scanned"]
+
+        self.save_data(_KEY_DONE, done)
         # tag 刚被改过，两份缓存必须作废：否则缺陷清单还会按编辑前的状态报缺项。
         self.__dict__["_pending_cache"] = None
         self.__dict__["_deficient_cache"] = None
@@ -1642,6 +1673,107 @@ class MusicScraper(_PluginBase):
                 "kwargs": {},
             }
         ]
+
+    @staticmethod
+    def _parse_storage_path(line: str) -> Tuple[str, str]:
+        text = str(line or "").strip()
+        if not text:
+            return "local", ""
+        if text.startswith("/") or text.startswith("\\") or (len(text) >= 2 and text[1] == ":" and text[0].isalpha()):
+            return "local", text
+        if ":" in text:
+            storage, path = text.split(":", 1)
+            storage = storage.strip() or "local"
+            path = "/" + path.strip().lstrip("/") if storage != "local" else (path.strip() or "/")
+            return storage, path
+        return "local", text
+
+    def _update_live_progress(self, *, running: bool, current: int, total: int,
+                              current_file: str, ok: int, failed: int, skipped: int) -> None:
+        pct = round(current / max(1, total) * 100, 1) if total > 0 else (0.0 if running else 100.0)
+        self._live_progress = {
+            "running": running,
+            "current": current,
+            "total": total,
+            "percent": min(100.0, max(0.0, pct)),
+            "current_file": current_file,
+            "ok": ok,
+            "failed": failed,
+            "skipped": skipped,
+            "updated_at": datetime.now().strftime("%H:%M:%S"),
+        }
+
+    def _append_recent_record(self, *, name: str, path: str, status: str,
+                              source: Optional[str], reason: str) -> None:
+        try:
+            records = list(self.get_data(_KEY_RECENT) or [])
+        except Exception:
+            records = []
+        records.insert(0, {
+            "name": name,
+            "path": path,
+            "status": status,
+            "source": source or "",
+            "reason": reason or "",
+            "ts": datetime.now().strftime("%m-%d %H:%M:%S"),
+        })
+        self.save_data(_KEY_RECENT, records[:50])
+
+    def api_storage_options(self) -> Dict[str, Any]:
+        options = [{"title": "本地存储 (local)", "value": "local"}]
+        seen = {"local"}
+        try:
+            from app.helper.storage import StorageHelper
+            for st in (StorageHelper().list() or []):
+                name = str(getattr(st, "name", "") or getattr(st, "type", "") or "").strip()
+                if name and name not in seen:
+                    seen.add(name)
+                    options.append({"title": name, "value": name})
+        except Exception:
+            for fallback in ("115网盘Pro", "115网盘Pro2", "u115"):
+                if fallback not in seen:
+                    seen.add(fallback)
+                    options.append({"title": fallback, "value": fallback})
+        return {"success": True, "storage_options": options}
+
+    def api_browse_dirs(self, request: Request) -> Dict[str, Any]:
+        qp = request.query_params
+        storage = str(qp.get("storage") or "local").strip() or "local"
+        path = str(qp.get("path") or "/").strip() or "/"
+        if storage == "local":
+            target = Path(path)
+            if not target.exists() or not target.is_dir():
+                target = Path("/")
+            entries = []
+            try:
+                with os.scandir(target) as it:
+                    for entry in it:
+                        if entry.is_dir(follow_symlinks=False) and not entry.name.startswith("."):
+                            entries.append({"name": entry.name, "path": str(Path(target) / entry.name)})
+                entries.sort(key=lambda x: x["name"].casefold())
+            except Exception as err:
+                return {"success": False, "message": f"读取本地目录失败: {err}", "entries": [], "path": str(target)}
+            parent = str(target.parent) if target != Path("/") else None
+            return {"success": True, "storage": "local", "path": str(target), "parent": parent, "entries": entries}
+
+        try:
+            from pathlib import PurePosixPath
+            from app.chain.storage import StorageChain
+            norm_path = "/" + path.strip("/") if path.strip("/") else "/"
+            raw_items = StorageChain().list_files(
+                schemas.FileItem(storage=storage, path=norm_path, type="dir"),
+                recursion=False,
+            ) or []
+            entries = [
+                {"name": it.name, "path": it.path}
+                for it in raw_items
+                if getattr(it, "type", "") == "dir"
+            ]
+            entries.sort(key=lambda x: x["name"].casefold())
+            parent = str(PurePosixPath(norm_path).parent) if norm_path != "/" else None
+            return {"success": True, "storage": storage, "path": norm_path, "parent": parent, "entries": entries}
+        except Exception as err:
+            return {"success": False, "message": f"读取云盘目录失败: {err}", "entries": [], "path": path}
 
     def stop_service(self):
         """插件停用：投递停止信号并取消宿主一次性任务（可重复调用）。"""
@@ -1973,7 +2105,13 @@ class MusicScraper(_PluginBase):
         roots_real, excludes_real = self._library_bounds()
         files: List[Path] = []
         links_out = 0
-        for root in (p for p in (self._scraper_paths or "").split("\n") if p.strip()):
+        for raw_line in (self._scraper_paths or "").split("\n"):
+            line = raw_line.strip()
+            if not line:
+                continue
+            storage, root = self._parse_storage_path(line)
+            if storage != "local":
+                continue
             if self._stop_event().is_set():
                 # 内层 break 只退出了当前这个库的 os.walk；不在这儿也挡一次，
                 # 停止之后剩下的库照样被遍历，只是最后被整轮当成"扫过的文件"记账。
@@ -2222,6 +2360,7 @@ class MusicScraper(_PluginBase):
                 # 也不涨 retries，原样留着下一轮再处理。连续踩满就熔断中止本轮。
                 transport += 1
                 transport_streak += 1
+                self._append_recent_record(name=fp.name, path=key, status="failed", source=None, reason=reason)
                 if may_abort and transport_streak >= _ABORT_AFTER_TRANSPORT:
                     logger.warning(
                         f"[music-scraper] 连续 {transport_streak} 个文件的识别源都没有给出答案，"
@@ -2244,6 +2383,7 @@ class MusicScraper(_PluginBase):
                     failed.pop(key, None)
                     ok += 1
                     dirty = True
+                    self._append_recent_record(name=fp.name, path=key, status="ok", source=source, reason="成功" if written_fields else "已对齐")
                 elif topup:
                     # 机会性补齐没问出来（源答了"查不到/不达标"）：文件本来就是"已处理"，
                     # 不降级进失败账、不烧 retries —— 那会把一行好端端的已处理挪进「失败
@@ -2255,6 +2395,7 @@ class MusicScraper(_PluginBase):
                     entry["retry_ts"] = now_iso
                     done[key] = entry
                     dirty = True
+                    self._append_recent_record(name=fp.name, path=key, status="skipped", source=None, reason=reason)
                     logger.info(
                         f"[music-scraper] 缺项补齐没问出新值：{key} — {reason}"
                         f"（仍是已处理，{int(_DEFICIENT_RETRY_DAYS)} 天后再试）"
@@ -2267,21 +2408,23 @@ class MusicScraper(_PluginBase):
                         "retries": prev_retries + 1,
                         "last_ts": now_iso, "reason": reason, "score": score,
                     }
-                    # 评分最高的候选随失败一起落账：分数差半分时，"差在哪、差多少"
-                    # 只有当场问过快照才留得下来，编辑弹层靠它展示可采纳的候选，
-                    # 不用为看一眼旧结论再打一遍全部源。
                     if extra.get("best"):
                         failed[key]["best"] = extra["best"]
                     done.pop(key, None)
                     failed_n += 1
                     dirty = True
-                    # 失败也要一行一行留痕：一轮里几十个文件逐个问满 7 个源可能静默跑上百分钟，
-                    # 日志一片空白看着就像卡死，而账本里的原因又要刷开数据页才看得到。
+                    self._append_recent_record(name=fp.name, path=key, status="failed", source=None, reason=reason)
                     logger.info(
                         f"[music-scraper] 未通过：{key} — {reason}"
                         f"{'，分数 ' + str(score) if score is not None else ''}"
                         f"（第 {prev_retries + 1}/{self.MAX_RETRY} 次）"
                     )
+
+            self._update_live_progress(
+                running=True, current=scanned, total=len(files),
+                current_file=fp.name, ok=ok, failed=failed_n,
+                skipped=from_cache + skipped_tagged,
+            )
 
             # 定期落账：整轮动辄几小时，中途容器重启不该把已刮好的部分全丢掉。
             # 按时间而不是次数：plugindata 是单行 JSON，每次写都要整本重新序列化。
@@ -2309,6 +2452,21 @@ class MusicScraper(_PluginBase):
             1 for fp in files
             if str(fp) not in done and str(fp) not in failed
         )
+        if not targeted and not self._stop_event().is_set():
+            cloud_res = self._scan_cloud_entries(
+                done=done, failed=failed,
+                effective_force=effective_force,
+                effective_overwrite=effective_overwrite,
+                now_iso=now_iso,
+                base_ok=ok, base_failed=failed_n, base_skipped=from_cache + skipped_tagged,
+                base_scanned=scanned, local_total=len(files),
+            )
+            ok += cloud_res["ok"]
+            written += cloud_res["written"]
+            failed_n += cloud_res["failed"]
+            from_cache += cloud_res["skipped"]
+            scanned += cloud_res["scanned"]
+
         summary = {
             "ts": now_iso,
             "scanned": scanned,
@@ -2335,6 +2493,11 @@ class MusicScraper(_PluginBase):
         # 定向重试只覆盖几个文件：写进 runs 会把整盘汇总刷成 scanned=1、pending=0，
         # 数据页看起来就像整库已经扫完了。它单独记在 last_targeted。
         self.save_data(_KEY_TARGETED_RUNS if targeted else _KEY_RUNS, summary)
+        self._update_live_progress(
+            running=False, current=scanned, total=len(files),
+            current_file="", ok=ok, failed=failed_n,
+            skipped=from_cache + skipped_tagged,
+        )
         self.__dict__["_pending_cache"] = None
         self.__dict__["_deficient_cache"] = None
         logger.info(
@@ -2345,6 +2508,125 @@ class MusicScraper(_PluginBase):
             f"{'（本轮熔断中止，未处理的下轮再来）' if aborted else ''}"
             f"（{summary['duration_s']}s）"
         )
+
+    def _scan_cloud_entries(self, *, done: Dict[str, dict], failed: Dict[str, dict],
+                            effective_force: bool, effective_overwrite: bool,
+                            now_iso: str, base_ok: int, base_failed: int,
+                            base_skipped: int, base_scanned: int, local_total: int) -> Dict[str, int]:
+        """扫描并刮削云盘（115网盘Pro 等）音乐目录：临时下载 -> 刮削写标签 -> 回传替换 -> 清理临时文件。"""
+        cloud_roots = [
+            self._parse_storage_path(line)
+            for line in (self._scraper_paths or "").split("\n")
+            if line.strip()
+        ]
+        cloud_roots = [(st, p) for st, p in cloud_roots if st != "local" and p]
+        if not cloud_roots:
+            return {"ok": 0, "written": 0, "failed": 0, "skipped": 0, "scanned": 0}
+
+        try:
+            from pathlib import PurePosixPath
+            import tempfile
+            from app.chain.storage import StorageChain
+            sc = StorageChain()
+        except Exception as err:
+            logger.warning(f"[music-scraper] 无法初始化云盘存储链: {err}")
+            return {"ok": 0, "written": 0, "failed": 0, "skipped": 0, "scanned": 0}
+
+        allowed_ext = set(_supported_audio_ext())
+        cloud_items: List[Tuple[str, Any]] = []
+        for storage, root in cloud_roots:
+            if self._stop_event().is_set():
+                break
+            try:
+                items = sc.list_files(schemas.FileItem(storage=storage, path=root, type="dir"), recursion=True) or []
+                for it in items:
+                    if getattr(it, "type", "") == "file" and Path(getattr(it, "name", "")).suffix.lower() in allowed_ext:
+                        cloud_items.append((storage, it))
+            except Exception as err:
+                logger.warning(f"[music-scraper] 枚举云盘目录失败 {storage}:{root} — {err}")
+
+        c_ok = c_written = c_failed = c_skipped = c_scanned = 0
+        total_all = local_total + len(cloud_items)
+        for storage, it in cloud_items:
+            if self._stop_event().is_set():
+                break
+            c_scanned += 1
+            key = f"{storage}:{it.path}"
+            mtime = int(getattr(it, "modify_time", 0) or 0)
+            size = int(getattr(it, "size", 0) or 0)
+            if not effective_force and key in done:
+                prev = done[key]
+                if isinstance(prev, dict) and prev.get("mtime") == mtime and prev.get("size") == size:
+                    c_skipped += 1
+                    self._update_live_progress(
+                        running=True, current=base_scanned + c_scanned, total=total_all,
+                        current_file=it.name, ok=base_ok + c_ok,
+                        failed=base_failed + c_failed, skipped=base_skipped + c_skipped,
+                    )
+                    continue
+
+            tmp_path: Optional[Path] = None
+            try:
+                with tempfile.TemporaryDirectory(prefix="ms_cloud_") as tmpdir:
+                    dl = sc.download_file(it, Path(tmpdir))
+                    if not dl or not Path(dl).exists():
+                        raise RuntimeError("云盘文件下载失败")
+                    tmp_path = Path(dl)
+                    tags = _read_music_tags(tmp_path)
+                    okf, reason, score, source, written_fields, extra = self.__scrape_file(
+                        tmp_path, tags=tags, overwrite=effective_overwrite
+                    )
+                    if okf:
+                        if written_fields:
+                            parent_p = str(PurePosixPath(it.path).parent)
+                            parent_item = schemas.FileItem(storage=storage, path=parent_p, type="dir")
+                            try:
+                                sc.delete_file(it)
+                            except Exception:
+                                pass
+                            up = sc.upload_file(parent_item, tmp_path, it.name)
+                            if not up:
+                                raise RuntimeError("刮削后回传云盘失败")
+                            c_written += 1
+                        done[key] = self._done_entry(
+                            done.get(key), mtime, size, now_iso, source,
+                            written_fields, missing=extra.get("missing"),
+                        )
+                        failed.pop(key, None)
+                        c_ok += 1
+                        self._append_recent_record(
+                            name=it.name, path=key, status="ok", source=source,
+                            reason="成功(云盘)" if written_fields else "已对齐(云盘)",
+                        )
+                    else:
+                        prev = failed.get(key)
+                        prev_retries = int(prev.get("retries", 0)) if isinstance(prev, dict) else 0
+                        failed[key] = {
+                            "mtime": mtime, "size": size,
+                            "retries": prev_retries + 1,
+                            "last_ts": now_iso, "reason": reason, "score": score,
+                        }
+                        c_failed += 1
+                        self._append_recent_record(
+                            name=it.name, path=key, status="failed", source=None, reason=reason,
+                        )
+            except Exception as err:
+                c_failed += 1
+                self._append_recent_record(
+                    name=it.name, path=key, status="failed", source=None, reason=str(err),
+                )
+                logger.warning(f"[music-scraper] 云盘文件处理异常 {key}: {err}")
+
+            self._update_live_progress(
+                running=True, current=base_scanned + c_scanned, total=total_all,
+                current_file=it.name, ok=base_ok + c_ok,
+                failed=base_failed + c_failed, skipped=base_skipped + c_skipped,
+            )
+
+        return {
+            "ok": c_ok, "written": c_written,
+            "failed": c_failed, "skipped": c_skipped, "scanned": c_scanned,
+        }
 
     @staticmethod
     def _done_entry(prev: Any, mtime: int, size: int, now_iso: str, source: Any,
@@ -2575,6 +2857,8 @@ class MusicScraper(_PluginBase):
                 "audio_extensions": list(_supported_audio_ext()),
             },
             "recent_failed": recent_failed,
+            "progress": dict(self._live_progress or {"running": self._is_running(), "current": 0, "total": 0, "percent": 0, "current_file": "", "ok": 0, "failed": 0, "skipped": 0, "updated_at": ""}),
+            "recent_records": list(self.get_data(_KEY_RECENT) or [])[:50],
         }
 
     def _backfill_missing(self, done: Dict[str, dict]) -> int:
@@ -2610,6 +2894,21 @@ class MusicScraper(_PluginBase):
                     resolve, [item[0] for item in legacy])):
                 entry["missing"] = missing
         checked = len(legacy)
+        # 云盘路径（如 115网盘Pro:/音乐）：下载临时文件刮削写回后清理
+        cloud_res = self._scan_cloud_entries(
+            done=done, failed=failed,
+            effective_force=effective_force,
+            effective_overwrite=effective_overwrite,
+            now_iso=now_iso,
+            base_ok=ok, base_failed=failed_n, base_skipped=from_cache + skipped_tagged,
+            base_scanned=scanned, local_total=len(files),
+        )
+        ok += cloud_res["ok"]
+        written += cloud_res["written"]
+        failed_n += cloud_res["failed"]
+        from_cache += cloud_res["skipped"]
+        scanned += cloud_res["scanned"]
+
         self.save_data(_KEY_DONE, done)
         logger.info(f"[music-scraper] 旧账本缺项补查完成：核对 {checked} 条并写入账本")
         return checked

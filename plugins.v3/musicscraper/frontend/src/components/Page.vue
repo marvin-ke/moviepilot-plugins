@@ -590,6 +590,8 @@ function fmtSize(bytes?: number) {
 
 const counts = computed(() => status.value?.counts || {})
 const runs = computed(() => status.value?.runs || {})
+const liveProgress = computed(() => status.value?.progress || { running: false, current: 0, total: 0, percent: 0, current_file: '', ok: 0, failed: 0, skipped: 0, updated_at: '' })
+const recentRecords = computed(() => Array.isArray(status.value?.recent_records) ? status.value.recent_records : [])
 const cfg = computed(() => status.value?.config || {})
 // 定向重试不再覆盖 runs（否则 scanned=1 会让整库看着像刚扫完），它单独记在
 // last_targeted；概览补一行，界面才不会停在"上次扫描是三天前"。
@@ -723,6 +725,38 @@ onMounted(() => {
       <section class="mls-content">
         <!-- 概览：整体流转与结论先看，再进具体某一桶 -->
         <div v-if="view === 'overview'" class="mls-pane">
+          <!-- 实时刮削进度条 -->
+          <div class="mls-progress-card mb-3">
+            <div class="d-flex align-center justify-space-between flex-wrap ga-2 mb-2">
+              <div class="d-flex align-center ga-2">
+                <v-icon :icon="liveProgress.running ? 'mdi-progress-clock' : 'mdi-check-circle-outline'"
+                        :color="liveProgress.running ? 'warning' : 'success'" size="18" />
+                <span class="text-subtitle-2 font-weight-bold">实时刮削进度</span>
+                <v-chip size="x-small" :color="liveProgress.running ? 'warning' : 'success'" variant="tonal">
+                  {{ liveProgress.running ? '刮削进行中' : (liveProgress.total > 0 ? '已完成' : '空闲') }}
+                </v-chip>
+              </div>
+              <span class="text-caption text-grey">
+                {{ liveProgress.current || 0 }} / {{ liveProgress.total || 0 }}（{{ liveProgress.percent || 0 }}%）
+                <span v-if="liveProgress.updated_at"> · {{ liveProgress.updated_at }}</span>
+              </span>
+            </div>
+            <v-progress-linear
+              :model-value="liveProgress.running ? (liveProgress.percent || 0) : (liveProgress.total > 0 ? 100 : 0)"
+              :color="liveProgress.running ? 'warning' : 'success'"
+              :indeterminate="liveProgress.running && !liveProgress.total"
+              height="7"
+              rounded
+            />
+            <div class="d-flex align-center justify-space-between flex-wrap ga-2 mt-2 text-caption text-grey">
+              <span class="text-truncate" style="max-width: 60%;">
+                {{ liveProgress.current_file ? `正在处理：${liveProgress.current_file}` : '等待下一次扫描或点击右侧「增量扫描」' }}
+              </span>
+              <span>
+                成功 {{ liveProgress.ok ?? 0 }} · 跳过 {{ liveProgress.skipped ?? 0 }} · 失败 {{ liveProgress.failed ?? 0 }}
+              </span>
+            </div>
+          </div>
           <!-- 流转动画占第一屏：在不在跑、跑到哪一环、各环落下多少，一眼看完。
                逐项判据不在这里摊开，仓库 docs/tagflow.md 才有地方写那些。 -->
           <div class="mls-section">
@@ -743,6 +777,29 @@ onMounted(() => {
                      @click="retryAllFailed">重试失败</v-btn>
             </div>
             <FlowPipeline :steps="FLOW_STEPS" :counts="stages" :running="running" variant="live" />
+          </div>
+
+          <!-- 最近刮削条目（参考番号刮削单行紧凑展示） -->
+          <div class="mls-section" v-if="recentRecords.length">
+            <div class="mls-section-title">最近刮削条目（最新 {{ recentRecords.length }} 条）</div>
+            <div class="mls-recent-list">
+              <div v-for="(rec, idx) in recentRecords.slice(0, 15)" :key="idx" class="mls-recent-row">
+                <v-chip
+                  size="x-small"
+                  :color="rec.status === 'ok' ? 'success' : (rec.status === 'failed' ? 'error' : 'info')"
+                  variant="tonal"
+                  class="flex-shrink-0"
+                >
+                  {{ rec.status === 'ok' ? '成功' : (rec.status === 'failed' ? '失败' : '跳过') }}
+                </v-chip>
+                <span class="mls-recent-name text-truncate" :title="rec.path">{{ rec.name }}</span>
+                <v-chip v-if="rec.source" size="x-small" color="primary" variant="outlined" class="flex-shrink-0">
+                  {{ rec.source }}
+                </v-chip>
+                <span class="mls-recent-reason text-truncate">{{ rec.reason }}</span>
+                <span class="mls-recent-ts flex-shrink-0">{{ rec.ts }}</span>
+              </div>
+            </div>
           </div>
 
           <v-row dense>
@@ -1365,6 +1422,42 @@ onMounted(() => {
   min-height: 18px;
 }
 .mls-lyrics :deep(textarea) { font-family: inherit; font-size: 13px; line-height: 1.6; }
+.mls-progress-card {
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(56, 189, 248, 0.2);
+}
+.mls-recent-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.mls-recent-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: rgba(15, 23, 42, 0.65);
+  border: 1px solid rgba(148, 163, 184, 0.14);
+  font-size: 12px;
+  min-width: 0;
+}
+.mls-recent-name {
+  flex: 1 1 180px;
+  min-width: 0;
+  font-weight: 600;
+  color: #f1f5f9;
+}
+.mls-recent-reason {
+  max-width: 220px;
+  color: #94a3b8;
+}
+.mls-recent-ts {
+  color: #64748b;
+  font-size: 11px;
+}
 @media (max-width: 760px) {
   .mls-body { flex-direction: column; }
   .mls-nav {

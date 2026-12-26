@@ -59,6 +59,115 @@ const showLrcToken = ref(false)
 const audioExtensions = ref<string[]>([])
 const snackbar = ref({ show: false, text: '', color: 'info' })
 
+const storageOptions = ref([
+  { title: '本地存储 (local)', value: 'local' },
+  { title: '115网盘Pro', value: '115网盘Pro' },
+  { title: '115网盘Pro2', value: '115网盘Pro2' },
+])
+
+interface RootRow {
+  storage: string
+  path: string
+}
+
+function parseRootsFromText(raw: string): RootRow[] {
+  const lines = String(raw || '').split('\n').map(s => s.trim()).filter(Boolean)
+  if (!lines.length) return [{ storage: 'local', path: '' }]
+  return lines.map((line) => {
+    if (line.startsWith('/') || line.startsWith('\\') || /^[a-zA-Z]:[\\/]/.test(line)) {
+      return { storage: 'local', path: line }
+    }
+    const idx = line.indexOf(':')
+    if (idx > 0) {
+      return {
+        storage: line.slice(0, idx).trim() || 'local',
+        path: line.slice(idx + 1).trim() || '/',
+      }
+    }
+    return { storage: 'local', path: line }
+  })
+}
+
+const rootList = ref<RootRow[]>(parseRootsFromText(config.value.scraper_paths))
+
+function syncRootsToConfig() {
+  config.value.scraper_paths = rootList.value
+    .map((r) => {
+      const p = String(r.path || '').trim()
+      if (!p) return ''
+      return r.storage && r.storage !== 'local' ? `${r.storage}:${p}` : p
+    })
+    .filter(Boolean)
+    .join('\n')
+}
+
+function addRootRow() {
+  if (rootList.value.length >= 12) return
+  rootList.value.push({ storage: 'local', path: '' })
+}
+
+function removeRootRow(idx: number) {
+  rootList.value.splice(idx, 1)
+  if (!rootList.value.length) rootList.value.push({ storage: 'local', path: '' })
+  syncRootsToConfig()
+}
+
+const pickerOpen = ref(false)
+const pickerIndex = ref(0)
+const pickerStorage = ref('local')
+const pickerPath = ref('/')
+const pickerParent = ref<string | null>(null)
+const pickerDirs = ref<Array<{ name: string; path: string }>>([])
+const pickerLoading = ref(false)
+const pickerError = ref('')
+
+async function loadStorageOptions() {
+  try {
+    const res = await (props.api as MoviePilotApi).get(`${base.value}/storage_options`)
+    if (res?.success && Array.isArray(res.storage_options) && res.storage_options.length) {
+      storageOptions.value = res.storage_options
+    }
+  } catch (_) {
+    // 保留默认选项
+  }
+}
+
+async function loadPickerDirs(path: string) {
+  pickerLoading.value = true
+  pickerError.value = ''
+  try {
+    const q = `storage=${encodeURIComponent(pickerStorage.value)}&path=${encodeURIComponent(path || '/')}`
+    const res = await (props.api as MoviePilotApi).get(`${base.value}/browse_dirs?${q}`)
+    pickerPath.value = res?.path || path || '/'
+    pickerParent.value = res?.parent ?? null
+    pickerDirs.value = Array.isArray(res?.entries) ? res.entries : []
+    if (res && res.success === false && res.message) {
+      pickerError.value = res.message
+    }
+  } catch (e: any) {
+    pickerError.value = e?.message || '读取目录失败'
+    pickerDirs.value = []
+  } finally {
+    pickerLoading.value = false
+  }
+}
+
+function openDirPicker(idx: number) {
+  const row = rootList.value[idx] || { storage: 'local', path: '/' }
+  pickerIndex.value = idx
+  pickerStorage.value = row.storage || 'local'
+  pickerOpen.value = true
+  loadPickerDirs(row.path || '/')
+}
+
+function confirmPickerDir() {
+  if (rootList.value[pickerIndex.value]) {
+    rootList.value[pickerIndex.value].path = pickerPath.value
+    syncRootsToConfig()
+  }
+  pickerOpen.value = false
+}
+
 interface HostToast {
   error(msg: string): unknown
   info(msg: string): unknown
@@ -129,6 +238,7 @@ function moveSource(idx: number, delta: number) {
 }
 
 function saveConfig() {
+  syncRootsToConfig()
   if (props.standalone) return saveStandalone()
   // 只负责把配置交给宿主：宿主自己 PUT /plugin/{id} 并弹「已保存 / 保存失败」。
   // 这里再弹一条会出现两条通知，而且它在请求发出前就报成功，失败了也照样说已保存。
@@ -148,6 +258,7 @@ async function loadStandalone() {
       onlyonce: false,
       resources: toResourceList(res.resources)
     }
+    rootList.value = parseRootsFromText(config.value.scraper_paths)
     // 实际会处理的扩展名（宿主白名单 ∩ 插件支持表）：宿主收走某个格式时这里立刻看得出
     audioExtensions.value = Array.isArray(res.audio_extensions) ? res.audio_extensions : []
   } catch (e: any) {
@@ -177,6 +288,7 @@ async function saveStandalone() {
 onMounted(() => {
   // 一页摊开后没有左侧导航占宽，但两条路径输入框与流水线仍要比宿主默认 60rem 松一点
   emit('layout', { maxWidth: '64rem' })
+  loadStorageOptions()
   if (props.standalone) loadStandalone()
 })
 </script>
@@ -368,18 +480,71 @@ onMounted(() => {
 
       <!-- 音乐库范围 -->
       <section class="mls-group">
-        <div class="mls-group-title">音乐库范围</div>
+        <div class="d-flex align-center justify-space-between mb-2">
+          <div class="mls-group-title mb-0">音乐库范围（本地 / 115 网盘）</div>
+          <v-btn
+            size="small"
+            color="primary"
+            variant="tonal"
+            prepend-icon="mdi-plus"
+            :disabled="rootList.length >= 12"
+            @click="addRootRow"
+          >
+            添加目录
+          </v-btn>
+        </div>
+        <div class="text-caption text-grey mb-2">
+          选择存储位置后，可手动输入或点击右侧文件夹图标下拉浏览选择本地或 115 网盘目录（最多 12 个）。
+        </div>
 
-        <v-textarea
-          v-model="config.scraper_paths"
-          :rows="4"
-          auto-grow
-          label="音乐库路径（一行一个目录）"
-          placeholder="/media/music/周杰伦&#10;/media/music"
-          hide-details
-        />
+        <div class="mls-roots-list">
+          <div v-for="(item, idx) in rootList" :key="idx" class="mls-root-item">
+            <v-select
+              v-model="item.storage"
+              :items="storageOptions"
+              item-title="title"
+              item-value="value"
+              label="存储位置"
+              variant="outlined"
+              density="compact"
+              hide-details
+              class="mls-storage-select"
+              @update:model-value="syncRootsToConfig"
+            />
+            <v-text-field
+              v-model="item.path"
+              :label="`目录路径 ${idx + 1}`"
+              :placeholder="item.storage === 'local' ? '/media/music' : '/音乐'"
+              variant="outlined"
+              density="compact"
+              hide-details
+              class="flex-grow-1"
+              @update:model-value="syncRootsToConfig"
+            >
+              <template #append-inner>
+                <v-btn
+                  icon="mdi-folder-search-outline"
+                  size="x-small"
+                  variant="text"
+                  color="primary"
+                  title="浏览选择目录"
+                  @click="openDirPicker(idx)"
+                />
+              </template>
+            </v-text-field>
+            <v-btn
+              v-if="rootList.length > 1"
+              icon="mdi-delete-outline"
+              size="small"
+              variant="text"
+              color="error"
+              @click="removeRootRow(idx)"
+            />
+          </div>
+        </div>
+
         <v-textarea v-model="config.exclude_paths" :rows="1" auto-grow
-                    label="排除路径" hide-details class="mt-2" />
+                    label="排除路径（本地目录，一行一个）" hide-details class="mt-3" />
 
         <div class="text-caption text-grey mt-2">
           只处理宿主音频白名单与本插件支持列表的交集；.trickplay 缓存目录整棵跳过，
@@ -411,6 +576,74 @@ onMounted(() => {
     <v-snackbar v-model="snackbar.show" :color="snackbar.color" timeout="3500" location="bottom">
       {{ snackbar.text }}
     </v-snackbar>
+
+    <!-- 目录浏览弹窗 -->
+    <v-dialog v-model="pickerOpen" max-width="640">
+      <v-card class="mls-picker-card">
+        <div class="mls-head">
+          <div class="ms-brand-badge mr-2">DIR</div>
+          <div class="mls-head-text">
+            <div class="text-subtitle-1 font-weight-bold">浏览选择目录（{{ pickerStorage }}）</div>
+            <div class="text-caption text-grey">{{ pickerPath }}</div>
+          </div>
+          <v-spacer />
+          <v-btn icon="mdi-close" size="small" variant="text" @click="pickerOpen = false" />
+        </div>
+        <div class="pa-4">
+          <div class="d-flex align-center ga-2 mb-3">
+            <v-btn
+              size="small"
+              variant="tonal"
+              prepend-icon="mdi-arrow-up"
+              :disabled="!pickerParent || pickerLoading"
+              @click="pickerParent && loadPickerDirs(pickerParent)"
+            >
+              上一级
+            </v-btn>
+            <v-btn
+              size="small"
+              variant="text"
+              prepend-icon="mdi-refresh"
+              :loading="pickerLoading"
+              @click="loadPickerDirs(pickerPath)"
+            >
+              刷新
+            </v-btn>
+          </div>
+          <v-alert v-if="pickerError" type="warning" variant="tonal" density="compact" class="mb-2">
+            {{ pickerError }}
+          </v-alert>
+          <div v-if="pickerLoading" class="d-flex justify-center py-6">
+            <v-progress-circular indeterminate color="primary" size="26" />
+          </div>
+          <div v-else-if="!pickerDirs.length" class="text-center text-grey py-6 text-body-2">
+            当前目录下没有子文件夹，可直接点击下方「选择当前目录」。
+          </div>
+          <div v-else class="mls-picker-list">
+            <div
+              v-for="d in pickerDirs"
+              :key="d.path"
+              class="mls-picker-row"
+              @click="loadPickerDirs(d.path)"
+            >
+              <div class="d-flex align-center ga-2">
+                <v-icon icon="mdi-folder" color="warning" size="18" />
+                <span class="text-body-2">{{ d.name }}</span>
+              </div>
+              <v-icon icon="mdi-chevron-right" size="18" class="text-grey" />
+            </div>
+          </div>
+        </div>
+        <v-divider />
+        <div class="mls-actions">
+          <v-spacer />
+          <v-btn variant="text" @click="pickerOpen = false">取消</v-btn>
+          <v-btn color="primary" variant="elevated" prepend-icon="mdi-check" @click="confirmPickerDir">
+            选择当前目录
+          </v-btn>
+        </div>
+      </v-card>
+    </v-dialog>
   </v-card>
   </v-theme-provider>
 </template>
@@ -479,6 +712,13 @@ onMounted(() => {
 .mls-order-item { display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border-radius: 8px; background: rgba(34, 211, 238, 0.12); border: 1px solid rgba(34, 211, 238, 0.28); font-size: 12px; }
 .mls-order-rank { font-weight: 700; color: #22d3ee; }
 .mls-order-name { margin-right: 2px; }
+.mls-roots-list { display: flex; flex-direction: column; gap: 10px; }
+.mls-root-item { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.mls-storage-select { min-width: 170px; max-width: 210px; }
+.mls-picker-card { background: #0f172a !important; color: #e2e8f0; border: 1px solid rgba(56, 189, 248, 0.25); }
+.mls-picker-list { max-height: 300px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; }
+.mls-picker-row { display: flex; align-items: center; justify-content: space-between; padding: 8px 12px; border-radius: 8px; cursor: pointer; background: rgba(30, 41, 59, 0.5); }
+.mls-picker-row:hover { background: rgba(34, 211, 238, 0.14); }
 .mls-actions {
   display: flex;
   align-items: center;

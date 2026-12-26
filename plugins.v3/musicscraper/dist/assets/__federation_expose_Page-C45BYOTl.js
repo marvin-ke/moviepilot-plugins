@@ -13,160 +13,179 @@ const _hoisted_5 = {
   key: 0,
   class: "mls-pane"
 };
-const _hoisted_6 = { class: "mls-section" };
-const _hoisted_7 = { class: "mls-flow-head" };
-const _hoisted_8 = { class: "text-caption text-grey" };
-const _hoisted_9 = { class: "text-h5" };
-const _hoisted_10 = { class: "text-h5" };
-const _hoisted_11 = { class: "text-h5" };
-const _hoisted_12 = { class: "text-h5" };
+const _hoisted_6 = { class: "mls-progress-card mb-3" };
+const _hoisted_7 = { class: "d-flex align-center justify-space-between flex-wrap ga-2 mb-2" };
+const _hoisted_8 = { class: "d-flex align-center ga-2" };
+const _hoisted_9 = { class: "text-caption text-grey" };
+const _hoisted_10 = { key: 0 };
+const _hoisted_11 = { class: "d-flex align-center justify-space-between flex-wrap ga-2 mt-2 text-caption text-grey" };
+const _hoisted_12 = {
+  class: "text-truncate",
+  style: { "max-width": "60%" }
+};
 const _hoisted_13 = { class: "mls-section" };
-const _hoisted_14 = { class: "text-caption text-medium-emphasis mb-1" };
-const _hoisted_15 = {
-  key: 0,
-  class: "text-caption text-grey"
-};
+const _hoisted_14 = { class: "mls-flow-head" };
+const _hoisted_15 = { class: "text-caption text-grey" };
 const _hoisted_16 = {
-  key: 1,
-  class: "text-caption text-warning mt-1"
-};
-const _hoisted_17 = {
-  key: 2,
-  class: "text-caption text-grey mt-1"
-};
-const _hoisted_18 = { class: "text-body-2" };
-const _hoisted_19 = { class: "text-caption text-grey" };
-const _hoisted_20 = { class: "text-caption text-grey" };
-const _hoisted_21 = {
   key: 0,
   class: "mls-section"
 };
-const _hoisted_22 = { class: "mls-reason-text" };
-const _hoisted_23 = { class: "text-caption text-no-wrap" };
-const _hoisted_24 = { class: "d-flex align-center gap-2 mt-4" };
-const _hoisted_25 = {
+const _hoisted_17 = { class: "mls-section-title" };
+const _hoisted_18 = { class: "mls-recent-list" };
+const _hoisted_19 = ["title"];
+const _hoisted_20 = { class: "mls-recent-reason text-truncate" };
+const _hoisted_21 = { class: "mls-recent-ts flex-shrink-0" };
+const _hoisted_22 = { class: "text-h5" };
+const _hoisted_23 = { class: "text-h5" };
+const _hoisted_24 = { class: "text-h5" };
+const _hoisted_25 = { class: "text-h5" };
+const _hoisted_26 = { class: "mls-section" };
+const _hoisted_27 = { class: "text-caption text-medium-emphasis mb-1" };
+const _hoisted_28 = {
+  key: 0,
+  class: "text-caption text-grey"
+};
+const _hoisted_29 = {
+  key: 1,
+  class: "text-caption text-warning mt-1"
+};
+const _hoisted_30 = {
+  key: 2,
+  class: "text-caption text-grey mt-1"
+};
+const _hoisted_31 = { class: "text-body-2" };
+const _hoisted_32 = { class: "text-caption text-grey" };
+const _hoisted_33 = { class: "text-caption text-grey" };
+const _hoisted_34 = {
+  key: 1,
+  class: "mls-section"
+};
+const _hoisted_35 = { class: "mls-reason-text" };
+const _hoisted_36 = { class: "text-caption text-no-wrap" };
+const _hoisted_37 = { class: "d-flex align-center gap-2 mt-4" };
+const _hoisted_38 = {
   key: 1,
   class: "mls-pane"
 };
-const _hoisted_26 = { class: "d-flex align-center flex-wrap gap-2 mb-2" };
-const _hoisted_27 = { class: "text-subtitle-2" };
-const _hoisted_28 = { class: "text-caption text-grey" };
-const _hoisted_29 = ["title"];
-const _hoisted_30 = ["title"];
-const _hoisted_31 = {
+const _hoisted_39 = { class: "d-flex align-center flex-wrap gap-2 mb-2" };
+const _hoisted_40 = { class: "text-subtitle-2" };
+const _hoisted_41 = { class: "text-caption text-grey" };
+const _hoisted_42 = ["title"];
+const _hoisted_43 = ["title"];
+const _hoisted_44 = {
   key: 0,
   class: "mt-1"
 };
-const _hoisted_32 = { class: "text-caption text-primary ml-1" };
-const _hoisted_33 = {
+const _hoisted_45 = { class: "text-caption text-primary ml-1" };
+const _hoisted_46 = {
   key: 0,
   class: "text-caption"
 };
-const _hoisted_34 = {
+const _hoisted_47 = {
   key: 1,
   class: "text-caption text-grey"
 };
-const _hoisted_35 = {
+const _hoisted_48 = {
   key: 0,
   class: "text-caption"
 };
-const _hoisted_36 = {
+const _hoisted_49 = {
   key: 1,
   class: "text-caption"
 };
-const _hoisted_37 = {
+const _hoisted_50 = {
   key: 2,
   class: "text-caption text-grey"
 };
-const _hoisted_38 = {
+const _hoisted_51 = {
   key: 3,
   class: "text-caption text-grey"
 };
-const _hoisted_39 = {
+const _hoisted_52 = {
   key: 4,
   class: "text-caption text-grey"
 };
-const _hoisted_40 = { key: 5 };
-const _hoisted_41 = { class: "mls-dlg-head" };
-const _hoisted_42 = { class: "mls-dlg-head-text" };
-const _hoisted_43 = { class: "text-subtitle-1" };
-const _hoisted_44 = { class: "text-caption text-grey text-truncate" };
-const _hoisted_45 = { class: "text-no-wrap" };
-const _hoisted_46 = { class: "mls-diff-old" };
-const _hoisted_47 = { class: "mls-diff-new" };
-const _hoisted_48 = {
+const _hoisted_53 = { key: 5 };
+const _hoisted_54 = { class: "mls-dlg-head" };
+const _hoisted_55 = { class: "mls-dlg-head-text" };
+const _hoisted_56 = { class: "text-subtitle-1" };
+const _hoisted_57 = { class: "text-caption text-grey text-truncate" };
+const _hoisted_58 = { class: "text-no-wrap" };
+const _hoisted_59 = { class: "mls-diff-old" };
+const _hoisted_60 = { class: "mls-diff-new" };
+const _hoisted_61 = {
   key: 1,
   class: "text-caption text-grey mb-4"
 };
-const _hoisted_49 = {
+const _hoisted_62 = {
   key: 2,
   class: "text-caption text-grey mt-n3 mb-4"
 };
-const _hoisted_50 = { class: "mls-kv" };
-const _hoisted_51 = { class: "text-caption text-grey" };
-const _hoisted_52 = { class: "mls-kv-value" };
-const _hoisted_53 = { class: "mls-kv" };
-const _hoisted_54 = { class: "mls-kv-value" };
-const _hoisted_55 = { class: "mls-kv" };
-const _hoisted_56 = { class: "mls-kv-value" };
-const _hoisted_57 = {
+const _hoisted_63 = { class: "mls-kv" };
+const _hoisted_64 = { class: "text-caption text-grey" };
+const _hoisted_65 = { class: "mls-kv-value" };
+const _hoisted_66 = { class: "mls-kv" };
+const _hoisted_67 = { class: "mls-kv-value" };
+const _hoisted_68 = { class: "mls-kv" };
+const _hoisted_69 = { class: "mls-kv-value" };
+const _hoisted_70 = {
   key: 3,
   class: "text-caption text-grey mt-2"
 };
-const _hoisted_58 = { class: "mls-dlg-head" };
-const _hoisted_59 = { class: "mls-dlg-head-text" };
-const _hoisted_60 = { class: "text-caption text-grey text-truncate" };
-const _hoisted_61 = {
+const _hoisted_71 = { class: "mls-dlg-head" };
+const _hoisted_72 = { class: "mls-dlg-head-text" };
+const _hoisted_73 = { class: "text-caption text-grey text-truncate" };
+const _hoisted_74 = {
   key: 1,
   class: "mls-chips mb-3"
 };
-const _hoisted_62 = {
+const _hoisted_75 = {
   key: 2,
   class: "text-caption text-grey mb-3"
 };
-const _hoisted_63 = { class: "mls-lyrics mt-2" };
-const _hoisted_64 = { class: "d-flex align-center" };
-const _hoisted_65 = { class: "mls-lyrics mt-3" };
-const _hoisted_66 = { class: "d-flex align-center" };
-const _hoisted_67 = { class: "d-flex align-center gap-2 mt-1" };
-const _hoisted_68 = { class: "mls-section mt-5" };
-const _hoisted_69 = { class: "d-flex align-center" };
-const _hoisted_70 = {
+const _hoisted_76 = { class: "mls-lyrics mt-2" };
+const _hoisted_77 = { class: "d-flex align-center" };
+const _hoisted_78 = { class: "mls-lyrics mt-3" };
+const _hoisted_79 = { class: "d-flex align-center" };
+const _hoisted_80 = { class: "d-flex align-center gap-2 mt-1" };
+const _hoisted_81 = { class: "mls-section mt-5" };
+const _hoisted_82 = { class: "d-flex align-center" };
+const _hoisted_83 = {
   key: 0,
   class: "text-caption text-warning mt-2"
 };
-const _hoisted_71 = { class: "d-flex align-center flex-wrap gap-1" };
-const _hoisted_72 = ["title"];
-const _hoisted_73 = { class: "text-caption mt-1" };
-const _hoisted_74 = ["onClick"];
-const _hoisted_75 = { class: "d-flex align-center flex-wrap gap-1" };
-const _hoisted_76 = { class: "text-caption mt-1" };
-const _hoisted_77 = {
+const _hoisted_84 = { class: "d-flex align-center flex-wrap gap-1" };
+const _hoisted_85 = ["title"];
+const _hoisted_86 = { class: "text-caption mt-1" };
+const _hoisted_87 = ["onClick"];
+const _hoisted_88 = { class: "d-flex align-center flex-wrap gap-1" };
+const _hoisted_89 = { class: "text-caption mt-1" };
+const _hoisted_90 = {
   key: 2,
   class: "text-caption text-grey mt-2"
 };
-const _hoisted_78 = {
+const _hoisted_91 = {
   key: 3,
   class: "text-caption text-grey mt-2"
 };
-const _hoisted_79 = { class: "text-caption text-grey" };
-const _hoisted_80 = {
+const _hoisted_92 = { class: "text-caption text-grey" };
+const _hoisted_93 = {
   class: "text-caption",
   style: { "max-width": "380px", "white-space": "pre-wrap", "word-break": "break-all" }
 };
-const _hoisted_81 = {
+const _hoisted_94 = {
   key: 0,
   class: "d-flex align-center gap-2 mt-2"
 };
-const _hoisted_82 = {
+const _hoisted_95 = {
   class: "text-caption",
   style: { "max-width": "330px", "word-break": "break-all" }
 };
-const _hoisted_83 = {
+const _hoisted_96 = {
   key: 1,
   class: "text-caption text-grey mt-2"
 };
-const _hoisted_84 = {
+const _hoisted_97 = {
   key: 2,
   class: "text-caption text-grey"
 };
@@ -642,6 +661,8 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
     }
     const counts = computed(() => status.value?.counts || {});
     const runs = computed(() => status.value?.runs || {});
+    const liveProgress = computed(() => status.value?.progress || { running: false, current: 0, total: 0, percent: 0, current_file: "", ok: 0, failed: 0, skipped: 0, updated_at: "" });
+    const recentRecords = computed(() => Array.isArray(status.value?.recent_records) ? status.value.recent_records : []);
     const cfg = computed(() => status.value?.config || {});
     const lastTargeted = computed(() => status.value?.last_targeted || {});
     const running = computed(() => !!status.value?.running);
@@ -708,6 +729,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
       const _component_v_list_item_title = _resolveComponent("v-list-item-title");
       const _component_v_list_item = _resolveComponent("v-list-item");
       const _component_v_list = _resolveComponent("v-list");
+      const _component_v_progress_linear = _resolveComponent("v-progress-linear");
       const _component_v_card_text = _resolveComponent("v-card-text");
       const _component_v_card = _resolveComponent("v-card");
       const _component_v_col = _resolveComponent("v-col");
@@ -716,7 +738,6 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
       const _component_v_data_table_server = _resolveComponent("v-data-table-server");
       const _component_v_snackbar = _resolveComponent("v-snackbar");
       const _component_v_avatar = _resolveComponent("v-avatar");
-      const _component_v_progress_linear = _resolveComponent("v-progress-linear");
       const _component_v_table = _resolveComponent("v-table");
       const _component_v_card_actions = _resolveComponent("v-card-actions");
       const _component_v_dialog = _resolveComponent("v-dialog");
@@ -838,8 +859,45 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                   view.value === "overview" ? (_openBlock(), _createElementBlock("div", _hoisted_5, [
                     _createElementVNode("div", _hoisted_6, [
                       _createElementVNode("div", _hoisted_7, [
-                        _cache[33] || (_cache[33] = _createElementVNode("div", { class: "mls-section-title" }, "本轮流转", -1)),
                         _createElementVNode("div", _hoisted_8, [
+                          _createVNode(_component_v_icon, {
+                            icon: liveProgress.value.running ? "mdi-progress-clock" : "mdi-check-circle-outline",
+                            color: liveProgress.value.running ? "warning" : "success",
+                            size: "18"
+                          }, null, 8, ["icon", "color"]),
+                          _cache[31] || (_cache[31] = _createElementVNode("span", { class: "text-subtitle-2 font-weight-bold" }, "实时刮削进度", -1)),
+                          _createVNode(_component_v_chip, {
+                            size: "x-small",
+                            color: liveProgress.value.running ? "warning" : "success",
+                            variant: "tonal"
+                          }, {
+                            default: _withCtx(() => [
+                              _createTextVNode(_toDisplayString(liveProgress.value.running ? "刮削进行中" : liveProgress.value.total > 0 ? "已完成" : "空闲"), 1)
+                            ]),
+                            _: 1
+                          }, 8, ["color"])
+                        ]),
+                        _createElementVNode("span", _hoisted_9, [
+                          _createTextVNode(_toDisplayString(liveProgress.value.current || 0) + " / " + _toDisplayString(liveProgress.value.total || 0) + "（" + _toDisplayString(liveProgress.value.percent || 0) + "%） ", 1),
+                          liveProgress.value.updated_at ? (_openBlock(), _createElementBlock("span", _hoisted_10, " · " + _toDisplayString(liveProgress.value.updated_at), 1)) : _createCommentVNode("", true)
+                        ])
+                      ]),
+                      _createVNode(_component_v_progress_linear, {
+                        "model-value": liveProgress.value.running ? liveProgress.value.percent || 0 : liveProgress.value.total > 0 ? 100 : 0,
+                        color: liveProgress.value.running ? "warning" : "success",
+                        indeterminate: liveProgress.value.running && !liveProgress.value.total,
+                        height: "7",
+                        rounded: ""
+                      }, null, 8, ["model-value", "color", "indeterminate"]),
+                      _createElementVNode("div", _hoisted_11, [
+                        _createElementVNode("span", _hoisted_12, _toDisplayString(liveProgress.value.current_file ? `正在处理：${liveProgress.value.current_file}` : "等待下一次扫描或点击右侧「增量扫描」"), 1),
+                        _createElementVNode("span", null, " 成功 " + _toDisplayString(liveProgress.value.ok ?? 0) + " · 跳过 " + _toDisplayString(liveProgress.value.skipped ?? 0) + " · 失败 " + _toDisplayString(liveProgress.value.failed ?? 0), 1)
+                      ])
+                    ]),
+                    _createElementVNode("div", _hoisted_13, [
+                      _createElementVNode("div", _hoisted_14, [
+                        _cache[34] || (_cache[34] = _createElementVNode("div", { class: "mls-section-title" }, "本轮流转", -1)),
+                        _createElementVNode("div", _hoisted_15, [
                           running.value ? (_openBlock(), _createElementBlock(_Fragment, { key: 0 }, [
                             _createTextVNode("扫描进行中 · 光点走到哪一环就问到了哪一环")
                           ], 64)) : runs.value.ts ? (_openBlock(), _createElementBlock(_Fragment, { key: 1 }, [
@@ -856,7 +914,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                           loading: busy.value,
                           onClick: _cache[1] || (_cache[1] = ($event) => scanNow(false))
                         }, {
-                          default: _withCtx(() => [..._cache[31] || (_cache[31] = [
+                          default: _withCtx(() => [..._cache[32] || (_cache[32] = [
                             _createTextVNode("增量扫描", -1)
                           ])]),
                           _: 1
@@ -868,7 +926,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                           loading: busy.value,
                           onClick: retryAllFailed
                         }, {
-                          default: _withCtx(() => [..._cache[32] || (_cache[32] = [
+                          default: _withCtx(() => [..._cache[33] || (_cache[33] = [
                             _createTextVNode("重试失败", -1)
                           ])]),
                           _: 1
@@ -881,6 +939,47 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                         variant: "live"
                       }, null, 8, ["steps", "counts", "running"])
                     ]),
+                    recentRecords.value.length ? (_openBlock(), _createElementBlock("div", _hoisted_16, [
+                      _createElementVNode("div", _hoisted_17, "最近刮削条目（最新 " + _toDisplayString(recentRecords.value.length) + " 条）", 1),
+                      _createElementVNode("div", _hoisted_18, [
+                        (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(recentRecords.value.slice(0, 15), (rec, idx) => {
+                          return _openBlock(), _createElementBlock("div", {
+                            key: idx,
+                            class: "mls-recent-row"
+                          }, [
+                            _createVNode(_component_v_chip, {
+                              size: "x-small",
+                              color: rec.status === "ok" ? "success" : rec.status === "failed" ? "error" : "info",
+                              variant: "tonal",
+                              class: "flex-shrink-0"
+                            }, {
+                              default: _withCtx(() => [
+                                _createTextVNode(_toDisplayString(rec.status === "ok" ? "成功" : rec.status === "failed" ? "失败" : "跳过"), 1)
+                              ]),
+                              _: 2
+                            }, 1032, ["color"]),
+                            _createElementVNode("span", {
+                              class: "mls-recent-name text-truncate",
+                              title: rec.path
+                            }, _toDisplayString(rec.name), 9, _hoisted_19),
+                            rec.source ? (_openBlock(), _createBlock(_component_v_chip, {
+                              key: 0,
+                              size: "x-small",
+                              color: "primary",
+                              variant: "outlined",
+                              class: "flex-shrink-0"
+                            }, {
+                              default: _withCtx(() => [
+                                _createTextVNode(_toDisplayString(rec.source), 1)
+                              ]),
+                              _: 2
+                            }, 1024)) : _createCommentVNode("", true),
+                            _createElementVNode("span", _hoisted_20, _toDisplayString(rec.reason), 1),
+                            _createElementVNode("span", _hoisted_21, _toDisplayString(rec.ts), 1)
+                          ]);
+                        }), 128))
+                      ])
+                    ])) : _createCommentVNode("", true),
                     _createVNode(_component_v_row, { dense: "" }, {
                       default: _withCtx(() => [
                         _createVNode(_component_v_col, {
@@ -895,8 +994,8 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                               default: _withCtx(() => [
                                 _createVNode(_component_v_card_text, { class: "py-2" }, {
                                   default: _withCtx(() => [
-                                    _cache[34] || (_cache[34] = _createElementVNode("div", { class: "text-caption" }, "已处理", -1)),
-                                    _createElementVNode("div", _hoisted_9, _toDisplayString(counts.value.done ?? 0), 1)
+                                    _cache[35] || (_cache[35] = _createElementVNode("div", { class: "text-caption" }, "已处理", -1)),
+                                    _createElementVNode("div", _hoisted_22, _toDisplayString(counts.value.done ?? 0), 1)
                                   ]),
                                   _: 1
                                 })
@@ -918,8 +1017,8 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                               default: _withCtx(() => [
                                 _createVNode(_component_v_card_text, { class: "py-2" }, {
                                   default: _withCtx(() => [
-                                    _cache[35] || (_cache[35] = _createElementVNode("div", { class: "text-caption" }, "待重试", -1)),
-                                    _createElementVNode("div", _hoisted_10, _toDisplayString(counts.value.retryable ?? 0), 1)
+                                    _cache[36] || (_cache[36] = _createElementVNode("div", { class: "text-caption" }, "待重试", -1)),
+                                    _createElementVNode("div", _hoisted_23, _toDisplayString(counts.value.retryable ?? 0), 1)
                                   ]),
                                   _: 1
                                 })
@@ -941,8 +1040,8 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                               default: _withCtx(() => [
                                 _createVNode(_component_v_card_text, { class: "py-2" }, {
                                   default: _withCtx(() => [
-                                    _cache[36] || (_cache[36] = _createElementVNode("div", { class: "text-caption" }, "超限放弃", -1)),
-                                    _createElementVNode("div", _hoisted_11, _toDisplayString(counts.value.exhausted ?? 0), 1)
+                                    _cache[37] || (_cache[37] = _createElementVNode("div", { class: "text-caption" }, "超限放弃", -1)),
+                                    _createElementVNode("div", _hoisted_24, _toDisplayString(counts.value.exhausted ?? 0), 1)
                                   ]),
                                   _: 1
                                 })
@@ -964,8 +1063,8 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                               default: _withCtx(() => [
                                 _createVNode(_component_v_card_text, { class: "py-2" }, {
                                   default: _withCtx(() => [
-                                    _cache[37] || (_cache[37] = _createElementVNode("div", { class: "text-caption" }, "待处理", -1)),
-                                    _createElementVNode("div", _hoisted_12, _toDisplayString(counts.value.pending_unknown ?? 0), 1)
+                                    _cache[38] || (_cache[38] = _createElementVNode("div", { class: "text-caption" }, "待处理", -1)),
+                                    _createElementVNode("div", _hoisted_25, _toDisplayString(counts.value.pending_unknown ?? 0), 1)
                                   ]),
                                   _: 1
                                 })
@@ -978,8 +1077,8 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                       ]),
                       _: 1
                     }),
-                    _createElementVNode("div", _hoisted_13, [
-                      _cache[39] || (_cache[39] = _createElementVNode("div", { class: "mls-section-title" }, "最近一轮", -1)),
+                    _createElementVNode("div", _hoisted_26, [
+                      _cache[40] || (_cache[40] = _createElementVNode("div", { class: "mls-section-title" }, "最近一轮", -1)),
                       _createVNode(_component_v_row, { dense: "" }, {
                         default: _withCtx(() => [
                           _createVNode(_component_v_col, {
@@ -992,10 +1091,10 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                                 class: "pa-3 mls-fill"
                               }, {
                                 default: _withCtx(() => [
-                                  _createElementVNode("div", _hoisted_14, " 扫描时间 " + _toDisplayString(fmtTime(runs.value.ts)) + "｜用时 " + _toDisplayString(runs.value.duration_s ?? 0) + "s ", 1),
-                                  cfg.value.cron ? (_openBlock(), _createElementBlock("div", _hoisted_15, " 定时 " + _toDisplayString(cfg.value.cron) + "｜下次 " + _toDisplayString(cfg.value.cron_next), 1)) : _createCommentVNode("", true),
-                                  runs.value.aborted ? (_openBlock(), _createElementBlock("div", _hoisted_16, " 识别源连续故障，本轮已中止，未处理的留到下一轮 ")) : _createCommentVNode("", true),
-                                  lastTargeted.value.ts ? (_openBlock(), _createElementBlock("div", _hoisted_17, " 最近定向重试 " + _toDisplayString(fmtTime(lastTargeted.value.ts)) + "：成功 " + _toDisplayString(lastTargeted.value.ok ?? 0) + "｜失败 " + _toDisplayString(lastTargeted.value.failed ?? 0), 1)) : _createCommentVNode("", true)
+                                  _createElementVNode("div", _hoisted_27, " 扫描时间 " + _toDisplayString(fmtTime(runs.value.ts)) + "｜用时 " + _toDisplayString(runs.value.duration_s ?? 0) + "s ", 1),
+                                  cfg.value.cron ? (_openBlock(), _createElementBlock("div", _hoisted_28, " 定时 " + _toDisplayString(cfg.value.cron) + "｜下次 " + _toDisplayString(cfg.value.cron_next), 1)) : _createCommentVNode("", true),
+                                  runs.value.aborted ? (_openBlock(), _createElementBlock("div", _hoisted_29, " 识别源连续故障，本轮已中止，未处理的留到下一轮 ")) : _createCommentVNode("", true),
+                                  lastTargeted.value.ts ? (_openBlock(), _createElementBlock("div", _hoisted_30, " 最近定向重试 " + _toDisplayString(fmtTime(lastTargeted.value.ts)) + "：成功 " + _toDisplayString(lastTargeted.value.ok ?? 0) + "｜失败 " + _toDisplayString(lastTargeted.value.failed ?? 0), 1)) : _createCommentVNode("", true)
                                 ]),
                                 _: 1
                               })
@@ -1012,10 +1111,10 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                                 class: "pa-3 mls-fill"
                               }, {
                                 default: _withCtx(() => [
-                                  _cache[38] || (_cache[38] = _createElementVNode("div", { class: "text-caption text-medium-emphasis mb-1" }, "本轮生效的配置", -1)),
-                                  _createElementVNode("div", _hoisted_18, _toDisplayString(cfg.value.mode === "force_all" ? "强制覆盖" : "只补缺") + "｜最低匹配分数 " + _toDisplayString(cfg.value.min_score) + "｜" + _toDisplayString(sourceNames.value), 1),
-                                  _createElementVNode("div", _hoisted_19, " 库路径 " + _toDisplayString((cfg.value.scraper_paths || []).length) + " 个｜排除 " + _toDisplayString((cfg.value.exclude_paths || []).length) + " 个｜歌词" + _toDisplayString(cfg.value.fill_lyrics ? "主动抓取" : "交给宿主"), 1),
-                                  _createElementVNode("div", _hoisted_20, " 实际处理的扩展名：" + _toDisplayString((cfg.value.audio_extensions || []).join(" / ")), 1)
+                                  _cache[39] || (_cache[39] = _createElementVNode("div", { class: "text-caption text-medium-emphasis mb-1" }, "本轮生效的配置", -1)),
+                                  _createElementVNode("div", _hoisted_31, _toDisplayString(cfg.value.mode === "force_all" ? "强制覆盖" : "只补缺") + "｜最低匹配分数 " + _toDisplayString(cfg.value.min_score) + "｜" + _toDisplayString(sourceNames.value), 1),
+                                  _createElementVNode("div", _hoisted_32, " 库路径 " + _toDisplayString((cfg.value.scraper_paths || []).length) + " 个｜排除 " + _toDisplayString((cfg.value.exclude_paths || []).length) + " 个｜歌词" + _toDisplayString(cfg.value.fill_lyrics ? "主动抓取" : "交给宿主"), 1),
+                                  _createElementVNode("div", _hoisted_33, " 实际处理的扩展名：" + _toDisplayString((cfg.value.audio_extensions || []).join(" / ")), 1)
                                 ]),
                                 _: 1
                               })
@@ -1026,8 +1125,8 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                         _: 1
                       })
                     ]),
-                    failureReasons.value.length ? (_openBlock(), _createElementBlock("div", _hoisted_21, [
-                      _cache[40] || (_cache[40] = _createElementVNode("div", { class: "mls-section-title" }, "失败原因分布", -1)),
+                    failureReasons.value.length ? (_openBlock(), _createElementBlock("div", _hoisted_34, [
+                      _cache[41] || (_cache[41] = _createElementVNode("div", { class: "mls-section-title" }, "失败原因分布", -1)),
                       _createVNode(_component_v_card, {
                         variant: "outlined",
                         class: "mls-reason"
@@ -1038,16 +1137,16 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                               key: group.reason,
                               class: "mls-reason-row"
                             }, [
-                              _createElementVNode("span", _hoisted_22, _toDisplayString(group.reason), 1),
-                              _createElementVNode("span", _hoisted_23, _toDisplayString(reasonLabel(group)), 1)
+                              _createElementVNode("span", _hoisted_35, _toDisplayString(group.reason), 1),
+                              _createElementVNode("span", _hoisted_36, _toDisplayString(reasonLabel(group)), 1)
                             ]);
                           }), 128))
                         ]),
                         _: 1
                       }),
-                      _cache[41] || (_cache[41] = _createElementVNode("div", { class: "text-caption text-grey mt-1" }, " 原因里写了差哪一项：「未对上」可以调分数或改文件名；「本地无某项」是文件本身没给出 这个信息，降分数也救不回来，该把它排出扫描范围。 ", -1))
+                      _cache[42] || (_cache[42] = _createElementVNode("div", { class: "text-caption text-grey mt-1" }, " 原因里写了差哪一项：「未对上」可以调分数或改文件名；「本地无某项」是文件本身没给出 这个信息，降分数也救不回来，该把它排出扫描范围。 ", -1))
                     ])) : _createCommentVNode("", true),
-                    _createElementVNode("div", _hoisted_24, [
+                    _createElementVNode("div", _hoisted_37, [
                       _createVNode(_component_v_spacer),
                       _createVNode(_component_v_btn, {
                         size: "small",
@@ -1056,7 +1155,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                         loading: busy.value,
                         onClick: retryAllFailed
                       }, {
-                        default: _withCtx(() => [..._cache[42] || (_cache[42] = [
+                        default: _withCtx(() => [..._cache[43] || (_cache[43] = [
                           _createTextVNode("重试全部失败", -1)
                         ])]),
                         _: 1
@@ -1068,7 +1167,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                         loading: busy.value,
                         onClick: _cache[2] || (_cache[2] = ($event) => scanNow(false))
                       }, {
-                        default: _withCtx(() => [..._cache[43] || (_cache[43] = [
+                        default: _withCtx(() => [..._cache[44] || (_cache[44] = [
                           _createTextVNode("增量扫描", -1)
                         ])]),
                         _: 1
@@ -1080,17 +1179,17 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                         loading: busy.value,
                         onClick: _cache[3] || (_cache[3] = ($event) => scanNow(true))
                       }, {
-                        default: _withCtx(() => [..._cache[44] || (_cache[44] = [
+                        default: _withCtx(() => [..._cache[45] || (_cache[45] = [
                           _createTextVNode("全量覆盖", -1)
                         ])]),
                         _: 1
                       }, 8, ["loading"])
                     ])
-                  ])) : (_openBlock(), _createElementBlock("div", _hoisted_25, [
-                    _createElementVNode("div", _hoisted_26, [
+                  ])) : (_openBlock(), _createElementBlock("div", _hoisted_38, [
+                    _createElementVNode("div", _hoisted_39, [
                       _createElementVNode("div", null, [
-                        _createElementVNode("div", _hoisted_27, _toDisplayString(activeBucket.value?.label), 1),
-                        _createElementVNode("div", _hoisted_28, _toDisplayString(activeBucket.value?.hint) + "｜点任意一行看详情", 1)
+                        _createElementVNode("div", _hoisted_40, _toDisplayString(activeBucket.value?.label), 1),
+                        _createElementVNode("div", _hoisted_41, _toDisplayString(activeBucket.value?.hint) + "｜点任意一行看详情", 1)
                       ]),
                       _createVNode(_component_v_spacer),
                       _createVNode(_component_v_text_field, {
@@ -1131,7 +1230,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                         loading: busy.value,
                         onClick: retryAllFailed
                       }, {
-                        default: _withCtx(() => [..._cache[45] || (_cache[45] = [
+                        default: _withCtx(() => [..._cache[46] || (_cache[46] = [
                           _createTextVNode("重试全部失败", -1)
                         ])]),
                         _: 1
@@ -1143,7 +1242,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                         loading: busy.value,
                         onClick: _cache[6] || (_cache[6] = ($event) => scanNow(false))
                       }, {
-                        default: _withCtx(() => [..._cache[46] || (_cache[46] = [
+                        default: _withCtx(() => [..._cache[47] || (_cache[47] = [
                           _createTextVNode("增量扫描", -1)
                         ])]),
                         _: 1
@@ -1155,7 +1254,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                         loading: busy.value,
                         onClick: _cache[7] || (_cache[7] = ($event) => scanNow(true))
                       }, {
-                        default: _withCtx(() => [..._cache[47] || (_cache[47] = [
+                        default: _withCtx(() => [..._cache[48] || (_cache[48] = [
                           _createTextVNode("全量覆盖", -1)
                         ])]),
                         _: 1
@@ -1181,12 +1280,12 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                         _createElementVNode("div", {
                           class: "text-truncate",
                           title: item.name
-                        }, _toDisplayString(item.name), 9, _hoisted_29),
+                        }, _toDisplayString(item.name), 9, _hoisted_42),
                         _createElementVNode("div", {
                           class: "text-caption text-grey text-truncate",
                           title: item.path
-                        }, _toDisplayString(item.path), 9, _hoisted_30),
-                        rewrittenCount(item) ? (_openBlock(), _createElementBlock("div", _hoisted_31, [
+                        }, _toDisplayString(item.path), 9, _hoisted_43),
+                        rewrittenCount(item) ? (_openBlock(), _createElementBlock("div", _hoisted_44, [
                           _createVNode(_component_v_chip, {
                             size: "x-small",
                             variant: "tonal",
@@ -1198,15 +1297,15 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                             ]),
                             _: 2
                           }, 1024),
-                          _createElementVNode("span", _hoisted_32, _toDisplayString(changedFieldNames(item.set)), 1)
+                          _createElementVNode("span", _hoisted_45, _toDisplayString(changedFieldNames(item.set)), 1)
                         ])) : _createCommentVNode("", true)
                       ]),
                       "item.retries": _withCtx(({ item }) => [
-                        item.retries ? (_openBlock(), _createElementBlock("span", _hoisted_33, "第 " + _toDisplayString(item.retries) + " 次", 1)) : (_openBlock(), _createElementBlock("span", _hoisted_34, "还没重试"))
+                        item.retries ? (_openBlock(), _createElementBlock("span", _hoisted_46, "第 " + _toDisplayString(item.retries) + " 次", 1)) : (_openBlock(), _createElementBlock("span", _hoisted_47, "还没重试"))
                       ]),
                       "item.reason": _withCtx(({ item }) => [
-                        item.missing?.length ? (_openBlock(), _createElementBlock("span", _hoisted_35, _toDisplayString(item.missing.map(fieldText).join("、")), 1)) : item.reason ? (_openBlock(), _createElementBlock("span", _hoisted_36, _toDisplayString(item.reason), 1)) : _createCommentVNode("", true),
-                        item.score != null ? (_openBlock(), _createElementBlock("span", _hoisted_37, " · 分数 " + _toDisplayString(item.score), 1)) : item.source && rewrittenCount(item) ? (_openBlock(), _createElementBlock("span", _hoisted_38, " · " + _toDisplayString(sourceText(item.source)), 1)) : bucket.value === "done" ? (_openBlock(), _createElementBlock("span", _hoisted_39, "未改写")) : !item.reason && !item.missing?.length ? (_openBlock(), _createElementBlock("span", _hoisted_40, "-")) : _createCommentVNode("", true)
+                        item.missing?.length ? (_openBlock(), _createElementBlock("span", _hoisted_48, _toDisplayString(item.missing.map(fieldText).join("、")), 1)) : item.reason ? (_openBlock(), _createElementBlock("span", _hoisted_49, _toDisplayString(item.reason), 1)) : _createCommentVNode("", true),
+                        item.score != null ? (_openBlock(), _createElementBlock("span", _hoisted_50, " · 分数 " + _toDisplayString(item.score), 1)) : item.source && rewrittenCount(item) ? (_openBlock(), _createElementBlock("span", _hoisted_51, " · " + _toDisplayString(sourceText(item.source)), 1)) : bucket.value === "done" ? (_openBlock(), _createElementBlock("span", _hoisted_52, "未改写")) : !item.reason && !item.missing?.length ? (_openBlock(), _createElementBlock("span", _hoisted_53, "-")) : _createCommentVNode("", true)
                       ]),
                       "item.mtime": _withCtx(({ item }) => [
                         _createTextVNode(_toDisplayString(fmtTime(item.mtime)), 1)
@@ -1223,7 +1322,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                           loading: busy.value,
                           onClick: ($event) => openEdit(item)
                         }, {
-                          default: _withCtx(() => [..._cache[48] || (_cache[48] = [
+                          default: _withCtx(() => [..._cache[49] || (_cache[49] = [
                             _createTextVNode("编辑", -1)
                           ])]),
                           _: 1
@@ -1236,7 +1335,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                           loading: busy.value,
                           onClick: ($event) => retryRow(item)
                         }, {
-                          default: _withCtx(() => [..._cache[49] || (_cache[49] = [
+                          default: _withCtx(() => [..._cache[50] || (_cache[50] = [
                             _createTextVNode("重试", -1)
                           ])]),
                           _: 1
@@ -1249,13 +1348,13 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                           loading: busy.value,
                           onClick: ($event) => retryRow(item)
                         }, {
-                          default: _withCtx(() => [..._cache[50] || (_cache[50] = [
+                          default: _withCtx(() => [..._cache[51] || (_cache[51] = [
                             _createTextVNode("立即刮削", -1)
                           ])]),
                           _: 1
                         }, 8, ["loading", "onClick"])) : _createCommentVNode("", true)
                       ]),
-                      "no-data": _withCtx(() => [..._cache[51] || (_cache[51] = [
+                      "no-data": _withCtx(() => [..._cache[52] || (_cache[52] = [
                         _createElementVNode("div", { class: "text-center pa-6 text-grey" }, "该桶暂无数据", -1)
                       ])]),
                       _: 1
@@ -1283,7 +1382,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                 default: _withCtx(() => [
                   _createVNode(_component_v_card, { variant: "flat" }, {
                     default: _withCtx(() => [
-                      _createElementVNode("div", _hoisted_41, [
+                      _createElementVNode("div", _hoisted_54, [
                         _createVNode(_component_v_avatar, {
                           color: "primary",
                           variant: "tonal",
@@ -1299,9 +1398,9 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                           ]),
                           _: 1
                         }),
-                        _createElementVNode("div", _hoisted_42, [
-                          _createElementVNode("div", _hoisted_43, _toDisplayString(detailRow.value?.name), 1),
-                          _createElementVNode("div", _hoisted_44, _toDisplayString(detailRow.value?.path), 1)
+                        _createElementVNode("div", _hoisted_55, [
+                          _createElementVNode("div", _hoisted_56, _toDisplayString(detailRow.value?.name), 1),
+                          _createElementVNode("div", _hoisted_57, _toDisplayString(detailRow.value?.path), 1)
                         ]),
                         _createVNode(_component_v_spacer),
                         _createVNode(_component_v_btn, {
@@ -1320,14 +1419,14 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                             color: "primary",
                             height: "2"
                           })) : detail.value ? (_openBlock(), _createElementBlock(_Fragment, { key: 1 }, [
-                            _cache[55] || (_cache[55] = _createElementVNode("div", { class: "mls-section-title" }, "本插件的改写", -1)),
+                            _cache[56] || (_cache[56] = _createElementVNode("div", { class: "mls-section-title" }, "本插件的改写", -1)),
                             Object.keys(detailSets()).length ? (_openBlock(), _createBlock(_component_v_table, {
                               key: 0,
                               density: "compact",
                               class: "mls-diff mb-4"
                             }, {
                               default: _withCtx(() => [
-                                _cache[52] || (_cache[52] = _createElementVNode("thead", null, [
+                                _cache[53] || (_cache[53] = _createElementVNode("thead", null, [
                                   _createElementVNode("tr", null, [
                                     _createElementVNode("th", { class: "text-left" }, "字段"),
                                     _createElementVNode("th", { class: "text-left" }, "改前"),
@@ -1337,17 +1436,17 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                                 _createElementVNode("tbody", null, [
                                   (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(detailSets(), (pair, field) => {
                                     return _openBlock(), _createElementBlock("tr", { key: field }, [
-                                      _createElementVNode("td", _hoisted_45, _toDisplayString(fieldText(String(field))), 1),
-                                      _createElementVNode("td", _hoisted_46, _toDisplayString(pair[0] || "（空）"), 1),
-                                      _createElementVNode("td", _hoisted_47, _toDisplayString(pair[1] || "（空）"), 1)
+                                      _createElementVNode("td", _hoisted_58, _toDisplayString(fieldText(String(field))), 1),
+                                      _createElementVNode("td", _hoisted_59, _toDisplayString(pair[0] || "（空）"), 1),
+                                      _createElementVNode("td", _hoisted_60, _toDisplayString(pair[1] || "（空）"), 1)
                                     ]);
                                   }), 128))
                                 ])
                               ]),
                               _: 1
-                            })) : (_openBlock(), _createElementBlock("div", _hoisted_48, " 这一条没有改写记录：要么本轮判定已齐直接跳过，要么是宿主自己写入的 ")),
-                            detail.value.set_ts ? (_openBlock(), _createElementBlock("div", _hoisted_49, " 最近一次改写 " + _toDisplayString(detail.value.set_ts) + "｜来源 " + _toDisplayString(sourceText(detail.value.source || "")), 1)) : _createCommentVNode("", true),
-                            _cache[56] || (_cache[56] = _createElementVNode("div", { class: "mls-section-title" }, "文件里现在写着", -1)),
+                            })) : (_openBlock(), _createElementBlock("div", _hoisted_61, " 这一条没有改写记录：要么本轮判定已齐直接跳过，要么是宿主自己写入的 ")),
+                            detail.value.set_ts ? (_openBlock(), _createElementBlock("div", _hoisted_62, " 最近一次改写 " + _toDisplayString(detail.value.set_ts) + "｜来源 " + _toDisplayString(sourceText(detail.value.source || "")), 1)) : _createCommentVNode("", true),
+                            _cache[57] || (_cache[57] = _createElementVNode("div", { class: "mls-section-title" }, "文件里现在写着", -1)),
                             _createVNode(_component_v_row, { dense: "" }, {
                               default: _withCtx(() => [
                                 (_openBlock(), _createElementBlock(_Fragment, null, _renderList(["title", "artist", "album", "year", "tracknumber"], (field) => {
@@ -1357,9 +1456,9 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                                     md: "4"
                                   }, {
                                     default: _withCtx(() => [
-                                      _createElementVNode("div", _hoisted_50, [
-                                        _createElementVNode("div", _hoisted_51, _toDisplayString(fieldText(field)), 1),
-                                        _createElementVNode("div", _hoisted_52, _toDisplayString((detail.value.tags || {})[field] || "—"), 1)
+                                      _createElementVNode("div", _hoisted_63, [
+                                        _createElementVNode("div", _hoisted_64, _toDisplayString(fieldText(field)), 1),
+                                        _createElementVNode("div", _hoisted_65, _toDisplayString((detail.value.tags || {})[field] || "—"), 1)
                                       ])
                                     ]),
                                     _: 2
@@ -1370,9 +1469,9 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                                   md: "4"
                                 }, {
                                   default: _withCtx(() => [
-                                    _createElementVNode("div", _hoisted_53, [
-                                      _cache[53] || (_cache[53] = _createElementVNode("div", { class: "text-caption text-grey" }, "封面", -1)),
-                                      _createElementVNode("div", _hoisted_54, _toDisplayString(detail.value.has_cover ? "已内嵌" : "无"), 1)
+                                    _createElementVNode("div", _hoisted_66, [
+                                      _cache[54] || (_cache[54] = _createElementVNode("div", { class: "text-caption text-grey" }, "封面", -1)),
+                                      _createElementVNode("div", _hoisted_67, _toDisplayString(detail.value.has_cover ? "已内嵌" : "无"), 1)
                                     ])
                                   ]),
                                   _: 1
@@ -1382,9 +1481,9 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                                   md: "4"
                                 }, {
                                   default: _withCtx(() => [
-                                    _createElementVNode("div", _hoisted_55, [
-                                      _cache[54] || (_cache[54] = _createElementVNode("div", { class: "text-caption text-grey" }, "歌词", -1)),
-                                      _createElementVNode("div", _hoisted_56, _toDisplayString(detail.value.lyrics_from === "sibling" ? "同名 .lrc 里有" : detail.value.lyrics_from === "embedded" ? "已内嵌" : "无"), 1)
+                                    _createElementVNode("div", _hoisted_68, [
+                                      _cache[55] || (_cache[55] = _createElementVNode("div", { class: "text-caption text-grey" }, "歌词", -1)),
+                                      _createElementVNode("div", _hoisted_69, _toDisplayString(detail.value.lyrics_from === "sibling" ? "同名 .lrc 里有" : detail.value.lyrics_from === "embedded" ? "已内嵌" : "无"), 1)
                                     ])
                                   ]),
                                   _: 1
@@ -1392,7 +1491,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                               ]),
                               _: 1
                             }),
-                            (detail.value.missing || []).length ? (_openBlock(), _createElementBlock("div", _hoisted_57, " 仍缺：" + _toDisplayString(detail.value.missing.map(fieldText).join("、")), 1)) : _createCommentVNode("", true)
+                            (detail.value.missing || []).length ? (_openBlock(), _createElementBlock("div", _hoisted_70, " 仍缺：" + _toDisplayString(detail.value.missing.map(fieldText).join("、")), 1)) : _createCommentVNode("", true)
                           ], 64)) : _createCommentVNode("", true)
                         ]),
                         _: 1
@@ -1405,7 +1504,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                             class: "text-none",
                             onClick: _cache[10] || (_cache[10] = ($event) => detailDialog.value = false)
                           }, {
-                            default: _withCtx(() => [..._cache[57] || (_cache[57] = [
+                            default: _withCtx(() => [..._cache[58] || (_cache[58] = [
                               _createTextVNode("关闭", -1)
                             ])]),
                             _: 1
@@ -1420,7 +1519,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                               openEdit(detailRow.value);
                             })
                           }, {
-                            default: _withCtx(() => [..._cache[58] || (_cache[58] = [
+                            default: _withCtx(() => [..._cache[59] || (_cache[59] = [
                               _createTextVNode("补齐缺项", -1)
                             ])]),
                             _: 1
@@ -1442,7 +1541,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                 default: _withCtx(() => [
                   _createVNode(_component_v_card, { variant: "flat" }, {
                     default: _withCtx(() => [
-                      _createElementVNode("div", _hoisted_58, [
+                      _createElementVNode("div", _hoisted_71, [
                         _createVNode(_component_v_avatar, {
                           color: "primary",
                           variant: "tonal",
@@ -1458,9 +1557,9 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                           ]),
                           _: 1
                         }),
-                        _createElementVNode("div", _hoisted_59, [
-                          _cache[59] || (_cache[59] = _createElementVNode("div", { class: "text-subtitle-1" }, "补齐缺项", -1)),
-                          _createElementVNode("div", _hoisted_60, _toDisplayString(editRow.value?.path), 1)
+                        _createElementVNode("div", _hoisted_72, [
+                          _cache[60] || (_cache[60] = _createElementVNode("div", { class: "text-subtitle-1" }, "补齐缺项", -1)),
+                          _createElementVNode("div", _hoisted_73, _toDisplayString(editRow.value?.path), 1)
                         ]),
                         _createVNode(_component_v_spacer),
                         _createVNode(_component_v_btn, {
@@ -1479,7 +1578,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                             color: "primary",
                             height: "2"
                           })) : _createCommentVNode("", true),
-                          editMissing.value.length ? (_openBlock(), _createElementBlock("div", _hoisted_61, [
+                          editMissing.value.length ? (_openBlock(), _createElementBlock("div", _hoisted_74, [
                             (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(editMissing.value, (field) => {
                               return _openBlock(), _createBlock(_component_v_chip, {
                                 key: field,
@@ -1494,8 +1593,8 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                                 _: 2
                               }, 1024);
                             }), 128)),
-                            _cache[60] || (_cache[60] = _createElementVNode("span", { class: "text-caption text-grey ml-1" }, "以上几项文件里没有，其余都是已填好的现值", -1))
-                          ])) : !editLoading.value ? (_openBlock(), _createElementBlock("div", _hoisted_62, " 按后端判定这一条已经齐了，下面的值就是文件里的现值 ")) : _createCommentVNode("", true),
+                            _cache[61] || (_cache[61] = _createElementVNode("span", { class: "text-caption text-grey ml-1" }, "以上几项文件里没有，其余都是已填好的现值", -1))
+                          ])) : !editLoading.value ? (_openBlock(), _createElementBlock("div", _hoisted_75, " 按后端判定这一条已经齐了，下面的值就是文件里的现值 ")) : _createCommentVNode("", true),
                           _createVNode(_component_v_form, {
                             onSubmit: _withModifiers(submitEdit, ["prevent"])
                           }, {
@@ -1524,7 +1623,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                                               variant: "text",
                                               color: "warning"
                                             }, {
-                                              default: _withCtx(() => [..._cache[61] || (_cache[61] = [
+                                              default: _withCtx(() => [..._cache[62] || (_cache[62] = [
                                                 _createTextVNode("缺", -1)
                                               ])]),
                                               _: 1
@@ -1549,9 +1648,9 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                                 ]),
                                 _: 1
                               }),
-                              _createElementVNode("div", _hoisted_63, [
-                                _createElementVNode("div", _hoisted_64, [
-                                  _cache[64] || (_cache[64] = _createElementVNode("div", { class: "mls-section-title mb-0" }, "歌词", -1)),
+                              _createElementVNode("div", _hoisted_76, [
+                                _createElementVNode("div", _hoisted_77, [
+                                  _cache[65] || (_cache[65] = _createElementVNode("div", { class: "mls-section-title mb-0" }, "歌词", -1)),
                                   _createVNode(_component_v_spacer),
                                   editLyricsFrom.value === "sibling" ? (_openBlock(), _createBlock(_component_v_chip, {
                                     key: 0,
@@ -1559,7 +1658,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                                     variant: "tonal",
                                     color: "info"
                                   }, {
-                                    default: _withCtx(() => [..._cache[62] || (_cache[62] = [
+                                    default: _withCtx(() => [..._cache[63] || (_cache[63] = [
                                       _createTextVNode(" 取自同名 .lrc ", -1)
                                     ])]),
                                     _: 1
@@ -1569,7 +1668,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                                     variant: "text",
                                     color: "grey"
                                   }, {
-                                    default: _withCtx(() => [..._cache[63] || (_cache[63] = [
+                                    default: _withCtx(() => [..._cache[64] || (_cache[64] = [
                                       _createTextVNode(" 文件里已有 ", -1)
                                     ])]),
                                     _: 1
@@ -1587,9 +1686,9 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                                   placeholder: "留空则不改动"
                                 }, null, 8, ["modelValue", "loading"])
                               ]),
-                              _createElementVNode("div", _hoisted_65, [
-                                _createElementVNode("div", _hoisted_66, [
-                                  _cache[65] || (_cache[65] = _createElementVNode("div", { class: "mls-section-title mb-0" }, "封面", -1)),
+                              _createElementVNode("div", _hoisted_78, [
+                                _createElementVNode("div", _hoisted_79, [
+                                  _cache[66] || (_cache[66] = _createElementVNode("div", { class: "mls-section-title mb-0" }, "封面", -1)),
                                   _createVNode(_component_v_spacer),
                                   _createVNode(_component_v_chip, {
                                     size: "x-small",
@@ -1602,7 +1701,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                                     _: 1
                                   }, 8, ["variant", "color"])
                                 ]),
-                                _createElementVNode("div", _hoisted_67, [
+                                _createElementVNode("div", _hoisted_80, [
                                   _createVNode(_component_v_text_field, {
                                     modelValue: editCoverUrl.value,
                                     "onUpdate:modelValue": _cache[15] || (_cache[15] = ($event) => editCoverUrl.value = $event),
@@ -1627,14 +1726,14 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                                     _: 1
                                   })) : _createCommentVNode("", true)
                                 ]),
-                                _cache[66] || (_cache[66] = _createElementVNode("div", { class: "text-caption text-grey mt-1" }, " 填了地址就会下载并内嵌这一张；文件里已有封面会被换掉。图取自地址由插件下载， 不是浏览器里那张预览 —— 预览打不开通常就意味着地址失效或被平台挡了 ", -1))
+                                _cache[67] || (_cache[67] = _createElementVNode("div", { class: "text-caption text-grey mt-1" }, " 填了地址就会下载并内嵌这一张；文件里已有封面会被换掉。图取自地址由插件下载， 不是浏览器里那张预览 —— 预览打不开通常就意味着地址失效或被平台挡了 ", -1))
                               ])
                             ]),
                             _: 1
                           }),
-                          _createElementVNode("div", _hoisted_68, [
-                            _createElementVNode("div", _hoisted_69, [
-                              _cache[68] || (_cache[68] = _createElementVNode("div", { class: "mls-section-title mb-0" }, "内置源候选", -1)),
+                          _createElementVNode("div", _hoisted_81, [
+                            _createElementVNode("div", _hoisted_82, [
+                              _cache[69] || (_cache[69] = _createElementVNode("div", { class: "mls-section-title mb-0" }, "内置源候选", -1)),
                               _createVNode(_component_v_spacer),
                               _createVNode(_component_v_btn, {
                                 size: "small",
@@ -1644,13 +1743,13 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                                 "prepend-icon": "mdi-magnify",
                                 onClick: fetchCandidates
                               }, {
-                                default: _withCtx(() => [..._cache[67] || (_cache[67] = [
+                                default: _withCtx(() => [..._cache[68] || (_cache[68] = [
                                   _createTextVNode("获取全部源候选", -1)
                                 ])]),
                                 _: 1
                               }, 8, ["loading"])
                             ]),
-                            editCandidateError.value ? (_openBlock(), _createElementBlock("div", _hoisted_70, _toDisplayString(editCandidateError.value), 1)) : _createCommentVNode("", true),
+                            editCandidateError.value ? (_openBlock(), _createElementBlock("div", _hoisted_83, _toDisplayString(editCandidateError.value), 1)) : _createCommentVNode("", true),
                             editHistory.value ? (_openBlock(), _createBlock(_component_v_card, {
                               key: 1,
                               variant: "outlined",
@@ -1658,7 +1757,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                               onClick: _cache[18] || (_cache[18] = ($event) => openCandidate(editHistory.value))
                             }, {
                               default: _withCtx(() => [
-                                _createElementVNode("div", _hoisted_71, [
+                                _createElementVNode("div", _hoisted_84, [
                                   _createVNode(_component_v_chip, {
                                     size: "x-small",
                                     variant: "tonal",
@@ -1673,7 +1772,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                                   _createElementVNode("span", {
                                     class: "text-caption text-grey text-truncate",
                                     title: editHistory.value.reason || ""
-                                  }, _toDisplayString(editHistory.value.reason || "未达阈值"), 9, _hoisted_72),
+                                  }, _toDisplayString(editHistory.value.reason || "未达阈值"), 9, _hoisted_85),
                                   _createVNode(_component_v_spacer),
                                   (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(editHistory.value.hits || {}, (state, field) => {
                                     return _openBlock(), _createBlock(_component_v_chip, {
@@ -1694,7 +1793,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                                     color: "primary",
                                     onClick: _cache[16] || (_cache[16] = _withModifiers(($event) => openCandidate(editHistory.value), ["stop"]))
                                   }, {
-                                    default: _withCtx(() => [..._cache[69] || (_cache[69] = [
+                                    default: _withCtx(() => [..._cache[70] || (_cache[70] = [
                                       _createTextVNode("详情", -1)
                                     ])]),
                                     _: 1
@@ -1712,7 +1811,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                                     _: 1
                                   }, 8, ["color", "disabled"])
                                 ]),
-                                _createElementVNode("div", _hoisted_73, " 曲名：" + _toDisplayString(editHistory.value.title || "—") + "｜艺人：" + _toDisplayString(editHistory.value.artist || "—") + "｜ 专辑：" + _toDisplayString(editHistory.value.album || "—") + "｜" + _toDisplayString(editHistory.value.year || "—") + " · 第 " + _toDisplayString(editHistory.value.tracknumber || "—") + " 轨 ", 1)
+                                _createElementVNode("div", _hoisted_86, " 曲名：" + _toDisplayString(editHistory.value.title || "—") + "｜艺人：" + _toDisplayString(editHistory.value.artist || "—") + "｜ 专辑：" + _toDisplayString(editHistory.value.album || "—") + "｜" + _toDisplayString(editHistory.value.year || "—") + " · 第 " + _toDisplayString(editHistory.value.tracknumber || "—") + " 轨 ", 1)
                               ]),
                               _: 1
                             })) : _createCommentVNode("", true),
@@ -1722,7 +1821,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                                 class: "mls-cand mls-cand-click",
                                 onClick: ($event) => openCandidate(cand)
                               }, [
-                                _createElementVNode("div", _hoisted_75, [
+                                _createElementVNode("div", _hoisted_88, [
                                   _createVNode(_component_v_chip, {
                                     size: "x-small",
                                     variant: "tonal",
@@ -1749,7 +1848,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                                     variant: "text",
                                     color: "grey"
                                   }, {
-                                    default: _withCtx(() => [..._cache[70] || (_cache[70] = [
+                                    default: _withCtx(() => [..._cache[71] || (_cache[71] = [
                                       _createTextVNode("源上有歌词", -1)
                                     ])]),
                                     _: 1
@@ -1760,7 +1859,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                                     variant: "text",
                                     color: "grey"
                                   }, {
-                                    default: _withCtx(() => [..._cache[71] || (_cache[71] = [
+                                    default: _withCtx(() => [..._cache[72] || (_cache[72] = [
                                       _createTextVNode("源上有封面", -1)
                                     ])]),
                                     _: 1
@@ -1785,7 +1884,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                                     color: "primary",
                                     onClick: _withModifiers(($event) => openCandidate(cand), ["stop"])
                                   }, {
-                                    default: _withCtx(() => [..._cache[72] || (_cache[72] = [
+                                    default: _withCtx(() => [..._cache[73] || (_cache[73] = [
                                       _createTextVNode("详情", -1)
                                     ])]),
                                     _: 1
@@ -1797,7 +1896,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                                     color: "primary",
                                     onClick: _withModifiers(($event) => adoptCover(cand), ["stop"])
                                   }, {
-                                    default: _withCtx(() => [..._cache[73] || (_cache[73] = [
+                                    default: _withCtx(() => [..._cache[74] || (_cache[74] = [
                                       _createTextVNode("采纳封面", -1)
                                     ])]),
                                     _: 1
@@ -1815,10 +1914,10 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                                     _: 2
                                   }, 1032, ["color", "disabled", "onClick"])
                                 ]),
-                                _createElementVNode("div", _hoisted_76, " 曲名：" + _toDisplayString(cand.title || "—") + "｜艺人：" + _toDisplayString(cand.artist || "—") + "｜ 专辑：" + _toDisplayString(cand.album || "—") + "｜" + _toDisplayString(cand.year || "—") + " · 第 " + _toDisplayString(cand.tracknumber || "—") + " 轨 ", 1)
-                              ], 8, _hoisted_74);
+                                _createElementVNode("div", _hoisted_89, " 曲名：" + _toDisplayString(cand.title || "—") + "｜艺人：" + _toDisplayString(cand.artist || "—") + "｜ 专辑：" + _toDisplayString(cand.album || "—") + "｜" + _toDisplayString(cand.year || "—") + " · 第 " + _toDisplayString(cand.tracknumber || "—") + " 轨 ", 1)
+                              ], 8, _hoisted_87);
                             }), 128)),
-                            editCandidateLoading.value ? (_openBlock(), _createElementBlock("div", _hoisted_77, " 正在并行问内置源（最慢的一个答完就齐），慢的源最多等 6 秒 ")) : editCandidates.value.length ? (_openBlock(), _createElementBlock("div", _hoisted_78, " 每个源只列分最高的一条；点「详情」逐字段勾选要覆盖什么，点「采纳」一把填全部非空项， 带封面的源另有「采纳封面」—— 都只填进表单，仍要点「保存」才写入文件 ")) : _createCommentVNode("", true)
+                            editCandidateLoading.value ? (_openBlock(), _createElementBlock("div", _hoisted_90, " 正在并行问内置源（最慢的一个答完就齐），慢的源最多等 6 秒 ")) : editCandidates.value.length ? (_openBlock(), _createElementBlock("div", _hoisted_91, " 每个源只列分最高的一条；点「详情」逐字段勾选要覆盖什么，点「采纳」一把填全部非空项， 带封面的源另有「采纳封面」—— 都只填进表单，仍要点「保存」才写入文件 ")) : _createCommentVNode("", true)
                           ])
                         ]),
                         _: 1
@@ -1826,7 +1925,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                       _createVNode(_component_v_divider),
                       _createVNode(_component_v_card_actions, null, {
                         default: _withCtx(() => [
-                          _createElementVNode("div", _hoisted_79, [
+                          _createElementVNode("div", _hoisted_92, [
                             _createTextVNode(_toDisplayString(editChanged.value.length ? `本次写入 ${editChanged.value.length} 项：${editChanged.value.map(fieldText).join("、")}` : editCoverUrl.value.trim() ? "" : "没有改动可写入") + " ", 1),
                             editCoverUrl.value.trim() ? (_openBlock(), _createElementBlock(_Fragment, { key: 0 }, [
                               _createTextVNode("｜" + _toDisplayString(editChanged.value.length ? "并且" : "") + "内嵌封面", 1)
@@ -1838,7 +1937,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                             class: "text-none",
                             onClick: _cache[19] || (_cache[19] = ($event) => editDialog.value = false)
                           }, {
-                            default: _withCtx(() => [..._cache[74] || (_cache[74] = [
+                            default: _withCtx(() => [..._cache[75] || (_cache[75] = [
                               _createTextVNode("取消", -1)
                             ])]),
                             _: 1
@@ -1851,7 +1950,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                             disabled: editLoading.value || !editChanged.value.length && !editCoverUrl.value.trim(),
                             onClick: submitEdit
                           }, {
-                            default: _withCtx(() => [..._cache[75] || (_cache[75] = [
+                            default: _withCtx(() => [..._cache[76] || (_cache[76] = [
                               _createTextVNode(" 保存 ", -1)
                             ])]),
                             _: 1
@@ -1919,10 +2018,10 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                                 "onUpdate:modelValue": _cache[22] || (_cache[22] = ($event) => candPicked.value = $event)
                               }, {
                                 append: _withCtx(() => [
-                                  _createElementVNode("div", _hoisted_80, [
-                                    _cache[76] || (_cache[76] = _createElementVNode("span", { class: "text-grey" }, "文件：", -1)),
+                                  _createElementVNode("div", _hoisted_93, [
+                                    _cache[77] || (_cache[77] = _createElementVNode("span", { class: "text-grey" }, "文件：", -1)),
                                     _createTextVNode(_toDisplayString(editBase.value[key] || "（空）") + " ", 1),
-                                    _cache[77] || (_cache[77] = _createElementVNode("span", { class: "ml-2 text-grey" }, "候选：", -1)),
+                                    _cache[78] || (_cache[78] = _createElementVNode("span", { class: "ml-2 text-grey" }, "候选：", -1)),
                                     _createTextVNode(_toDisplayString(candidateFields(candDetail.value)[key]), 1)
                                   ])
                                 ]),
@@ -1930,7 +2029,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                               }, 1032, ["value", "label", "modelValue"])) : _createCommentVNode("", true)
                             ]);
                           }), 64)),
-                          candidateCover(candDetail.value) ? (_openBlock(), _createElementBlock("div", _hoisted_81, [
+                          candidateCover(candDetail.value) ? (_openBlock(), _createElementBlock("div", _hoisted_94, [
                             _createVNode(_component_v_avatar, {
                               size: "44",
                               rounded: "lg",
@@ -1944,8 +2043,8 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                               ]),
                               _: 1
                             }),
-                            _createElementVNode("div", _hoisted_82, [
-                              _cache[78] || (_cache[78] = _createElementVNode("span", { class: "text-grey" }, "封面：", -1)),
+                            _createElementVNode("div", _hoisted_95, [
+                              _cache[79] || (_cache[79] = _createElementVNode("span", { class: "text-grey" }, "封面：", -1)),
                               _createTextVNode(_toDisplayString(candidateCover(candDetail.value)), 1)
                             ]),
                             _createVNode(_component_v_spacer),
@@ -1955,27 +2054,27 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                               color: "primary",
                               onClick: _cache[23] || (_cache[23] = ($event) => adoptCover(candDetail.value))
                             }, {
-                              default: _withCtx(() => [..._cache[79] || (_cache[79] = [
+                              default: _withCtx(() => [..._cache[80] || (_cache[80] = [
                                 _createTextVNode("填入封面地址", -1)
                               ])]),
                               _: 1
                             })
-                          ])) : candDetail.value?.has_cover ? (_openBlock(), _createElementBlock("div", _hoisted_83, " 这条候选带封面，但账本里的摘要没存地址 —— 要补封面就重新「获取全部源候选」 ")) : _createCommentVNode("", true),
-                          !Object.keys(candidateFields(candDetail.value)).length ? (_openBlock(), _createElementBlock("div", _hoisted_84, " 这条候选没有给出任何可采纳的值 ")) : _createCommentVNode("", true)
+                          ])) : candDetail.value?.has_cover ? (_openBlock(), _createElementBlock("div", _hoisted_96, " 这条候选带封面，但账本里的摘要没存地址 —— 要补封面就重新「获取全部源候选」 ")) : _createCommentVNode("", true),
+                          !Object.keys(candidateFields(candDetail.value)).length ? (_openBlock(), _createElementBlock("div", _hoisted_97, " 这条候选没有给出任何可采纳的值 ")) : _createCommentVNode("", true)
                         ]),
                         _: 1
                       })) : _createCommentVNode("", true),
                       _createVNode(_component_v_divider),
                       _createVNode(_component_v_card_actions, null, {
                         default: _withCtx(() => [
-                          _cache[81] || (_cache[81] = _createElementVNode("div", { class: "text-caption text-grey" }, "应用只填入编辑表格，点「保存」才写入文件", -1)),
+                          _cache[82] || (_cache[82] = _createElementVNode("div", { class: "text-caption text-grey" }, "应用只填入编辑表格，点「保存」才写入文件", -1)),
                           _createVNode(_component_v_spacer),
                           _createVNode(_component_v_btn, {
                             variant: "text",
                             class: "text-none",
                             onClick: _cache[24] || (_cache[24] = ($event) => candDialog.value = false)
                           }, {
-                            default: _withCtx(() => [..._cache[80] || (_cache[80] = [
+                            default: _withCtx(() => [..._cache[81] || (_cache[81] = [
                               _createTextVNode("取消", -1)
                             ])]),
                             _: 1
@@ -2011,6 +2110,6 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
   }
 });
 
-const Page = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-5a4ade38"]]);
+const Page = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-3d9e484e"]]);
 
 export { Page as default };

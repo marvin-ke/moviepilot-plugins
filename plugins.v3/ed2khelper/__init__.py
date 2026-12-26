@@ -83,14 +83,18 @@ def _duration_text(seconds):
 class _Progress:
     """Aggregate worker byte counters; publishing is throttled to 20 seconds."""
 
-    def __init__(self, plugin, epoch, sizes, *, saved, skipped, failed):
+    def __init__(self, plugin, epoch, sizes, *, saved, skipped, failed, total_files=0, target_path="", batch=False):
         self.plugin = plugin
         self.epoch = epoch
         self.sizes = sizes
         self.read = dict.fromkeys(sizes, 0)
         self.saved, self.skipped, self.failed = saved, skipped, failed
+        self.total_files = total_files or len(sizes)
+        self.target_path = target_path
+        self.batch = batch
         self.started = time.monotonic()
         self.last = 0.0
+        self.last_ui = 0.0
         self.lock = threading.Lock()
 
     def callback(self, number):
@@ -112,13 +116,35 @@ class _Progress:
 
     def _publish(self, force=False):
         now = time.monotonic()
-        if not force and now - self.last < _PROGRESS_INTERVAL:
-            return
         done, total = sum(self.read.values()), sum(self.sizes.values())
         elapsed = max(0.001, now - self.started)
         speed = done / elapsed
-        percent = done / total * 100 if total else 100
+        percent = (done / total * 100.0) if total else 100.0
         eta = (total - done) / speed if speed > 0 else 0
+        if force or (now - self.last_ui >= 1.0):
+            prog_payload = {
+                "running": True,
+                "label": "进行中",
+                "mode": "批量" if self.batch else "单文件",
+                "target_path": self.target_path,
+                "percent": round(percent, 1),
+                "done_text": _size_text(done),
+                "total_text": _size_text(total),
+                "speed_text": f"{_size_text(speed)}/s" if speed > 0 else "-",
+                "eta_text": _duration_text(eta) if eta > 0 else "-",
+                "saved": self.saved,
+                "skipped": self.skipped,
+                "failed": self.failed,
+                "processed_files": self.saved + self.skipped + self.failed,
+                "total_files": self.total_files,
+                "updated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            }
+            with self.plugin._state_lock:
+                if not self.plugin._cancelled(self.epoch):
+                    self.plugin._progress_info = prog_payload
+            self.last_ui = now
+        if not force and now - self.last < _PROGRESS_INTERVAL:
+            return
         text = (f"正在计算：已读取 {_size_text(done)} / {_size_text(total)}（{percent:.1f}%），"
                 f"速度 {_size_text(speed)}/s")
         if eta > 0:
@@ -268,7 +294,7 @@ class Ed2kHelper(_PluginBase):
     plugin_name = "ed2k生成助手"
     plugin_desc = "为本地视频/文件并行生成 eD2k 链接，支持断点续跑、历史去重与 Excel 报表导出。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/Ed2kHelper.png"
-    plugin_version = "3.0.0"
+    plugin_version = "3.0.1"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "ed2khelper_"
@@ -293,6 +319,7 @@ class Ed2kHelper(_PluginBase):
         self._report_choice = (None, 1)
         self._cleanup_choice = None
         self._status = "尚未提交计算。"
+        self._progress_info = None
 
     def init_plugin(self, config=None):
         config = config or {}
@@ -407,7 +434,57 @@ class Ed2kHelper(_PluginBase):
             {"path": "/generate", "endpoint": self.api_generate, "methods": ["POST"], "auth": "bear"},
             {"path": "/generate_batch", "endpoint": self.api_generate_batch, "methods": ["POST"], "auth": "bear"},
             {"path": "/resume", "endpoint": self.api_resume, "methods": ["POST"], "auth": "bear"},
+            {"path": "/clear_records", "endpoint": self.api_clear_records, "methods": ["POST"], "auth": "bear"},
         ]
+
+    def _record_ed2k_item(self, *, mode: str, name: str, size_bytes: int, ed2k: str, status: str) -> None:
+        now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        today_str = now_str[:10]
+        try:
+            records = list(self.get_data("ed2k_records") or [])
+        except Exception:
+            records = []
+        records.insert(0, {
+            "time": now_str,
+            "mode": mode,
+            "name": name,
+            "size": _size_text(size_bytes) if size_bytes > 0 else "-",
+            "ed2k": ed2k or "",
+            "status": status,
+        })
+        try:
+            self.save_data("ed2k_records", records[:100])
+        except Exception:
+            pass
+        if status == "成功":
+            try:
+                st = dict(self.get_data("ed2k_stats") or {})
+            except Exception:
+                st = {}
+            if st.get("today_date") != today_str:
+                st["today_date"] = today_str
+                st["today_generated"] = 0
+            st["total_generated"] = int(st.get("total_generated") or 0) + 1
+            st["today_generated"] = int(st.get("today_generated") or 0) + 1
+            try:
+                self.save_data("ed2k_stats", st)
+            except Exception:
+                pass
+
+    def _save_progress_snapshot(self, payload: dict) -> None:
+        with self._state_lock:
+            self._progress_info = payload
+        try:
+            self.save_data("ed2k_progress", payload)
+        except Exception:
+            pass
+
+    def api_clear_records(self, _=Depends(get_current_active_superuser)):
+        try:
+            self.save_data("ed2k_records", [])
+            return _result(True, "已清空生成记录。")
+        except Exception as err:
+            return _result(False, f"清空失败：{err}")
 
     def api_dashboard(self, _=Depends(get_current_active_superuser)):
         with self._state_lock:
@@ -506,6 +583,24 @@ class Ed2kHelper(_PluginBase):
             except (ValueError, OSError, RuntimeError):
                 browser = {"path": str(b_path), "error": "此目录暂不可访问。", "entries": []}
 
+        try:
+            saved_prog = dict(self._progress_info or self.get_data("ed2k_progress") or {})
+        except Exception:
+            saved_prog = {}
+        try:
+            st = dict(self.get_data("ed2k_stats") or {})
+        except Exception:
+            st = {}
+        today_str = datetime.now().strftime("%Y-%m-%d")
+        if st.get("today_date") != today_str:
+            today_cnt = 0
+        else:
+            today_cnt = int(st.get("today_generated") or 0)
+        try:
+            records = list(self.get_data("ed2k_records") or [])[:50]
+        except Exception:
+            records = []
+
         return {
             "success": True,
             "enabled": enabled,
@@ -514,6 +609,30 @@ class Ed2kHelper(_PluginBase):
             "roots": [str(r) for r in roots],
             "extensions": extensions,
             "channels": channels,
+            "stats": {
+                "total_generated": int(st.get("total_generated") or 0),
+                "today_generated": today_cnt,
+                "reports_count": rep_total,
+                "state_label": "计算中" if running else ("空闲" if enabled else "未启用"),
+            },
+            "progress": saved_prog if saved_prog else {
+                "running": False,
+                "label": "空闲",
+                "mode": "-",
+                "target_path": "",
+                "percent": 0.0,
+                "done_text": "0 B",
+                "total_text": "0 B",
+                "speed_text": "-",
+                "eta_text": "-",
+                "saved": 0,
+                "skipped": 0,
+                "failed": 0,
+                "processed_files": 0,
+                "total_files": 0,
+                "updated_at": "-",
+            },
+            "records": records,
             "unfinished_jobs": unfinished_jobs,
             "reports": {
                 "total": rep_total,
@@ -746,9 +865,11 @@ class Ed2kHelper(_PluginBase):
             else:
                 pending.append((number, path, stamp, int(stamp.split(":", 1)[0])))
         tracker = _Progress(self, epoch, {number: size for number, _, _, size in pending},
-                            saved=saved, skipped=skipped, failed=failed)
+                            saved=saved, skipped=skipped, failed=failed,
+                            total_files=len(items), target_path=str(job["path"]), batch=bool(job["batch"]))
         tracker.completed()
         abort = threading.Event()
+        mode_label = "批量" if job["batch"] else "单文件"
 
         def hash_one(target):
             number, path, stamp, _ = target
@@ -781,6 +902,7 @@ class Ed2kHelper(_PluginBase):
                 for future in completed:
                     target = futures.pop(future)
                     number, stamp, row = future.result()
+                    _, t_path, _, t_size = target
                     if row == "cancelled":
                         if self._cancelled(epoch):
                             abort.set()
@@ -798,9 +920,11 @@ class Ed2kHelper(_PluginBase):
                             jobs.mark_published(db, job_id, number, report_stamp(data_path, report.filename))
                             saved += 1
                             first = first or row
+                            self._record_ed2k_item(mode=mode_label, name=row[0], size_bytes=t_size, ed2k=row[1], status="成功")
                         else:
                             jobs.record(db, job_id, number, "failed")
                             failed += 1
+                            self._record_ed2k_item(mode=mode_label, name=Path(t_path).name, size_bytes=t_size, ed2k="", status="失败")
                     tracker.completed(saved=saved, skipped=skipped, failed=failed)
                     try:
                         target = next(queue)
@@ -819,6 +943,24 @@ class Ed2kHelper(_PluginBase):
             if self._cancelled(epoch):
                 return "任务已中断。"
             jobs.finish(db, job_id)
+            total_cnt = len(items)
+            self._save_progress_snapshot({
+                "running": False,
+                "label": "已完成" if total_cnt > 0 else "空闲",
+                "mode": mode_label,
+                "target_path": str(job["path"]),
+                "percent": 100.0 if total_cnt > 0 else 0.0,
+                "done_text": str(saved + skipped + failed),
+                "total_text": str(total_cnt),
+                "speed_text": "-",
+                "eta_text": "-",
+                "saved": saved,
+                "skipped": skipped,
+                "failed": failed,
+                "processed_files": saved + skipped + failed,
+                "total_files": total_cnt,
+                "updated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            })
             if not items:
                 return "当前目录没有匹配扩展名的文件（不包含子目录）。"
             if not saved and last_prior:

@@ -6,9 +6,9 @@
         <div class="ed2k-header-brand">
           <div class="ed2k-brand-badge">eD2k</div>
           <div>
-            <div class="ed2k-eyebrow">ED2K HELPER · WORKBENCH</div>
+            <div class="ed2k-eyebrow">ED2K HELPER · STATUS</div>
             <div class="ed2k-page-title">
-              ed2k生成助手
+              ed2k生成助手 - 运行数据
               <v-chip
                 size="x-small"
                 :color="data.running ? 'warning' : (data.enabled ? 'success' : 'default')"
@@ -44,26 +44,88 @@
           {{ toastMsg }}
         </v-alert>
 
-        <!-- 01 任务状态 -->
+        <!-- 顶部 4 格统计卡片 -->
+        <div class="ed2k-stats-grid mb-3">
+          <div class="ed2k-stat-card is-purple">
+            <div>
+              <div class="ed2k-stat-label">累计生成 eD2k</div>
+              <div class="ed2k-stat-val">{{ data.stats?.total_generated || 0 }}</div>
+            </div>
+            <v-icon icon="mdi-link-variant" size="26" color="purple-lighten-2" />
+          </div>
+          <div class="ed2k-stat-card is-green">
+            <div>
+              <div class="ed2k-stat-label">今日生成</div>
+              <div class="ed2k-stat-val">{{ data.stats?.today_generated || 0 }}</div>
+            </div>
+            <v-icon icon="mdi-calendar-today" size="26" color="success" />
+          </div>
+          <div class="ed2k-stat-card is-blue">
+            <div>
+              <div class="ed2k-stat-label">历史报表数</div>
+              <div class="ed2k-stat-val">{{ data.stats?.reports_count || 0 }}</div>
+            </div>
+            <v-icon icon="mdi-file-excel-outline" size="26" color="info" />
+          </div>
+          <div class="ed2k-stat-card is-slate">
+            <div>
+              <div class="ed2k-stat-label">当前状态</div>
+              <div class="ed2k-stat-val is-text">{{ data.stats?.state_label || '空闲' }}</div>
+            </div>
+            <v-icon icon="mdi-progress-clock" size="26" color="grey-lighten-1" />
+          </div>
+        </div>
+
+        <!-- 任务进度卡片 -->
         <div class="ed2k-card mb-3">
           <div class="d-flex align-center justify-space-between flex-wrap ga-2 mb-2">
-            <div class="ed2k-section-title">
-              <v-icon icon="mdi-progress-clock" size="18" color="primary" class="me-2" />
-              01 · 当前计算状态
+            <div class="d-flex align-center ga-2">
+              <v-icon
+                icon="mdi-lightning-bolt-outline"
+                size="18"
+                :color="data.running ? 'warning' : (data.progress?.label === '已完成' ? 'success' : 'primary')"
+              />
+              <span class="ed2k-section-title">eD2k 计算任务进度</span>
+              <v-chip
+                size="x-small"
+                variant="tonal"
+                :color="data.running ? 'warning' : (data.progress?.label === '已完成' ? 'success' : 'default')"
+              >
+                {{ data.running ? '进行中' : (data.progress?.label || '空闲') }}
+              </v-chip>
             </div>
-            <v-btn size="small" variant="tonal" color="primary" prepend-icon="mdi-refresh" :loading="loading" @click="fetchDashboard">
-              刷新状态
-            </v-btn>
+            <span class="ed2k-muted-text">更新于 {{ data.progress?.updated_at || '-' }}</span>
           </div>
-          <div class="ed2k-status-box">
-            {{ data.enabled ? (data.status || '尚未提交计算。') : '插件尚未启用，请先点击右下角「设置」启用插件并配置本地目录；仍可下载已有历史报表。' }}
+
+          <v-progress-linear
+            :model-value="data.running ? (data.progress?.percent || 0) : (data.progress?.label === '已完成' ? 100 : 0)"
+            :color="data.running ? 'warning' : (data.progress?.label === '已完成' ? 'success' : 'primary')"
+            height="8"
+            rounded
+            class="mb-2"
+          />
+
+          <div class="ed2k-muted-text">
+            <template v-if="data.running">
+              已读取 {{ data.progress?.done_text }} / {{ data.progress?.total_text }}（{{ data.progress?.percent }}%）
+              | 速度 {{ data.progress?.speed_text }} · 预计剩余 {{ data.progress?.eta_text }}
+              | 成功 {{ data.progress?.saved || 0 }} · 跳过 {{ data.progress?.skipped || 0 }} · 失败 {{ data.progress?.failed || 0 }}
+            </template>
+            <template v-else-if="data.progress?.label === '已完成'">
+              已处理 {{ data.progress?.processed_files || 0 }} / {{ data.progress?.total_files || 0 }}（100.0%）
+              | 成功 {{ data.progress?.saved || 0 }} · 跳过 {{ data.progress?.skipped || 0 }} · 失败 {{ data.progress?.failed || 0 }}
+              <span v-if="data.progress?.target_path"> | 目标：{{ data.progress.target_path }}</span>
+            </template>
+            <template v-else>
+              {{ data.enabled ? (data.status || '当前无运行中任务，可在下方目录选择文件或批量生成。') : '插件未启用，请先点击右下角「设置」启用。' }}
+            </template>
           </div>
 
           <!-- 断点续跑 -->
           <div v-if="data.unfinished_jobs?.length" class="mt-3">
             <div v-for="job in data.unfinished_jobs" :key="job.id" class="ed2k-resume-row">
               <div class="ed2k-resume-info">
-                <span class="ed2k-resume-time">{{ job.started }}</span>
+                <span class="ed2k-muted-text">{{ job.started }}</span>
                 <span class="ed2k-resume-path">{{ job.path }}</span>
                 <span class="ed2k-resume-rem">
                   {{ job.remaining ? `还剩 ${job.remaining}/${job.total} 个文件` : (job.planned ? '等待完成报表' : '尚未扫描文件') }}
@@ -83,13 +145,81 @@
           </div>
         </div>
 
-        <!-- 02 本地文件浏览与生成 -->
+        <!-- 最近生成记录 -->
+        <div class="ed2k-card ed2k-table-card mb-3">
+          <div class="d-flex align-center justify-space-between px-4 pt-3 pb-2">
+            <div class="ed2k-section-title">
+              <v-icon icon="mdi-history" size="18" color="primary" class="me-2" />
+              最近生成记录（{{ data.records?.length || 0 }} 条）
+            </div>
+            <v-btn
+              v-if="data.records?.length"
+              size="x-small"
+              variant="text"
+              color="error"
+              prepend-icon="mdi-delete-outline"
+              @click="clearRecords"
+            >
+              清空记录
+            </v-btn>
+          </div>
+          <v-divider />
+          <v-table density="compact">
+            <thead>
+              <tr>
+                <th class="text-no-wrap">时间</th>
+                <th class="text-no-wrap">方式</th>
+                <th class="text-no-wrap">文件名</th>
+                <th class="text-no-wrap">大小</th>
+                <th class="text-no-wrap">eD2k 链接</th>
+                <th class="text-no-wrap">状态</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-if="!data.records?.length">
+                <td colspan="6" class="text-center text-medium-emphasis py-5">
+                  暂无生成记录，在下方选择文件或目录点击生成后将自动记录。
+                </td>
+              </tr>
+              <tr v-for="(rec, idx) in data.records" :key="`${rec.time}-${idx}`">
+                <td class="text-caption text-no-wrap">{{ rec.time }}</td>
+                <td class="text-no-wrap">
+                  <v-chip size="x-small" :color="rec.mode === '批量' ? 'purple' : 'info'" variant="tonal">
+                    {{ rec.mode }}
+                  </v-chip>
+                </td>
+                <td class="ed2k-col-name text-body-2">{{ rec.name }}</td>
+                <td class="text-caption text-no-wrap">{{ rec.size }}</td>
+                <td class="ed2k-col-link">
+                  <div v-if="rec.ed2k" class="d-flex align-center ga-2">
+                    <span class="ed2k-link-text" :title="rec.ed2k">{{ rec.ed2k }}</span>
+                    <v-btn size="x-small" variant="tonal" color="primary" @click="copyLink(rec.ed2k)">
+                      复制
+                    </v-btn>
+                  </div>
+                  <span v-else class="text-medium-emphasis">-</span>
+                </td>
+                <td class="text-no-wrap">
+                  <v-chip
+                    size="x-small"
+                    :color="rec.status === '成功' ? 'success' : (rec.status === '跳过' ? 'warning' : 'error')"
+                    variant="tonal"
+                  >
+                    {{ rec.status }}
+                  </v-chip>
+                </td>
+              </tr>
+            </tbody>
+          </v-table>
+        </div>
+
+        <!-- 本地目录与一键生成 -->
         <div class="ed2k-card mb-3">
           <div class="d-flex align-center justify-space-between flex-wrap ga-2 mb-3">
             <div>
               <div class="ed2k-section-title">
                 <v-icon icon="mdi-folder-open-outline" size="18" color="primary" class="me-2" />
-                02 · 本地目录与一键生成
+                本地目录与一键生成
               </div>
               <div class="ed2k-section-desc">点击下方目录切换路径，支持单文件生成或整目录批量生成（批量不进入子目录）。</div>
             </div>
@@ -98,7 +228,6 @@
           <div v-if="!data.enabled" class="ed2k-empty">请先启用插件。</div>
           <div v-else-if="!data.roots?.length" class="ed2k-empty">尚未配置可访问的本地目录，请先在「设置」中添加。</div>
           <template v-else>
-            <!-- 根目录快捷切换 -->
             <div class="d-flex flex-wrap ga-2 mb-3">
               <v-chip
                 v-for="r in data.roots"
@@ -121,7 +250,7 @@
               <div class="ed2k-browser-bar">
                 <div class="ed2k-browser-path">
                   <span>{{ data.browser.path }}</span>
-                  <span class="ed2k-page-tag">第 {{ data.browser.page }}/{{ data.browser.pages }} 页</span>
+                  <span class="ed2k-muted-text">第 {{ data.browser.page }}/{{ data.browser.pages }} 页</span>
                 </div>
                 <div class="d-flex align-center flex-wrap ga-2">
                   <v-btn
@@ -189,13 +318,13 @@
           </template>
         </div>
 
-        <!-- 03 历史 Excel 报表 -->
+        <!-- 历史 Excel 报表 -->
         <div class="ed2k-card">
           <div class="d-flex align-center justify-space-between flex-wrap ga-2 mb-2">
             <div>
               <div class="ed2k-section-title">
                 <v-icon icon="mdi-file-excel-outline" size="18" color="success" class="me-2" />
-                03 · 历史 Excel 报表（共 {{ data.reports?.total || 0 }} 份）
+                历史 Excel 报表（共 {{ data.reports?.total || 0 }} 份）
               </div>
               <div class="ed2k-section-desc">批量生成后会自动生成 Excel，包含文件名、大小与完整 eD2k 链接。</div>
             </div>
@@ -251,7 +380,7 @@
                 <v-btn size="small" color="error" variant="elevated" @click="confirmCleanupReport">确认永久删除</v-btn>
                 <v-btn size="small" variant="text" @click="confirmDelete = false">取消</v-btn>
               </template>
-              <span class="ed2k-report-name">{{ data.reports.selected }}</span>
+              <span class="ed2k-muted-text">{{ data.reports.selected }}</span>
             </div>
           </template>
         </div>
@@ -286,6 +415,7 @@ const rootRef = ref(null)
 let dialogContentEl = null
 let prevMaxWidth = ''
 let prevWidth = ''
+let pollTimer = null
 
 function expandHostDialog() {
   const el = rootRef.value?.closest?.('.v-overlay__content')
@@ -293,8 +423,8 @@ function expandHostDialog() {
   dialogContentEl = el
   prevMaxWidth = el.style.maxWidth
   prevWidth = el.style.width
-  el.style.maxWidth = 'min(1200px, 95vw)'
-  el.style.width = 'min(1200px, 95vw)'
+  el.style.maxWidth = 'min(1360px, 95vw)'
+  el.style.width = 'min(1360px, 95vw)'
 }
 
 function restoreHostDialog() {
@@ -314,6 +444,9 @@ const data = ref({
   running: false,
   status: '',
   roots: [],
+  stats: { total_generated: 0, today_generated: 0, reports_count: 0, state_label: '空闲' },
+  progress: { running: false, label: '空闲', percent: 0, updated_at: '-' },
+  records: [],
   unfinished_jobs: [],
   reports: { total: 0, page: 1, pages: 1, selected: null, protected: false, items: [] },
   browser: null,
@@ -324,18 +457,28 @@ function showToast(msg, type = 'info') {
   toastType.value = type
 }
 
-async function fetchDashboard() {
+function syncPolling(isRunning) {
+  if (isRunning && !pollTimer) {
+    pollTimer = setInterval(() => { void fetchDashboard(true) }, 2000)
+  } else if (!isRunning && pollTimer) {
+    clearInterval(pollTimer)
+    pollTimer = null
+  }
+}
+
+async function fetchDashboard(silent = false) {
   if (!props.api?.get) return
-  loading.value = true
+  if (!silent) loading.value = true
   try {
     const res = await props.api.get(`plugin/${props.pluginId}/dashboard`)
     if (res?.success) {
       data.value = res
+      syncPolling(Boolean(res.running))
     }
   } catch (err) {
-    showToast(`读取状态失败：${err?.message || err}`, 'error')
+    if (!silent) showToast(`读取状态失败：${err?.message || err}`, 'error')
   } finally {
-    loading.value = false
+    if (!silent) loading.value = false
   }
 }
 
@@ -361,6 +504,21 @@ async function resumeJob(jobId) {
   const res = await props.api.post(`plugin/${props.pluginId}/resume`, { job_id: jobId })
   if (res?.message) showToast(res.message, res.success ? 'success' : 'warning')
   await fetchDashboard()
+}
+
+async function clearRecords() {
+  const res = await props.api.post(`plugin/${props.pluginId}/clear_records`)
+  if (res?.message) showToast(res.message, res.success ? 'success' : 'warning')
+  await fetchDashboard()
+}
+
+async function copyLink(text) {
+  try {
+    await navigator.clipboard.writeText(text)
+    showToast('已复制 eD2k 链接到剪贴板', 'success')
+  } catch {
+    showToast('复制失败，请手动复制', 'warning')
+  }
 }
 
 async function selectReport(filename, page = 1) {
@@ -404,7 +562,10 @@ onMounted(() => {
   expandHostDialog()
   void fetchDashboard()
 })
-onBeforeUnmount(() => restoreHostDialog())
+onBeforeUnmount(() => {
+  syncPolling(false)
+  restoreHostDialog()
+})
 </script>
 
 <style scoped>
@@ -495,11 +656,93 @@ onBeforeUnmount(() => restoreHostDialog())
   backdrop-filter: blur(20px) saturate(150%);
 }
 
+.ed2k-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.ed2k-stat-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 16px;
+  border-radius: 12px;
+  border: 1px solid var(--ed2k-border);
+  background: var(--ed2k-card);
+}
+
+.ed2k-stat-card.is-purple {
+  background: linear-gradient(135deg, rgba(124, 58, 237, 0.16), rgba(30, 41, 59, 0.56));
+}
+
+.ed2k-stat-card.is-green {
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.14), rgba(30, 41, 59, 0.56));
+}
+
+.ed2k-stat-card.is-blue {
+  background: linear-gradient(135deg, rgba(59, 130, 246, 0.16), rgba(30, 41, 59, 0.56));
+}
+
+.ed2k-stat-label {
+  font-size: 12px;
+  color: var(--ed2k-muted);
+}
+
+.ed2k-stat-val {
+  margin-top: 4px;
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--ed2k-text);
+  line-height: 1.2;
+}
+
+.ed2k-stat-val.is-text {
+  font-size: 18px;
+}
+
 .ed2k-card {
   padding: 16px;
   border-radius: 12px;
   border: 1px solid var(--ed2k-border);
   background: var(--ed2k-card);
+}
+
+.ed2k-table-card {
+  padding: 0;
+  overflow: hidden;
+}
+
+.ed2k-table-card :deep(.v-table) {
+  background: transparent !important;
+}
+
+.ed2k-table-card :deep(.v-table > .v-table__wrapper > table) {
+  width: 100%;
+  table-layout: auto;
+}
+
+.ed2k-col-name {
+  white-space: normal;
+  word-break: break-all;
+  overflow-wrap: anywhere;
+  min-width: 160px;
+  padding-top: 8px !important;
+  padding-bottom: 8px !important;
+}
+
+.ed2k-col-link {
+  max-width: 340px;
+}
+
+.ed2k-link-text {
+  display: inline-block;
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--ed2k-muted);
 }
 
 .ed2k-section-title {
@@ -516,13 +759,9 @@ onBeforeUnmount(() => restoreHostDialog())
   color: var(--ed2k-muted);
 }
 
-.ed2k-status-box {
-  padding: 10px 14px;
-  border-radius: 10px;
-  border: 1px solid var(--ed2k-border);
-  background: rgba(96, 165, 250, 0.08);
-  font-size: 13px;
-  color: var(--ed2k-text);
+.ed2k-muted-text {
+  font-size: 12px;
+  color: var(--ed2k-muted);
 }
 
 .ed2k-resume-row {
@@ -544,10 +783,6 @@ onBeforeUnmount(() => restoreHostDialog())
   gap: 10px;
   flex-wrap: wrap;
   font-size: 12.5px;
-}
-
-.ed2k-resume-time {
-  color: var(--ed2k-muted);
 }
 
 .ed2k-resume-path {
@@ -591,12 +826,6 @@ onBeforeUnmount(() => restoreHostDialog())
   overflow-wrap: anywhere;
 }
 
-.ed2k-page-tag {
-  font-size: 11.5px;
-  font-weight: 500;
-  color: var(--ed2k-muted);
-}
-
 .ed2k-entry-list {
   display: flex;
   flex-direction: column;
@@ -633,12 +862,6 @@ onBeforeUnmount(() => restoreHostDialog())
   color: var(--ed2k-muted);
 }
 
-.ed2k-report-name {
-  font-size: 12px;
-  color: var(--ed2k-muted);
-  overflow-wrap: anywhere;
-}
-
 .ed2k-page-footer {
   display: flex;
   align-items: center;
@@ -653,6 +876,10 @@ onBeforeUnmount(() => restoreHostDialog())
 @media (max-width: 760px) {
   .ed2k-page-shell {
     padding: 10px 12px;
+  }
+
+  .ed2k-stats-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 </style>

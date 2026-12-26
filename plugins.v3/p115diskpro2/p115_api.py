@@ -161,8 +161,8 @@ class P115Api:
             if path_str == "/":
                 return 0
             pid = self._id_cache.get_id_by_dir(directory=path_str)
-            if pid:
-                return pid
+            if pid and int(pid) > 0:
+                return int(pid)
             self._get_pid_by_path_rate_limiter.acquire()
             resp: Optional[Dict] = None
             pid: Optional[int] = None
@@ -202,8 +202,7 @@ class P115Api:
                 resp = self.client.fs_makedirs_app(path_str, pid=0, **get_ios_ua_app())
                 check_response(resp)
                 pid = int(resp["cid"])
-                self._id_cache.add_cache(id=pid, directory=path_str)
-                return pid
+            # 只有显式请求根目录时才允许 ID 0，失败响应不得变成根目录写入。
             if pid > 0:
                 # 命中后写入路径缓存，避免后续 list 重复请求 115 接口
                 self._id_cache.add_cache(id=pid, directory=path_str)
@@ -211,9 +210,14 @@ class P115Api:
             return -1
         except Exception as e:
             logger.warn(f"【P115DiskPro2】获取文件夹ID失败: {str(e)}")
-            file_item = self.get_item(path)
-            if file_item:
-                return int(file_item.fileid)
+            try:
+                file_item = self.get_item_strict(path)
+                if file_item and file_item.type == "dir":
+                    pid = int(file_item.fileid)
+                    if pid > 0:
+                        return pid
+            except Exception as lookup_error:
+                logger.warn(f"【P115DiskPro2】无法确认目标目录: {path} - {lookup_error}")
             return -1
 
     def iter_files(self, fileitem: FileItem) -> Optional[List[FileItem]]:
@@ -601,13 +605,11 @@ class P115Api:
         :raises StorageQueryError: 网络、限流或接口异常导致无法确认文件状态
         """
         try:
-            cached_item = self._get_cached_item(path)
-            if cached_item:
-                return cached_item
-
             self._get_item_rate_limiter.acquire()
-            return self._retry_transient(lambda: self._query_item(path))
+            # V3 用此接口判定真实存在性，不能以移动前后的乐观缓存作依据。
+            return self._retry_transient(lambda: self._query_item(path, refresh=True))
         except (FileNotFoundError, NotADirectoryError):
+            self._id_cache.remove(directory=path.as_posix())
             return None
         except Exception as e:
             if not self._has_u115_fallback():
@@ -708,7 +710,7 @@ class P115Api:
             pickcode=item["pickcode"],
         )
 
-    def _query_item(self, path: Path) -> FileItem:
+    def _query_item(self, path: Path, *, refresh: bool = False) -> FileItem:
         """
         查询远端文件项并更新正缓存
 
@@ -721,7 +723,10 @@ class P115Api:
         path_str = path.as_posix()
         try:
             file_id = get_id_to_path(
-                client=self.client, path=path_str, **get_ios_ua_app(app=False)
+                client=self.client,
+                path=path_str,
+                refresh=refresh,
+                **get_ios_ua_app(app=False),
             )
         except KeyError:
             file_id = get_id_to_path(
@@ -736,6 +741,7 @@ class P115Api:
 
         logger.debug(f"【P115DiskPro2】文件信息: {file_item}")
         self._get_item_fail_records.pop(path_str, None)
+        self._get_item_blacklist.pop(path_str, None)
         self._id_cache.add_cache(id=file_item["id"], directory=path_str)
         self._id_item_cache.add_cache(
             id=file_item["id"],
@@ -1633,9 +1639,25 @@ class P115Api:
                         },
                     )
 
-            new_item = self.get_item(new_path)
-            if not new_item:
-                return False
+            for changed_path in (
+                Path(fileitem.path).as_posix(),
+                new_path.as_posix(),
+                (Path(path) / new_name).as_posix(),
+            ):
+                self._get_item_blacklist.pop(changed_path, None)
+                self._get_item_fail_records.pop(changed_path, None)
+
+            # 115 移动保留文件 ID；刚移动后的路径查询可能尚未可见，按已知 ID 重命名。
+            new_item = FileItem(
+                **{
+                    **fileitem.model_dump(),
+                    "fileid": str(fileitem.fileid),
+                    "parent_fileid": str(parent_id),
+                    "path": new_path.as_posix()
+                    + ("/" if fileitem.type == "dir" else ""),
+                    "name": source_name,
+                }
+            )
             if new_item.name != new_name and not self.rename(new_item, new_name):
                 return False
             return True

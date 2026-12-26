@@ -1,0 +1,432 @@
+<template>
+  <div ref="rootRef" class="ed2k-config-shell" data-theme="dark">
+    <v-theme-provider theme="dark" class="ed2k-theme-provider">
+      <!-- 顶部标题栏 -->
+      <div class="ed2k-header-bar">
+        <div class="ed2k-header-brand">
+          <div class="ed2k-brand-badge">eD2k</div>
+          <div>
+            <div class="ed2k-eyebrow">ED2K FILE NOTIFY · CONFIG</div>
+            <div class="ed2k-header-title">ed2k生成助手 - 插件配置</div>
+          </div>
+        </div>
+        <div class="d-flex align-center ga-2">
+          <v-btn
+            icon="mdi-close"
+            size="small"
+            variant="text"
+            aria-label="关闭"
+            @click="emit('close')"
+          />
+        </div>
+      </div>
+
+      <!-- 主内容区 -->
+      <div class="ed2k-main-pane">
+        <!-- 01 基础开关 -->
+        <div class="ed2k-card mb-3">
+          <div class="ed2k-section-title mb-3">01 · 基础设置</div>
+          <div class="ed2k-grid-2">
+            <div class="ed2k-switch-box">
+              <div>
+                <strong>启用 ed2k 生成助手</strong>
+                <span>开启本地目录浏览、单文件与批量 eD2k 生成</span>
+              </div>
+              <v-switch v-model="draft.enabled" color="primary" hide-details />
+            </div>
+            <div class="ed2k-switch-box">
+              <div>
+                <strong>跳过已记录且未变更文件</strong>
+                <span>参考历史 Excel 去重，续跑仍保留已完成记录</span>
+              </div>
+              <v-switch v-model="draft.skip_existing" color="primary" hide-details />
+            </div>
+          </div>
+        </div>
+
+        <!-- 02 本地目录列表 -->
+        <div class="ed2k-card mb-3">
+          <div class="d-flex align-center justify-space-between flex-wrap ga-2 mb-3">
+            <div>
+              <div class="ed2k-section-title">02 · 本地扫描目录</div>
+              <div class="ed2k-section-desc">填写容器内可读的本地目录路径，可在「查看数据」中直接浏览并生成 eD2k。</div>
+            </div>
+            <v-btn
+              size="small"
+              color="primary"
+              variant="tonal"
+              prepend-icon="mdi-plus"
+              @click="addRootRow"
+            >
+              添加目录
+            </v-btn>
+          </div>
+
+          <div class="ed2k-roots-list">
+            <div v-for="(dir, idx) in rootList" :key="idx" class="ed2k-root-item">
+              <v-text-field
+                v-model="rootList[idx]"
+                :label="`本地目录 ${idx + 1}`"
+                placeholder="/downloads 或 /media/movies"
+                variant="outlined"
+                density="compact"
+                prepend-inner-icon="mdi-folder-outline"
+                hide-details
+                class="flex-grow-1"
+              />
+              <v-btn
+                v-if="rootList.length > 1"
+                icon="mdi-delete-outline"
+                size="small"
+                variant="text"
+                color="error"
+                @click="removeRootRow(idx)"
+              />
+            </div>
+          </div>
+        </div>
+
+        <!-- 03 扩展名、并发与通知 -->
+        <div class="ed2k-card">
+          <div class="ed2k-section-title mb-3">03 · 扫描参数与通知渠道</div>
+          <div class="ed2k-grid-2">
+            <v-text-field
+              v-model="draft.extensions"
+              label="生成 eD2k 的文件扩展名"
+              placeholder="mp4, mkv, iso"
+              prepend-inner-icon="mdi-file-cog-outline"
+              variant="outlined"
+              density="comfortable"
+              clearable
+              hint="英文逗号分隔，不区分大小写；留空恢复默认视频格式"
+              persistent-hint
+            />
+            <v-select
+              v-model="draft.parallel_tasks"
+              :items="[1, 2, 3, 4, 5].map(v => ({ title: `${v} 线程`, value: v }))"
+              label="并行计算任务数"
+              variant="outlined"
+              density="comfortable"
+              hint="默认 1；CD2 挂载建议不超过 3，本地磁盘不超过 5"
+              persistent-hint
+            />
+          </div>
+
+          <div class="mt-4">
+            <v-select
+              v-model="draft.notification"
+              :items="channelItems"
+              label="通知渠道（可选）"
+              placeholder="留空则不推送通知，仅在数据页下载 Excel"
+              variant="outlined"
+              density="comfortable"
+              clearable
+              hint="所选渠道须在 MoviePilot 中启用「插件」通知；支持附件的渠道可直接收到 Excel"
+              persistent-hint
+            />
+          </div>
+        </div>
+      </div>
+
+      <!-- 底部操作栏 -->
+      <div class="ed2k-footer-bar">
+        <v-btn color="info" variant="tonal" prepend-icon="mdi-database-eye-outline" @click="emit('switch')">
+          进入生成面板
+        </v-btn>
+        <div class="d-flex align-center ga-3">
+          <span v-if="savedNotice" class="ed2k-save-notice">✓ 已保存</span>
+          <v-btn variant="text" @click="emit('close')">关闭</v-btn>
+          <v-btn color="primary" variant="elevated" prepend-icon="mdi-content-save" @click="handleSave">
+            保存
+          </v-btn>
+        </div>
+      </div>
+    </v-theme-provider>
+  </div>
+</template>
+
+<script setup>
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+
+const props = defineProps({
+  initialConfig: { type: Object, default: () => ({}) },
+  api: { type: Object, default: () => ({}) },
+  pluginId: { type: String, default: 'Ed2kFileNotify' },
+})
+const emit = defineEmits(['save', 'close', 'switch'])
+
+const rootRef = ref(null)
+let dialogContentEl = null
+let prevMaxWidth = ''
+let prevWidth = ''
+
+function expandHostDialog() {
+  const el = rootRef.value?.closest?.('.v-overlay__content')
+  if (!el) return
+  dialogContentEl = el
+  prevMaxWidth = el.style.maxWidth
+  prevWidth = el.style.width
+  el.style.maxWidth = 'min(1040px, 95vw)'
+  el.style.width = 'min(1040px, 95vw)'
+}
+
+function restoreHostDialog() {
+  if (!dialogContentEl) return
+  dialogContentEl.style.maxWidth = prevMaxWidth
+  dialogContentEl.style.width = prevWidth
+  dialogContentEl = null
+}
+
+const clone = v => JSON.parse(JSON.stringify(v || {}))
+const draft = ref({
+  enabled: false,
+  extensions: 'mp4,mkv,avi,mov,wmv,flv,ts,m2ts,rmvb,webm,iso',
+  skip_existing: true,
+  parallel_tasks: 1,
+  notification: '',
+  ...clone(props.initialConfig),
+})
+
+const rootList = ref([])
+function syncRootsFromConfig(cfg) {
+  const lines = []
+  const legacy = String(cfg?.root_dirs || '').splitlines ? String(cfg.root_dirs).split(/\r?\n/) : String(cfg?.root_dirs || '').split(/\r?\n/)
+  for (let i = 1; i <= 50; i++) {
+    const val = String(cfg?.[`root_dir_${i}`] || '').trim()
+    if (val && !lines.includes(val)) lines.push(val)
+  }
+  for (const line of legacy) {
+    const s = String(line || '').trim()
+    if (s && !lines.includes(s)) lines.push(s)
+  }
+  rootList.value = lines.length ? lines : ['']
+}
+syncRootsFromConfig(props.initialConfig)
+
+watch(() => props.initialConfig, val => {
+  draft.value = { ...draft.value, ...clone(val) }
+  syncRootsFromConfig(val)
+}, { deep: true })
+
+const channels = ref([])
+const channelItems = computed(() => {
+  const list = [...channels.value]
+  if (draft.value.notification && !list.some(it => it.value === draft.value.notification)) {
+    list.push({ title: `${draft.value.notification}（已停用或已删除）`, value: draft.value.notification })
+  }
+  return list
+})
+
+async function loadChannels() {
+  if (!props.api?.get) return
+  try {
+    const res = await props.api.get(`plugin/${props.pluginId}/dashboard`)
+    if (res?.success && Array.isArray(res.channels)) {
+      channels.value = res.channels
+    }
+  } catch {
+    // ignore
+  }
+}
+
+function addRootRow() {
+  if (rootList.value.length < 50) rootList.value.push('')
+}
+
+function removeRootRow(idx) {
+  rootList.value.splice(idx, 1)
+}
+
+const savedNotice = ref(false)
+function handleSave() {
+  const payload = clone(draft.value)
+  delete payload.root_dirs
+  const cleaned = rootList.value.map(v => String(v || '').trim()).filter(Boolean)
+  for (let i = 1; i <= 50; i++) {
+    payload[`root_dir_${i}`] = cleaned[i - 1] || ''
+  }
+  emit('save', payload)
+  savedNotice.value = true
+  setTimeout(() => { savedNotice.value = false }, 1800)
+}
+
+onMounted(() => {
+  expandHostDialog()
+  void loadChannels()
+})
+onBeforeUnmount(() => restoreHostDialog())
+</script>
+
+<style scoped>
+.ed2k-config-shell {
+  --ed2k-primary: #60a5fa;
+  --ed2k-border: rgba(148, 163, 184, 0.16);
+  --ed2k-glass: rgba(20, 26, 40, 0.7);
+  --ed2k-glass-strong: rgba(14, 19, 30, 0.9);
+  --ed2k-card: rgba(15, 23, 42, 0.56);
+  --ed2k-text: #f8fafc;
+  --ed2k-muted: rgba(226, 232, 240, 0.65);
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  padding: 16px 20px 14px;
+  box-sizing: border-box;
+  border-radius: 14px;
+  color: var(--ed2k-text);
+  background:
+    radial-gradient(820px 520px at 4% -6%, rgb(56 189 248 / 14%), transparent 60%),
+    radial-gradient(720px 520px at 104% 0%, rgb(139 92 246 / 14%), transparent 62%),
+    radial-gradient(820px 580px at 46% 112%, rgb(96 165 250 / 10%), transparent 60%),
+    linear-gradient(165deg, #0d121d, #0f1522 48%, #0b0f19);
+}
+
+.ed2k-theme-provider {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  background: transparent;
+}
+
+.ed2k-header-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+  margin-bottom: 14px;
+  border-radius: 12px;
+  border: 1px solid var(--ed2k-border);
+  background: var(--ed2k-glass-strong);
+  backdrop-filter: blur(20px) saturate(150%);
+}
+
+.ed2k-header-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.ed2k-brand-badge {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #3b82f6, #6366f1);
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  font-size: 11px;
+  flex-shrink: 0;
+}
+
+.ed2k-eyebrow {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--ed2k-primary);
+}
+
+.ed2k-header-title {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ed2k-text);
+}
+
+.ed2k-main-pane {
+  max-height: calc(88vh - 150px);
+  overflow-y: auto;
+  padding: 16px;
+  border-radius: 14px;
+  border: 1px solid var(--ed2k-border);
+  background: var(--ed2k-glass);
+  backdrop-filter: blur(20px) saturate(150%);
+}
+
+.ed2k-card {
+  padding: 16px;
+  border-radius: 12px;
+  border: 1px solid var(--ed2k-border);
+  background: var(--ed2k-card);
+}
+
+.ed2k-section-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--ed2k-text);
+}
+
+.ed2k-section-desc {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--ed2k-muted);
+}
+
+.ed2k-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  align-items: start;
+}
+
+.ed2k-switch-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--ed2k-border);
+  background: rgba(148, 163, 184, 0.05);
+}
+
+.ed2k-switch-box strong {
+  display: block;
+  font-size: 13.5px;
+  color: var(--ed2k-text);
+}
+
+.ed2k-switch-box span {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--ed2k-muted);
+}
+
+.ed2k-roots-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ed2k-root-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ed2k-footer-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+  margin-top: 14px;
+  border-radius: 12px;
+  border: 1px solid var(--ed2k-border);
+  background: var(--ed2k-glass-strong);
+}
+
+.ed2k-save-notice {
+  font-size: 13px;
+  color: #4ade80;
+}
+
+@media (max-width: 760px) {
+  .ed2k-config-shell {
+    padding: 10px 12px;
+  }
+
+  .ed2k-grid-2 {
+    grid-template-columns: 1fr;
+  }
+}
+</style>

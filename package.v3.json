@@ -503,19 +503,19 @@
       "v3.0.0": "1) 初始发布：零额外容器依赖，通过 Python 标准库直连 `/var/run/docker.sock`；2) 支持定时检测远端 Registry digest（无需预拉镜像）、白名单/黑名单控制与自动保护 `moviepilot` 自身；3) 支持安全升级重建容器（保留原环境变量/挂载/端口/网络，启动失败自动回滚旧容器）与自动清理悬空/未使用镜像；4) 内置容器与镜像状态看板、运行历史记录、TG 机器人直发通知及 `/docker_check`、`/docker_prune` 命令。"
     }
   },
-  "Ed2kFileNotify": {
+  "Ed2kHelper": {
     "name": "ed2k生成助手",
     "description": "为本地视频/文件并行生成 eD2k 链接，支持断点续跑、历史去重与 Excel 报表导出。",
     "labels": "文件管理,通知,eD2k",
     "version": "3.0.0",
     "release": true,
     "v3": true,
-    "icon": "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/Ed2kFileNotify.png",
+    "icon": "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/Ed2kHelper.png",
     "author": "marvin",
     "level": 1,
     "system_version": ">=3.2.6",
     "history": {
-      "v3.0.0": "1) 独立首发版本：更名为「ed2k生成助手」，采用深海午夜蓝 + 电光青紫玻璃拟态 Vue 前端（01/02/03 卡片工作台、动态目录增删、一键单文件/批量生成、断点续跑与 Excel 报表下载），并配备全新深色玻璃风格图标。"
+      "v3.0.0": "1) 独立首发版本：更名为「ed2k生成助手」（独立插件 ID `Ed2kHelper`），采用深海午夜蓝 + 电光青紫玻璃拟态 Vue 前端（01/02/03 卡片工作台、动态目录增删、一键单文件/批量生成、断点续跑与 Excel 报表下载），并配备全新深色玻璃风格图标。"
     }
   }
 }

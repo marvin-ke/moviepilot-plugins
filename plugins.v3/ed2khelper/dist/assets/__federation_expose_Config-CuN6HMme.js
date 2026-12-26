@@ -33,7 +33,7 @@ const _sfc_main = {
   props: {
   initialConfig: { type: Object, default: () => ({}) },
   api: { type: Object, default: () => ({}) },
-  pluginId: { type: String, default: 'Ed2kFileNotify' },
+  pluginId: { type: String, default: 'Ed2kHelper' },
 },
   emits: ['save', 'close', 'switch'],
   setup(__props, { emit: __emit }) {
@@ -164,7 +164,7 @@ return (_ctx, _cache) => {
           _cache[8] || (_cache[8] = _createElementVNode("div", { class: "ed2k-header-brand" }, [
             _createElementVNode("div", { class: "ed2k-brand-badge" }, "eD2k"),
             _createElementVNode("div", null, [
-              _createElementVNode("div", { class: "ed2k-eyebrow" }, "ED2K FILE NOTIFY · CONFIG"),
+              _createElementVNode("div", { class: "ed2k-eyebrow" }, "ED2K HELPER · CONFIG"),
               _createElementVNode("div", { class: "ed2k-header-title" }, "ed2k生成助手 - 插件配置")
             ])
           ], -1)),
@@ -346,6 +346,6 @@ return (_ctx, _cache) => {
 }
 
 };
-const Config = /*#__PURE__*/_export_sfc(_sfc_main, [['__scopeId',"data-v-99e3740c"]]);
+const Config = /*#__PURE__*/_export_sfc(_sfc_main, [['__scopeId',"data-v-d0ea1596"]]);
 
 export { Config as default };

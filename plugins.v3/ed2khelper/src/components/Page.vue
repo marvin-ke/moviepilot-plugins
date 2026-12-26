@@ -6,7 +6,7 @@
         <div class="ed2k-header-brand">
           <div class="ed2k-brand-badge">eD2k</div>
           <div>
-            <div class="ed2k-eyebrow">ED2K FILE NOTIFY · WORKBENCH</div>
+            <div class="ed2k-eyebrow">ED2K HELPER · WORKBENCH</div>
             <div class="ed2k-page-title">
               ed2k生成助手
               <v-chip
@@ -278,7 +278,7 @@ import { onBeforeUnmount, onMounted, ref } from 'vue'
 
 const props = defineProps({
   api: { type: Object, default: () => ({}) },
-  pluginId: { type: String, default: 'Ed2kFileNotify' },
+  pluginId: { type: String, default: 'Ed2kHelper' },
 })
 const emit = defineEmits(['switch', 'close'])
 

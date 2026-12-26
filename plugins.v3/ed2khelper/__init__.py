@@ -29,7 +29,7 @@ from .hashing import (VIDEO_EXTENSIONS, absolute_path, checked_path, file_link, 
 from .reports import MIME, Report, read_report, remove_report, report_names, report_stamp, validate_report
 
 _JOB_LOCK = threading.Lock()
-_API = "plugin/Ed2kFileNotify/"
+_API = "plugin/Ed2kHelper/"
 _CHANNEL_NAMES = {
     "wechat": "Wechat", "wechatclawbot": "WechatClawBot", "telegram": "Telegram",
     "feishu": "Feishu", "slack": "Slack", "discord": "Discord", "dingtalk": "DingTalk",
@@ -41,7 +41,7 @@ _REPORT_PAGE_SIZE = 8
 _DIRECTORY_LIMIT = 30_000
 _ROOT_FIELDS = tuple(f"local_root_{i}" for i in range(1, 9))
 # Reactive in Vue, but omitted from the JSON the host saves.
-_ROOT_COUNT_JS = 'model[Symbol.for("ed2kfilenotify.directoryRows")]'
+_ROOT_COUNT_JS = 'model[Symbol.for("ed2khelper.directoryRows")]'
 _ROOT_KEYS_JS = dumps(_ROOT_FIELDS)
 _DEFAULT_EXTENSIONS = ", ".join(sorted(ext[1:] for ext in VIDEO_EXTENSIONS))
 # Computed in MoviePilot FormRender; existing paths stay visible even if an older
@@ -264,14 +264,14 @@ def _task_start():
         return datetime.now().astimezone()
 
 
-class Ed2kFileNotify(_PluginBase):
+class Ed2kHelper(_PluginBase):
     plugin_name = "ed2k生成助手"
     plugin_desc = "为本地视频/文件并行生成 eD2k 链接，支持断点续跑、历史去重与 Excel 报表导出。"
-    plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/Ed2kFileNotify.png"
+    plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/Ed2kHelper.png"
     plugin_version = "3.0.0"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
-    plugin_config_prefix = "ed2kfilenotify_"
+    plugin_config_prefix = "ed2khelper_"
     plugin_order = 45
     auth_level = 1
 

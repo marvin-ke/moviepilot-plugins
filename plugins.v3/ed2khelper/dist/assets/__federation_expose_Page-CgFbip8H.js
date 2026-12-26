@@ -86,7 +86,7 @@ const _sfc_main = {
   __name: 'Page',
   props: {
   api: { type: Object, default: () => ({}) },
-  pluginId: { type: String, default: 'Ed2kFileNotify' },
+  pluginId: { type: String, default: 'Ed2kHelper' },
 },
   emits: ['switch', 'close'],
   setup(__props, { emit: __emit }) {
@@ -240,7 +240,7 @@ return (_ctx, _cache) => {
           _createElementVNode("div", _hoisted_2, [
             _cache[14] || (_cache[14] = _createElementVNode("div", { class: "ed2k-brand-badge" }, "eD2k", -1)),
             _createElementVNode("div", null, [
-              _cache[13] || (_cache[13] = _createElementVNode("div", { class: "ed2k-eyebrow" }, "ED2K FILE NOTIFY · WORKBENCH", -1)),
+              _cache[13] || (_cache[13] = _createElementVNode("div", { class: "ed2k-eyebrow" }, "ED2K HELPER · WORKBENCH", -1)),
               _createElementVNode("div", _hoisted_3, [
                 _cache[12] || (_cache[12] = _createTextVNode(" ed2k生成助手 ", -1)),
                 _createVNode(_component_v_chip, {
@@ -663,6 +663,6 @@ return (_ctx, _cache) => {
 }
 
 };
-const Page = /*#__PURE__*/_export_sfc(_sfc_main, [['__scopeId',"data-v-32a62429"]]);
+const Page = /*#__PURE__*/_export_sfc(_sfc_main, [['__scopeId',"data-v-252d2de2"]]);
 
 export { Page as default };

@@ -554,5 +554,20 @@
     "history": {
       "v1.0.0": "1) 独立迁移并升级为深海午夜蓝 + 电光青紫玻璃拟态 Vue 前端（支持配置页与同步状态看板）；2) 支持自动读取 MoviePilot 中的 Navidrome 服务器并同步央广网、云听、喜马拉雅公开电台，支持一键立即同步与 Cron 定时刷新。"
     }
+  },
+  "TagFlowPro": {
+    "name": "TagFlow音乐库刮削Pro",
+    "description": "定时扫描音乐目录，直连网易云/QQ音乐/酷狗/咪咕/MusicBrainz 公开检索接口获取元数据，沿用 MP 原生音乐刮削链路写入标签与封面，支持逐文件核对、缺项补齐与改写记录。",
+    "labels": "音乐,刮削",
+    "version": "1.0.0",
+    "release": true,
+    "v3": true,
+    "icon": "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/TagFlowPro.png",
+    "author": "marvin",
+    "level": 1,
+    "system_version": ">=3.1.6",
+    "history": {
+      "v1.0.0": "1) 独立迁移版 TagFlow音乐库刮削Pro：支持多平台音乐元数据检索、只补缺增量刮削/强制覆盖、逐文件标签与封面编辑、缺项自动重试、侧栏常驻数据看板与改写记录。"
+    }
   }
 }

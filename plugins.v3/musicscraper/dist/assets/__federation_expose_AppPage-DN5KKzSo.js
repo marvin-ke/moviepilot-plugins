@@ -1,5 +1,5 @@
 import { importShared } from './__federation_fn_import-JrT3xvdd.js';
-import Page from './__federation_expose_Page-C45BYOTl.js';
+import Page from './__federation_expose_Page-BNfMRTIZ.js';
 import Config from './__federation_expose_Config-BYvy1RRZ.js';
 import { _ as _export_sfc } from './flow-BW_Lw9Qv.js';
 

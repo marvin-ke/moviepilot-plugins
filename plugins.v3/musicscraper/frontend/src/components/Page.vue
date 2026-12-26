@@ -31,8 +31,8 @@ const status = ref<any>({ runs: {}, counts: {}, config: {}, recent_failed: [] })
 const rows = ref<any[]>([])
 const total = ref(0)
 type Bucket = 'done' | 'failed' | 'pending' | 'deficient'
-type View = 'overview' | Bucket
-const view = ref<View>('overview')
+type View = 'live' | 'overview' | Bucket
+const view = ref<View>('live')
 const bucket = ref<Bucket>('failed')
 const search = ref('')
 const page = ref(1)
@@ -182,7 +182,7 @@ defineExpose({ refresh })
 
 function selectView(key: View) {
   view.value = key
-  if (key === 'overview') return
+  if (key === 'live' || key === 'overview') return
   // 回到同一个桶不重置页码与搜索，只有换桶才清：否则点一下概览再点回来就回到第一页。
   if (bucket.value !== key) {
     bucket.value = key
@@ -614,6 +614,12 @@ function reasonLabel(group: any): string {
 }
 
 const navItems = computed(() => [
+  {
+    key: 'live' as View,
+    title: '实时进度',
+    icon: 'mdi-progress-clock',
+    badge: liveProgress.value.running ? Number(liveProgress.value.current || 0) : 0
+  },
   { key: 'overview' as View, title: '概览', icon: 'mdi-view-dashboard-outline', badge: 0 },
   ...buckets.map(b => ({
     key: b.key as View,
@@ -723,9 +729,8 @@ onMounted(() => {
       </nav>
 
       <section class="mls-content">
-        <!-- 概览：整体流转与结论先看，再进具体某一桶 -->
-        <div v-if="view === 'overview'" class="mls-pane">
-          <!-- 实时刮削进度条 -->
+        <!-- 实时进度：进度条 + 最近刮削条目 -->
+        <div v-if="view === 'live'" class="mls-pane">
           <div class="mls-progress-card mb-3">
             <div class="d-flex align-center justify-space-between flex-wrap ga-2 mb-2">
               <div class="d-flex align-center ga-2">
@@ -736,10 +741,14 @@ onMounted(() => {
                   {{ liveProgress.running ? '刮削进行中' : (liveProgress.total > 0 ? '已完成' : '空闲') }}
                 </v-chip>
               </div>
-              <span class="text-caption text-grey">
-                {{ liveProgress.current || 0 }} / {{ liveProgress.total || 0 }}（{{ liveProgress.percent || 0 }}%）
-                <span v-if="liveProgress.updated_at"> · {{ liveProgress.updated_at }}</span>
-              </span>
+              <div class="d-flex align-center ga-2">
+                <span class="text-caption text-grey">
+                  {{ liveProgress.current || 0 }} / {{ liveProgress.total || 0 }}（{{ liveProgress.percent || 0 }}%）
+                  <span v-if="liveProgress.updated_at"> · {{ liveProgress.updated_at }}</span>
+                </span>
+                <v-btn size="x-small" variant="tonal" color="info" :loading="busy"
+                       @click="scanNow(false)">增量扫描</v-btn>
+              </div>
             </div>
             <v-progress-linear
               :model-value="liveProgress.running ? (liveProgress.percent || 0) : (liveProgress.total > 0 ? 100 : 0)"
@@ -750,13 +759,42 @@ onMounted(() => {
             />
             <div class="d-flex align-center justify-space-between flex-wrap ga-2 mt-2 text-caption text-grey">
               <span class="text-truncate" style="max-width: 60%;">
-                {{ liveProgress.current_file ? `正在处理：${liveProgress.current_file}` : '等待下一次扫描或点击右侧「增量扫描」' }}
+                {{ liveProgress.current_file ? `正在处理：${liveProgress.current_file}` : '等待下一次扫描或点击右上角「增量扫描」' }}
               </span>
               <span>
                 成功 {{ liveProgress.ok ?? 0 }} · 跳过 {{ liveProgress.skipped ?? 0 }} · 失败 {{ liveProgress.failed ?? 0 }}
               </span>
             </div>
           </div>
+
+          <div class="mls-section">
+            <div class="mls-section-title">最近刮削条目（最新 {{ recentRecords.length }} 条）</div>
+            <div v-if="!recentRecords.length" class="text-center text-grey py-8 text-body-2">
+              暂无刮削记录，开始扫描后将在此实时显示每首歌曲的处理结果。
+            </div>
+            <div v-else class="mls-recent-list">
+              <div v-for="(rec, idx) in recentRecords" :key="idx" class="mls-recent-row">
+                <v-chip
+                  size="x-small"
+                  :color="rec.status === 'ok' ? 'success' : (rec.status === 'failed' ? 'error' : 'info')"
+                  variant="tonal"
+                  class="flex-shrink-0"
+                >
+                  {{ rec.status === 'ok' ? '成功' : (rec.status === 'failed' ? '失败' : '跳过') }}
+                </v-chip>
+                <span class="mls-recent-name text-truncate" :title="rec.path">{{ rec.name }}</span>
+                <v-chip v-if="rec.source" size="x-small" color="primary" variant="outlined" class="flex-shrink-0">
+                  {{ rec.source }}
+                </v-chip>
+                <span class="mls-recent-reason text-truncate">{{ rec.reason }}</span>
+                <span class="mls-recent-ts flex-shrink-0">{{ rec.ts }}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 概览：整体流转与结论先看，再进具体某一桶 -->
+        <div v-if="view === 'overview'" class="mls-pane">
           <!-- 流转动画占第一屏：在不在跑、跑到哪一环、各环落下多少，一眼看完。
                逐项判据不在这里摊开，仓库 docs/tagflow.md 才有地方写那些。 -->
           <div class="mls-section">
@@ -777,29 +815,6 @@ onMounted(() => {
                      @click="retryAllFailed">重试失败</v-btn>
             </div>
             <FlowPipeline :steps="FLOW_STEPS" :counts="stages" :running="running" variant="live" />
-          </div>
-
-          <!-- 最近刮削条目（参考番号刮削单行紧凑展示） -->
-          <div class="mls-section" v-if="recentRecords.length">
-            <div class="mls-section-title">最近刮削条目（最新 {{ recentRecords.length }} 条）</div>
-            <div class="mls-recent-list">
-              <div v-for="(rec, idx) in recentRecords.slice(0, 15)" :key="idx" class="mls-recent-row">
-                <v-chip
-                  size="x-small"
-                  :color="rec.status === 'ok' ? 'success' : (rec.status === 'failed' ? 'error' : 'info')"
-                  variant="tonal"
-                  class="flex-shrink-0"
-                >
-                  {{ rec.status === 'ok' ? '成功' : (rec.status === 'failed' ? '失败' : '跳过') }}
-                </v-chip>
-                <span class="mls-recent-name text-truncate" :title="rec.path">{{ rec.name }}</span>
-                <v-chip v-if="rec.source" size="x-small" color="primary" variant="outlined" class="flex-shrink-0">
-                  {{ rec.source }}
-                </v-chip>
-                <span class="mls-recent-reason text-truncate">{{ rec.reason }}</span>
-                <span class="mls-recent-ts flex-shrink-0">{{ rec.ts }}</span>
-              </div>
-            </div>
           </div>
 
           <v-row dense>

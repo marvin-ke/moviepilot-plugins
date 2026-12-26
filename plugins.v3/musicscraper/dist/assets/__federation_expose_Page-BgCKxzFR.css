@@ -1,6 +1,6 @@
 
 /* 仅插件内局部样式；不得写全局 v- 或 mdi- 类规则（构建有 postcss 门禁）。 */
-.mls-page[data-v-3d9e484e] {
+.mls-page[data-v-cbc4855a] {
   width: 100%;
   background: radial-gradient(circle at top right, rgba(34, 211, 238, 0.12), transparent 38%),
     radial-gradient(circle at bottom left, rgba(168, 85, 247, 0.14), transparent 42%),
@@ -9,7 +9,7 @@
   border-radius: 14px;
   overflow: hidden;
 }
-.mls-head[data-v-3d9e484e] {
+.mls-head[data-v-cbc4855a] {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -17,7 +17,7 @@
   background: rgba(15, 23, 42, 0.88);
   border-bottom: 1px solid rgba(56, 189, 248, 0.18);
 }
-.ms-brand-badge[data-v-3d9e484e] {
+.ms-brand-badge[data-v-cbc4855a] {
   width: 38px;
   height: 38px;
   border-radius: 10px;
@@ -31,102 +31,102 @@
   box-shadow: 0 4px 14px rgba(34, 211, 238, 0.28);
   flex-shrink: 0;
 }
-.ms-eyebrow[data-v-3d9e484e] {
+.ms-eyebrow[data-v-cbc4855a] {
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 1.2px;
   color: #22d3ee;
 }
-.mls-head-text[data-v-3d9e484e] { min-width: 0;
+.mls-head-text[data-v-cbc4855a] { min-width: 0;
 }
-.mls-body[data-v-3d9e484e] { display: flex; min-height: 440px;
+.mls-body[data-v-cbc4855a] { display: flex; min-height: 440px;
 }
-.mls-nav[data-v-3d9e484e] {
+.mls-nav[data-v-cbc4855a] {
   flex: 0 0 208px;
   border-right: 1px solid rgba(56, 189, 248, 0.14);
   background: rgba(15, 23, 42, 0.55);
 }
-.mls-nav-item[data-v-3d9e484e] { margin: 2px 8px;
+.mls-nav-item[data-v-cbc4855a] { margin: 2px 8px;
 }
-.mls-content[data-v-3d9e484e] { flex: 1 1 auto; min-width: 0; overflow-y: auto;
+.mls-content[data-v-cbc4855a] { flex: 1 1 auto; min-width: 0; overflow-y: auto;
 }
-.mls-pane[data-v-3d9e484e] { padding: 14px 16px;
+.mls-pane[data-v-cbc4855a] { padding: 14px 16px;
 }
-.mls-section[data-v-3d9e484e] { margin-top: 14px;
+.mls-section[data-v-cbc4855a] { margin-top: 14px;
 }
-.mls-section-title[data-v-3d9e484e] { font-size: 13px; font-weight: 600; margin-bottom: 6px; opacity: .75;
+.mls-section-title[data-v-cbc4855a] { font-size: 13px; font-weight: 600; margin-bottom: 6px; opacity: .75;
 }
-.mls-fill[data-v-3d9e484e] { height: 100%;
+.mls-fill[data-v-cbc4855a] { height: 100%;
 }
-.mls-reason[data-v-3d9e484e] { padding: 6px 10px;
+.mls-reason[data-v-cbc4855a] { padding: 6px 10px;
 }
-.mls-reason-row[data-v-3d9e484e] { display: flex; align-items: center; gap: 10px; padding: 3px 0;
+.mls-reason-row[data-v-cbc4855a] { display: flex; align-items: center; gap: 10px; padding: 3px 0;
 }
-.mls-reason-text[data-v-3d9e484e] { flex: 1 1 auto; min-width: 0; font-size: 13px;
+.mls-reason-text[data-v-cbc4855a] { flex: 1 1 auto; min-width: 0; font-size: 13px;
 }
-.mls-flow-head[data-v-3d9e484e] { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 6px;
+.mls-flow-head[data-v-cbc4855a] { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 6px;
 }
-.mls-page .text-truncate[data-v-3d9e484e] {
+.mls-page .text-truncate[data-v-cbc4855a] {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 /* 整行点开详情，指针形状要跟着变；表头不在 tbody 里，不受影响 */
-.mls-table[data-v-3d9e484e] tbody tr { cursor: pointer;
+.mls-table[data-v-cbc4855a] tbody tr { cursor: pointer;
 }
 /* 列宽按表头给的百分比和像素摊死。默认是按内容摊，文件名列里那条不换行的完整路径
    会把这一列撑到自己满意为止，中间的「写入来源 / 还缺哪几项」被压成窄窄一条竖排 ——
    最该看的内容反而最窄。fixed 之后溢出交给单元格裁，行内元素自己截断。 */
-.mls-table[data-v-3d9e484e] table { table-layout: fixed;
+.mls-table[data-v-cbc4855a] table { table-layout: fixed;
 }
-.mls-table[data-v-3d9e484e] th,
-.mls-table[data-v-3d9e484e] td { overflow: hidden;
+.mls-table[data-v-cbc4855a] th,
+.mls-table[data-v-cbc4855a] td { overflow: hidden;
 }
-.mls-dlg-head[data-v-3d9e484e] { display: flex; align-items: center; gap: 8px; padding: 14px 18px; min-width: 0;
+.mls-dlg-head[data-v-cbc4855a] { display: flex; align-items: center; gap: 8px; padding: 14px 18px; min-width: 0;
 }
-.mls-dlg-head-text[data-v-3d9e484e] { min-width: 0; flex: 1 1 auto;
+.mls-dlg-head-text[data-v-cbc4855a] { min-width: 0; flex: 1 1 auto;
 }
-.mls-chips[data-v-3d9e484e] { display: flex; align-items: center; flex-wrap: wrap; gap: 6px;
+.mls-chips[data-v-cbc4855a] { display: flex; align-items: center; flex-wrap: wrap; gap: 6px;
 }
-.mls-cand[data-v-3d9e484e] {
+.mls-cand[data-v-cbc4855a] {
   padding: 6px 10px;
   border-top: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
 }
-.mls-cand-click[data-v-3d9e484e] { cursor: pointer;
+.mls-cand-click[data-v-cbc4855a] { cursor: pointer;
 }
-.mls-cand-click[data-v-3d9e484e]:hover { background: rgba(var(--v-theme-on-surface), .04);
+.mls-cand-click[data-v-cbc4855a]:hover { background: rgba(var(--v-theme-on-surface), .04);
 }
-.mls-diff[data-v-3d9e484e] { border: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
+.mls-diff[data-v-cbc4855a] { border: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
 }
-.mls-diff-old[data-v-3d9e484e] { color: rgba(var(--v-theme-on-surface), .6); text-decoration: line-through;
+.mls-diff-old[data-v-cbc4855a] { color: rgba(var(--v-theme-on-surface), .6); text-decoration: line-through;
 }
-.mls-diff-new[data-v-3d9e484e] { font-weight: 600;
+.mls-diff-new[data-v-cbc4855a] { font-weight: 600;
 }
-.mls-kv[data-v-3d9e484e] {
+.mls-kv[data-v-cbc4855a] {
   padding: 7px 10px;
   border-radius: 8px;
   background: rgba(var(--v-theme-on-surface), .04);
   min-width: 0;
 }
-.mls-kv-value[data-v-3d9e484e] {
+.mls-kv-value[data-v-cbc4855a] {
   font-size: 13px;
   overflow-wrap: anywhere;
   min-height: 18px;
 }
-.mls-lyrics[data-v-3d9e484e] textarea { font-family: inherit; font-size: 13px; line-height: 1.6;
+.mls-lyrics[data-v-cbc4855a] textarea { font-family: inherit; font-size: 13px; line-height: 1.6;
 }
-.mls-progress-card[data-v-3d9e484e] {
+.mls-progress-card[data-v-cbc4855a] {
   padding: 12px 14px;
   border-radius: 12px;
   background: rgba(15, 23, 42, 0.72);
   border: 1px solid rgba(56, 189, 248, 0.2);
 }
-.mls-recent-list[data-v-3d9e484e] {
+.mls-recent-list[data-v-cbc4855a] {
   display: flex;
   flex-direction: column;
   gap: 6px;
 }
-.mls-recent-row[data-v-3d9e484e] {
+.mls-recent-row[data-v-cbc4855a] {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -137,24 +137,24 @@
   font-size: 12px;
   min-width: 0;
 }
-.mls-recent-name[data-v-3d9e484e] {
+.mls-recent-name[data-v-cbc4855a] {
   flex: 1 1 180px;
   min-width: 0;
   font-weight: 600;
   color: #f1f5f9;
 }
-.mls-recent-reason[data-v-3d9e484e] {
+.mls-recent-reason[data-v-cbc4855a] {
   max-width: 220px;
   color: #94a3b8;
 }
-.mls-recent-ts[data-v-3d9e484e] {
+.mls-recent-ts[data-v-cbc4855a] {
   color: #64748b;
   font-size: 11px;
 }
 @media (max-width: 760px) {
-.mls-body[data-v-3d9e484e] { flex-direction: column;
+.mls-body[data-v-cbc4855a] { flex-direction: column;
 }
-.mls-nav[data-v-3d9e484e] {
+.mls-nav[data-v-cbc4855a] {
     flex: 0 0 auto;
     border-right: none;
     border-bottom: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));

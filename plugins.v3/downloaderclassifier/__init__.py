@@ -36,7 +36,7 @@ class DownloaderClassifier(_PluginBase):
     # 插件图标
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/DownloaderClassifierV2.png"
     # 插件版本
-    plugin_version = "3.0.20"
+    plugin_version = "3.0.21"
     # 插件作者
     plugin_author = "marvin"
     # 作者主页
@@ -631,6 +631,63 @@ class DownloaderClassifier(_PluginBase):
                         'cols': 12
                     },
                     'content': self.__build_downloader_tabs_window_form_elements()
+                }]
+            }, {  # TG 机器人通知配置（可选，支持复用 98堂签到 同款 Bot）
+                'component': 'VRow',
+                'content': [{
+                    'component': 'VCol',
+                    'props': {'cols': 12, 'md': 4},
+                    'content': [{
+                        'component': 'VTextField',
+                        'props': {
+                            'model': 'tg_bot_token',
+                            'label': 'TG 机器人 Token（可选）',
+                            'type': 'password',
+                            'clearable': True,
+                            'placeholder': '留空自动复用 98堂签到 Bot',
+                            'hint': '同时填写 Token 与 Chat ID 时优先直发 TG；留空自动复用「98堂签到」配置，再回退 MP 通知',
+                            'persistentHint': True
+                        }
+                    }]
+                }, {
+                    'component': 'VCol',
+                    'props': {'cols': 12, 'md': 4},
+                    'content': [{
+                        'component': 'VTextField',
+                        'props': {
+                            'model': 'tg_chat_id',
+                            'label': 'TG Chat ID（可选）',
+                            'clearable': True,
+                            'placeholder': '留空自动复用 98堂签到 Chat ID',
+                            'hint': '接收通知的个人或群组 Chat ID',
+                            'persistentHint': True
+                        }
+                    }]
+                }, {
+                    'component': 'VCol',
+                    'props': {'cols': 12, 'md': 4},
+                    'content': [{
+                        'component': 'VTextField',
+                        'props': {
+                            'model': 'proxy',
+                            'label': '自定义代理（可选）',
+                            'clearable': True,
+                            'placeholder': 'http://10.0.0.100:7890',
+                            'hint': '用于 TG 通知；开启下方「使用系统代理」时忽略此项',
+                            'persistentHint': True
+                        }
+                    }]
+                }, {
+                    'component': 'VCol',
+                    'props': {'cols': 12, 'md': 4},
+                    'content': [{
+                        'component': 'VSwitch',
+                        'props': {
+                            'model': 'use_system_proxy',
+                            'label': '使用系统代理',
+                            'hint': '发送 TG 机器人通知时走 MoviePilot 系统代理'
+                        }
+                    }]
                 }]
             }, {
                 'component': 'VRow',
@@ -2037,9 +2094,43 @@ class DownloaderClassifier(_PluginBase):
         return torrent_data_file_name == torrent_info.get("title") \
                and torrent_size == torrent_info.get("size")
 
+    def _resolve_tg_credentials(self) -> Tuple[str, str]:
+        tg_tok = str(self.__get_config_item('tg_bot_token') or '').strip()
+        tg_cid = str(self.__get_config_item('tg_chat_id') or '').strip()
+        if not tg_tok or not tg_cid:
+            try:
+                sht_cfg = self.get_config("SehuatangSign") or {}
+                if isinstance(sht_cfg, dict):
+                    tg_tok = tg_tok or str(sht_cfg.get("tg_bot_token") or "").strip()
+                    tg_cid = tg_cid or str(sht_cfg.get("tg_chat_id") or "").strip()
+            except Exception:
+                pass
+        return tg_tok, tg_cid
+
+    def _resolve_tg_proxies(self) -> Optional[dict]:
+        use_sys = bool(self.__get_config_item('use_system_proxy'))
+        custom_p = str(self.__get_config_item('proxy') or '').strip()
+        if not use_sys and not custom_p:
+            try:
+                sht_cfg = self.get_config("SehuatangSign") or {}
+                if isinstance(sht_cfg, dict):
+                    use_sys = bool(sht_cfg.get("use_system_proxy"))
+                    custom_p = str(sht_cfg.get("proxy") or "").strip()
+            except Exception:
+                pass
+        if use_sys:
+            p = getattr(settings, "PROXY", None)
+            if isinstance(p, dict):
+                return p
+            if isinstance(p, str) and p.strip():
+                return {"http": p.strip(), "https": p.strip()}
+        if custom_p:
+            return {"http": custom_p, "https": custom_p}
+        return None
+
     def __send_notify(self, context: TaskContext):
         """
-        发送通知
+        发送通知（优先使用 TG 机器人或复用 98堂签到 Bot，否则回退 MP 通知）
         :param context: 任务执行上下文
         """
         if not context or not self.__get_config_item('enable_notify'):
@@ -2047,7 +2138,24 @@ class DownloaderClassifier(_PluginBase):
         text = self.__build_notify_message(context=context)
         if not text:
             return
-        self.post_message(title=f'{self.plugin_name}任务执行结果', text=text, mtype=NotificationType.Plugin)
+        title = f'{self.plugin_name}任务执行结果'
+        tg_tok, tg_cid = self._resolve_tg_credentials()
+        if tg_tok and tg_cid:
+            try:
+                import requests
+                resp = requests.post(
+                    f"https://api.telegram.org/bot{tg_tok}/sendMessage",
+                    json={"chat_id": tg_cid, "text": f"{title}\n{text}"[:4000]},
+                    proxies=self._resolve_tg_proxies(),
+                    timeout=20,
+                )
+                if resp.status_code == 200 and resp.json().get("ok"):
+                    logger.info(f"[{self.plugin_name}] TG 通知已发送")
+                    return
+                logger.warning(f"[{self.plugin_name}] TG 通知返回异常（{resp.status_code}），回退 MP 通知")
+            except Exception as err:
+                logger.warning(f"[{self.plugin_name}] TG 通知失败（{err}），回退 MP 通知")
+        self.post_message(title=title, text=text, mtype=NotificationType.Plugin)
 
     @staticmethod
     def __build_notify_message(context: TaskContext):

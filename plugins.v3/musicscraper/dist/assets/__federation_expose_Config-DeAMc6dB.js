@@ -14,12 +14,16 @@ const _hoisted_6 = { class: "mt-2" };
 const _hoisted_7 = { class: "mls-group" };
 const _hoisted_8 = { class: "mls-source-grid mt-3" };
 const _hoisted_9 = { class: "text-caption text-grey mt-2" };
-const _hoisted_10 = { class: "mls-group" };
-const _hoisted_11 = {
+const _hoisted_10 = { class: "mls-order-box mt-2" };
+const _hoisted_11 = { class: "mls-order-list" };
+const _hoisted_12 = { class: "mls-order-rank" };
+const _hoisted_13 = { class: "mls-order-name" };
+const _hoisted_14 = { class: "mls-group" };
+const _hoisted_15 = {
   key: 0,
   class: "mls-chips mt-2"
 };
-const _hoisted_12 = { class: "mls-actions" };
+const _hoisted_16 = { class: "mls-actions" };
 const {ref,computed,inject,onMounted} = await importShared('vue');
 const _sfc_main = /* @__PURE__ */ _defineComponent({
   __name: "Config",
@@ -51,8 +55,8 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
       min_score: 3,
       // 关掉时歌词仍由宿主 lrclib / AMLL 取
       fill_lyrics: false,
-      lrcapi_url: "http://10.0.0.20:28883",
-      lrcapi_token: ""
+      lrcapi_url: "https://lrc.422000.xyz:42222",
+      lrcapi_token: "123456"
     };
     function toResourceList(value) {
       const raw = Array.isArray(value) ? value : String(value ?? "").split(/[;,]/);
@@ -106,6 +110,22 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
     }
     function clearSources() {
       config.value.resources = [];
+    }
+    const orderedSources = computed(() => {
+      const list = picked.value.length ? picked.value : resourceItems.map((i) => i.value);
+      return list.map((val) => ({
+        value: val,
+        title: resourceItems.find((i) => i.value === val)?.title || val
+      }));
+    });
+    function moveSource(idx, delta) {
+      const list = picked.value.length ? [...picked.value] : resourceItems.map((i) => i.value);
+      const target = idx + delta;
+      if (target < 0 || target >= list.length) return;
+      const tmp = list[idx];
+      list[idx] = list[target];
+      list[target] = tmp;
+      config.value.resources = list;
     }
     function saveConfig() {
       if (props.standalone) return saveStandalone();
@@ -273,7 +293,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
               ])
             ]),
             _createElementVNode("section", _hoisted_7, [
-              _cache[25] || (_cache[25] = _createElementVNode("div", { class: "mls-group-title" }, "识别与匹配", -1)),
+              _cache[26] || (_cache[26] = _createElementVNode("div", { class: "mls-group-title" }, "识别与匹配", -1)),
               _createVNode(_component_v_row, { dense: "" }, {
                 default: _withCtx(() => [
                   _createVNode(_component_v_col, {
@@ -354,6 +374,36 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                 }), 64))
               ]),
               _createElementVNode("div", _hoisted_9, _toDisplayString(sourceNote.value) + "。", 1),
+              _createElementVNode("div", _hoisted_10, [
+                _cache[25] || (_cache[25] = _createElementVNode("div", { class: "text-caption text-grey mb-1" }, " 刮削源优先级排序（同分且字段完整度相同时，优先采用排在前面的源）： ", -1)),
+                _createElementVNode("div", _hoisted_11, [
+                  (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(orderedSources.value, (item, idx) => {
+                    return _openBlock(), _createElementBlock("div", {
+                      key: item.value,
+                      class: "mls-order-item"
+                    }, [
+                      _createElementVNode("span", _hoisted_12, "#" + _toDisplayString(idx + 1), 1),
+                      _createElementVNode("span", _hoisted_13, _toDisplayString(item.title), 1),
+                      _createVNode(_component_v_btn, {
+                        icon: "mdi-arrow-up",
+                        size: "x-small",
+                        variant: "text",
+                        density: "compact",
+                        disabled: idx === 0,
+                        onClick: ($event) => moveSource(idx, -1)
+                      }, null, 8, ["disabled", "onClick"]),
+                      _createVNode(_component_v_btn, {
+                        icon: "mdi-arrow-down",
+                        size: "x-small",
+                        variant: "text",
+                        density: "compact",
+                        disabled: idx === orderedSources.value.length - 1,
+                        onClick: ($event) => moveSource(idx, 1)
+                      }, null, 8, ["disabled", "onClick"])
+                    ]);
+                  }), 128))
+                ])
+              ]),
               _createVNode(_component_v_row, {
                 dense: "",
                 class: "mt-2"
@@ -367,8 +417,8 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                       _createVNode(_component_v_text_field, {
                         modelValue: config.value.lrcapi_url,
                         "onUpdate:modelValue": _cache[7] || (_cache[7] = ($event) => config.value.lrcapi_url = $event),
-                        label: "本地 LrcAPI 服务地址（本地刮削源）",
-                        placeholder: "http://10.0.0.20:28883",
+                        label: "本地 LrcAPI 服务地址（支持直接填到 /jsonapi）",
+                        placeholder: "https://lrc.422000.xyz:42222/jsonapi",
                         density: "compact",
                         "hide-details": ""
                       }, null, 8, ["modelValue"])
@@ -406,12 +456,12 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                 inset: "",
                 class: "mt-2"
               }, null, 8, ["modelValue"]),
-              _cache[26] || (_cache[26] = _createElementVNode("div", { class: "text-caption text-grey mt-2" }, " 曲名 / 艺人 / 专辑 各 1 分，默认要 3 分全中才写；分数只是门槛，低于阈值只记失败、不碰文件。 过了门槛的候选不止一个时，比谁给得全（年份 / 音轨 / 碟号 / 封面）。 调低到 1-2 就可能把翻唱、纯音乐版当成原曲，标签写进文件无法回滚。 ", -1)),
-              _cache[27] || (_cache[27] = _createElementVNode("div", { class: "text-caption text-grey mt-1" }, " 五个源都是插件直连的公开检索接口，不必部署任何服务；只发清洗后的「曲名-艺人」， 库内路径与目录结构不出本机。 ", -1)),
-              _cache[28] || (_cache[28] = _createElementVNode("div", { class: "text-caption text-grey mt-1" }, " 比对用的本地身份优先读文件已有标签，缺哪项就按目录结构兜底；猜不出来宁可判未达阈值， 也不拿目录名凑假身份改写标签。 ", -1))
+              _cache[27] || (_cache[27] = _createElementVNode("div", { class: "text-caption text-grey mt-2" }, " 曲名 / 艺人 / 专辑 各 1 分，默认要 3 分全中才写；分数只是门槛，低于阈值只记失败、不碰文件。 过了门槛的候选不止一个时，比谁给得全（年份 / 音轨 / 碟号 / 封面）。 调低到 1-2 就可能把翻唱、纯音乐版当成原曲，标签写进文件无法回滚。 ", -1)),
+              _cache[28] || (_cache[28] = _createElementVNode("div", { class: "text-caption text-grey mt-1" }, " 五个源都是插件直连的公开检索接口，不必部署任何服务；只发清洗后的「曲名-艺人」， 库内路径与目录结构不出本机。 ", -1)),
+              _cache[29] || (_cache[29] = _createElementVNode("div", { class: "text-caption text-grey mt-1" }, " 比对用的本地身份优先读文件已有标签，缺哪项就按目录结构兜底；猜不出来宁可判未达阈值， 也不拿目录名凑假身份改写标签。 ", -1))
             ]),
-            _createElementVNode("section", _hoisted_10, [
-              _cache[29] || (_cache[29] = _createElementVNode("div", { class: "mls-group-title" }, "音乐库范围", -1)),
+            _createElementVNode("section", _hoisted_14, [
+              _cache[30] || (_cache[30] = _createElementVNode("div", { class: "mls-group-title" }, "音乐库范围", -1)),
               _createVNode(_component_v_textarea, {
                 modelValue: config.value.scraper_paths,
                 "onUpdate:modelValue": _cache[11] || (_cache[11] = ($event) => config.value.scraper_paths = $event),
@@ -430,8 +480,8 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                 "hide-details": "",
                 class: "mt-2"
               }, null, 8, ["modelValue"]),
-              _cache[30] || (_cache[30] = _createElementVNode("div", { class: "text-caption text-grey mt-2" }, " 只处理宿主音频白名单与本插件支持列表的交集；.trickplay 缓存目录整棵跳过， 指向库外的软链不碰 —— 写标签是按路径落到真实文件的。 ", -1)),
-              audioExtensions.value.length ? (_openBlock(), _createElementBlock("div", _hoisted_11, [
+              _cache[31] || (_cache[31] = _createElementVNode("div", { class: "text-caption text-grey mt-2" }, " 只处理宿主音频白名单与本插件支持列表的交集；.trickplay 缓存目录整棵跳过， 指向库外的软链不碰 —— 写标签是按路径落到真实文件的。 ", -1)),
+              audioExtensions.value.length ? (_openBlock(), _createElementBlock("div", _hoisted_15, [
                 (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(audioExtensions.value, (ext) => {
                   return _openBlock(), _createBlock(_component_v_chip, {
                     key: ext,
@@ -449,7 +499,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
             ])
           ]),
           _createVNode(_component_v_divider),
-          _createElementVNode("div", _hoisted_12, [
+          _createElementVNode("div", _hoisted_16, [
             !__props.standalone ? (_openBlock(), _createBlock(_component_v_btn, {
               key: 0,
               variant: "text",
@@ -457,7 +507,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
               "prepend-icon": "mdi-database-eye-outline",
               onClick: _cache[13] || (_cache[13] = ($event) => emit("switch"))
             }, {
-              default: _withCtx(() => [..._cache[31] || (_cache[31] = [
+              default: _withCtx(() => [..._cache[32] || (_cache[32] = [
                 _createTextVNode(" 查看数据页 ", -1)
               ])]),
               _: 1
@@ -468,7 +518,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
               "prepend-icon": "mdi-close",
               onClick: _cache[14] || (_cache[14] = ($event) => emit("close"))
             }, {
-              default: _withCtx(() => [..._cache[32] || (_cache[32] = [
+              default: _withCtx(() => [..._cache[33] || (_cache[33] = [
                 _createTextVNode(" 关闭 ", -1)
               ])]),
               _: 1
@@ -482,7 +532,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
               loading: saving.value,
               onClick: saveConfig
             }, {
-              default: _withCtx(() => [..._cache[33] || (_cache[33] = [
+              default: _withCtx(() => [..._cache[34] || (_cache[34] = [
                 _createTextVNode(" 保存配置 ", -1)
               ])]),
               _: 1
@@ -507,6 +557,6 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
   }
 });
 
-const Config = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-9a56c997"]]);
+const Config = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-1f39bedc"]]);
 
 export { Config as default };

@@ -1,6 +1,6 @@
 import { importShared } from './__federation_fn_import-JrT3xvdd.js';
 import Page from './__federation_expose_Page-D4ncdLB-.js';
-import Config from './__federation_expose_Config-DOPN9D28.js';
+import Config from './__federation_expose_Config-DeAMc6dB.js';
 import { _ as _export_sfc } from './flow-BW_Lw9Qv.js';
 
 const {defineComponent:_defineComponent} = await importShared('vue');

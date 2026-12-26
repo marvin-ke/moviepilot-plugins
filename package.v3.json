@@ -559,7 +559,7 @@
     "name": "音乐刮削助手",
     "description": "定时扫描音乐目录，直连网易云/QQ音乐/酷狗/咪咕/MusicBrainz 公开检索接口获取元数据，沿用 MP 原生音乐刮削链路写入标签与封面，支持逐文件核对、缺项补齐与改写记录。",
     "labels": "音乐,刮削",
-    "version": "3.0.1",
+    "version": "3.0.2",
     "release": true,
     "v3": true,
     "icon": "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/MusicScraper.png",
@@ -567,6 +567,7 @@
     "level": 1,
     "system_version": ">=3.1.6",
     "history": {
+      "v3.0.2": "1) 新增刮削源优先级排序（支持一键上移/下移调整同分择优顺序）；2) 兼容 LrcAPI 直接填写带 /jsonapi 后缀的完整地址，默认填入 https://lrc.422000.xyz:42222 与密钥 123456。",
       "v3.0.1": "1) 配置页「识别与匹配」改为明面多选勾选框，直接显示并勾选全部刮削源（网易云 / QQ音乐 / 酷狗 / 咪咕 / MusicBrainz / 本地 LrcAPI），支持一键全选/常用；2) 新增本地 LrcAPI 刮削源支持（默认 http://10.0.0.20:28883，支持配置 Authorization 密钥）。",
       "v3.0.0": "1) 全新独立版「音乐刮削助手」：支持多平台音乐元数据检索、只补缺增量刮削/强制覆盖、逐文件标签与封面编辑、缺项自动重试、侧栏常驻数据看板与改写记录。"
     }

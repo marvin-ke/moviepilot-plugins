@@ -392,11 +392,18 @@ def _preferred_release(releases: Any) -> Optional[Dict[str, Any]]:
     return usable[0]
 
 
+def _lrcapi_root(base_url: str) -> str:
+    url = (base_url or "").strip().rstrip("/")
+    if url.lower().endswith("/jsonapi"):
+        url = url[:-8].rstrip("/")
+    return url
+
+
 def _lrcapi_request(keyword: str, limit: int = _SEARCH_LIMIT, *,
                     base_url: str = "", token: str = "",
                     identity: Optional[Dict[str, Any]] = None) -> Optional[Dict[str, Any]]:
-    url = (base_url or "").strip().rstrip("/")
-    if not url:
+    root = _lrcapi_root(base_url)
+    if not root:
         return None
     ident = identity or {}
     title = str(ident.get("title") or keyword or "").strip()
@@ -414,7 +421,7 @@ def _lrcapi_request(keyword: str, limit: int = _SEARCH_LIMIT, *,
     if album:
         params["album"] = album
     return {
-        "url": f"{url}/jsonapi",
+        "url": f"{root}/jsonapi",
         "headers": headers,
         "params": params,
     }
@@ -432,7 +439,7 @@ def _lrcapi_candidates(payload: Any, *, base_url: str = "") -> Tuple[List[Dict[s
     else:
         return [], API_ERROR
 
-    root = (base_url or "").strip().rstrip("/")
+    root = _lrcapi_root(base_url)
     out: List[Dict[str, Any]] = []
     for item in items[:_SEARCH_LIMIT]:
         if not isinstance(item, dict):

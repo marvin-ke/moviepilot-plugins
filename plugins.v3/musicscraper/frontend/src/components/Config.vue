@@ -30,8 +30,8 @@ const DEFAULTS = {
   min_score: 3,
   // 关掉时歌词仍由宿主 lrclib / AMLL 取
   fill_lyrics: false,
-  lrcapi_url: 'http://10.0.0.20:28883',
-  lrcapi_token: ''
+  lrcapi_url: 'https://lrc.422000.xyz:42222',
+  lrcapi_token: '123456'
 }
 
 const DOCS_URL = ''
@@ -108,6 +108,24 @@ function selectCommonSources() {
 
 function clearSources() {
   config.value.resources = []
+}
+
+const orderedSources = computed(() => {
+  const list = picked.value.length ? picked.value : resourceItems.map(i => i.value)
+  return list.map(val => ({
+    value: val,
+    title: resourceItems.find(i => i.value === val)?.title || val
+  }))
+})
+
+function moveSource(idx: number, delta: number) {
+  const list = picked.value.length ? [...picked.value] : resourceItems.map(i => i.value)
+  const target = idx + delta
+  if (target < 0 || target >= list.length) return
+  const tmp = list[idx]
+  list[idx] = list[target]
+  list[target] = tmp
+  config.value.resources = list
 }
 
 function saveConfig() {
@@ -272,12 +290,40 @@ onMounted(() => {
         </div>
         <div class="text-caption text-grey mt-2">{{ sourceNote }}。</div>
 
+        <div class="mls-order-box mt-2">
+          <div class="text-caption text-grey mb-1">
+            刮削源优先级排序（同分且字段完整度相同时，优先采用排在前面的源）：
+          </div>
+          <div class="mls-order-list">
+            <div v-for="(item, idx) in orderedSources" :key="item.value" class="mls-order-item">
+              <span class="mls-order-rank">#{{ idx + 1 }}</span>
+              <span class="mls-order-name">{{ item.title }}</span>
+              <v-btn
+                icon="mdi-arrow-up"
+                size="x-small"
+                variant="text"
+                density="compact"
+                :disabled="idx === 0"
+                @click="moveSource(idx, -1)"
+              />
+              <v-btn
+                icon="mdi-arrow-down"
+                size="x-small"
+                variant="text"
+                density="compact"
+                :disabled="idx === orderedSources.length - 1"
+                @click="moveSource(idx, 1)"
+              />
+            </div>
+          </div>
+        </div>
+
         <v-row dense class="mt-2">
           <v-col cols="12" md="7">
             <v-text-field
               v-model="config.lrcapi_url"
-              label="本地 LrcAPI 服务地址（本地刮削源）"
-              placeholder="http://10.0.0.20:28883"
+              label="本地 LrcAPI 服务地址（支持直接填到 /jsonapi）"
+              placeholder="https://lrc.422000.xyz:42222/jsonapi"
               density="compact"
               hide-details
             />
@@ -384,5 +430,10 @@ onMounted(() => {
 .mls-warn { color: rgb(var(--v-theme-warning)); }
 .mls-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .mls-source-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 4px 12px; padding: 8px 12px; border-radius: 10px; background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(var(--v-border-color), var(--v-border-opacity)); }
+.mls-order-box { padding: 8px 12px; border-radius: 10px; background: rgba(255, 255, 255, 0.02); border: 1px dashed rgba(var(--v-border-color), var(--v-border-opacity)); }
+.mls-order-list { display: flex; flex-wrap: wrap; gap: 6px; }
+.mls-order-item { display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border-radius: 8px; background: rgba(var(--v-theme-primary), 0.1); border: 1px solid rgba(var(--v-theme-primary), 0.25); font-size: 12px; }
+.mls-order-rank { font-weight: 700; opacity: 0.75; }
+.mls-order-name { margin-right: 2px; }
 .mls-actions { display: flex; align-items: center; gap: 8px; padding: 10px 16px; }
 </style>

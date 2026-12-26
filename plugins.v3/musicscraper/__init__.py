@@ -861,7 +861,7 @@ class MusicScraper(_PluginBase):
         "侧栏「整理」下常驻数据页，失败与有缺项逐文件可查可补。"
     )
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/MusicScraper.png"
-    plugin_version = "3.0.1"
+    plugin_version = "3.0.2"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "musicscraper_"
@@ -886,8 +886,8 @@ class MusicScraper(_PluginBase):
     _min_score: int = 3
     # 是否允许在本地已有/候选自带的歌词之外，主动去识别源拉歌词回填
     _fill_lyrics: bool = False
-    _lrcapi_url: str = "http://10.0.0.20:28883"
-    _lrcapi_token: str = ""
+    _lrcapi_url: str = "https://lrc.422000.xyz:42222"
+    _lrcapi_token: str = "123456"
 
     # 失败自动重试上限：retries 达到该值后，定时扫描不再自动重试（仅手动重试）。
     MAX_RETRY: int = 5
@@ -925,8 +925,8 @@ class MusicScraper(_PluginBase):
             self._active_resources = _normalize_resources(raw_resources, warn=True)
             self._min_score = self._clamp_min_score(config.get("min_score"))
             self._fill_lyrics = bool(config.get("fill_lyrics"))
-            self._lrcapi_url = str(config.get("lrcapi_url") if config.get("lrcapi_url") is not None else "http://10.0.0.20:28883").strip().rstrip("/")
-            self._lrcapi_token = str(config.get("lrcapi_token") or "").strip()
+            self._lrcapi_url = str(config.get("lrcapi_url") if config.get("lrcapi_url") is not None else "https://lrc.422000.xyz:42222").strip().rstrip("/")
+            self._lrcapi_token = str(config.get("lrcapi_token") if config.get("lrcapi_token") is not None else "123456").strip()
             if any(key in config for key in _LEGACY_CONFIG_KEYS):
                 logger.warning(
                     "[music-scraper] 识别源已全部由插件直连平台，不再支持 Music Tag Web 后端："
@@ -1756,8 +1756,8 @@ class MusicScraper(_PluginBase):
             # writeback 一定会带这个键（onlyonce 回写里就有），defaults 不声明它，
             # 回写后就成了「表单没定义却在配置里存在」的野键，整体替换的护栏也拦不住。
             "fill_lyrics": False,
-            "lrcapi_url": "http://10.0.0.20:28883",
-            "lrcapi_token": "",
+            "lrcapi_url": "https://lrc.422000.xyz:42222",
+            "lrcapi_token": "123456",
         }
 
     # ---------------- 状态账 ----------------

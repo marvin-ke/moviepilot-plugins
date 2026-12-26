@@ -165,7 +165,7 @@
     "name": "下载器分类与标签",
     "description": "自动标签、自动做种、自动删种。",
     "labels": "下载管理,仪表板",
-    "version": "3.0.21",
+    "version": "3.0.22",
     "release": true,
     "icon": "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/DownloaderClassifierV2.png",
     "author": "marvin",
@@ -173,6 +173,7 @@
     "v3": true,
     "system_version": ">=3.0.0",
     "history": {
+      "v3.0.22": "1) 升级通知消息排版为与「98堂签到」一致的分组明细卡片格式，展示每个下载器的状态统计及逐条打标/做种/删种种子名称与标签/原因明细。",
       "v3.0.21": "1) 新增 TG 机器人通知支持：可独立填写 `TG 机器人 Token` / `TG Chat ID` 与代理，留空时自动复用「98堂签到」同款 Bot 与代理配置发送，失败或未配置时自动回退 MP 原生通知。",
       "v3.0.20": "1) 优化运行数据页「最近打标 / 做种 / 删种记录」：取消种子名称 42 字截断，改为完整显示并在空间不足时自动换行到下一行；同时优化右侧「标签 / 原因」列自动换行，消除横向裁切。",
       "v3.0.19": "1) 移除顶栏多余的「浅色 / 深色」手动切换按钮。",

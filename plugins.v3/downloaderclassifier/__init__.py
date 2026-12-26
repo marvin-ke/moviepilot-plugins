@@ -36,7 +36,7 @@ class DownloaderClassifier(_PluginBase):
     # 插件图标
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/DownloaderClassifierV2.png"
     # 插件版本
-    plugin_version = "3.0.21"
+    plugin_version = "3.0.22"
     # 插件作者
     plugin_author = "marvin"
     # 作者主页
@@ -915,6 +915,13 @@ class DownloaderClassifier(_PluginBase):
                 if len(history) > 100:
                     history = history[:100]
                 self.save_data("action_history", history)
+                if isinstance(getattr(self, "_run_events", None), list):
+                    self._run_events.append({
+                        "action": action,
+                        "downloader": str(downloader_name or "-"),
+                        "name": str(torrent_name or "-"),
+                        "detail": str(detail or "-"),
+                    })
         except Exception as e:
             logger.debug(f"记录插件执行历史失败: {e}")
 
@@ -2138,7 +2145,9 @@ class DownloaderClassifier(_PluginBase):
         text = self.__build_notify_message(context=context)
         if not text:
             return
-        title = f'{self.plugin_name}任务执行结果'
+        now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        today_str = now_str[:10]
+        title = f'🏷 下载器分类与标签汇总（{today_str}）'
         tg_tok, tg_cid = self._resolve_tg_credentials()
         if tg_tok and tg_cid:
             try:
@@ -2157,38 +2166,51 @@ class DownloaderClassifier(_PluginBase):
                 logger.warning(f"[{self.plugin_name}] TG 通知失败（{err}），回退 MP 通知")
         self.post_message(title=title, text=text, mtype=NotificationType.Plugin)
 
-    @staticmethod
-    def __build_notify_message(context: TaskContext):
+    def __build_notify_message(self, context: TaskContext):
         """
-        构建通知消息内容
+        构建 98堂同款分组明细通知消息内容
         """
-        text = ''
         if not context:
-            return text
+            return ''
         results = context.get_results()
         if not results or len(results) <= 0:
-            return text
+            return ''
+        events = list(getattr(self, "_run_events", None) or [])
+        blocks = []
+        action_icons = {"打标": "🏷", "做种": "🌱", "删种": "🗑"}
         for result in results:
             if not result:
                 continue
+            dl_name = result.get_name()
             seeding = result.get_seeding()
             tagging = result.get_tagging()
             delete = result.get_delete()
             if result.is_success() and not seeding and not tagging and not delete:
                 continue
-            text += f'【任务：{result.get_name()}】\n'
+            lines = [f'🖥 {dl_name}']
             if result.is_success():
-                text += f'总种数：{result.get_total()}\n'
-                if seeding:
-                    text += f'做种数：{seeding}\n'
-                if tagging:
-                    text += f'打标数：{tagging}\n'
-                if delete:
-                    text += f'删种数：{delete}\n'
+                lines.append(f'  · 状态：执行完成（总种数 {result.get_total()}）')
+                lines.append(f'  · 统计：打标 {tagging} · 做种 {seeding} · 删种 {delete}')
+                dl_events = [ev for ev in events if ev.get("downloader") == dl_name]
+                if dl_events:
+                    lines.append('  · 明细：')
+                    for ev in dl_events[:15]:
+                        act = ev.get("action") or "-"
+                        icon = action_icons.get(act, "•")
+                        lines.append(f'    {icon} [{act}] {ev.get("name") or "-"}')
+                        det = str(ev.get("detail") or "").strip()
+                        if det and det != "-":
+                            lines.append(f'       └ {det.replace(" | ", " · ")}')
+                    if len(dl_events) > 15:
+                        lines.append(f'    … 其余 {len(dl_events) - 15} 条请在插件数据页查看')
             else:
-                text += '执行失败\n'
-            text += '\n————————————\n'
-        return text
+                lines.append('  · 状态：执行失败')
+            blocks.append('\n'.join(lines))
+        if not blocks:
+            return ''
+        sep = '────────────────'
+        now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        return f'{sep}\n' + f'\n{sep}\n'.join(blocks) + f'\n{sep}\n⏱ {now_str}'
 
     def __try_run(self, context: TaskContext = None):
         """
@@ -2246,6 +2268,7 @@ class DownloaderClassifier(_PluginBase):
         """
         if not context:
             context = TaskContext()
+        self._run_events = []
 
         if self.__exit_event.is_set():
             logger.warn('插件服务正在退出，任务终止')
@@ -2303,6 +2326,7 @@ class DownloaderClassifier(_PluginBase):
         # 任务上下文
         if not context:
             context = TaskContext()
+        self._run_events = []
         # 任务结果
         result = TaskResult(downloader_name)
         context.save_result(result=result)
@@ -2652,6 +2676,7 @@ class DownloaderClassifier(_PluginBase):
         # 任务上下文
         if not context:
             context = TaskContext()
+        self._run_events = []
         # 任务结果
         result = TaskResult(downloader_name)
         context.save_result(result=result)

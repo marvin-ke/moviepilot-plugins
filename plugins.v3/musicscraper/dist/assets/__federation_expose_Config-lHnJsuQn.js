@@ -79,6 +79,8 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
       min_score: 3,
       // 关掉时歌词仍由宿主 lrclib / AMLL 取
       fill_lyrics: false,
+      direct_write: true,
+      clean_lyrics_yaml: true,
       lrcapi_url: "https://lrc.422000.xyz:42222",
       lrcapi_token: "123456"
     };
@@ -312,8 +314,8 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
           }, {
             default: _withCtx(() => [
               _createElementVNode("div", _hoisted_1, [
-                _cache[20] || (_cache[20] = _createElementVNode("div", { class: "ms-brand-badge mr-3" }, "MS", -1)),
-                _cache[21] || (_cache[21] = _createElementVNode("div", { class: "mls-head-text" }, [
+                _cache[22] || (_cache[22] = _createElementVNode("div", { class: "ms-brand-badge mr-3" }, "MS", -1)),
+                _cache[23] || (_cache[23] = _createElementVNode("div", { class: "mls-head-text" }, [
                   _createElementVNode("div", { class: "ms-eyebrow" }, "MUSIC SCRAPER · CONFIG"),
                   _createElementVNode("div", { class: "text-h6" }, "音乐刮削助手 · 配置"),
                   _createElementVNode("div", { class: "text-caption text-medium-emphasis" }, " 每个开关最后都落到音乐文件上且无法回滚，先看它管流水线哪一环 ")
@@ -331,19 +333,19 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
               _createVNode(_component_v_divider),
               _createElementVNode("div", _hoisted_2, [
                 _createElementVNode("section", _hoisted_3, [
-                  _cache[22] || (_cache[22] = _createElementVNode("div", { class: "mls-group-title" }, "流程", -1)),
+                  _cache[24] || (_cache[24] = _createElementVNode("div", { class: "mls-group-title" }, "流程", -1)),
                   _createVNode(FlowPipeline, {
                     steps: _unref(FLOW_STEPS),
                     variant: "config",
                     running: true
                   }, null, 8, ["steps"]),
-                  _cache[23] || (_cache[23] = _createElementVNode("div", { class: "mls-docs" }, [
+                  _cache[25] || (_cache[25] = _createElementVNode("div", { class: "mls-docs" }, [
                     _createElementVNode("div", { class: "text-caption mls-warn" }, " 分数调到 1 会把翻唱、钢琴版当成原曲；强制覆盖会替换手工改过的标签 —— 两者都写进文件、无法回滚，先小范围试一轮再全库跑。 "),
                     _createElementVNode("div", { class: "text-caption text-grey mt-1" }, " 目录结构兜底、同分时取哪一份与各源现状可在数据看板中核对。 ")
                   ], -1))
                 ]),
                 _createElementVNode("section", _hoisted_4, [
-                  _cache[25] || (_cache[25] = _createElementVNode("div", { class: "mls-group-title" }, "运行与写入", -1)),
+                  _cache[27] || (_cache[27] = _createElementVNode("div", { class: "mls-group-title" }, "运行与写入", -1)),
                   _createVNode(_component_v_row, { dense: "" }, {
                     default: _withCtx(() => [
                       _createVNode(_component_v_col, {
@@ -398,11 +400,11 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                       color: "primary",
                       inset: ""
                     }, null, 8, ["modelValue"]),
-                    _cache[24] || (_cache[24] = _createElementVNode("div", { class: "text-caption text-grey mt-1" }, " 数据页（逐文件核对与补齐）在这个入口里；关掉不影响周期扫描，也不影响宿主「插件管理 → 配置」。 ", -1))
+                    _cache[26] || (_cache[26] = _createElementVNode("div", { class: "text-caption text-grey mt-1" }, " 数据页（逐文件核对与补齐）在这个入口里；关掉不影响周期扫描，也不影响宿主「插件管理 → 配置」。 ", -1))
                   ])
                 ]),
                 _createElementVNode("section", _hoisted_7, [
-                  _cache[31] || (_cache[31] = _createElementVNode("div", { class: "mls-group-title" }, "识别与匹配", -1)),
+                  _cache[33] || (_cache[33] = _createElementVNode("div", { class: "mls-group-title" }, "识别与匹配", -1)),
                   _createVNode(_component_v_row, { dense: "" }, {
                     default: _withCtx(() => [
                       _createVNode(_component_v_col, {
@@ -429,14 +431,14 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                         class: "d-flex align-center flex-wrap ga-2"
                       }, {
                         default: _withCtx(() => [
-                          _cache[29] || (_cache[29] = _createElementVNode("span", { class: "text-caption text-grey" }, "快捷选择刮削源：", -1)),
+                          _cache[31] || (_cache[31] = _createElementVNode("span", { class: "text-caption text-grey" }, "快捷选择刮削源：", -1)),
                           _createVNode(_component_v_btn, {
                             size: "x-small",
                             variant: "tonal",
                             color: "primary",
                             onClick: selectAllSources
                           }, {
-                            default: _withCtx(() => [..._cache[26] || (_cache[26] = [
+                            default: _withCtx(() => [..._cache[28] || (_cache[28] = [
                               _createTextVNode("全选", -1)
                             ])]),
                             _: 1
@@ -447,7 +449,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                             color: "info",
                             onClick: selectCommonSources
                           }, {
-                            default: _withCtx(() => [..._cache[27] || (_cache[27] = [
+                            default: _withCtx(() => [..._cache[29] || (_cache[29] = [
                               _createTextVNode("常用（网易云+QQ+本地）", -1)
                             ])]),
                             _: 1
@@ -457,7 +459,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                             variant: "text",
                             onClick: clearSources
                           }, {
-                            default: _withCtx(() => [..._cache[28] || (_cache[28] = [
+                            default: _withCtx(() => [..._cache[30] || (_cache[30] = [
                               _createTextVNode("清空（默认全部）", -1)
                             ])]),
                             _: 1
@@ -484,7 +486,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                   ]),
                   _createElementVNode("div", _hoisted_9, _toDisplayString(sourceNote.value) + "。", 1),
                   _createElementVNode("div", _hoisted_10, [
-                    _cache[30] || (_cache[30] = _createElementVNode("div", { class: "text-caption text-grey mb-1" }, " 刮削源优先级排序（同分且字段完整度相同时，优先采用排在前面的源）： ", -1)),
+                    _cache[32] || (_cache[32] = _createElementVNode("div", { class: "text-caption text-grey mb-1" }, " 刮削源优先级排序（同分且字段完整度相同时，优先采用排在前面的源）： ", -1)),
                     _createElementVNode("div", _hoisted_11, [
                       (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(orderedSources.value, (item, idx) => {
                         return _openBlock(), _createElementBlock("div", {
@@ -557,21 +559,39 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                     _: 1
                   }),
                   _createVNode(_component_v_switch, {
-                    modelValue: config.value.fill_lyrics,
-                    "onUpdate:modelValue": _cache[10] || (_cache[10] = ($event) => config.value.fill_lyrics = $event),
-                    label: "缺歌词时主动去识别源抓（默认交给宿主）",
+                    modelValue: config.value.direct_write,
+                    "onUpdate:modelValue": _cache[10] || (_cache[10] = ($event) => config.value.direct_write = $event),
+                    label: "直接内嵌写入标签、封面与歌词（不走 MP 刮削链，无 115 刷屏日志与 .yaml 文件）",
                     "hide-details": "",
                     color: "primary",
                     inset: "",
                     class: "mt-2"
                   }, null, 8, ["modelValue"]),
-                  _cache[32] || (_cache[32] = _createElementVNode("div", { class: "text-caption text-grey mt-2" }, " 曲名 / 艺人 / 专辑 各 1 分，默认要 3 分全中才写；分数只是门槛，低于阈值只记失败、不碰文件。 过了门槛的候选不止一个时，比谁给得全（年份 / 音轨 / 碟号 / 封面）。 调低到 1-2 就可能把翻唱、纯音乐版当成原曲，标签写进文件无法回滚。 ", -1)),
-                  _cache[33] || (_cache[33] = _createElementVNode("div", { class: "text-caption text-grey mt-1" }, " 五个源都是插件直连的公开检索接口，不必部署任何服务；只发清洗后的「曲名-艺人」， 库内路径与目录结构不出本机。 ", -1)),
-                  _cache[34] || (_cache[34] = _createElementVNode("div", { class: "text-caption text-grey mt-1" }, " 比对用的本地身份优先读文件已有标签，缺哪项就按目录结构兜底；猜不出来宁可判未达阈值， 也不拿目录名凑假身份改写标签。 ", -1))
+                  _createVNode(_component_v_switch, {
+                    modelValue: config.value.fill_lyrics,
+                    "onUpdate:modelValue": _cache[11] || (_cache[11] = ($event) => config.value.fill_lyrics = $event),
+                    label: "缺歌词时主动去识别源抓（网易云 / QQ / LrcAPI）",
+                    "hide-details": "",
+                    color: "primary",
+                    inset: "",
+                    class: "mt-1"
+                  }, null, 8, ["modelValue"]),
+                  _createVNode(_component_v_switch, {
+                    modelValue: config.value.clean_lyrics_yaml,
+                    "onUpdate:modelValue": _cache[12] || (_cache[12] = ($event) => config.value.clean_lyrics_yaml = $event),
+                    label: "自动清理伴生 .lyricsfile.yaml 文件（仅保留音频与 .lrc）",
+                    "hide-details": "",
+                    color: "primary",
+                    inset: "",
+                    class: "mt-1"
+                  }, null, 8, ["modelValue"]),
+                  _cache[34] || (_cache[34] = _createElementVNode("div", { class: "text-caption text-grey mt-2" }, " 曲名 / 艺人 / 专辑 各 1 分，默认要 3 分全中才写；分数只是门槛，低于阈值只记失败、不碰文件。 过了门槛的候选不止一个时，比谁给得全（年份 / 音轨 / 碟号 / 封面）。 调低到 1-2 就可能把翻唱、纯音乐版当成原曲，标签写进文件无法回滚。 ", -1)),
+                  _cache[35] || (_cache[35] = _createElementVNode("div", { class: "text-caption text-grey mt-1" }, " 五个源都是插件直连的公开检索接口，不必部署任何服务；只发清洗后的「曲名-艺人」， 库内路径与目录结构不出本机。 ", -1)),
+                  _cache[36] || (_cache[36] = _createElementVNode("div", { class: "text-caption text-grey mt-1" }, " 比对用的本地身份优先读文件已有标签，缺哪项就按目录结构兜底；猜不出来宁可判未达阈值， 也不拿目录名凑假身份改写标签。 ", -1))
                 ]),
                 _createElementVNode("section", _hoisted_14, [
                   _createElementVNode("div", _hoisted_15, [
-                    _cache[36] || (_cache[36] = _createElementVNode("div", { class: "mls-group-title mb-0" }, "音乐库范围（本地 / 115 网盘）", -1)),
+                    _cache[38] || (_cache[38] = _createElementVNode("div", { class: "mls-group-title mb-0" }, "音乐库范围（本地 / 115 网盘）", -1)),
                     _createVNode(_component_v_btn, {
                       size: "small",
                       color: "primary",
@@ -580,13 +600,13 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                       disabled: rootList.value.length >= 12,
                       onClick: addRootRow
                     }, {
-                      default: _withCtx(() => [..._cache[35] || (_cache[35] = [
+                      default: _withCtx(() => [..._cache[37] || (_cache[37] = [
                         _createTextVNode(" 添加目录 ", -1)
                       ])]),
                       _: 1
                     }, 8, ["disabled"])
                   ]),
-                  _cache[37] || (_cache[37] = _createElementVNode("div", { class: "text-caption text-grey mb-2" }, " 选择存储位置后，可手动输入或点击右侧文件夹图标下拉浏览选择本地或 115 网盘目录（最多 12 个）。 ", -1)),
+                  _cache[39] || (_cache[39] = _createElementVNode("div", { class: "text-caption text-grey mb-2" }, " 选择存储位置后，可手动输入或点击右侧文件夹图标下拉浏览选择本地或 115 网盘目录（最多 12 个）。 ", -1)),
                   _createElementVNode("div", _hoisted_16, [
                     (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(rootList.value, (item, idx) => {
                       return _openBlock(), _createElementBlock("div", {
@@ -640,14 +660,14 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                   ]),
                   _createVNode(_component_v_textarea, {
                     modelValue: config.value.exclude_paths,
-                    "onUpdate:modelValue": _cache[11] || (_cache[11] = ($event) => config.value.exclude_paths = $event),
+                    "onUpdate:modelValue": _cache[13] || (_cache[13] = ($event) => config.value.exclude_paths = $event),
                     rows: 1,
                     "auto-grow": "",
                     label: "排除路径（本地目录，一行一个）",
                     "hide-details": "",
                     class: "mt-3"
                   }, null, 8, ["modelValue"]),
-                  _cache[38] || (_cache[38] = _createElementVNode("div", { class: "text-caption text-grey mt-2" }, " 只处理宿主音频白名单与本插件支持列表的交集；.trickplay 缓存目录整棵跳过， 指向库外的软链不碰 —— 写标签是按路径落到真实文件的。 ", -1)),
+                  _cache[40] || (_cache[40] = _createElementVNode("div", { class: "text-caption text-grey mt-2" }, " 只处理宿主音频白名单与本插件支持列表的交集；.trickplay 缓存目录整棵跳过， 指向库外的软链不碰 —— 写标签是按路径落到真实文件的。 ", -1)),
                   audioExtensions.value.length ? (_openBlock(), _createElementBlock("div", _hoisted_17, [
                     (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(audioExtensions.value, (ext) => {
                       return _openBlock(), _createBlock(_component_v_chip, {
@@ -672,9 +692,9 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                   variant: "text",
                   class: "text-none",
                   "prepend-icon": "mdi-database-eye-outline",
-                  onClick: _cache[12] || (_cache[12] = ($event) => emit("switch"))
+                  onClick: _cache[14] || (_cache[14] = ($event) => emit("switch"))
                 }, {
-                  default: _withCtx(() => [..._cache[39] || (_cache[39] = [
+                  default: _withCtx(() => [..._cache[41] || (_cache[41] = [
                     _createTextVNode(" 查看数据页 ", -1)
                   ])]),
                   _: 1
@@ -683,9 +703,9 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                   variant: "text",
                   class: "text-none",
                   "prepend-icon": "mdi-close",
-                  onClick: _cache[13] || (_cache[13] = ($event) => emit("close"))
+                  onClick: _cache[15] || (_cache[15] = ($event) => emit("close"))
                 }, {
-                  default: _withCtx(() => [..._cache[40] || (_cache[40] = [
+                  default: _withCtx(() => [..._cache[42] || (_cache[42] = [
                     _createTextVNode(" 关闭 ", -1)
                   ])]),
                   _: 1
@@ -699,7 +719,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                   loading: saving.value,
                   onClick: saveConfig
                 }, {
-                  default: _withCtx(() => [..._cache[41] || (_cache[41] = [
+                  default: _withCtx(() => [..._cache[43] || (_cache[43] = [
                     _createTextVNode(" 保存配置 ", -1)
                   ])]),
                   _: 1
@@ -707,7 +727,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
               ]),
               _createVNode(_component_v_snackbar, {
                 modelValue: snackbar.value.show,
-                "onUpdate:modelValue": _cache[14] || (_cache[14] = ($event) => snackbar.value.show = $event),
+                "onUpdate:modelValue": _cache[16] || (_cache[16] = ($event) => snackbar.value.show = $event),
                 color: snackbar.value.color,
                 timeout: "3500",
                 location: "bottom"
@@ -719,14 +739,14 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
               }, 8, ["modelValue", "color"]),
               _createVNode(_component_v_dialog, {
                 modelValue: pickerOpen.value,
-                "onUpdate:modelValue": _cache[19] || (_cache[19] = ($event) => pickerOpen.value = $event),
+                "onUpdate:modelValue": _cache[21] || (_cache[21] = ($event) => pickerOpen.value = $event),
                 "max-width": "640"
               }, {
                 default: _withCtx(() => [
                   _createVNode(_component_v_card, { class: "mls-picker-card" }, {
                     default: _withCtx(() => [
                       _createElementVNode("div", _hoisted_19, [
-                        _cache[42] || (_cache[42] = _createElementVNode("div", { class: "ms-brand-badge mr-2" }, "DIR", -1)),
+                        _cache[44] || (_cache[44] = _createElementVNode("div", { class: "ms-brand-badge mr-2" }, "DIR", -1)),
                         _createElementVNode("div", _hoisted_20, [
                           _createElementVNode("div", _hoisted_21, "浏览选择目录（" + _toDisplayString(pickerStorage.value) + "）", 1),
                           _createElementVNode("div", _hoisted_22, _toDisplayString(pickerPath.value), 1)
@@ -736,7 +756,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                           icon: "mdi-close",
                           size: "small",
                           variant: "text",
-                          onClick: _cache[15] || (_cache[15] = ($event) => pickerOpen.value = false)
+                          onClick: _cache[17] || (_cache[17] = ($event) => pickerOpen.value = false)
                         })
                       ]),
                       _createElementVNode("div", _hoisted_23, [
@@ -746,9 +766,9 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                             variant: "tonal",
                             "prepend-icon": "mdi-arrow-up",
                             disabled: !pickerParent.value || pickerLoading.value,
-                            onClick: _cache[16] || (_cache[16] = ($event) => pickerParent.value && loadPickerDirs(pickerParent.value))
+                            onClick: _cache[18] || (_cache[18] = ($event) => pickerParent.value && loadPickerDirs(pickerParent.value))
                           }, {
-                            default: _withCtx(() => [..._cache[43] || (_cache[43] = [
+                            default: _withCtx(() => [..._cache[45] || (_cache[45] = [
                               _createTextVNode(" 上一级 ", -1)
                             ])]),
                             _: 1
@@ -758,9 +778,9 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                             variant: "text",
                             "prepend-icon": "mdi-refresh",
                             loading: pickerLoading.value,
-                            onClick: _cache[17] || (_cache[17] = ($event) => loadPickerDirs(pickerPath.value))
+                            onClick: _cache[19] || (_cache[19] = ($event) => loadPickerDirs(pickerPath.value))
                           }, {
-                            default: _withCtx(() => [..._cache[44] || (_cache[44] = [
+                            default: _withCtx(() => [..._cache[46] || (_cache[46] = [
                               _createTextVNode(" 刷新 ", -1)
                             ])]),
                             _: 1
@@ -813,9 +833,9 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                         _createVNode(_component_v_spacer),
                         _createVNode(_component_v_btn, {
                           variant: "text",
-                          onClick: _cache[18] || (_cache[18] = ($event) => pickerOpen.value = false)
+                          onClick: _cache[20] || (_cache[20] = ($event) => pickerOpen.value = false)
                         }, {
-                          default: _withCtx(() => [..._cache[45] || (_cache[45] = [
+                          default: _withCtx(() => [..._cache[47] || (_cache[47] = [
                             _createTextVNode("取消", -1)
                           ])]),
                           _: 1
@@ -826,7 +846,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                           "prepend-icon": "mdi-check",
                           onClick: confirmPickerDir
                         }, {
-                          default: _withCtx(() => [..._cache[46] || (_cache[46] = [
+                          default: _withCtx(() => [..._cache[48] || (_cache[48] = [
                             _createTextVNode(" 选择当前目录 ", -1)
                           ])]),
                           _: 1
@@ -848,6 +868,6 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
   }
 });
 
-const Config = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-53def191"]]);
+const Config = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-b886dbb8"]]);
 
 export { Config as default };

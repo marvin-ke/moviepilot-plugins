@@ -30,6 +30,8 @@ const DEFAULTS = {
   min_score: 3,
   // 关掉时歌词仍由宿主 lrclib / AMLL 取
   fill_lyrics: false,
+  direct_write: true,
+  clean_lyrics_yaml: true,
   lrcapi_url: 'https://lrc.422000.xyz:42222',
   lrcapi_token: '123456'
 }
@@ -455,12 +457,30 @@ onMounted(() => {
         </v-row>
 
         <v-switch
-          v-model="config.fill_lyrics"
-          label="缺歌词时主动去识别源抓（默认交给宿主）"
+          v-model="config.direct_write"
+          label="直接内嵌写入标签、封面与歌词（不走 MP 刮削链，无 115 刷屏日志与 .yaml 文件）"
           hide-details
           color="primary"
           inset
           class="mt-2"
+        />
+
+        <v-switch
+          v-model="config.fill_lyrics"
+          label="缺歌词时主动去识别源抓（网易云 / QQ / LrcAPI）"
+          hide-details
+          color="primary"
+          inset
+          class="mt-1"
+        />
+
+        <v-switch
+          v-model="config.clean_lyrics_yaml"
+          label="自动清理伴生 .lyricsfile.yaml 文件（仅保留音频与 .lrc）"
+          hide-details
+          color="primary"
+          inset
+          class="mt-1"
         />
 
         <div class="text-caption text-grey mt-2">

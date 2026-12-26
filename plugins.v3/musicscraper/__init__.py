@@ -862,7 +862,7 @@ class MusicScraper(_PluginBase):
         "侧栏「整理」下常驻数据页，失败与有缺项逐文件可查可补。"
     )
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/MusicScraper.png"
-    plugin_version = "3.1.0"
+    plugin_version = "3.1.1"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "musicscraper_"
@@ -887,6 +887,8 @@ class MusicScraper(_PluginBase):
     _min_score: int = 3
     # 是否允许在本地已有/候选自带的歌词之外，主动去识别源拉歌词回填
     _fill_lyrics: bool = False
+    _direct_write: bool = True
+    _clean_lyrics_yaml: bool = True
     _lrcapi_url: str = "https://lrc.422000.xyz:42222"
     _lrcapi_token: str = "123456"
     _live_progress: Optional[Dict[str, Any]] = None
@@ -927,6 +929,8 @@ class MusicScraper(_PluginBase):
             self._active_resources = _normalize_resources(raw_resources, warn=True)
             self._min_score = self._clamp_min_score(config.get("min_score"))
             self._fill_lyrics = bool(config.get("fill_lyrics"))
+            self._direct_write = bool(config.get("direct_write", True))
+            self._clean_lyrics_yaml = bool(config.get("clean_lyrics_yaml", True))
             self._lrcapi_url = str(config.get("lrcapi_url") if config.get("lrcapi_url") is not None else "https://lrc.422000.xyz:42222").strip().rstrip("/")
             self._lrcapi_token = str(config.get("lrcapi_token") if config.get("lrcapi_token") is not None else "123456").strip()
             if any(key in config for key in _LEGACY_CONFIG_KEYS):
@@ -991,6 +995,8 @@ class MusicScraper(_PluginBase):
             "resources": list(self._active_resources) if self._resources_listed else [],
             "min_score": self._min_score,
             "fill_lyrics": self._fill_lyrics,
+            "direct_write": self._direct_write,
+            "clean_lyrics_yaml": self._clean_lyrics_yaml,
             "lrcapi_url": self._lrcapi_url,
             "lrcapi_token": self._lrcapi_token,
         }
@@ -1888,6 +1894,8 @@ class MusicScraper(_PluginBase):
             # writeback 一定会带这个键（onlyonce 回写里就有），defaults 不声明它，
             # 回写后就成了「表单没定义却在配置里存在」的野键，整体替换的护栏也拦不住。
             "fill_lyrics": False,
+            "direct_write": True,
+            "clean_lyrics_yaml": True,
             "lrcapi_url": "https://lrc.422000.xyz:42222",
             "lrcapi_token": "123456",
         }
@@ -2708,6 +2716,20 @@ class MusicScraper(_PluginBase):
         if not info:
             extra = {"best": best} if best else {}
             return False, "候选信息不完整，无法转换", score, source, {}, extra
+        if self._direct_write:
+            ok_dw, msg_dw = self._write_candidate_direct(
+                path, info=info, picked=picked,
+                current_tags=tags if tags is not None else _read_music_tags(path),
+                overwrite=overwrite,
+            )
+            if ok_dw:
+                logger.info(f"[music-scraper] 直接写入成功: {path.name} → {info.title}（{source or '未知源'}）")
+                after = _read_music_tags(path)
+                diff = _tag_diff(tags if tags is not None else _read_music_tags(path), after)
+                return True, "", score, source, diff, {"missing": self._missing_fields(path, after)}
+            logger.warning(f"[music-scraper] 直接写入失败: {path.name} — {msg_dw}")
+            extra = {"best": best} if best else {}
+            return False, f"写入失败：{msg_dw}", score, source, {}, extra
         try:
             fileitem = schemas.FileItem(
                 type="file",
@@ -2726,6 +2748,16 @@ class MusicScraper(_PluginBase):
             mediainfo=info,
             overwrite=overwrite,
         )
+        if self._clean_lyrics_yaml:
+            for sidecar in (
+                path.with_name(f"{path.stem}.lyricsfile.yaml"),
+                path.with_suffix(".lyricsfile.yaml"),
+            ):
+                try:
+                    if sidecar.exists() and sidecar.is_file():
+                        sidecar.unlink()
+                except OSError:
+                    pass
         if ok:
             logger.info(f"[music-scraper] 刮削成功: {path.name} → {info.title}（{source or '未知源'}）")
             # 改写了哪几项以文件为准：拿候选自己拼"我写了什么"，会在宿主按自己的
@@ -2736,6 +2768,37 @@ class MusicScraper(_PluginBase):
         logger.warning(f"[music-scraper] 刮削失败: {path.name} — {msg}")
         extra = {"best": best} if best else {}
         return False, f"写入失败：{msg}", score, source, {}, extra
+
+    @staticmethod
+    def _write_candidate_direct(path: Path, *, info: Any, picked: dict,
+                                current_tags: Dict[str, Any], overwrite: bool) -> Tuple[bool, str]:
+        """不走 MP ScrapingChain，直接通过 mutagen + AudioMetadataHelper 将标签、歌词与封面内嵌写回音频文件。"""
+        fields: Dict[str, str] = {}
+        cand_map = {
+            "title": str(getattr(info, "title", "") or picked.get("title") or "").strip(),
+            "artist": str(getattr(info, "artist", "") or picked.get("artist") or "").strip(),
+            "album": str(getattr(info, "album", "") or picked.get("album") or "").strip(),
+            "year": str(getattr(info, "year", "") or picked.get("year") or "").strip(),
+            "tracknumber": str(getattr(info, "tracknumber", "") or picked.get("tracknumber") or "").strip(),
+            "lyrics": str(getattr(info, "lyrics", "") or picked.get("lyrics") or "").strip(),
+        }
+        for k, v in cand_map.items():
+            if not v:
+                continue
+            if overwrite or not str(current_tags.get(k) or "").strip():
+                fields[k] = v
+
+        if fields and not _write_music_tags(path, fields):
+            return False, "mutagen 写入标签失败"
+
+        cover_url = str(getattr(info, "album_img", "") or picked.get("album_img") or "").strip()
+        if cover_url and (overwrite or not current_tags.get("cover")):
+            cover, why = _fetch_cover(cover_url)
+            if cover:
+                _embed_cover(path, cover[0], cover[1])
+            else:
+                logger.debug(f"[music-scraper] 封面下载跳过 ({why}): {cover_url}")
+        return True, ""
 
     @staticmethod
     def _candidate_album_name(c: dict) -> str:

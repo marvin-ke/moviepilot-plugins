@@ -268,7 +268,7 @@ class Ed2kFileNotify(_PluginBase):
     plugin_name = "ed2k生成助手"
     plugin_desc = "为本地视频/文件并行生成 eD2k 链接，支持断点续跑、历史去重与 Excel 报表导出。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/Ed2kFileNotify.png"
-    plugin_version = "1.3.3"
+    plugin_version = "3.0.0"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "ed2kfilenotify_"

@@ -507,7 +507,7 @@
     "name": "ed2k生成助手",
     "description": "为本地视频/文件并行生成 eD2k 链接，支持断点续跑、历史去重与 Excel 报表导出。",
     "labels": "文件管理,通知,eD2k",
-    "version": "1.3.3",
+    "version": "3.0.0",
     "release": true,
     "v3": true,
     "icon": "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/Ed2kFileNotify.png",
@@ -515,7 +515,7 @@
     "level": 1,
     "system_version": ">=3.2.6",
     "history": {
-      "v1.3.3": "1) 从上游迁移并更名为「ed2k生成助手」；2) 升级为与「98堂签到」一致的深海午夜蓝 + 电光青紫玻璃拟态 Vue 前端（分区清晰的 01/02/03 卡片工作台、动态目录增删、一键单文件/批量生成与 Excel 下载），并配备全新深色玻璃风格图标。"
+      "v3.0.0": "1) 独立首发版本：更名为「ed2k生成助手」，采用深海午夜蓝 + 电光青紫玻璃拟态 Vue 前端（01/02/03 卡片工作台、动态目录增删、一键单文件/批量生成、断点续跑与 Excel 报表下载），并配备全新深色玻璃风格图标。"
     }
   }
 }

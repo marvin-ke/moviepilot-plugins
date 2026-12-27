@@ -290,7 +290,7 @@
     "name": "98堂签到",
     "description": "98堂每日自动签到，支持多账号与点选验证码识别。",
     "labels": "签到,自动化,98堂,多账号",
-    "version": "3.0.38",
+    "version": "3.0.39",
     "icon": "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/SehuatangSignV4.png",
     "author": "marvin",
     "level": 2,
@@ -298,6 +298,7 @@
     "v3": true,
     "system_version": ">=3.0.0",
     "history": {
+      "v3.0.39": "1) 适配新版签到弹窗：支持 POST 获取验证码与签到请求路由按步骤推进；2) 统一校验验证码/签到接口响应并等待异步签到请求完成，补充明确失败原因提示。",
       "v3.0.38": "1) 移除顶栏日夜主题切换按钮，默认固定深色玻璃拟态主题。",
       "v3.0.37": "1) 修复 `click_recognizer.py` 未继承签到配置代理且 `ghfast.top` 镜像失效导致模型下载失败的问题：将插件代理传入模型下载器（失败时自动回退直连），并切换主下载源为 `cdn.jsdelivr.net` + `raw.githubusercontent.com` + `gh-proxy.com`。",
       "v3.0.36": "1) 修复删除旧版 `customsitelogin` 后点选识别模型 `ppocrv5-mobile.onnx` 远程下载地址失效（404）导致 `recognition_setup` 启动检查失败及拉取超时触发 `worker deadline` 的问题：将模型托管至仓库根目录 `assets/ppocrv5-mobile.onnx` 并缩短单次下载超时为 30 秒。",

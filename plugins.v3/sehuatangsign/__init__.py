@@ -42,7 +42,7 @@ class SehuatangSign(_PluginBase):
     plugin_name = "98堂签到"
     plugin_desc = "98堂每日自动签到，支持多账号与点选验证码识别。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/SehuatangSignV4.png"
-    plugin_version = "3.0.39"
+    plugin_version = "3.0.40"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "sehuatangsign_"
@@ -220,6 +220,17 @@ class SehuatangSign(_PluginBase):
     def get_page(self) -> List[dict]:
         return []
 
+    def _kick_sign_job(self):
+        """非阻塞触发定时签到：立即投递后台守护线程，不长期占用 MP 插件生命周期准入锁。"""
+        if self._stopped or not self._enabled:
+            return
+        threading.Thread(
+            target=self._sign_job,
+            kwargs={"manual": False},
+            name="SehuatangSign-Cron",
+            daemon=True,
+        ).start()
+
     def get_service(self) -> List[Dict[str, Any]]:
         if self._enabled and self._cron:
             try:
@@ -229,7 +240,7 @@ class SehuatangSign(_PluginBase):
                         "id": "SehuatangSign",
                         "name": "98堂每日自动签到",
                         "trigger": CronTrigger.from_crontab(self._cron),
-                        "func": self._sign_job,
+                        "func": self._kick_sign_job,
                         "kwargs": {},
                     }
                 ]

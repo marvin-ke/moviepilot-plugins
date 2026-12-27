@@ -5,3 +5,4 @@ __pycache__/
 ._*
 *.db
 *.db-journal
+node_modules/

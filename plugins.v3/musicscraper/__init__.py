@@ -862,7 +862,7 @@ class MusicScraper(_PluginBase):
         "侧栏「整理」下常驻数据页，失败与有缺项逐文件可查可补。"
     )
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/MusicScraper.png"
-    plugin_version = "3.1.4"
+    plugin_version = "3.1.5"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "musicscraper_"
@@ -1681,9 +1681,9 @@ class MusicScraper(_PluginBase):
                 "id": "MusicScraper.Scan",
                 "name": self.plugin_name,
                 "trigger": self._build_cron_trigger(self._cron),
-                # 必须走带互斥的入口：直接给 __scan 会绕开运行标志，cron 与手动触发
-                # 就能并发跑，两本账各自读到结尾再写回，后写的把先写的整本盖掉。
-                "func": self._run_scan_guarded,
+                # 必须走异步后台线程入口：避免同步扫描长时间占用宿主生命周期准入锁，
+                # 导致任务运行时无法更新/停用插件；互斥由 _begin_scan 保证。
+                "func": self._start_scan_async,
                 "kwargs": {},
             }
         ]
@@ -2051,30 +2051,7 @@ class MusicScraper(_PluginBase):
 
     def _kick_scan(self, force: bool = False, paths: Optional[List[str]] = None,
                    overwrite: bool = False) -> bool:
-        """投递一次扫描：无参优先交宿主一次性任务，带参/强制走后台线程。"""
-        if not force and not paths:
-            if self.__dict__.get("_scan_running"):
-                # 一次性任务的回调 3 秒后才会跑，那时候抢不到槽位就静默跳过。
-                # 这里不先挡一下，/scan 与"立即运行一次"会对着界面报"已提交"，
-                # 实际一轮都没跑，用户只能等下一句"已有扫描在运行"出现在日志里。
-                logger.info("[music-scraper] 已有扫描在运行，本次触发跳过")
-                return False
-            add = getattr(scheduler_sdk, "add_plugin_once_job", None) if scheduler_sdk else None
-            if add:
-                try:
-                    # 宿主只在调度器运行且注册成功时返回 True；返回 False 时任务其实没排上，
-                    # 不回落后台线程就会对着界面报"已提交"、实际什么都没跑。
-                    if add(
-                        self.__class__.__name__,
-                        "scan_once",
-                        self._run_scan_guarded,
-                        "音乐库刮削（一次性）",
-                        delay_seconds=3,
-                    ):
-                        return True
-                    logger.debug("[music-scraper] 一次性任务未注册（调度器没在跑），回落后台线程")
-                except Exception as err:  # pragma: no cover
-                    logger.debug(f"[music-scraper] 一次性任务投递失败，回落后台线程: {err}")
+        """投递一次扫描：统一走后台守护线程，避免占用宿主插件生命周期准入锁。"""
         return self._start_scan_async(force=force, paths=paths, overwrite=overwrite)
 
     def _start_scan_async(self, force: bool = False, paths: Optional[List[str]] = None,

@@ -554,20 +554,36 @@ def _qmusic_lyric(payload: Any) -> Optional[str]:
     return _usable_lyric(_decode_qmusic_lyric(lyric))
 
 def _decode_qmusic_lyric(raw: str) -> str:
-    """QQ 在 crypt=1 时把歌词编码成 base64(UTF-16LE)。crypt=0 本应给明文，仍留一层解码，
-    解不出来就原样返回，交给 _usable_lyric 判定是不是 LRC。"""
+    """QQ 音乐歌词接口有时返回明文 LRC，有时返回 base64 编码的 UTF-8 或 UTF-16LE。
+    按 UTF-8 优先、UTF-16LE 次之依次尝试解码，只有解码结果像 LRC（含 '[' 标签）才采用，
+    否则丢弃，避免把 Base64 原文或错编码乱码写进歌曲标签 / .lrc 文件。"""
     if not raw or "[" in raw[:200]:
         return raw
     try:
-        decoded = base64.b64decode(raw).decode("utf-16-le")
-    except (ValueError, UnicodeError):
+        blob = base64.b64decode(raw, validate=False)
+    except (ValueError, TypeError):
         return raw
-    return decoded.lstrip("\n").strip()
+    for enc in ("utf-8", "utf-16-le"):
+        try:
+            decoded = blob.decode(enc).lstrip("\ufeff\n").strip()
+        except UnicodeError:
+            continue
+        if "[" in decoded[:200] and "]" in decoded[:200]:
+            return decoded
+    return ""
+
+def _looks_like_base64_blob(text: str) -> bool:
+    if len(text) < 40 or "[" in text or "\n" in text or " " in text:
+        return False
+    allowed = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=_\r"
+    return all(ch in allowed for ch in text)
 
 def _usable_lyric(lyric: str) -> Optional[str]:
-    """空串、平台占位的"未找到歌词"都不算拿到。"""
+    """空串、平台占位的"未找到歌词"、以及未解码的 Base64 串都不算拿到。"""
     lyric = (lyric or "").strip()
     if not lyric or lyric.startswith("未找到"):
+        return None
+    if _looks_like_base64_blob(lyric):
         return None
     return lyric
 

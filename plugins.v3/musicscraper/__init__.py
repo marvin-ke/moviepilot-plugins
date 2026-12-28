@@ -862,7 +862,7 @@ class MusicScraper(_PluginBase):
         "侧栏「整理」下常驻数据页，失败与有缺项逐文件可查可补。"
     )
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/MusicScraper.png"
-    plugin_version = "3.1.3"
+    plugin_version = "3.1.4"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "musicscraper_"

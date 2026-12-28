@@ -561,7 +561,7 @@
     "name": "音乐刮削助手",
     "description": "定时扫描音乐目录，直连网易云/QQ音乐/酷狗/咪咕/MusicBrainz 公开检索接口获取元数据，沿用 MP 原生音乐刮削链路写入标签与封面，支持逐文件核对、缺项补齐与改写记录。",
     "labels": "音乐,刮削",
-    "version": "3.1.3",
+    "version": "3.1.4",
     "release": true,
     "v3": true,
     "icon": "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/MusicScraper.png",
@@ -569,6 +569,7 @@
     "level": 1,
     "system_version": ">=3.1.6",
     "history": {
+      "v3.1.4": "1) 修复 QQ 音乐歌词 Base64 解码编码错误：优先按 UTF-8 解码再回退 UTF-16LE（解决《女人花》类乱码与《甜甜的》类 Base64 原文写入）；2) 新增 Base64 密文校验拦截，禁止把未解码的歌词密文写入标签或 .lrc。",
       "v3.1.3": "1) 将「实时刮削进度」与「最近刮削条目（最新 50 条）」独立拆出到左侧栏最上方「实时进度」标签页，与「概览」分离，界面更清爽直观。",
       "v3.1.2": "1) 直接写入模式下新增「歌词写入方式」与「专辑封面写入方式」手动选择：支持仅内嵌到歌曲文件、仅外挂（.lrc / cover.jpg）或内嵌+外挂同时保存。",
       "v3.1.1": "1) 新增「直接内嵌写入标签、封面与歌词」开关（默认开启），不走 MP 刮削链直接通过 mutagen 将标签、内嵌歌词与专辑封面写回音频文件，彻底消除 dispatcher 115 刷屏日志与伴生 .yaml/.txt 文件；2) 保留并新增「自动清理伴生 .lyricsfile.yaml 文件」开关。",

@@ -343,7 +343,7 @@ class UnrecognizedMover(_PluginBase):
         "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/"
         "main/icons/UnrecognizedMover.png"
     )
-    plugin_version = "3.3.1"
+    plugin_version = "3.3.2"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "unrecognizedmover_"
@@ -369,6 +369,7 @@ class UnrecognizedMover(_PluginBase):
         self._notify: bool = True
 
         self._lock = threading.Lock()
+        self._stop_event = threading.Event()
         self._running: bool = False
         self._progress_text: str = ""
         self._last_scan_at: str = ""
@@ -473,7 +474,10 @@ class UnrecognizedMover(_PluginBase):
         ]
 
     def stop_service(self):
-        pass
+        self._stop_event.set()
+        with self._lock:
+            if self._running:
+                self._progress_text = "正在取消任务..."
 
     # -------------------- API --------------------
 
@@ -503,6 +507,7 @@ class UnrecognizedMover(_PluginBase):
                 logger.info(f"【UnrecognizedMover】已有任务在运行，跳过本次触发 ({reason})")
                 return False
             self._running = True
+            self._stop_event.clear()
             self._progress_text = "正在初始化识别..."
             self._last_error = ""
         t = threading.Thread(
@@ -812,6 +817,10 @@ class UnrecognizedMover(_PluginBase):
                 rate_limited = False
                 skipped_organized = 0
                 while queue:
+                    if self._stop_event.is_set():
+                        logger.info("【UnrecognizedMover】收到停止信号，中止 115 目录遍历")
+                        rate_limited = True
+                        break
                     cid, cur_path = queue.popleft()
                     if cid in seen_cids:
                         continue
@@ -980,6 +989,9 @@ class UnrecognizedMover(_PluginBase):
             dir_cache: Dict[str, int] = {}
 
             for idx, (scan_root, fpath, size, fileitem) in enumerate(files, start=1):
+                if self._stop_event.is_set():
+                    logger.info("【UnrecognizedMover】收到停止信号，中止后续识别/处理")
+                    break
                 fname = Path(fpath).name
                 self._progress_text = f"[{idx}/{total}] 识别: {fname}"
                 ok, label, method, rename_hint, folder_name, cands_text = self._recognize_file(media_chain, MetaInfoPath, fpath)

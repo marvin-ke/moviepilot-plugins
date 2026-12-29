@@ -343,7 +343,7 @@ class UnrecognizedMover(_PluginBase):
         "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/"
         "main/icons/UnrecognizedMover.png"
     )
-    plugin_version = "3.3.0"
+    plugin_version = "3.3.1"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "unrecognizedmover_"
@@ -809,13 +809,15 @@ class UnrecognizedMover(_PluginBase):
                         continue
 
                 queue = deque([(root_cid, _norm_path(root_dir))])
+                rate_limited = False
+                skipped_organized = 0
                 while queue:
                     cid, cur_path = queue.popleft()
                     if cid in seen_cids:
                         continue
                     seen_cids.add(cid)
                     try:
-                        pages = fs_files_iter(client, cid, cooldown=1.5)
+                        pages = fs_files_iter(client, cid, cooldown=2.0)
                         for data in pages:
                             for raw in (data or {}).get("data", []):
                                 info = normalize_attr(raw)
@@ -826,6 +828,10 @@ class UnrecognizedMover(_PluginBase):
                                 if self._is_excluded(fpath, excludes, target_norm):
                                     continue
                                 if info.get("is_dir"):
+                                    # 已整理好的片名目录（如 '英雄本色2 (1987) [tmdbid=18305]'）直接跳过不深入，省请求防 405
+                                    if _TMDB_RE.search(name):
+                                        skipped_organized += 1
+                                        continue
                                     sub_cid = int(info.get("id") or 0)
                                     if sub_cid > 0 and sub_cid not in seen_cids:
                                         queue.append((sub_cid, fpath))
@@ -842,8 +848,20 @@ class UnrecognizedMover(_PluginBase):
                                     {"fileid": str(info.get("id") or ""), "name": name, "path": fpath},
                                 ))
                                 self._progress_text = f"正在列出 115 文件: {len(collected)} 个"
+                        if queue:
+                            time.sleep(0.5)
                     except Exception as err:
-                        logger.warning(f"【UnrecognizedMover】遍历目录 {cur_path} (cid={cid}) 异常: {err}")
+                        err_text = str(err)
+                        logger.warning(f"【UnrecognizedMover】遍历目录 {cur_path} (cid={cid}) 异常: {err_text}")
+                        if any(tok in err_text.lower() for tok in ("405", "403", "429", "method not allowed", "频繁", "captcha", "verify")):
+                            self._last_error = f"触发 115 频率风控，已熔断停止遍历: {err_text}"
+                            logger.error("【UnrecognizedMover】检测到 115 频率风控 (405/403/429)，已立即熔断停止遍历！")
+                            rate_limited = True
+                            break
+                if skipped_organized:
+                    logger.info(f"【UnrecognizedMover】已自动跳过 {skipped_organized} 个带 tmdbid 的已整理文件夹")
+                if rate_limited:
+                    break
             except Exception as err:
                 logger.error(f"【UnrecognizedMover】扫描 {root_dir} 失败: {err}")
                 self._last_error = f"{root_dir}: {err}"

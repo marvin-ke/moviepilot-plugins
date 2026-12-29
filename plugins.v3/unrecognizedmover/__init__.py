@@ -261,32 +261,33 @@ def _extract_original_english_tail(file_path: str) -> str:
 
 def _build_规范_filename(title: str, year: str, tmdb_id: Any, imdb_id: Any, file_path: str) -> str:
     """
-    生成规范名：名称 (年份) {tmdbid-xxx} [原英文PT发布名].ext
+    生成规范名：名称 年份 [tmdbid=xxx]原英文发布名.ext
     自动保留长度 <= 240 字符，避免 115 文件名超限。
     """
     ext = Path(file_path).suffix
     safe_title = _safe_filename(title)
     if tmdb_id:
-        prefix = f"{safe_title} ({year}) {{tmdbid-{tmdb_id}}}" if year else f"{safe_title} {{tmdbid-{tmdb_id}}}"
+        prefix = f"{safe_title} {year} [tmdbid={tmdb_id}]" if year else f"{safe_title} [tmdbid={tmdb_id}]"
     elif imdb_id:
-        prefix = f"{safe_title} ({year}) {{imdb-{imdb_id}}}" if year else f"{safe_title} {{imdb-{imdb_id}}}"
+        prefix = f"{safe_title} {year} [imdbid={imdb_id}]" if year else f"{safe_title} [imdbid={imdb_id}]"
     else:
-        prefix = f"{safe_title} ({year})" if year else safe_title
+        prefix = f"{safe_title} {year}" if year else safe_title
 
     en_tail = _extract_original_english_tail(file_path)
     # 避免重复粘贴已有 tmdbid 标记
     if en_tail:
-        en_tail = re.sub(r"(?i)\{?(?:tmdb|tmdbid)[=:\-\s]*\d+\}?", "", en_tail).strip(" ._-")
+        en_tail = re.sub(r"(?i)[\{\[]?(?:tmdb|tmdbid)[=:\-\s]*\d+[\}\]]?", "", en_tail).strip(" ._-")
         # 若尾巴纯等于片名本身且没有任何额外信息，就不重复拼
         if re.sub(r"\W+", "", en_tail).lower() == re.sub(r"\W+", "", safe_title).lower():
             en_tail = ""
 
     if en_tail:
-        max_tail = max(0, 240 - len(prefix) - len(ext) - 1)
+        sep = "" if (tmdb_id or imdb_id) else " "
+        max_tail = max(0, 240 - len(prefix) - len(ext) - len(sep))
         if len(en_tail) > max_tail:
             en_tail = en_tail[:max_tail].rstrip(" ._-")
         if en_tail:
-            return f"{prefix} {en_tail}{ext}"
+            return f"{prefix}{sep}{en_tail}{ext}"
     return f"{prefix}{ext}"
 
 
@@ -330,7 +331,7 @@ class UnrecognizedMover(_PluginBase):
         "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/"
         "main/icons/UnrecognizedMover.png"
     )
-    plugin_version = "3.2.0"
+    plugin_version = "3.2.1"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "unrecognizedmover_"
@@ -1019,8 +1020,8 @@ class UnrecognizedMover(_PluginBase):
                                             "model": "rename_mode",
                                             "label": "已识别文件命名方式",
                                             "items": [
-                                                {"title": "仅预览建议名（名称 (年份) {tmdbid-xxx} 原英文名）", "value": "preview"},
-                                                {"title": "直接重命名已识别文件（名称 (年份) {tmdbid-xxx} 原英文名）", "value": "rename_recognized"},
+                                                {"title": "仅预览建议名（名称 年份 [tmdbid=xxx]原英文名）", "value": "preview"},
+                                                {"title": "直接重命名已识别文件（名称 年份 [tmdbid=xxx]原英文名）", "value": "rename_recognized"},
                                             ],
                                         },
                                     }
@@ -1205,7 +1206,7 @@ class UnrecognizedMover(_PluginBase):
                         "component": "VCard",
                         "props": {"variant": "outlined", "class": "mt-4"},
                         "content": [
-                            {"component": "VCardTitle", "props": {"class": "text-subtitle-1"}, "text": "已识别结果与规范名（名称 (年份) {tmdbid-xxx} 原英文名，前 60 条）"},
+                            {"component": "VCardTitle", "props": {"class": "text-subtitle-1"}, "text": "已识别结果与规范名（名称 年份 [tmdbid=xxx]原英文名，前 60 条）"},
                             {
                                 "component": "VTable",
                                 "props": {"density": "compact"},

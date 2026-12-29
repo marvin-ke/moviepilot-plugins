@@ -36,6 +36,18 @@ _YEAR_RE = re.compile(r"(?<!\d)(19\d{2}|20\d{2})(?!\d)")
 _TMDB_RE = re.compile(r"(?i)(?:tmdb|tmdbid)[=:\-\s]*(\d{2,9})")
 _MAX_GROUPS_PREVIEW = 100
 
+_DEFAULT_PT_KEYWORDS = (
+    "REMUX,BluRay,Blu-Ray,UHD,WEB-DL,WEBDL,HDTV,BDRip,DVDRip,"
+    "x264,x265,H264,H265,H.264,H.265,HEVC,AVC,AV1,"
+    "Atmos,TrueHD,DTS,DDP,AC3,AAC,FLAC,LPCM,"
+    "HDR,DV,DoVi,2160p,1080p,1080i,720p,"
+    "CHDBits,OurBits,HDSky,MTeam,TTG,Wiki,CMCT,Pter,FRDS,"
+    "ADWeb,HHWEB,UBWEB,QHstudIo,sGnb,BHYS,DIY,FFansDIY,PTsbao,"
+    "Hares,CHD,HDHome,LeagueHD,Beast,BeiTai,ZmWeb,Panda,GodDramas,KOGi,NTb"
+)
+
+_PT_GROUP_SUFFIX_RE = re.compile(r"(?:-[A-Za-z0-9]{2,18}|@[A-Za-z0-9._]{2,20})$")
+
 
 def _human_size(num_bytes: int) -> str:
     size = float(max(0, int(num_bytes or 0)))
@@ -170,7 +182,7 @@ class P115Dedup(_PluginBase):
         "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/"
         "main/icons/P115Dedup.png"
     )
-    plugin_version = "3.0.1"
+    plugin_version = "3.1.0"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "p115dedup_"
@@ -194,6 +206,10 @@ class P115Dedup(_PluginBase):
         self._trash_dir: str = "/待删除去重"
         self._enable_exact: bool = True
         self._enable_multiversion: bool = True
+        self._enable_non_pt: bool = True
+        self._pt_keywords: str = _DEFAULT_PT_KEYWORDS
+        self._non_pt_action: str = "dry_run"  # dry_run | move
+        self._non_pt_target_dir: str = "/非PT视频"
         self._notify: bool = True
 
         self._lock = threading.Lock()
@@ -223,6 +239,11 @@ class P115Dedup(_PluginBase):
             self._trash_dir = _norm_path(str(config.get("trash_dir") or "/待删除去重"))
             self._enable_exact = bool(config.get("enable_exact", True))
             self._enable_multiversion = bool(config.get("enable_multiversion", True))
+            self._enable_non_pt = bool(config.get("enable_non_pt", True))
+            self._pt_keywords = str(config.get("pt_keywords") or _DEFAULT_PT_KEYWORDS).strip() or _DEFAULT_PT_KEYWORDS
+            npa = str(config.get("non_pt_action") or "dry_run").strip()
+            self._non_pt_action = npa if npa in ("dry_run", "move") else "dry_run"
+            self._non_pt_target_dir = _norm_path(str(config.get("non_pt_target_dir") or "/非PT视频"))
             self._notify = bool(config.get("notify", True))
 
         if self._onlyonce:
@@ -247,6 +268,10 @@ class P115Dedup(_PluginBase):
             "trash_dir": self._trash_dir,
             "enable_exact": self._enable_exact,
             "enable_multiversion": self._enable_multiversion,
+            "enable_non_pt": self._enable_non_pt,
+            "pt_keywords": self._pt_keywords,
+            "non_pt_action": self._non_pt_action,
+            "non_pt_target_dir": self._non_pt_target_dir,
             "notify": self._notify,
         }
 
@@ -417,6 +442,27 @@ class P115Dedup(_PluginBase):
             if np == ex or np.startswith(ex + "/"):
                 return True
         if self._trash_dir and (np == self._trash_dir or np.startswith(self._trash_dir + "/")):
+            return True
+        if self._non_pt_target_dir and (np == self._non_pt_target_dir or np.startswith(self._non_pt_target_dir + "/")):
+            return True
+        return False
+
+    def _parse_pt_keywords(self) -> List[str]:
+        parts: List[str] = []
+        for raw in (self._pt_keywords or _DEFAULT_PT_KEYWORDS).replace(";", ",").replace("\n", ",").split(","):
+            kw = raw.strip().lower()
+            if kw and kw not in parts:
+                parts.append(kw)
+        return parts
+
+    def _looks_like_pt_name(self, filename: str, keywords: List[str]) -> bool:
+        """判断文件名是否包含常见 PT 规格/制作组特征（不区分大小写）。"""
+        stem = Path(filename).stem
+        low = stem.lower()
+        for kw in keywords:
+            if kw in low:
+                return True
+        if _PT_GROUP_SUFFIX_RE.search(stem):
             return True
         return False
 
@@ -605,6 +651,20 @@ class P115Dedup(_PluginBase):
                 })
             multiversion_groups.sort(key=lambda g: g["extra_bytes"], reverse=True)
 
+        # 3) 非 PT 命名视频筛查
+        non_pt_files: List[Dict[str, Any]] = []
+        non_pt_bytes = 0
+        if self._enable_non_pt:
+            pt_keywords = self._parse_pt_keywords()
+            for it in files:
+                fname = str(it.get("name") or "")
+                if Path(fname).suffix.lower() not in _VIDEO_EXTS:
+                    continue
+                if not self._looks_like_pt_name(fname, pt_keywords):
+                    non_pt_files.append(it)
+                    non_pt_bytes += int(it.get("size") or 0)
+            non_pt_files.sort(key=lambda x: int(x.get("size") or 0), reverse=True)
+
         return {
             "scan_time": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
             "has_sha1": has_sha1,
@@ -616,18 +676,23 @@ class P115Dedup(_PluginBase):
             "multiversion_group_count": len(multiversion_groups),
             "multiversion_extra_bytes": multi_extra_bytes,
             "multiversion_extra_text": _human_size(multi_extra_bytes),
+            "non_pt_count": len(non_pt_files),
+            "non_pt_bytes": non_pt_bytes,
+            "non_pt_text": _human_size(non_pt_bytes),
             "exact_groups": exact_groups[:_MAX_GROUPS_PREVIEW],
             "multiversion_groups": multiversion_groups[:_MAX_GROUPS_PREVIEW],
+            "non_pt_files": non_pt_files[:_MAX_GROUPS_PREVIEW],
         }
 
     # -------------------- 清理执行（仅针对真重复） --------------------
 
-    def _ensure_trash_cid(self, client: Any) -> int:
-        resp = client.fs_dir_getid(self._trash_dir)
+    def _ensure_dir_cid(self, client: Any, target_path: str) -> int:
+        norm = _norm_path(target_path)
+        resp = client.fs_dir_getid(norm)
         cid = int((resp or {}).get("id") or 0)
         if cid > 0:
             return cid
-        parts = [p for p in self._trash_dir.split("/") if p]
+        parts = [p for p in norm.split("/") if p]
         cur = 0
         for part in parts:
             sub = client.fs_makedirs_app(f"/{part}", pid=cur) if hasattr(client, "fs_makedirs_app") else None
@@ -637,6 +702,39 @@ class P115Dedup(_PluginBase):
                 res = client.fs_mkdir(part, pid=cur)
                 cur = int((res or {}).get("file_id") or (res or {}).get("cid") or 0)
         return cur
+
+    def _move_file_items(self, client: Any, items: List[Dict[str, Any]], target_dir: str) -> Tuple[int, int]:
+        ids: List[int] = []
+        for it in items:
+            fid = str(it.get("fileid") or "").strip()
+            if fid.isdigit():
+                ids.append(int(fid))
+        if not ids:
+            return 0, 0
+        target_cid = self._ensure_dir_cid(client, target_dir)
+        if target_cid <= 0:
+            self._last_error = f"创建或定位目标目录失败: {target_dir}"
+            return 0, len(ids)
+        ok_count = 0
+        fail_count = 0
+        for i in range(0, len(ids), 30):
+            batch = ids[i : i + 30]
+            try:
+                resp = client.fs_move(batch, pid=target_cid)
+                if resp and resp.get("state", True):
+                    ok_count += len(batch)
+                else:
+                    fail_count += len(batch)
+                    logger.warning(f"【P115Dedup】移动批次返回失败: {resp}")
+            except Exception as err:
+                fail_count += len(batch)
+                logger.error(f"【P115Dedup】移动批次异常: {err}")
+            if i + 30 < len(ids):
+                time.sleep(2.0)
+        return ok_count, fail_count
+
+    def _ensure_trash_cid(self, client: Any) -> int:
+        return self._ensure_dir_cid(client, self._trash_dir)
 
     def _execute_clean(self, exact_groups: List[Dict[str, Any]], mode: str) -> Tuple[int, int]:
         client = self._get_p115_client()
@@ -726,10 +824,21 @@ class P115Dedup(_PluginBase):
             )
 
             action_note = "仅预览（未改动文件）"
+            moved_ids = set()
             if self._action_mode in ("move", "delete") and has_sha1 and report["exact_dup_files"] > 0:
                 ok_c, fail_c = self._execute_clean(report["exact_groups"], self._action_mode)
+                for g in report["exact_groups"]:
+                    if g.get("match_type") == "sha1+size":
+                        for d in g.get("dupes") or []:
+                            moved_ids.add(str(d.get("fileid") or ""))
                 label = f"移入 {self._trash_dir}" if self._action_mode == "move" else "移入 115 回收站"
                 action_note = f"{label}: 成功 {ok_c} 个，失败 {fail_c} 个"
+
+            non_pt_note = "仅预览"
+            if self._enable_non_pt and self._non_pt_action == "move" and has_sha1 and report["non_pt_count"] > 0:
+                to_move = [f for f in report["non_pt_files"] if str(f.get("fileid") or "") not in moved_ids]
+                ok_n, fail_n = self._move_file_items(client, to_move, self._non_pt_target_dir)
+                non_pt_note = f"移入 {self._non_pt_target_dir}: 成功 {ok_n} 个，失败 {fail_n} 个"
 
             if self._notify:
                 self.post_message(
@@ -739,7 +848,8 @@ class P115Dedup(_PluginBase):
                         f"扫描文件：{report['total_files']} 个（SHA1校验：{'是' if has_sha1 else '否-仅回退'}）\n"
                         f"真重复：{report['exact_group_count']} 组 / {report['exact_dup_files']} 个，可释放 {report['exact_reclaim_text']}\n"
                         f"同片多版本：{report['multiversion_group_count']} 组（人工核对，参考体积 {report['multiversion_extra_text']}）\n"
-                        f"执行动作：{action_note}"
+                        f"非PT命名：{report['non_pt_count']} 个（{report['non_pt_text']}，{non_pt_note}）\n"
+                        f"去重动作：{action_note}"
                     ),
                 )
         except Exception as err:
@@ -806,7 +916,50 @@ class P115Dedup(_PluginBase):
                             {"component": "VCol", "props": {"cols": 6, "md": 3}, "content": [{"component": "VSwitch", "props": {"model": "enabled", "label": "启用插件"}}]},
                             {"component": "VCol", "props": {"cols": 6, "md": 3}, "content": [{"component": "VSwitch", "props": {"model": "enable_exact", "label": "SHA1真重复检测"}}]},
                             {"component": "VCol", "props": {"cols": 6, "md": 3}, "content": [{"component": "VSwitch", "props": {"model": "enable_multiversion", "label": "同片多版本筛查"}}]},
+                            {"component": "VCol", "props": {"cols": 6, "md": 3}, "content": [{"component": "VSwitch", "props": {"model": "enable_non_pt", "label": "非PT命名筛查"}}]},
+                        ],
+                    },
+                    {
+                        "component": "VRow",
+                        "content": [
                             {"component": "VCol", "props": {"cols": 6, "md": 3}, "content": [{"component": "VSwitch", "props": {"model": "onlyonce", "label": "立即扫描一次"}}]},
+                            {
+                                "component": "VCol",
+                                "props": {"cols": 6, "md": 3},
+                                "content": [
+                                    {
+                                        "component": "VSelect",
+                                        "props": {
+                                            "model": "non_pt_action",
+                                            "label": "非PT视频处理",
+                                            "items": [
+                                                {"title": "仅预览报告（安全）", "value": "dry_run"},
+                                                {"title": "移入非PT目录", "value": "move"},
+                                            ],
+                                        },
+                                    }
+                                ],
+                            },
+                            {"component": "VCol", "props": {"cols": 12, "md": 6}, "content": [{"component": "VTextField", "props": {"model": "non_pt_target_dir", "label": "非PT视频目标目录", "placeholder": "/非PT视频"}}]},
+                        ],
+                    },
+                    {
+                        "component": "VRow",
+                        "content": [
+                            {
+                                "component": "VCol",
+                                "props": {"cols": 12},
+                                "content": [
+                                    {
+                                        "component": "VTextarea",
+                                        "props": {
+                                            "model": "pt_keywords",
+                                            "label": "PT 命名特征词（逗号分隔，文件名不含这些特征且无 -组名/@组名 后缀即判定为非PT）",
+                                            "rows": 2,
+                                        },
+                                    }
+                                ],
+                            }
                         ],
                     },
                     {
@@ -931,6 +1084,7 @@ class P115Dedup(_PluginBase):
         report = self.get_data("last_report") or {}
         exact_groups = report.get("exact_groups") or []
         mv_groups = report.get("multiversion_groups") or []
+        non_pt_files = report.get("non_pt_files") or []
 
         status_text = (
             f"运行中：{self._progress_text or '扫描中...'}"
@@ -998,6 +1152,32 @@ class P115Dedup(_PluginBase):
                             "component": "td",
                             "props": {"colspan": 4, "class": "text-center text-medium-emphasis py-4"},
                             "text": "暂无同片多版本记录",
+                        }
+                    ],
+                }
+            )
+
+        non_pt_rows = []
+        for f in non_pt_files[:40]:
+            non_pt_rows.append(
+                {
+                    "component": "tr",
+                    "content": [
+                        {"component": "td", "text": str(f.get("name") or "-")},
+                        {"component": "td", "text": str(f.get("size_text") or "-")},
+                        {"component": "td", "text": str(f.get("path") or "-")},
+                    ],
+                }
+            )
+        if not non_pt_rows:
+            non_pt_rows.append(
+                {
+                    "component": "tr",
+                    "content": [
+                        {
+                            "component": "td",
+                            "props": {"colspan": 3, "class": "text-center text-medium-emphasis py-4"},
+                            "text": "暂无非PT命名视频记录",
                         }
                     ],
                 }
@@ -1122,6 +1302,33 @@ class P115Dedup(_PluginBase):
                                         ],
                                     },
                                     {"component": "tbody", "content": mv_rows},
+                                ],
+                            },
+                        ],
+                    },
+                    {
+                        "component": "VCard",
+                        "props": {"variant": "outlined", "class": "mt-4"},
+                        "content": [
+                            {"component": "VCardTitle", "props": {"class": "text-subtitle-1"}, "text": f"非 PT 命名视频列表（共 {report.get('non_pt_count', 0)} 个 / {report.get('non_pt_text') or '0 B'}，展示前 40 条）"},
+                            {
+                                "component": "VTable",
+                                "props": {"density": "compact"},
+                                "content": [
+                                    {
+                                        "component": "thead",
+                                        "content": [
+                                            {
+                                                "component": "tr",
+                                                "content": [
+                                                    {"component": "th", "text": "文件名"},
+                                                    {"component": "th", "text": "大小"},
+                                                    {"component": "th", "text": "路径"},
+                                                ],
+                                            }
+                                        ],
+                                    },
+                                    {"component": "tbody", "content": non_pt_rows},
                                 ],
                             },
                         ],

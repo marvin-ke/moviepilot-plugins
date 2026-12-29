@@ -261,6 +261,16 @@ def _extract_original_english_tail(file_path: str) -> str:
     return ""
 
 
+def _build_folder_name(title: str, year: str, tmdb_id: Any, imdb_id: Any) -> str:
+    """生成片名文件夹：片名 (年份) [tmdbid=xxx]（与 /【至尊宝原盘】 结构一致）。"""
+    safe_title = _safe_filename(title)
+    if tmdb_id:
+        return f"{safe_title} ({year}) [tmdbid={tmdb_id}]" if year else f"{safe_title} [tmdbid={tmdb_id}]"
+    if imdb_id:
+        return f"{safe_title} ({year}) [imdbid={imdb_id}]" if year else f"{safe_title} [imdbid={imdb_id}]"
+    return f"{safe_title} ({year})" if year else safe_title
+
+
 def _build_规范_filename(title: str, year: str, tmdb_id: Any, imdb_id: Any, file_path: str) -> str:
     """
     生成规范名：名称 年份 [tmdbid=xxx]原英文发布名.ext
@@ -333,7 +343,7 @@ class UnrecognizedMover(_PluginBase):
         "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/"
         "main/icons/UnrecognizedMover.png"
     )
-    plugin_version = "3.2.4"
+    plugin_version = "3.3.0"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "unrecognizedmover_"
@@ -352,6 +362,7 @@ class UnrecognizedMover(_PluginBase):
         self._preserve_structure: bool = True
         self._action_mode: str = "dry_run"  # dry_run | move
         self._rename_mode: str = "preview"  # preview | rename_recognized
+        self._create_movie_folder: bool = False
         self._min_size_mb: int = 50
         self._only_video: bool = True
         self._enable_smart_parse: bool = True
@@ -379,6 +390,7 @@ class UnrecognizedMover(_PluginBase):
             self._action_mode = am if am in ("dry_run", "move") else "dry_run"
             rm = str(config.get("rename_mode") or "preview").strip()
             self._rename_mode = rm if rm in ("preview", "rename_recognized") else "preview"
+            self._create_movie_folder = bool(config.get("create_movie_folder", False))
             self._min_size_mb = self._clamp_int(config.get("min_size_mb"), 50, 0, 102400)
             self._only_video = bool(config.get("only_video", True))
             self._enable_smart_parse = bool(config.get("enable_smart_parse", True))
@@ -401,6 +413,7 @@ class UnrecognizedMover(_PluginBase):
             "preserve_structure": self._preserve_structure,
             "action_mode": self._action_mode,
             "rename_mode": self._rename_mode,
+            "create_movie_folder": self._create_movie_folder,
             "min_size_mb": self._min_size_mb,
             "only_video": self._only_video,
             "enable_smart_parse": self._enable_smart_parse,
@@ -518,25 +531,26 @@ class UnrecognizedMover(_PluginBase):
                 return True
         return False
 
-    def _format_recognized(self, mediainfo: Any, file_path: str) -> Tuple[bool, str, str]:
+    def _format_recognized(self, mediainfo: Any, file_path: str) -> Tuple[bool, str, str, str]:
         if not mediainfo:
-            return False, "", ""
+            return False, "", "", ""
         tmdb_id = getattr(mediainfo, "tmdb_id", None)
         douban_id = getattr(mediainfo, "douban_id", None)
         imdb_id = getattr(mediainfo, "imdb_id", None)
         if not (tmdb_id or douban_id or imdb_id):
-            return False, "", ""
+            return False, "", "", ""
         title = getattr(mediainfo, "title", "") or getattr(mediainfo, "cn_name", "") or ""
         year = getattr(mediainfo, "year", "") or ""
         id_tag = f"TMDB:{tmdb_id}" if tmdb_id else (f"DB:{douban_id}" if douban_id else f"IMDb:{imdb_id}")
         label = f"{title} ({year}) [{id_tag}]".strip() if year else f"{title} [{id_tag}]".strip()
         rename_hint = _build_规范_filename(title, year, tmdb_id, imdb_id, file_path)
-        return True, label, rename_hint
+        folder_name = _build_folder_name(title, year, tmdb_id, imdb_id)
+        return True, label, rename_hint, folder_name
 
-    def _recognize_file(self, media_chain: Any, meta_cls: Any, file_path: str) -> Tuple[bool, str, str, str, str]:
+    def _recognize_file(self, media_chain: Any, meta_cls: Any, file_path: str) -> Tuple[bool, str, str, str, str, str]:
         """
         仅做识别，不刮削、不改名、不写盘。
-        返回 (recognized, media_label, method, rename_hint, candidates_text)。
+        返回 (recognized, media_label, method, rename_hint, folder_name, candidates_text)。
         """
         fname = Path(file_path).name
         candidates: List[str] = []
@@ -547,26 +561,26 @@ class UnrecognizedMover(_PluginBase):
                 if tmdb_id:
                     try:
                         mi = media_chain.recognize_media(tmdbid=int(tmdb_id))
-                        ok, label, hint = self._format_recognized(mi, file_path)
+                        ok, label, hint, folder_name = self._format_recognized(mi, file_path)
                         if ok:
-                            return True, label, "TMDB ID直查", hint, f"tmdbid={tmdb_id}"
+                            return True, label, "TMDB ID直查", hint, folder_name, f"tmdbid={tmdb_id}"
                     except Exception:
                         pass
                 if imdb_id:
                     try:
                         mi = media_chain.recognize_media(imdbid=imdb_id)
-                        ok, label, hint = self._format_recognized(mi, file_path)
+                        ok, label, hint, folder_name = self._format_recognized(mi, file_path)
                         if ok:
-                            return True, label, "IMDb ID直查", hint, imdb_id
+                            return True, label, "IMDb ID直查", hint, folder_name, imdb_id
                     except Exception:
                         pass
 
             # 2) MoviePilot 原生 MetaInfoPath 识别
             meta = meta_cls(Path(file_path))
             mediainfo = media_chain.recognize_by_meta(meta)
-            ok, label, hint = self._format_recognized(mediainfo, file_path)
+            ok, label, hint, folder_name = self._format_recognized(mediainfo, file_path)
             if ok:
-                return True, label, "原生识别", hint, "-"
+                return True, label, "原生识别", hint, folder_name, "-"
 
             # 3) 智能多候选清洗重试（兼容 SGNB / 【蓝光原盘】 / 《书名号》 / 编号前缀 / 缺左括号）
             if self._enable_smart_parse:
@@ -576,15 +590,15 @@ class UnrecognizedMover(_PluginBase):
                     try:
                         cand_meta = meta_cls(Path(f"{cand}{ext}"))
                         mi = media_chain.recognize_by_meta(cand_meta)
-                        ok, label, hint = self._format_recognized(mi, file_path)
+                        ok, label, hint, folder_name = self._format_recognized(mi, file_path)
                         if ok:
-                            return True, label, f"智能候选({cand})", hint, " | ".join(candidates)
+                            return True, label, f"智能候选({cand})", hint, folder_name, " | ".join(candidates)
                     except Exception:
                         continue
-            return False, "", "未命中", "", " | ".join(candidates) if candidates else "-"
+            return False, "", "未命中", "", "", " | ".join(candidates) if candidates else "-"
         except Exception as err:
             logger.debug(f"【UnrecognizedMover】识别异常 {file_path}: {err}")
-            return False, f"异常: {err}", "异常", "", " | ".join(candidates) if candidates else "-"
+            return False, f"异常: {err}", "异常", "", "", " | ".join(candidates) if candidates else "-"
 
     def _compute_dest_path(self, scan_root: str, file_path: str, target_dir: str) -> str:
         root_n = _norm_path(scan_root)
@@ -706,6 +720,64 @@ class UnrecognizedMover(_PluginBase):
             return False, "StorageChain 改名返回 False"
         except Exception as err:
             return False, f"网盘改名失败: {err}"
+
+    def _organize_into_folder_local(self, src: str, folder_name: str, new_name: str) -> Tuple[bool, str]:
+        try:
+            src_p = Path(src)
+            if src_p.parent.name == folder_name:
+                if src_p.name == new_name:
+                    return True, "已在目标文件夹且已是规范名，跳过"
+                return self._rename_local(src, new_name)
+            dest_dir = src_p.parent / folder_name
+            dest_dir.mkdir(parents=True, exist_ok=True)
+            dest_p = dest_dir / new_name
+            if dest_p.exists():
+                return False, f"目标已存在: {folder_name}/{new_name}"
+            shutil.move(str(src_p), str(dest_p))
+            return True, f"已归入 {folder_name}/{new_name}"
+        except Exception as err:
+            return False, f"归入文件夹失败: {err}"
+
+    def _organize_into_folder_cloud(
+        self,
+        p115_client: Any,
+        fileitem: Any,
+        src_path: str,
+        old_name: str,
+        folder_name: str,
+        new_name: str,
+        dir_cache: Dict[str, int],
+    ) -> Tuple[bool, str]:
+        if p115_client is None or not isinstance(fileitem, dict) or not fileitem.get("fileid"):
+            return False, "缺少 p115client 或 fileid，无法自动建文件夹移动"
+        try:
+            fid = int(fileitem["fileid"])
+            parent_p = Path(src_path).parent
+            if parent_p.name == folder_name:
+                if old_name == new_name:
+                    return True, "已在目标文件夹且已是规范名，跳过"
+                return self._rename_cloud(None, fileitem, old_name, new_name, p115_client=p115_client)
+
+            dest_dir = _norm_path(f"{parent_p}/{folder_name}")
+            dest_cid = dir_cache.get(dest_dir, 0)
+            if dest_cid <= 0:
+                dest_cid = self._ensure_p115_dir(p115_client, dest_dir)
+                if dest_cid > 0:
+                    dir_cache[dest_dir] = dest_cid
+            if dest_cid <= 0:
+                return False, f"创建文件夹失败: {folder_name}"
+
+            resp = p115_client.fs_move([fid], pid=dest_cid)
+            if isinstance(resp, dict) and not resp.get("state", True):
+                return False, f"115 移入文件夹失败: {resp.get('error') or resp}"
+            if old_name != new_name:
+                time.sleep(0.6)
+                rresp = p115_client.fs_rename((fid, new_name))
+                if isinstance(rresp, dict) and not rresp.get("state", True):
+                    return False, f"已移入 {folder_name}，但改名失败: {rresp.get('error') or rresp}"
+            return True, f"已归入 {folder_name}/{new_name}"
+        except Exception as err:
+            return False, f"115 归入文件夹失败: {err}"
 
     def _collect_with_p115client(
         self,
@@ -887,44 +959,52 @@ class UnrecognizedMover(_PluginBase):
             move_failed_count = 0
             records: List[Dict[str, Any]] = []
             recognized_records: List[Dict[str, Any]] = []
+            dir_cache: Dict[str, int] = {}
 
             for idx, (scan_root, fpath, size, fileitem) in enumerate(files, start=1):
                 fname = Path(fpath).name
                 self._progress_text = f"[{idx}/{total}] 识别: {fname}"
-                ok, label, method, rename_hint, cands_text = self._recognize_file(media_chain, MetaInfoPath, fpath)
+                ok, label, method, rename_hint, folder_name, cands_text = self._recognize_file(media_chain, MetaInfoPath, fpath)
                 if ok:
                     recognized_count += 1
+                    display_target = f"{folder_name}/{rename_hint}" if (self._create_movie_folder and folder_name) else rename_hint
                     rename_status = "preview"
                     rename_note = "仅预览"
                     if self._rename_mode == "rename_recognized" and rename_hint:
-                        if fname == rename_hint:
+                        if self._create_movie_folder and folder_name:
+                            if self._storage == "local":
+                                rok, rmsg = self._organize_into_folder_local(fpath, folder_name, rename_hint)
+                            else:
+                                rok, rmsg = self._organize_into_folder_cloud(
+                                    p115_client, fileitem, fpath, fname, folder_name, rename_hint, dir_cache
+                                )
+                                time.sleep(2.0)
+                        elif fname == rename_hint:
+                            rok, rmsg = True, "已是规范名"
                             rename_status = "skipped"
-                            rename_note = "已是规范名"
                         elif self._storage == "local":
                             rok, rmsg = self._rename_local(fpath, rename_hint)
-                            if rok:
-                                renamed_count += 1
-                                rename_status = "renamed"
-                            else:
-                                rename_failed_count += 1
-                                rename_status = "failed"
-                            rename_note = rmsg
                         else:
                             rok, rmsg = self._rename_cloud(storage_chain, fileitem, fname, rename_hint, p115_client=p115_client)
+                            time.sleep(1.5)
+                        if rename_status != "skipped":
                             if rok:
                                 renamed_count += 1
                                 rename_status = "renamed"
                             else:
                                 rename_failed_count += 1
                                 rename_status = "failed"
-                            rename_note = rmsg
-                            time.sleep(1.5)
+                        rename_note = rmsg
+                        if any(tok in rmsg.lower() for tok in ("405", "403", "429", "method not allowed", "频繁", "captcha", "verify")):
+                            self._last_error = f"触发 115 频率风控，已停止后续改名/建目录: {rmsg}"
+                            logger.error("【UnrecognizedMover】检测到 115 频率风控 (405/403/429)，已熔断停止！")
+                            break
                     elif self._storage != "local":
                         time.sleep(0.12)
 
                     if recognized_count <= 15 or idx % 50 == 0:
                         logger.info(
-                            f"【UnrecognizedMover】[{idx}/{total}] 已识别 ({method}): {fname} -> {rename_hint} [{rename_note}]"
+                            f"【UnrecognizedMover】[{idx}/{total}] 已识别 ({method}): {fname} -> {display_target} [{rename_note}]"
                         )
                     else:
                         logger.debug(f"【UnrecognizedMover】已识别保留: {fname} -> {label} ({method}) [{rename_note}]")
@@ -933,7 +1013,7 @@ class UnrecognizedMover(_PluginBase):
                             "name": fname,
                             "method": method,
                             "media": label,
-                            "rename_hint": rename_hint,
+                            "rename_hint": display_target,
                             "rename_status": rename_status,
                             "rename_note": rename_note,
                             "size_text": _human_size(size),
@@ -1184,6 +1264,7 @@ class UnrecognizedMover(_PluginBase):
                         "content": [
                             {"component": "VCol", "props": {"cols": 6, "md": 3}, "content": [{"component": "VSwitch", "props": {"model": "only_video", "label": "仅识别视频文件"}}]},
                             {"component": "VCol", "props": {"cols": 6, "md": 3}, "content": [{"component": "VSwitch", "props": {"model": "enable_smart_parse", "label": "原盘智能清洗与ID直查"}}]},
+                            {"component": "VCol", "props": {"cols": 12, "md": 6}, "content": [{"component": "VSwitch", "props": {"model": "create_movie_folder", "label": "新建片名文件夹并移入（片名 (年份) [tmdbid=xxx]/）"}}]},
                         ],
                     },
                 ],

@@ -600,7 +600,7 @@
     "name": "115网盘去重助手",
     "description": "115 网盘零下载秒级去重：支持「SHA1 + 大小」字节级真重复检测与「同片多版本」画质筛查，默认仅预览报告，可选将真重复安全移入待删除目录或回收站。",
     "labels": "115,网盘,去重,工具",
-    "version": "3.2.0",
+    "version": "3.3.0",
     "release": true,
     "v3": true,
     "icon": "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/P115Dedup.png",
@@ -608,6 +608,7 @@
     "level": 2,
     "system_version": ">=3.1.6",
     "history": {
+      "v3.3.0": "1) 新增「目录对比去重」：支持配置多个基准保留目录（绝对不删）和待清理目标目录，按 SHA1+大小 或 同片（TMDB/IMDb/片名+年份）对比命中，默认仅预览，可选移入待删除目录或 115 回收站（30 个/批 + 2.0s 节流防风控）。",
       "v3.2.0": "1) 同片多版本归组升级智能原盘命名解析：支持 IMDb ID（ttxxxxxxx）与 TMDB ID 直配，自动剥离 SGNB/第xxx部/蓝光原盘/DIY 等垃圾标签及编号前缀，兼容《书名号》、缺左括号与中英文混合括号片名。",
       "v3.1.2": "1) 默认 PT 识别词精简为纯 PT 官组/站点后缀，去掉 1080p/2160p/AAC/H265 等通用规格词，并移除宽泛 -组名 正则，严格按后缀列表判定。",
       "v3.1.1": "1) 修复新版 p115client 不存在 iter_files_with_path 的 ImportError，改用与 P115DiskPro 一致的 fs_files_iter + normalize_attr BFS 遍历（遇到排除目录直接跳过不深入，更省请求更防风控）。",

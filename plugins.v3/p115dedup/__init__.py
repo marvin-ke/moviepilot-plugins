@@ -287,7 +287,7 @@ class P115Dedup(_PluginBase):
         "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/"
         "main/icons/P115Dedup.png"
     )
-    plugin_version = "3.2.0"
+    plugin_version = "3.3.0"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "p115dedup_"
@@ -315,6 +315,11 @@ class P115Dedup(_PluginBase):
         self._pt_keywords: str = _DEFAULT_PT_KEYWORDS
         self._non_pt_action: str = "dry_run"  # dry_run | move
         self._non_pt_target_dir: str = "/非PT视频"
+        self._enable_compare: bool = False
+        self._compare_base_dirs: str = ""
+        self._compare_target_dirs: str = ""
+        self._compare_match_mode: str = "sha1"  # sha1 | sha1_or_media
+        self._compare_action: str = "dry_run"  # dry_run | move | delete
         self._notify: bool = True
 
         self._lock = threading.Lock()
@@ -349,6 +354,13 @@ class P115Dedup(_PluginBase):
             npa = str(config.get("non_pt_action") or "dry_run").strip()
             self._non_pt_action = npa if npa in ("dry_run", "move") else "dry_run"
             self._non_pt_target_dir = _norm_path(str(config.get("non_pt_target_dir") or "/非PT视频"))
+            self._enable_compare = bool(config.get("enable_compare", False))
+            self._compare_base_dirs = str(config.get("compare_base_dirs") or "").strip()
+            self._compare_target_dirs = str(config.get("compare_target_dirs") or "").strip()
+            cmm = str(config.get("compare_match_mode") or "sha1").strip()
+            self._compare_match_mode = cmm if cmm in ("sha1", "sha1_or_media") else "sha1"
+            ca = str(config.get("compare_action") or "dry_run").strip()
+            self._compare_action = ca if ca in ("dry_run", "move", "delete") else "dry_run"
             self._notify = bool(config.get("notify", True))
 
         if self._onlyonce:
@@ -377,6 +389,11 @@ class P115Dedup(_PluginBase):
             "pt_keywords": self._pt_keywords,
             "non_pt_action": self._non_pt_action,
             "non_pt_target_dir": self._non_pt_target_dir,
+            "enable_compare": self._enable_compare,
+            "compare_base_dirs": self._compare_base_dirs,
+            "compare_target_dirs": self._compare_target_dirs,
+            "compare_match_mode": self._compare_match_mode,
+            "compare_action": self._compare_action,
             "notify": self._notify,
         }
 
@@ -919,6 +936,142 @@ class P115Dedup(_PluginBase):
                     time.sleep(2.0)
         return ok_count, fail_count
 
+    def _run_compare_dedup(
+        self,
+        client: Any,
+        excludes: List[str],
+        has_sha1: bool,
+    ) -> Dict[str, Any]:
+        """
+        目录对比去重：
+        - compare_base_dirs 作为基准保留目录（绝不删除）
+        - compare_target_dirs 中凡是与基准目录匹配的文件，按策略预览/移入待删除目录/移入回收站
+        """
+        base_dirs = self._parse_dir_list(self._compare_base_dirs)
+        target_dirs = self._parse_dir_list(self._compare_target_dirs)
+        if not base_dirs or not target_dirs:
+            return {"enabled": False, "count": 0, "bytes": 0, "text": "0 B", "matches": [], "note": "未配置基准或目标目录"}
+
+        if client is not None:
+            base_files = self._scan_with_p115client(client, base_dirs, excludes)
+            target_files = self._scan_with_p115client(client, target_dirs, excludes)
+        else:
+            base_files = self._scan_with_storage_chain(base_dirs, excludes)
+            target_files = self._scan_with_storage_chain(target_dirs, excludes)
+
+        sha1_index: Dict[Tuple[str, int], Dict[str, Any]] = {}
+        media_index: Dict[str, Tuple[str, Dict[str, Any]]] = {}
+        base_paths = set()
+        for bf in base_files:
+            bp = _norm_path(bf.get("path") or "")
+            base_paths.add(bp)
+            bsha = str(bf.get("sha1") or "")
+            bsize = int(bf.get("size") or 0)
+            if has_sha1 and bsha and bsize > 0:
+                sha1_index.setdefault((bsha, bsize), bf)
+            if self._compare_match_mode == "sha1_or_media":
+                mk = _media_group_key(bf)
+                if mk:
+                    media_index.setdefault(mk[0], (mk[1], bf))
+
+        matches: List[Dict[str, Any]] = []
+        total_bytes = 0
+        seen_ids = set()
+        for tf in target_files:
+            tp = _norm_path(tf.get("path") or "")
+            # 绝对保护基准目录文件不被删除
+            if tp in base_paths or any(tp == _norm_path(bd) or tp.startswith(_norm_path(bd) + "/") for bd in base_dirs):
+                continue
+            tfid = str(tf.get("fileid") or "")
+            if tfid and tfid in seen_ids:
+                continue
+
+            matched_base = None
+            match_reason = ""
+            tsha = str(tf.get("sha1") or "")
+            tsize = int(tf.get("size") or 0)
+            if has_sha1 and tsha and (tsha, tsize) in sha1_index:
+                matched_base = sha1_index[(tsha, tsize)]
+                match_reason = "SHA1+大小"
+            elif self._compare_match_mode == "sha1_or_media":
+                mk = _media_group_key(tf)
+                if mk and mk[0] in media_index:
+                    label, matched_base = media_index[mk[0]]
+                    match_reason = f"同片({label})"
+
+            if matched_base is not None:
+                if tfid:
+                    seen_ids.add(tfid)
+                total_bytes += tsize
+                matches.append({
+                    "fileid": tfid,
+                    "name": str(tf.get("name") or ""),
+                    "path": tp,
+                    "size": tsize,
+                    "size_text": _human_size(tsize),
+                    "match_reason": match_reason,
+                    "base_path": str(matched_base.get("path") or ""),
+                    "base_name": str(matched_base.get("name") or ""),
+                    "status": "preview",
+                })
+
+        note = "仅预览（未改动文件）"
+        if self._compare_action in ("move", "delete") and client is not None and matches:
+            # 仅当 SHA1 校验可用时才执行自动动作
+            runnable = [m for m in matches if m.get("fileid", "").isdigit() and (has_sha1 if self._compare_match_mode == "sha1" else True)]
+            ids = [int(m["fileid"]) for m in runnable]
+            ok_c = 0
+            fail_c = 0
+            if ids and self._compare_action == "move":
+                trash_cid = self._ensure_trash_cid(client)
+                if trash_cid <= 0:
+                    note = f"创建待删除目录失败: {self._trash_dir}"
+                else:
+                    for i in range(0, len(ids), 30):
+                        batch = ids[i : i + 30]
+                        try:
+                            resp = client.fs_move(batch, pid=trash_cid)
+                            if resp and resp.get("state", True):
+                                ok_c += len(batch)
+                            else:
+                                fail_c += len(batch)
+                        except Exception as err:
+                            fail_c += len(batch)
+                            logger.error(f"【P115Dedup】对比移入批次异常: {err}")
+                        if i + 30 < len(ids):
+                            time.sleep(2.0)
+                    note = f"移入 {self._trash_dir}: 成功 {ok_c} 个，失败 {fail_c} 个"
+            elif ids and self._compare_action == "delete":
+                for i in range(0, len(ids), 30):
+                    batch = ids[i : i + 30]
+                    try:
+                        resp = client.fs_delete(batch)
+                        if resp and resp.get("state", True):
+                            ok_c += len(batch)
+                        else:
+                            fail_c += len(batch)
+                    except Exception as err:
+                        fail_c += len(batch)
+                        logger.error(f"【P115Dedup】对比删除批次异常: {err}")
+                    if i + 30 < len(ids):
+                        time.sleep(2.0)
+                note = f"移入 115 回收站: 成功 {ok_c} 个，失败 {fail_c} 个"
+            status_val = "moved" if self._compare_action == "move" else "deleted"
+            for m in matches:
+                if m.get("fileid", "").isdigit():
+                    m["status"] = status_val
+
+        return {
+            "enabled": True,
+            "base_count": len(base_files),
+            "target_count": len(target_files),
+            "count": len(matches),
+            "bytes": total_bytes,
+            "text": _human_size(total_bytes),
+            "note": note,
+            "matches": matches[:100],
+        }
+
     def _run_scan_worker(self, reason: str):
         started = time.time()
         try:
@@ -936,6 +1089,18 @@ class P115Dedup(_PluginBase):
 
             self._progress_text = f"正在分析 {len(files)} 个文件..."
             report = self._analyze(files, has_sha1=has_sha1)
+
+            compare_summary = {"enabled": False, "count": 0, "text": "0 B", "note": "未启用", "matches": []}
+            if self._enable_compare:
+                self._progress_text = "正在执行目录对比去重..."
+                compare_summary = self._run_compare_dedup(client, excludes, has_sha1=has_sha1)
+                logger.info(
+                    f"【P115Dedup】目录对比去重: 基准={compare_summary.get('base_count', 0)}, "
+                    f"目标={compare_summary.get('target_count', 0)}, "
+                    f"命中重复={compare_summary['count']}个 ({compare_summary['text']}), "
+                    f"动作={compare_summary['note']}"
+                )
+            report["compare"] = compare_summary
             report["elapsed_sec"] = round(time.time() - started, 1)
             self.save_data("last_report", report)
 
@@ -973,7 +1138,12 @@ class P115Dedup(_PluginBase):
                         f"真重复：{report['exact_group_count']} 组 / {report['exact_dup_files']} 个，可释放 {report['exact_reclaim_text']}\n"
                         f"同片多版本：{report['multiversion_group_count']} 组（人工核对，参考体积 {report['multiversion_extra_text']}）\n"
                         f"非PT命名：{report['non_pt_count']} 个（{report['non_pt_text']}，{non_pt_note}）\n"
-                        f"去重动作：{action_note}"
+                        + (
+                            f"目录对比去重：{compare_summary['count']} 个（{compare_summary['text']}，{compare_summary['note']}）\n"
+                            if compare_summary.get("enabled")
+                            else ""
+                        )
+                        + f"去重动作：{action_note}"
                     ),
                 )
         except Exception as err:
@@ -1183,6 +1353,82 @@ class P115Dedup(_PluginBase):
                     {
                         "component": "VRow",
                         "content": [
+                            {"component": "VCol", "props": {"cols": 12, "md": 4}, "content": [{"component": "VSwitch", "props": {"model": "enable_compare", "label": "启用目录对比去重"}}]},
+                            {
+                                "component": "VCol",
+                                "props": {"cols": 12, "md": 4},
+                                "content": [
+                                    {
+                                        "component": "VSelect",
+                                        "props": {
+                                            "model": "compare_match_mode",
+                                            "label": "对比匹配方式",
+                                            "items": [
+                                                {"title": "严格 SHA1 + 大小（零误删，推荐）", "value": "sha1"},
+                                                {"title": "SHA1+大小 或 同片（TMDB/IMDb/片名+年份）", "value": "sha1_or_media"},
+                                            ],
+                                        },
+                                    }
+                                ],
+                            },
+                            {
+                                "component": "VCol",
+                                "props": {"cols": 12, "md": 4},
+                                "content": [
+                                    {
+                                        "component": "VSelect",
+                                        "props": {
+                                            "model": "compare_action",
+                                            "label": "对比命中后动作",
+                                            "items": [
+                                                {"title": "仅预览报告（安全）", "value": "dry_run"},
+                                                {"title": "移入待删除目录（推荐）", "value": "move"},
+                                                {"title": "移入 115 回收站", "value": "delete"},
+                                            ],
+                                        },
+                                    }
+                                ],
+                            },
+                        ],
+                    },
+                    {
+                        "component": "VRow",
+                        "content": [
+                            {
+                                "component": "VCol",
+                                "props": {"cols": 12, "md": 6},
+                                "content": [
+                                    {
+                                        "component": "VTextarea",
+                                        "props": {
+                                            "model": "compare_base_dirs",
+                                            "label": "基准保留目录（每行一个，绝对不删）",
+                                            "placeholder": "/【115媒体库】/【影库】/【电影】/【至尊宝原盘】\n/【115媒体库】/【影库】/【电影】/【SGNB原盘】",
+                                            "rows": 3,
+                                        },
+                                    }
+                                ],
+                            },
+                            {
+                                "component": "VCol",
+                                "props": {"cols": 12, "md": 6},
+                                "content": [
+                                    {
+                                        "component": "VTextarea",
+                                        "props": {
+                                            "model": "compare_target_dirs",
+                                            "label": "待清理目标目录（每行一个，只删这里面的重复）",
+                                            "placeholder": "/【115媒体库】/【影库】/【蓝光原盘】",
+                                            "rows": 3,
+                                        },
+                                    }
+                                ],
+                            },
+                        ],
+                    },
+                    {
+                        "component": "VRow",
+                        "content": [
                             {"component": "VCol", "props": {"cols": 12, "md": 4}, "content": [{"component": "VTextField", "props": {"model": "trash_dir", "label": "待删除目录（移入模式）", "placeholder": "/待删除去重"}}]},
                             {"component": "VCol", "props": {"cols": 12, "md": 4}, "content": [{"component": "VTextField", "props": {"model": "prefer_dir", "label": "优先保留目录（可选）", "placeholder": "/【115媒体库】/【影库】"}}]},
                             {"component": "VCol", "props": {"cols": 6, "md": 2}, "content": [{"component": "VTextField", "props": {"model": "min_size_mb", "label": "最小体积 (MB)", "type": "number"}}]},
@@ -1208,6 +1454,35 @@ class P115Dedup(_PluginBase):
         report = self.get_data("last_report") or {}
         exact_groups = report.get("exact_groups") or []
         mv_groups = report.get("multiversion_groups") or []
+        compare = report.get("compare") or {}
+        compare_matches = compare.get("matches") or []
+        compare_rows = []
+        for cm in compare_matches[:60]:
+            compare_rows.append(
+                {
+                    "component": "tr",
+                    "content": [
+                        {"component": "td", "text": str(cm.get("name") or "-")},
+                        {"component": "td", "text": str(cm.get("size_text") or "-")},
+                        {"component": "td", "text": str(cm.get("match_reason") or "-")},
+                        {"component": "td", "text": str(cm.get("base_path") or "-")},
+                        {"component": "td", "text": str(cm.get("status") or "preview")},
+                    ],
+                }
+            )
+        if not compare_rows:
+            compare_rows.append(
+                {
+                    "component": "tr",
+                    "content": [
+                        {
+                            "component": "td",
+                            "props": {"colspan": 5, "class": "text-center text-medium-emphasis py-4"},
+                            "text": "暂无目录对比命中记录",
+                        }
+                    ],
+                }
+            )
         non_pt_files = report.get("non_pt_files") or []
 
         status_text = (
@@ -1426,6 +1701,35 @@ class P115Dedup(_PluginBase):
                                         ],
                                     },
                                     {"component": "tbody", "content": mv_rows},
+                                ],
+                            },
+                        ],
+                    },
+                    {
+                        "component": "VCard",
+                        "props": {"variant": "outlined", "class": "mt-4"},
+                        "content": [
+                            {"component": "VCardTitle", "props": {"class": "text-subtitle-1"}, "text": f"目录对比去重明细（命中 {compare.get('count', 0)} 个 / {compare.get('text') or '0 B'}，基准目录绝不删除）"},
+                            {
+                                "component": "VTable",
+                                "props": {"density": "compact"},
+                                "content": [
+                                    {
+                                        "component": "thead",
+                                        "content": [
+                                            {
+                                                "component": "tr",
+                                                "content": [
+                                                    {"component": "th", "text": "待清理文件"},
+                                                    {"component": "th", "text": "大小"},
+                                                    {"component": "th", "text": "匹配依据"},
+                                                    {"component": "th", "text": "基准保留文件"},
+                                                    {"component": "th", "text": "状态"},
+                                                ],
+                                            }
+                                        ],
+                                    },
+                                    {"component": "tbody", "content": compare_rows},
                                 ],
                             },
                         ],

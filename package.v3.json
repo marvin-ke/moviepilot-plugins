@@ -580,5 +580,20 @@
       "v3.0.1": "1) 配置页「识别与匹配」改为明面多选勾选框，直接显示并勾选全部刮削源（网易云 / QQ音乐 / 酷狗 / 咪咕 / MusicBrainz / 本地 LrcAPI），支持一键全选/常用；2) 新增本地 LrcAPI 刮削源支持（默认 http://10.0.0.20:28883，支持配置 Authorization 密钥）。",
       "v3.0.0": "1) 全新独立版「音乐刮削助手」：支持多平台音乐元数据检索、只补缺增量刮削/强制覆盖、逐文件标签与封面编辑、缺项自动重试、侧栏常驻数据看板与改写记录。"
     }
+  },
+  "BdmvToIso": {
+    "name": "蓝光原盘转ISO助手",
+    "description": "自动检测下载/入库完成的蓝光 BDMV 原盘文件夹，自动补齐缺失的 BDMV/CERTIFICATE 标准空目录并打包为 UDF ISO 写入指定文件夹，默认保留源目录不影响 PT 做种。",
+    "labels": "蓝光,ISO,原盘,工具",
+    "version": "3.0.0",
+    "release": true,
+    "v3": true,
+    "icon": "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/BdmvToIso.png",
+    "author": "marvin",
+    "level": 2,
+    "system_version": ">=3.1.6",
+    "history": {
+      "v3.0.0": "1) 支持监听 TransferComplete 事件与定时扫描监控目录，自动识别 BDMV 原盘并校验稳定等待时间及未完成临时文件；2) 自动补齐缺失的标准 BDMV/CERTIFICATE 空目录；3) 调用 mkisofs/genisoimage/xorriso 原子打包为 UDF ISO（支持 50GB+ 超大原盘），默认保留源目录做种并支持通知与历史记录看板；4) 全程后台守护线程执行，不占用 MP 生命周期准入锁。"
+    }
   }
 }

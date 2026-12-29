@@ -68,6 +68,28 @@ _DEFAULT_PT_KEYWORDS = (
 )
 
 
+_GROUP_TAIL_RE = re.compile(
+    r"(?:[-–—](?P<grp>[A-Za-z0-9._]+(?:@[^\s\[\]【】\)\]]+)?)|@(?P<site>[^\s\[\]【】\)\]]+))$"
+)
+
+
+def _extract_release_group(filename: str, pt_keywords: List[str]) -> str:
+    """提取文件后缀制作组/站点标识（用于多版本不同制作组均保留判定）。"""
+    stem = Path(filename).stem
+    # 去掉末尾体积标签如 [84.33GB] / 23.32GB]
+    stem = re.sub(r"[\[\(【]?\s*\d+(?:\.\d+)?\s*[GMKT]B\s*[\]\)】]?\s*$", "", stem, flags=re.IGNORECASE).strip(" ._-[]【】")
+    m = _GROUP_TAIL_RE.search(stem)
+    if m:
+        val = (m.group("grp") or m.group("site") or "").strip(" ._-").lower()
+        if val and len(val) >= 2:
+            return val
+    low = stem.lower()
+    for kw in pt_keywords:
+        if kw and kw in low:
+            return kw
+    return ""
+
+
 def _human_size(num_bytes: int) -> str:
     size = float(max(0, int(num_bytes or 0)))
     for unit in ("B", "KB", "MB", "GB", "TB"):
@@ -287,7 +309,7 @@ class P115Dedup(_PluginBase):
         "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/"
         "main/icons/P115Dedup.png"
     )
-    plugin_version = "3.3.0"
+    plugin_version = "3.4.0"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "p115dedup_"
@@ -311,6 +333,9 @@ class P115Dedup(_PluginBase):
         self._trash_dir: str = "/待删除去重"
         self._enable_exact: bool = True
         self._enable_multiversion: bool = True
+        self._mv_action: str = "dry_run"  # dry_run | move
+        self._mv_target_dir: str = "/多版本待核对"
+        self._mv_keep_diff_groups: bool = True
         self._enable_non_pt: bool = True
         self._pt_keywords: str = _DEFAULT_PT_KEYWORDS
         self._non_pt_action: str = "dry_run"  # dry_run | move
@@ -349,6 +374,10 @@ class P115Dedup(_PluginBase):
             self._trash_dir = _norm_path(str(config.get("trash_dir") or "/待删除去重"))
             self._enable_exact = bool(config.get("enable_exact", True))
             self._enable_multiversion = bool(config.get("enable_multiversion", True))
+            mva = str(config.get("mv_action") or "dry_run").strip()
+            self._mv_action = mva if mva in ("dry_run", "move") else "dry_run"
+            self._mv_target_dir = _norm_path(str(config.get("mv_target_dir") or "/多版本待核对"))
+            self._mv_keep_diff_groups = bool(config.get("mv_keep_diff_groups", True))
             self._enable_non_pt = bool(config.get("enable_non_pt", True))
             self._pt_keywords = str(config.get("pt_keywords") or _DEFAULT_PT_KEYWORDS).strip() or _DEFAULT_PT_KEYWORDS
             npa = str(config.get("non_pt_action") or "dry_run").strip()
@@ -385,6 +414,9 @@ class P115Dedup(_PluginBase):
             "trash_dir": self._trash_dir,
             "enable_exact": self._enable_exact,
             "enable_multiversion": self._enable_multiversion,
+            "mv_action": self._mv_action,
+            "mv_target_dir": self._mv_target_dir,
+            "mv_keep_diff_groups": self._mv_keep_diff_groups,
             "enable_non_pt": self._enable_non_pt,
             "pt_keywords": self._pt_keywords,
             "non_pt_action": self._non_pt_action,
@@ -566,6 +598,8 @@ class P115Dedup(_PluginBase):
         if self._trash_dir and (np == self._trash_dir or np.startswith(self._trash_dir + "/")):
             return True
         if self._non_pt_target_dir and (np == self._non_pt_target_dir or np.startswith(self._non_pt_target_dir + "/")):
+            return True
+        if self._mv_target_dir and (np == self._mv_target_dir or np.startswith(self._mv_target_dir + "/")):
             return True
         return False
 
@@ -767,6 +801,7 @@ class P115Dedup(_PluginBase):
                     mv_buckets[gkey] = (glabel, [])
                 mv_buckets[gkey][1].append(it)
 
+            pt_keywords = self._parse_pt_keywords()
             for gkey, (glabel, items) in mv_buckets.items():
                 # 按 sha1（无 sha1 按 size+name）去重，只保留真正不同的版本
                 uniq_map = {}
@@ -778,8 +813,25 @@ class P115Dedup(_PluginBase):
                 if len(variants) < 2:
                     continue
                 ordered = sorted(variants, key=_quality_score, reverse=True)
-                keep = ordered[0]
-                others = ordered[1:]
+                if self._mv_keep_diff_groups:
+                    # 不同制作组各自保留画质最高分；仅同制作组内出现多版本时才将低分列入 others
+                    grp_best: Dict[str, Dict[str, Any]] = {}
+                    others: List[Dict[str, Any]] = []
+                    kept_list: List[Dict[str, Any]] = []
+                    for v in ordered:
+                        grp = _extract_release_group(str(v.get("name") or ""), pt_keywords)
+                        bucket_key = grp if grp else f"__nogrp__:{v.get('fileid') or v.get('name')}"
+                        if bucket_key not in grp_best:
+                            grp_best[bucket_key] = v
+                            kept_list.append(v)
+                        else:
+                            others.append(v)
+                    if not others:
+                        continue
+                    keep = kept_list[0]
+                else:
+                    keep = ordered[0]
+                    others = ordered[1:]
                 extra_bytes = sum(int(x.get("size") or 0) for x in others)
                 multi_extra_bytes += extra_bytes
                 multiversion_groups.append({
@@ -823,6 +875,8 @@ class P115Dedup(_PluginBase):
             "exact_groups": exact_groups[:_MAX_GROUPS_PREVIEW],
             "multiversion_groups": multiversion_groups[:_MAX_GROUPS_PREVIEW],
             "non_pt_files": non_pt_files[:_MAX_GROUPS_PREVIEW],
+            "_mv_all_others": [it for g in multiversion_groups for it in (g.get("others") or [])],
+            "_non_pt_all_files": non_pt_files,
         }
 
     # -------------------- 清理执行（仅针对真重复） --------------------
@@ -1089,6 +1143,8 @@ class P115Dedup(_PluginBase):
 
             self._progress_text = f"正在分析 {len(files)} 个文件..."
             report = self._analyze(files, has_sha1=has_sha1)
+            mv_all_others = report.pop("_mv_all_others", [])
+            non_pt_all_files = report.pop("_non_pt_all_files", [])
 
             compare_summary = {"enabled": False, "count": 0, "text": "0 B", "note": "未启用", "matches": []}
             if self._enable_compare:
@@ -1123,11 +1179,21 @@ class P115Dedup(_PluginBase):
                 label = f"移入 {self._trash_dir}" if self._action_mode == "move" else "移入 115 回收站"
                 action_note = f"{label}: 成功 {ok_c} 个，失败 {fail_c} 个"
 
+            mv_note = "仅预览"
+            if self._enable_multiversion and self._mv_action == "move" and has_sha1 and mv_all_others:
+                mv_to_move = [f for f in mv_all_others if str(f.get("fileid") or "") not in moved_ids]
+                if mv_to_move:
+                    ok_m, fail_m = self._move_file_items(client, mv_to_move, self._mv_target_dir)
+                    for f in mv_to_move:
+                        moved_ids.add(str(f.get("fileid") or ""))
+                    mv_note = f"移入 {self._mv_target_dir}: 成功 {ok_m} 个，失败 {fail_m} 个"
+
             non_pt_note = "仅预览"
-            if self._enable_non_pt and self._non_pt_action == "move" and has_sha1 and report["non_pt_count"] > 0:
-                to_move = [f for f in report["non_pt_files"] if str(f.get("fileid") or "") not in moved_ids]
-                ok_n, fail_n = self._move_file_items(client, to_move, self._non_pt_target_dir)
-                non_pt_note = f"移入 {self._non_pt_target_dir}: 成功 {ok_n} 个，失败 {fail_n} 个"
+            if self._enable_non_pt and self._non_pt_action == "move" and has_sha1 and non_pt_all_files:
+                to_move = [f for f in non_pt_all_files if str(f.get("fileid") or "") not in moved_ids]
+                if to_move:
+                    ok_n, fail_n = self._move_file_items(client, to_move, self._non_pt_target_dir)
+                    non_pt_note = f"移入 {self._non_pt_target_dir}: 成功 {ok_n} 个，失败 {fail_n} 个"
 
             if self._notify:
                 self.post_message(
@@ -1136,7 +1202,7 @@ class P115Dedup(_PluginBase):
                     text=(
                         f"扫描文件：{report['total_files']} 个（SHA1校验：{'是' if has_sha1 else '否-仅回退'}）\n"
                         f"真重复：{report['exact_group_count']} 组 / {report['exact_dup_files']} 个，可释放 {report['exact_reclaim_text']}\n"
-                        f"同片多版本：{report['multiversion_group_count']} 组（人工核对，参考体积 {report['multiversion_extra_text']}）\n"
+                        f"同片多版本：{report['multiversion_group_count']} 组（参考体积 {report['multiversion_extra_text']}，{mv_note}）\n"
                         f"非PT命名：{report['non_pt_count']} 个（{report['non_pt_text']}，{non_pt_note}）\n"
                         + (
                             f"目录对比去重：{compare_summary['count']} 个（{compare_summary['text']}，{compare_summary['note']}）\n"
@@ -1211,6 +1277,30 @@ class P115Dedup(_PluginBase):
                             {"component": "VCol", "props": {"cols": 6, "md": 3}, "content": [{"component": "VSwitch", "props": {"model": "enable_exact", "label": "SHA1真重复检测"}}]},
                             {"component": "VCol", "props": {"cols": 6, "md": 3}, "content": [{"component": "VSwitch", "props": {"model": "enable_multiversion", "label": "同片多版本筛查"}}]},
                             {"component": "VCol", "props": {"cols": 6, "md": 3}, "content": [{"component": "VSwitch", "props": {"model": "enable_non_pt", "label": "非PT命名筛查"}}]},
+                        ],
+                    },
+                    {
+                        "component": "VRow",
+                        "content": [
+                            {
+                                "component": "VCol",
+                                "props": {"cols": 12, "md": 6},
+                                "content": [
+                                    {
+                                        "component": "VSelect",
+                                        "props": {
+                                            "model": "mv_action",
+                                            "label": "多版本处理方式（保留画质最高分）",
+                                            "items": [
+                                                {"title": "仅预览报告（安全）", "value": "dry_run"},
+                                                {"title": "低分版本移入待核对目录（可逆）", "value": "move"},
+                                            ],
+                                        },
+                                    }
+                                ],
+                            },
+                            {"component": "VCol", "props": {"cols": 12, "md": 4}, "content": [{"component": "VTextField", "props": {"model": "mv_target_dir", "label": "多版本待核对目标目录", "placeholder": "/多版本待核对"}}]},
+                            {"component": "VCol", "props": {"cols": 12, "md": 2}, "content": [{"component": "VSwitch", "props": {"model": "mv_keep_diff_groups", "label": "不同组均保留"}}]},
                         ],
                     },
                     {

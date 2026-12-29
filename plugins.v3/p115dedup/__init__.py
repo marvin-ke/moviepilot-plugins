@@ -309,7 +309,7 @@ class P115Dedup(_PluginBase):
         "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/"
         "main/icons/P115Dedup.png"
     )
-    plugin_version = "3.4.1"
+    plugin_version = "3.5.0"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "p115dedup_"
@@ -345,6 +345,7 @@ class P115Dedup(_PluginBase):
         self._compare_target_dirs: str = ""
         self._compare_match_mode: str = "sha1"  # sha1 | sha1_or_media
         self._compare_action: str = "dry_run"  # dry_run | move | delete
+        self._compare_fast_folder_mode: bool = True
         self._notify: bool = True
 
         self._lock = threading.Lock()
@@ -390,6 +391,7 @@ class P115Dedup(_PluginBase):
             self._compare_match_mode = cmm if cmm in ("sha1", "sha1_or_media") else "sha1"
             ca = str(config.get("compare_action") or "dry_run").strip()
             self._compare_action = ca if ca in ("dry_run", "move", "delete") else "dry_run"
+            self._compare_fast_folder_mode = bool(config.get("compare_fast_folder_mode", True))
             self._notify = bool(config.get("notify", True))
 
         if self._onlyonce:
@@ -426,6 +428,7 @@ class P115Dedup(_PluginBase):
             "compare_target_dirs": self._compare_target_dirs,
             "compare_match_mode": self._compare_match_mode,
             "compare_action": self._compare_action,
+            "compare_fast_folder_mode": self._compare_fast_folder_mode,
             "notify": self._notify,
         }
 
@@ -1001,6 +1004,76 @@ class P115Dedup(_PluginBase):
                     time.sleep(2.0)
         return ok_count, fail_count
 
+    def _scan_base_shallow_with_p115client(self, client: Any, base_dirs: List[str], excludes: List[str]) -> List[Dict[str, Any]]:
+        """
+        极速模式：只读基准目录第一层（不深入电影子目录，几乎零风控！）。
+        - 对子文件夹（如 '英雄本色2 (1987) [tmdbid=18305]'）：标 is_dir_entry=True，直接提取 TMDB/片名+年份
+        - 对平铺视频文件（如 '满天神佛 [...].iso'）：正常记录 sha1+size+name
+        """
+        from p115client.tool.attr import normalize_attr
+        from p115client.tool.fs_files import fs_files_iter
+
+        entries: List[Dict[str, Any]] = []
+        min_bytes = int(self._min_size_mb) * 1024 * 1024
+        for root_dir in base_dirs:
+            if self._is_excluded(root_dir, excludes):
+                continue
+            self._progress_text = f"极速读取基准目录一级: {root_dir}"
+            logger.info(f"【P115Dedup】极速读取基准目录一级（不递归子文件夹）: {root_dir}")
+            try:
+                root_cid = 0
+                if root_dir != "/":
+                    resp = client.fs_dir_getid(root_dir)
+                    root_cid = int((resp or {}).get("id") or 0)
+                    if root_cid <= 0:
+                        logger.warning(f"【P115Dedup】基准目录不存在或无法定位 cid: {root_dir}")
+                        continue
+                pages = fs_files_iter(client, root_cid, cooldown=2.0)
+                for data in pages:
+                    for raw in (data or {}).get("data", []):
+                        info = normalize_attr(raw)
+                        name = str(info.get("name") or "").strip()
+                        if not name:
+                            continue
+                        fpath = _norm_path(f"{root_dir}/{name}")
+                        if self._is_excluded(fpath, excludes):
+                            continue
+                        if info.get("is_dir"):
+                            entries.append({
+                                "fileid": str(info.get("id") or ""),
+                                "name": name,
+                                "path": fpath,
+                                "size": 0,
+                                "size_text": "-",
+                                "sha1": "",
+                                "is_dir_entry": True,
+                            })
+                            continue
+                        size = int(info.get("size") or 0)
+                        if size < min_bytes:
+                            continue
+                        if self._only_video and Path(name).suffix.lower() not in _VIDEO_EXTS:
+                            continue
+                        entries.append({
+                            "fileid": str(info.get("id") or ""),
+                            "name": name,
+                            "path": fpath,
+                            "size": size,
+                            "size_text": _human_size(size),
+                            "sha1": str(info.get("sha1") or raw.get("sha") or raw.get("sha1") or "").upper(),
+                            "is_dir_entry": False,
+                        })
+                time.sleep(0.5)
+            except Exception as err:
+                err_text = str(err)
+                logger.warning(f"【P115Dedup】极速读取基准目录 {root_dir} 失败: {err_text}")
+                if any(tok in err_text.lower() for tok in ("405", "403", "429", "method not allowed", "频繁", "captcha", "verify")):
+                    self._last_error = f"触发 115 频率风控，已熔断停止: {err_text}"
+                    logger.error("【P115Dedup】检测到 115 频率风控 (405/403/429)，已立即熔断停止。")
+                    break
+        logger.info(f"【P115Dedup】极速读取基准目录共获得 {len(entries)} 条记录（含电影文件夹与平铺视频）")
+        return entries
+
     def _run_compare_dedup(
         self,
         client: Any,
@@ -1018,7 +1091,10 @@ class P115Dedup(_PluginBase):
             return {"enabled": False, "count": 0, "bytes": 0, "text": "0 B", "matches": [], "note": "未配置基准或目标目录"}
 
         if client is not None:
-            base_files = self._scan_with_p115client(client, base_dirs, excludes)
+            if self._compare_fast_folder_mode:
+                base_files = self._scan_base_shallow_with_p115client(client, base_dirs, excludes)
+            else:
+                base_files = self._scan_with_p115client(client, base_dirs, excludes)
             target_files = self._scan_with_p115client(client, target_dirs, excludes)
         else:
             base_files = self._scan_with_storage_chain(base_dirs, excludes)
@@ -1027,15 +1103,17 @@ class P115Dedup(_PluginBase):
         sha1_index: Dict[Tuple[str, int], Dict[str, Any]] = {}
         media_index: Dict[str, Tuple[str, Dict[str, Any]]] = {}
         base_paths = set()
+        use_media_match = self._compare_match_mode == "sha1_or_media" or self._compare_fast_folder_mode
         for bf in base_files:
             bp = _norm_path(bf.get("path") or "")
             base_paths.add(bp)
             bsha = str(bf.get("sha1") or "")
             bsize = int(bf.get("size") or 0)
-            if has_sha1 and bsha and bsize > 0:
+            if has_sha1 and bsha and bsize > 0 and not bf.get("is_dir_entry"):
                 sha1_index.setdefault((bsha, bsize), bf)
-            if self._compare_match_mode == "sha1_or_media":
-                mk = _media_group_key(bf)
+            if use_media_match:
+                probe = {"name": f"{bf.get('name')}.iso", "path": bp} if bf.get("is_dir_entry") else bf
+                mk = _media_group_key(probe)
                 if mk:
                     media_index.setdefault(mk[0], (mk[1], bf))
 
@@ -1058,11 +1136,12 @@ class P115Dedup(_PluginBase):
             if has_sha1 and tsha and (tsha, tsize) in sha1_index:
                 matched_base = sha1_index[(tsha, tsize)]
                 match_reason = "SHA1+大小"
-            elif self._compare_match_mode == "sha1_or_media":
+            elif use_media_match:
                 mk = _media_group_key(tf)
                 if mk and mk[0] in media_index:
                     label, matched_base = media_index[mk[0]]
-                    match_reason = f"同片({label})"
+                    src_tag = "基准文件夹" if matched_base.get("is_dir_entry") else "同片"
+                    match_reason = f"{src_tag}({label})"
 
             if matched_base is not None:
                 if tfid:
@@ -1454,10 +1533,11 @@ class P115Dedup(_PluginBase):
                     {
                         "component": "VRow",
                         "content": [
-                            {"component": "VCol", "props": {"cols": 12, "md": 4}, "content": [{"component": "VSwitch", "props": {"model": "enable_compare", "label": "启用目录对比去重"}}]},
+                            {"component": "VCol", "props": {"cols": 12, "md": 3}, "content": [{"component": "VSwitch", "props": {"model": "enable_compare", "label": "启用目录对比去重"}}]},
+                            {"component": "VCol", "props": {"cols": 12, "md": 3}, "content": [{"component": "VSwitch", "props": {"model": "compare_fast_folder_mode", "label": "极速仅读基准一级(防风控)"}}]},
                             {
                                 "component": "VCol",
-                                "props": {"cols": 12, "md": 4},
+                                "props": {"cols": 12, "md": 3},
                                 "content": [
                                     {
                                         "component": "VSelect",
@@ -1474,7 +1554,7 @@ class P115Dedup(_PluginBase):
                             },
                             {
                                 "component": "VCol",
-                                "props": {"cols": 12, "md": 4},
+                                "props": {"cols": 12, "md": 3},
                                 "content": [
                                     {
                                         "component": "VSelect",

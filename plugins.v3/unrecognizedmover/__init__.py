@@ -203,6 +203,93 @@ def _extract_smart_candidates(filename: str) -> List[str]:
     return merged[:5]
 
 
+_RELEASE_TOKEN_RE = re.compile(
+    r"(?i)(?:blu-?ray|ultrahd|uhd|2160p|1080p|1080i|720p|4k|hevc|avc|h\.?265|h\.?264|x265|x264|"
+    r"atmos|truehd|dts-?hd|dts:x|dts|ddp?\d|lpcm|hdr10\+?|hdr|dovi|dolby|remux|web-?dl|webdl|sgnb|chdbits|ourbits|hdsky|mteam|ttg|adweb|hhweb|ubweb|qhstudio|bhys)"
+)
+
+
+def _extract_original_english_tail(file_path: str) -> str:
+    """
+    提取原文件名中的英文发布名/英文片名尾巴（不含中文、体积标签、冗余括号），
+    例如：
+    '【SGNB-321】[伸冤人] [SGNB 第 321部...BDJ菜单修改]The Equalizer 2014 ULTRAHD BluRay 2160p HEVC Atmos TrueHD7.1-sGnb@CHDBits][84.33GB].iso'
+    -> 'The Equalizer 2014 ULTRAHD BluRay 2160p HEVC Atmos TrueHD7.1-sGnb@CHDBits'
+    """
+    stem = Path(file_path).stem
+    # 去掉末尾体积标签如 [84.33GB] / [54.6GB]
+    stem = re.sub(r"[\[\(【]\s*\d+(?:\.\d+)?\s*[GMKT]B\s*[\]\)】]\s*$", "", stem, flags=re.IGNORECASE).strip()
+    stem = _LEADING_INDEX_RE.sub("", stem).strip()
+
+    # 按括号边界拆段，从后往前找最像「原英文发布名」的一段
+    parts = [p.strip(" ._-") for p in re.split(r"[\[\]【】《》]+", stem) if p.strip(" ._-")]
+    best_with_release = ""
+    best_with_year = ""
+    for seg in reversed(parts):
+        # 如果段内不含中文，且是英文开头
+        if not _CJK_RE.search(seg) and re.search(r"^[A-Za-z0-9]", seg) and _LATIN_RE.search(seg):
+            if re.fullmatch(r"(?i)(?:4k|uhd|uhdbd|hd|bd|diy|remux|2160p|1080p|720p|tt\d{7,9}|\d+(?:\.\d+)?[gt]b)", seg):
+                continue
+            if re.fullmatch(r"(?i)sgnb[-_\s]*\d+", seg):
+                continue
+            if re.fullmatch(r"[A-Za-z0-9]+-[A-Za-z0-9]+-\d+", seg):
+                continue
+            if re.fullmatch(r"(?i)(?:tmdb|tmdbid)[=:\-\s]*\d+", seg):
+                continue
+            if _RELEASE_TOKEN_RE.search(seg) or "@" in seg:
+                best_with_release = seg
+                break
+            if _YEAR_RE.search(seg) and not best_with_year:
+                best_with_year = seg
+
+    if best_with_release:
+        return _safe_filename(best_with_release)
+    if best_with_year:
+        return _safe_filename(best_with_year)
+
+    # 兜底：从混合中文+英文段里截取英文部分（如 '王牌保镖 The Hitman's Bodyguard 2017'）
+    for seg in parts:
+        if _CJK_RE.search(seg) and _LATIN_RE.search(seg):
+            m_en = re.search(r"([A-Za-z][A-Za-z0-9'’&:\-\s.@_]{3,})$", seg)
+            if m_en:
+                en = m_en.group(1).strip(" ._-")
+                if not re.fullmatch(r"(?i)(?:4k|uhd|uhdbd|hd|bd|diy|remux|hdr|dovi)", en):
+                    if _YEAR_RE.search(en) or _RELEASE_TOKEN_RE.search(en):
+                        return _safe_filename(en)
+    return ""
+
+
+def _build_规范_filename(title: str, year: str, tmdb_id: Any, imdb_id: Any, file_path: str) -> str:
+    """
+    生成规范名：名称 (年份) {tmdbid-xxx} [原英文PT发布名].ext
+    自动保留长度 <= 240 字符，避免 115 文件名超限。
+    """
+    ext = Path(file_path).suffix
+    safe_title = _safe_filename(title)
+    if tmdb_id:
+        prefix = f"{safe_title} ({year}) {{tmdbid-{tmdb_id}}}" if year else f"{safe_title} {{tmdbid-{tmdb_id}}}"
+    elif imdb_id:
+        prefix = f"{safe_title} ({year}) {{imdb-{imdb_id}}}" if year else f"{safe_title} {{imdb-{imdb_id}}}"
+    else:
+        prefix = f"{safe_title} ({year})" if year else safe_title
+
+    en_tail = _extract_original_english_tail(file_path)
+    # 避免重复粘贴已有 tmdbid 标记
+    if en_tail:
+        en_tail = re.sub(r"(?i)\{?(?:tmdb|tmdbid)[=:\-\s]*\d+\}?", "", en_tail).strip(" ._-")
+        # 若尾巴纯等于片名本身且没有任何额外信息，就不重复拼
+        if re.sub(r"\W+", "", en_tail).lower() == re.sub(r"\W+", "", safe_title).lower():
+            en_tail = ""
+
+    if en_tail:
+        max_tail = max(0, 240 - len(prefix) - len(ext) - 1)
+        if len(en_tail) > max_tail:
+            en_tail = en_tail[:max_tail].rstrip(" ._-")
+        if en_tail:
+            return f"{prefix} {en_tail}{ext}"
+    return f"{prefix}{ext}"
+
+
 def _human_size(num_bytes: int) -> str:
     size = float(max(0, int(num_bytes or 0)))
     for unit in ("B", "KB", "MB", "GB", "TB"):
@@ -243,7 +330,7 @@ class UnrecognizedMover(_PluginBase):
         "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/"
         "main/icons/UnrecognizedMover.png"
     )
-    plugin_version = "3.1.0"
+    plugin_version = "3.2.0"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "unrecognizedmover_"
@@ -261,6 +348,7 @@ class UnrecognizedMover(_PluginBase):
         self._target_dir: str = ""
         self._preserve_structure: bool = True
         self._action_mode: str = "dry_run"  # dry_run | move
+        self._rename_mode: str = "preview"  # preview | rename_recognized
         self._min_size_mb: int = 50
         self._only_video: bool = True
         self._enable_smart_parse: bool = True
@@ -286,6 +374,8 @@ class UnrecognizedMover(_PluginBase):
             self._preserve_structure = bool(config.get("preserve_structure", True))
             am = str(config.get("action_mode") or "dry_run").strip()
             self._action_mode = am if am in ("dry_run", "move") else "dry_run"
+            rm = str(config.get("rename_mode") or "preview").strip()
+            self._rename_mode = rm if rm in ("preview", "rename_recognized") else "preview"
             self._min_size_mb = self._clamp_int(config.get("min_size_mb"), 50, 0, 102400)
             self._only_video = bool(config.get("only_video", True))
             self._enable_smart_parse = bool(config.get("enable_smart_parse", True))
@@ -307,6 +397,7 @@ class UnrecognizedMover(_PluginBase):
             "target_dir": self._target_dir,
             "preserve_structure": self._preserve_structure,
             "action_mode": self._action_mode,
+            "rename_mode": self._rename_mode,
             "min_size_mb": self._min_size_mb,
             "only_video": self._only_video,
             "enable_smart_parse": self._enable_smart_parse,
@@ -436,14 +527,7 @@ class UnrecognizedMover(_PluginBase):
         year = getattr(mediainfo, "year", "") or ""
         id_tag = f"TMDB:{tmdb_id}" if tmdb_id else (f"DB:{douban_id}" if douban_id else f"IMDb:{imdb_id}")
         label = f"{title} ({year}) [{id_tag}]".strip() if year else f"{title} [{id_tag}]".strip()
-        ext = Path(file_path).suffix
-        safe_title = _safe_filename(title)
-        if tmdb_id:
-            rename_hint = f"{safe_title} ({year}) {{tmdbid-{tmdb_id}}}{ext}" if year else f"{safe_title} {{tmdbid-{tmdb_id}}}{ext}"
-        elif imdb_id:
-            rename_hint = f"{safe_title} ({year}) {{imdb-{imdb_id}}}{ext}" if year else f"{safe_title} {{imdb-{imdb_id}}}{ext}"
-        else:
-            rename_hint = f"{safe_title} ({year}){ext}" if year else f"{safe_title}{ext}"
+        rename_hint = _build_规范_filename(title, year, tmdb_id, imdb_id, file_path)
         return True, label, rename_hint
 
     def _recognize_file(self, media_chain: Any, meta_cls: Any, file_path: str) -> Tuple[bool, str, str, str, str]:
@@ -539,6 +623,30 @@ class UnrecognizedMover(_PluginBase):
             return False, "StorageChain 移动返回 False（请检查目标目录是否存在及存储插件权限）"
         except Exception as err:
             return False, f"网盘移动失败: {err}"
+
+    def _rename_local(self, src: str, new_name: str) -> Tuple[bool, str]:
+        try:
+            src_p = Path(src)
+            if src_p.name == new_name:
+                return True, "已是规范名，跳过"
+            dest_p = src_p.parent / new_name
+            if dest_p.exists():
+                return False, f"目标已存在: {dest_p.name}"
+            src_p.rename(dest_p)
+            return True, f"已改名为 {new_name}"
+        except Exception as err:
+            return False, f"改名失败: {err}"
+
+    def _rename_cloud(self, storage_chain: Any, fileitem: Any, old_name: str, new_name: str) -> Tuple[bool, str]:
+        if old_name == new_name:
+            return True, "已是规范名，跳过"
+        try:
+            ok = storage_chain.rename_file(fileitem, new_name)
+            if ok:
+                return True, f"已改名为 {new_name}"
+            return False, "StorageChain 改名返回 False"
+        except Exception as err:
+            return False, f"网盘改名失败: {err}"
 
     def _collect_local_files(self, scan_dirs: List[str], excludes: List[str], target_norm: str) -> List[Tuple[str, str, int, Any]]:
         min_bytes = int(self._min_size_mb) * 1024 * 1024
@@ -636,6 +744,8 @@ class UnrecognizedMover(_PluginBase):
 
             total = len(files)
             recognized_count = 0
+            renamed_count = 0
+            rename_failed_count = 0
             unrecognized_count = 0
             moved_count = 0
             move_failed_count = 0
@@ -648,17 +758,45 @@ class UnrecognizedMover(_PluginBase):
                 ok, label, method, rename_hint, cands_text = self._recognize_file(media_chain, MetaInfoPath, fpath)
                 if ok:
                     recognized_count += 1
-                    logger.debug(f"【UnrecognizedMover】已识别保留: {fname} -> {label} ({method})")
+                    rename_status = "preview"
+                    rename_note = "仅预览"
+                    if self._rename_mode == "rename_recognized" and rename_hint:
+                        if fname == rename_hint:
+                            rename_status = "skipped"
+                            rename_note = "已是规范名"
+                        elif self._storage == "local":
+                            rok, rmsg = self._rename_local(fpath, rename_hint)
+                            if rok:
+                                renamed_count += 1
+                                rename_status = "renamed"
+                            else:
+                                rename_failed_count += 1
+                                rename_status = "failed"
+                            rename_note = rmsg
+                        else:
+                            rok, rmsg = self._rename_cloud(storage_chain, fileitem, fname, rename_hint)
+                            if rok:
+                                renamed_count += 1
+                                rename_status = "renamed"
+                            else:
+                                rename_failed_count += 1
+                                rename_status = "failed"
+                            rename_note = rmsg
+                            time.sleep(1.5)
+                    elif self._storage != "local":
+                        time.sleep(0.12)
+
+                    logger.debug(f"【UnrecognizedMover】已识别保留: {fname} -> {label} ({method}) [{rename_note}]")
                     if len(recognized_records) < _MAX_RECOGNIZED_PREVIEW:
                         recognized_records.append({
                             "name": fname,
                             "method": method,
                             "media": label,
                             "rename_hint": rename_hint,
+                            "rename_status": rename_status,
+                            "rename_note": rename_note,
                             "size_text": _human_size(size),
                         })
-                    if self._storage != "local":
-                        time.sleep(0.12)
                     continue
 
                 unrecognized_count += 1
@@ -699,9 +837,12 @@ class UnrecognizedMover(_PluginBase):
                 "scan_time": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
                 "storage": self._storage,
                 "action_mode": self._action_mode,
+                "rename_mode": self._rename_mode,
                 "elapsed_sec": elapsed,
                 "total": total,
                 "recognized": recognized_count,
+                "renamed": renamed_count,
+                "rename_failed": rename_failed_count,
                 "unrecognized": unrecognized_count,
                 "moved": moved_count,
                 "move_failed": move_failed_count,
@@ -868,8 +1009,30 @@ class UnrecognizedMover(_PluginBase):
                     {
                         "component": "VRow",
                         "content": [
+                            {
+                                "component": "VCol",
+                                "props": {"cols": 12, "md": 6},
+                                "content": [
+                                    {
+                                        "component": "VSelect",
+                                        "props": {
+                                            "model": "rename_mode",
+                                            "label": "已识别文件命名方式",
+                                            "items": [
+                                                {"title": "仅预览建议名（名称 (年份) {tmdbid-xxx} 原英文名）", "value": "preview"},
+                                                {"title": "直接重命名已识别文件（名称 (年份) {tmdbid-xxx} 原英文名）", "value": "rename_recognized"},
+                                            ],
+                                        },
+                                    }
+                                ],
+                            },
                             {"component": "VCol", "props": {"cols": 6, "md": 3}, "content": [{"component": "VTextField", "props": {"model": "min_size_mb", "label": "最小体积 (MB)", "type": "number"}}]},
                             {"component": "VCol", "props": {"cols": 6, "md": 3}, "content": [{"component": "VTextField", "props": {"model": "cron", "label": "定时扫描 Cron（可选）", "placeholder": "0 3 * * *"}}]},
+                        ],
+                    },
+                    {
+                        "component": "VRow",
+                        "content": [
                             {"component": "VCol", "props": {"cols": 6, "md": 3}, "content": [{"component": "VSwitch", "props": {"model": "only_video", "label": "仅识别视频文件"}}]},
                             {"component": "VCol", "props": {"cols": 6, "md": 3}, "content": [{"component": "VSwitch", "props": {"model": "enable_smart_parse", "label": "原盘智能清洗与ID直查"}}]},
                         ],
@@ -893,6 +1056,9 @@ class UnrecognizedMover(_PluginBase):
 
         rec_rows = []
         for rr in recognized_records[:_MAX_RECOGNIZED_PREVIEW]:
+            rst = rr.get("rename_status")
+            r_color = "success" if rst == "renamed" else ("error" if rst == "failed" else "info")
+            r_text = "已改名" if rst == "renamed" else ("改名失败" if rst == "failed" else ("跳过" if rst == "skipped" else "预览"))
             rec_rows.append(
                 {
                     "component": "tr",
@@ -901,6 +1067,16 @@ class UnrecognizedMover(_PluginBase):
                         {"component": "td", "text": str(rr.get("method") or "-")},
                         {"component": "td", "text": str(rr.get("media") or "-")},
                         {"component": "td", "text": str(rr.get("rename_hint") or "-")},
+                        {
+                            "component": "td",
+                            "content": [
+                                {
+                                    "component": "VChip",
+                                    "props": {"size": "x-small", "color": r_color, "variant": "tonal"},
+                                    "text": r_text,
+                                }
+                            ],
+                        },
                     ],
                 }
             )
@@ -911,7 +1087,7 @@ class UnrecognizedMover(_PluginBase):
                     "content": [
                         {
                             "component": "td",
-                            "props": {"colspan": 4, "class": "text-center text-medium-emphasis py-4"},
+                            "props": {"colspan": 5, "class": "text-center text-medium-emphasis py-4"},
                             "text": "暂无已识别预览记录",
                         }
                     ],
@@ -1029,7 +1205,7 @@ class UnrecognizedMover(_PluginBase):
                         "component": "VCard",
                         "props": {"variant": "outlined", "class": "mt-4"},
                         "content": [
-                            {"component": "VCardTitle", "props": {"class": "text-subtitle-1"}, "text": "已识别结果与建议重命名（仅预览，前 60 条）"},
+                            {"component": "VCardTitle", "props": {"class": "text-subtitle-1"}, "text": "已识别结果与规范名（名称 (年份) {tmdbid-xxx} 原英文名，前 60 条）"},
                             {
                                 "component": "VTable",
                                 "props": {"density": "compact"},
@@ -1043,7 +1219,8 @@ class UnrecognizedMover(_PluginBase):
                                                     {"component": "th", "text": "原文件名"},
                                                     {"component": "th", "text": "命中方式"},
                                                     {"component": "th", "text": "识别结果 (TMDB)"},
-                                                    {"component": "th", "text": "建议规范名（不自动改）"},
+                                                    {"component": "th", "text": "规范名（保留原英文名）"},
+                                                    {"component": "th", "text": "状态"},
                                                 ],
                                             }
                                         ],

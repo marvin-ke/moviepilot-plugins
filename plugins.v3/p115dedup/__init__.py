@@ -309,7 +309,7 @@ class P115Dedup(_PluginBase):
         "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/"
         "main/icons/P115Dedup.png"
     )
-    plugin_version = "3.4.0"
+    plugin_version = "3.4.1"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "p115dedup_"
@@ -642,13 +642,14 @@ class P115Dedup(_PluginBase):
                         continue
 
                 queue = deque([(root_cid, _norm_path(root_dir))])
+                rate_limited = False
                 while queue:
                     cid, cur_path = queue.popleft()
                     if cid in seen_cids:
                         continue
                     seen_cids.add(cid)
                     try:
-                        pages = fs_files_iter(client, cid, cooldown=1.5)
+                        pages = fs_files_iter(client, cid, cooldown=2.0)
                         for data in pages:
                             for raw in (data or {}).get("data", []):
                                 info = normalize_attr(raw)
@@ -681,9 +682,19 @@ class P115Dedup(_PluginBase):
                                 self._scanned_files = len(files)
                                 if len(files) % 200 == 0:
                                     self._progress_text = f"已扫描 {len(files)} 个文件（当前: {cur_path}）"
+                        if queue:
+                            time.sleep(0.5)
                     except Exception as dir_err:
-                        logger.warning(f"【P115Dedup】读取目录 {cur_path} (cid={cid}) 失败: {dir_err}")
-                        time.sleep(1.5)
+                        err_text = str(dir_err)
+                        logger.warning(f"【P115Dedup】读取目录 {cur_path} (cid={cid}) 失败: {err_text}")
+                        if any(tok in err_text.lower() for tok in ("405", "403", "429", "method not allowed", "频繁", "captcha", "verify")):
+                            self._last_error = f"触发 115 频率风控，已熔断停止: {err_text}"
+                            logger.error("【P115Dedup】检测到 115 频率风控 (405/403/429)，已立即熔断停止遍历，避免加重风控！请等待 10~30 分钟后再试。")
+                            rate_limited = True
+                            break
+                        time.sleep(2.0)
+                if rate_limited:
+                    break
             except Exception as err:
                 logger.error(f"【P115Dedup】扫描 {root_dir} 异常: {err}", exc_info=True)
                 self._last_error = f"{root_dir}: {err}"

@@ -182,7 +182,7 @@ class P115Dedup(_PluginBase):
         "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/"
         "main/icons/P115Dedup.png"
     )
-    plugin_version = "3.1.0"
+    plugin_version = "3.1.1"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "p115dedup_"
@@ -469,9 +469,13 @@ class P115Dedup(_PluginBase):
     # -------------------- 核心扫描逻辑 --------------------
 
     def _scan_with_p115client(self, client: Any, scan_dirs: List[str], excludes: List[str]) -> List[Dict[str, Any]]:
-        from p115client.tool.iterdir import iter_files_with_path
+        from collections import deque
+        from p115client.tool.attr import normalize_attr
+        from p115client.tool.fs_files import fs_files_iter
+
         files: List[Dict[str, Any]] = []
         min_bytes = int(self._min_size_mb) * 1024 * 1024
+        seen_cids = set()
 
         for root_dir in scan_dirs:
             if self._is_excluded(root_dir, excludes):
@@ -479,36 +483,57 @@ class P115Dedup(_PluginBase):
             self._progress_text = f"正在通过 115 API 扫描: {root_dir}"
             logger.info(f"【P115Dedup】开始扫描 115 目录: {root_dir}")
             try:
-                cid = 0
+                root_cid = 0
                 if root_dir != "/":
                     resp = client.fs_dir_getid(root_dir)
-                    cid = int((resp or {}).get("id") or 0)
-                    if cid <= 0:
+                    root_cid = int((resp or {}).get("id") or 0)
+                    if root_cid <= 0:
                         logger.warning(f"【P115Dedup】目录不存在或无法定位 cid: {root_dir}")
                         continue
-                for info in iter_files_with_path(client, cid=cid, cooldown=1.5):
-                    fpath = str(info.get("path") or "").strip()
-                    fname = str(info.get("name") or Path(fpath).name)
-                    if not fpath or self._is_excluded(fpath, excludes):
+
+                queue = deque([(root_cid, _norm_path(root_dir))])
+                while queue:
+                    cid, cur_path = queue.popleft()
+                    if cid in seen_cids:
                         continue
-                    size = int(info.get("size") or 0)
-                    if size < min_bytes:
-                        continue
-                    if self._only_video and Path(fname).suffix.lower() not in _VIDEO_EXTS:
-                        continue
-                    files.append({
-                        "fileid": str(info.get("id") or info.get("file_id") or ""),
-                        "name": fname,
-                        "path": fpath,
-                        "size": size,
-                        "size_text": _human_size(size),
-                        "sha1": str(info.get("sha1") or "").upper(),
-                        "pickcode": str(info.get("pickcode") or ""),
-                        "ctime": float(info.get("ctime") or info.get("user_utime") or 0),
-                    })
-                    self._scanned_files = len(files)
-                    if len(files) % 500 == 0:
-                        self._progress_text = f"已扫描 {len(files)} 个文件（当前: {root_dir}）"
+                    seen_cids.add(cid)
+                    try:
+                        pages = fs_files_iter(client, cid, cooldown=1.5)
+                        for data in pages:
+                            for raw in (data or {}).get("data", []):
+                                info = normalize_attr(raw)
+                                name = str(info.get("name") or "").strip()
+                                if not name:
+                                    continue
+                                fpath = _norm_path(f"{cur_path}/{name}")
+                                if self._is_excluded(fpath, excludes):
+                                    continue
+                                if info.get("is_dir"):
+                                    sub_cid = int(info.get("id") or 0)
+                                    if sub_cid > 0 and sub_cid not in seen_cids:
+                                        queue.append((sub_cid, fpath))
+                                    continue
+                                size = int(info.get("size") or 0)
+                                if size < min_bytes:
+                                    continue
+                                if self._only_video and Path(name).suffix.lower() not in _VIDEO_EXTS:
+                                    continue
+                                files.append({
+                                    "fileid": str(info.get("id") or ""),
+                                    "name": name,
+                                    "path": fpath,
+                                    "size": size,
+                                    "size_text": _human_size(size),
+                                    "sha1": str(info.get("sha1") or raw.get("sha") or raw.get("sha1") or "").upper(),
+                                    "pickcode": str(info.get("pickcode") or ""),
+                                    "ctime": float(info.get("ctime") or info.get("ptime") or 0),
+                                })
+                                self._scanned_files = len(files)
+                                if len(files) % 200 == 0:
+                                    self._progress_text = f"已扫描 {len(files)} 个文件（当前: {cur_path}）"
+                    except Exception as dir_err:
+                        logger.warning(f"【P115Dedup】读取目录 {cur_path} (cid={cid}) 失败: {dir_err}")
+                        time.sleep(1.5)
             except Exception as err:
                 logger.error(f"【P115Dedup】扫描 {root_dir} 异常: {err}", exc_info=True)
                 self._last_error = f"{root_dir}: {err}"

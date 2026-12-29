@@ -226,8 +226,10 @@ def _extract_original_english_tail(file_path: str) -> str:
     best_with_release = ""
     best_with_year = ""
     for seg in reversed(parts):
-        # 如果段内不含中文，且是英文开头
-        if not _CJK_RE.search(seg) and re.search(r"^[A-Za-z0-9]", seg) and _LATIN_RE.search(seg):
+        # 允许末尾 @组名 包含中文（如 -FFansDIY@至尊宝）
+        seg_no_at_cjk = re.sub(r"@[^\s\[\]【】]+$", "", seg)
+        # 如果主体不含中文，且是英文/数字开头
+        if not _CJK_RE.search(seg_no_at_cjk) and re.search(r"^[A-Za-z0-9]", seg) and _LATIN_RE.search(seg_no_at_cjk):
             if re.fullmatch(r"(?i)(?:4k|uhd|uhdbd|hd|bd|diy|remux|2160p|1080p|720p|tt\d{7,9}|\d+(?:\.\d+)?[gt]b)", seg):
                 continue
             if re.fullmatch(r"(?i)sgnb[-_\s]*\d+", seg):
@@ -331,7 +333,7 @@ class UnrecognizedMover(_PluginBase):
         "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/"
         "main/icons/UnrecognizedMover.png"
     )
-    plugin_version = "3.2.1"
+    plugin_version = "3.2.2"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "unrecognizedmover_"

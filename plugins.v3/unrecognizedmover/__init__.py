@@ -333,7 +333,7 @@ class UnrecognizedMover(_PluginBase):
         "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/"
         "main/icons/UnrecognizedMover.png"
     )
-    plugin_version = "3.2.3"
+    plugin_version = "3.2.4"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "unrecognizedmover_"
@@ -922,7 +922,12 @@ class UnrecognizedMover(_PluginBase):
                     elif self._storage != "local":
                         time.sleep(0.12)
 
-                    logger.debug(f"【UnrecognizedMover】已识别保留: {fname} -> {label} ({method}) [{rename_note}]")
+                    if recognized_count <= 15 or idx % 50 == 0:
+                        logger.info(
+                            f"【UnrecognizedMover】[{idx}/{total}] 已识别 ({method}): {fname} -> {rename_hint} [{rename_note}]"
+                        )
+                    else:
+                        logger.debug(f"【UnrecognizedMover】已识别保留: {fname} -> {label} ({method}) [{rename_note}]")
                     if len(recognized_records) < _MAX_RECOGNIZED_PREVIEW:
                         recognized_records.append({
                             "name": fname,
@@ -936,6 +941,10 @@ class UnrecognizedMover(_PluginBase):
                     continue
 
                 unrecognized_count += 1
+                if unrecognized_count <= 15 or idx % 50 == 0:
+                    logger.info(
+                        f"【UnrecognizedMover】[{idx}/{total}] 未识别: {fname} (已试: {cands_text})"
+                    )
                 dest = self._compute_dest_path(scan_root, fpath, target_norm) if target_norm else "-"
                 action_status = "preview"
                 note = f"未识别（已试: {cands_text}）" if cands_text and cands_text != "-" else "未识别（仅预览，未移动）"
@@ -967,6 +976,10 @@ class UnrecognizedMover(_PluginBase):
                     "status": action_status,
                     "note": note,
                 })
+                if idx % 50 == 0:
+                    logger.info(
+                        f"【UnrecognizedMover】进度 [{idx}/{total}] 已识别={recognized_count}, 未识别={unrecognized_count}, 已改名={renamed_count}, 已挪出={moved_count}"
+                    )
 
             elapsed = round(time.time() - started, 1)
             report = {

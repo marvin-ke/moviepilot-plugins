@@ -9,7 +9,7 @@ from p115client.const import ID_TO_DIRNODE_CACHE
 from app.sdk.plugin import _PluginBase
 from app.schemas import FileItem, Response, StorageOperSelectionEventData, StorageUsage
 from app.schemas.exception import StorageQueryError
-from app.schemas.types import ChainEventType
+from app.schemas.types import ChainEventType, MessageType as NotificationType
 from app.sdk.events import Event, eventmanager
 from app.sdk.logging import logger
 from app.sdk.services import StorageHelper
@@ -39,7 +39,7 @@ class P115DiskPro(_PluginBase):
         "refs/heads/v2/src/assets/images/misc/u115.png"
     )
     # 插件版本
-    plugin_version = "3.1.4"
+    plugin_version = "3.2.0"
     # 插件作者
     plugin_author = "marvin"
     # 作者主页
@@ -68,6 +68,13 @@ class P115DiskPro(_PluginBase):
         self._qr_lock = threading.Lock()
         self._qr_state: Dict[str, Any] = {}
         self._qr_stop_event: Optional[threading.Event] = None
+        self._rl_lock = threading.Lock()
+        self._rl_stop_event: Optional[threading.Event] = None
+        self._rl_state: str = "unknown"  # unknown | ok | limited
+        self._rl_since: float = 0.0
+        self._rl_last_check: str = ""
+        self._rl_last_error: str = ""
+        self._rl_interval_sec: int = 300
 
     def init_plugin(self, config: dict = None):
         """
@@ -134,6 +141,7 @@ class P115DiskPro(_PluginBase):
                     **timeout_kwargs,
                 )
                 self._p115_api = P115Api(client=self._client, disk_name=self._disk_name)
+                self._start_rate_limit_watcher()
             except Exception as e:
                 logger.error(f"115 网盘客户端创建失败: {e}")
 
@@ -171,6 +179,20 @@ class P115DiskPro(_PluginBase):
                 "auth": "bear",
                 "methods": ["GET"],
                 "summary": "获取 115 账户、空间、缓存与离线任务状态",
+            },
+            {
+                "path": "/rate_limit_status",
+                "endpoint": self.api_rate_limit_status,
+                "auth": "bear",
+                "methods": ["GET"],
+                "summary": "获取 115 风控(405)监控状态",
+            },
+            {
+                "path": "/check_rate_limit",
+                "endpoint": self.api_check_rate_limit,
+                "auth": "bear",
+                "methods": ["POST"],
+                "summary": "立即执行一次 115 风控(405)探测",
             },
             {
                 "path": "/clear_cache",
@@ -1632,12 +1654,127 @@ class P115DiskPro(_PluginBase):
                 if self._qr_state.get("status") in ("waiting", "scanned"):
                     self._qr_state = {"status": "error", "message": "扫码超时（3分钟），请重新生成二维码"}
 
+    def _is_rate_limit_error(self, err_text: str) -> bool:
+        low = str(err_text or "").lower()
+        return any(tok in low for tok in ("405", "403", "429", "method not allowed", "频繁", "captcha", "verify"))
+
+    def report_rate_limit(self, err_text: str = "HTTP 405"):
+        """供本插件或其他插件（如 P115Dedup/UnrecognizedMover）主动上报 115 风控状态。"""
+        now_str = time.strftime("%Y-%m-%d %H:%M:%S")
+        notify = False
+        with self._rl_lock:
+            prev = self._rl_state
+            self._rl_last_check = now_str
+            self._rl_last_error = str(err_text or "")[:240]
+            if prev != "limited":
+                self._rl_state = "limited"
+                self._rl_since = time.time()
+                notify = True
+        if notify:
+            logger.warning(f"【P115DiskPro】检测到 115 风控: {self._rl_last_error}，将每 5 分钟自动探测恢复并通知")
+            self._notify_rate_limit(
+                title="⚠️ 115网盘Pro 检测到风控 (405)",
+                text=(
+                    f"时间：{now_str}\n"
+                    f"异常：{self._rl_last_error}\n"
+                    f"状态：已进入低频探测模式（每 5 分钟自动探测 1 次），恢复后会自动通知你。"
+                ),
+            )
+
+    def _notify_rate_limit(self, title: str, text: str):
+        try:
+            self.post_message(mtype=NotificationType.Manual, title=title, text=text)
+        except Exception as err:
+            logger.debug(f"【P115DiskPro】发送风控通知失败: {err}")
+
+    def _probe_rate_limit_once(self) -> Dict[str, Any]:
+        """执行 1 次极轻量根目录探测（cid=0, limit=1），更新风控状态并在状态切换时通知。"""
+        client = self._client
+        if client is None:
+            return self.api_rate_limit_status()
+        now_str = time.strftime("%Y-%m-%d %H:%M:%S")
+        try:
+            resp = client.fs_files({"cid": 0, "limit": 1})
+            if isinstance(resp, dict) and not resp.get("state", True):
+                err_msg = str(resp.get("error") or resp.get("message") or resp)
+                if self._is_rate_limit_error(err_msg):
+                    self.report_rate_limit(err_msg)
+                    return self.api_rate_limit_status()
+                raise RuntimeError(err_msg)
+            recovered_mins = None
+            with self._rl_lock:
+                prev = self._rl_state
+                since = self._rl_since
+                self._rl_state = "ok"
+                self._rl_last_check = now_str
+                self._rl_last_error = ""
+                if prev == "limited" and since > 0:
+                    recovered_mins = round((time.time() - since) / 60, 1)
+                    self._rl_since = 0.0
+            if recovered_mins is not None:
+                logger.info(f"【P115DiskPro】115 风控已恢复！持续约 {recovered_mins} 分钟")
+                self._notify_rate_limit(
+                    title="✅ 115网盘Pro 风控已恢复",
+                    text=(
+                        f"时间：{now_str}\n"
+                        f"持续时长：约 {recovered_mins} 分钟\n"
+                        f"探测结果：根目录访问已恢复正常，可以继续跑扫描/整理任务了。"
+                    ),
+                )
+        except Exception as err:
+            err_msg = str(err)
+            if self._is_rate_limit_error(err_msg):
+                self.report_rate_limit(err_msg)
+            else:
+                with self._rl_lock:
+                    self._rl_last_check = now_str
+                    self._rl_last_error = err_msg[:240]
+                logger.debug(f"【P115DiskPro】风控探测非风控异常: {err_msg}")
+        return self.api_rate_limit_status()
+
+    def _start_rate_limit_watcher(self):
+        stop_ev = threading.Event()
+        self._rl_stop_event = stop_ev
+
+        def _loop():
+            # 启动后等 15 秒再做首次探测，避免与初始化抢请求
+            if stop_ev.wait(15.0):
+                return
+            while not stop_ev.is_set():
+                self._probe_rate_limit_once()
+                if stop_ev.wait(self._rl_interval_sec):
+                    break
+
+        t = threading.Thread(target=_loop, daemon=True, name=f"{self._disk_name}RateLimitWatch")
+        t.start()
+
+    def api_rate_limit_status(self) -> Dict[str, Any]:
+        with self._rl_lock:
+            since_str = (
+                time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(self._rl_since))
+                if self._rl_since > 0
+                else ""
+            )
+            return {
+                "success": True,
+                "state": self._rl_state,
+                "since": since_str,
+                "last_check_at": self._rl_last_check,
+                "last_error": self._rl_last_error,
+                "check_interval_sec": self._rl_interval_sec,
+            }
+
+    def api_check_rate_limit(self) -> Dict[str, Any]:
+        return self._probe_rate_limit_once()
+
     def stop_service(self):
         """
         退出插件
         """
         if self._qr_stop_event is not None:
             self._qr_stop_event.set()
+        if self._rl_stop_event is not None:
+            self._rl_stop_event.set()
         if self._p115_api:
             self._p115_api._id_cache.clear()
             self._p115_api._id_item_cache.clear()

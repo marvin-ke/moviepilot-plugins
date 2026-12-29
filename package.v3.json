@@ -422,7 +422,7 @@
     "name": "115网盘Pro",
     "description": "更快更强的独立 115 网盘存储模块。",
     "labels": "云盘,115",
-    "version": "3.1.4",
+    "version": "3.2.0",
     "release": true,
     "v3": true,
     "icon": "https://raw.githubusercontent.com/jxxghp/MoviePilot-Frontend/refs/heads/v2/src/assets/images/misc/u115.png",
@@ -430,6 +430,7 @@
     "system_version": ">=3.2.12",
     "level": 1,
     "history": {
+      "v3.2.0": "1) 新增 115 风控(405/403/429)自动低频探测与恢复通知：每 5 分钟仅执行 1 次极轻量根目录探测（cid=0, limit=1），触发风控及风控恢复时各自动通过 MP 机器人通知 1 次（不刷屏）；2) 新增 /rate_limit_status 与 /check_rate_limit 接口并支持插件退出时立刻停止探测线程。",
       "v3.1.4": "1) 修复 move() 移动后因远端路径查询延迟导致跳过重命名的问题（改为直接按已知 fileid 重命名并清理相关路径缓存）；2) 优化 get_item_strict() 严格核验逻辑，绕过乐观缓存直接刷新远端真实状态；3) 强化 get_pid_by_path() 目录 ID 校验（仅根目录允许返回 0，防止异常响应误写入根目录）。",
       "v3.1.3": "1) 移除运行数据页底部的「115 离线任务列表」与离线任务计数，精简页面并明确提示快捷扫码确认后自动保存生效。",
       "v3.1.2": "1) 升级配置页与运行数据页为与「98堂签到」一致的深海午夜蓝 + 电光青紫玻璃拟态风格，支持弹窗随网页宽度自适应与离线任务名称完整换行显示。",

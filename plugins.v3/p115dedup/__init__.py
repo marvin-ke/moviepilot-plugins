@@ -1,0 +1,1127 @@
+from collections import defaultdict
+from datetime import datetime
+from pathlib import Path
+import re
+import threading
+import time
+from typing import Any, Dict, List, Optional, Tuple
+
+from apscheduler.triggers.cron import CronTrigger
+
+from app.schemas.types import MessageType as NotificationType
+from app.sdk.logging import logger
+from app.sdk.plugin import _PluginBase
+
+
+_VIDEO_EXTS = {
+    ".mkv", ".mp4", ".ts", ".m2ts", ".iso", ".avi", ".mov",
+    ".wmv", ".flv", ".rmvb", ".webm", ".m4v", ".mpg", ".mpeg",
+}
+
+_RELEASE_NOISE_RE = re.compile(
+    r"(?i)\b("
+    r"2160p|1080p|1080i|720p|480p|4k|uhd|fhd|hd|sd|"
+    r"bluray|blu-ray|bdrip|brrip|remux|web-dl|webdl|webrip|hdtv|dvdrip|dvd|iso|bdmv|"
+    r"x264|x265|h264|h265|h\.264|h\.265|hevc|avc|av1|vp9|mpeg2|vc-1|"
+    r"10bit|8bit|hdr10\+?|hdr|dv|dovi|dolby\.?vision|hlg|sdr|"
+    r"atmos|truehd|dts-hd|dts-?x|dtshd|dts|ddp?\d\.?\d|ac3|eac3|aac|flac|lpcm|pcm|opus|"
+    r"hq|60fps|30fps|120fps|extended|uncut|unrated|repack|proper|v\d+|"
+    r"complete|internal|limited|director'?s\.?cut|imax|nf|amzn|dsnp|atvp|hmax|iqiyi|youku|baha|bilibili|"
+    r"chs|cht|zh|eng|jpn|kor|sub|subs|dub|diy|sgnb|bhys|chdbits|ourbits|hdsky|mteam|ttg|adweb|hhweb|ubweb|qhstudio"
+    r")\b"
+)
+
+_EPISODE_RE = re.compile(r"(?i)(?:^|[\s._\-\[\(])(s(\d{1,2})e(\d{1,3}))(?:$|[\s._\-\]\)])")
+_YEAR_RE = re.compile(r"(?<!\d)(19\d{2}|20\d{2})(?!\d)")
+_TMDB_RE = re.compile(r"(?i)(?:tmdb|tmdbid)[=:\-\s]*(\d{2,9})")
+_MAX_GROUPS_PREVIEW = 100
+
+
+def _human_size(num_bytes: int) -> str:
+    size = float(max(0, int(num_bytes or 0)))
+    for unit in ("B", "KB", "MB", "GB", "TB"):
+        if size < 1024 or unit == "TB":
+            return f"{size:.2f} {unit}" if unit != "B" else f"{int(size)} B"
+        size /= 1024
+    return f"{size:.2f} TB"
+
+
+def _fmt_time(ts: Any) -> str:
+    try:
+        val = float(ts or 0)
+        if val <= 0:
+            return "-"
+        return datetime.fromtimestamp(val).strftime("%Y-%m-%d %H:%M")
+    except Exception:
+        return "-"
+
+
+def _norm_path(path: str) -> str:
+    text = str(path or "").strip().replace("\\", "/")
+    if not text:
+        return "/"
+    if not text.startswith("/"):
+        text = "/" + text
+    return re.sub(r"/{2,}", "/", text).rstrip("/") or "/"
+
+
+def _quality_score(item: Dict[str, Any]) -> Tuple[int, int]:
+    """给视频文件打画质/版本分，用于多版本筛查时推荐保留项。"""
+    name = str(item.get("name") or "").lower()
+    score = 0
+    if name.endswith(".iso") or "bdmv" in name:
+        score += 500
+    elif "remux" in name:
+        score += 450
+    elif "bluray" in name or "blu-ray" in name:
+        score += 360
+    elif "web-dl" in name or "webdl" in name:
+        score += 280
+    elif "webrip" in name:
+        score += 200
+
+    if "2160p" in name or "4k" in name or "uhd" in name:
+        score += 300
+    elif "1080p" in name:
+        score += 200
+    elif "720p" in name:
+        score += 100
+
+    if "dv" in name or "dovi" in name or "dolby" in name:
+        score += 60
+    if "hdr" in name:
+        score += 40
+    if "atmos" in name or "truehd" in name:
+        score += 30
+    if "dts-hd" in name or "dtshd" in name or "dts:x" in name:
+        score += 20
+    if "hevc" in name or "h265" in name or "h.265" in name or "x265" in name:
+        score += 15
+    if "60fps" in name:
+        score += 10
+    if "diy" in name or "特效" in name:
+        score += 10
+    return score, int(item.get("size") or 0)
+
+
+def _media_group_key(item: Dict[str, Any]) -> Optional[Tuple[str, str]]:
+    """
+    提取用于「同片多版本」归组的 key。
+    返回 (kind, display_label)，无法可靠识别时返回 None。
+    """
+    name = str(item.get("name") or "")
+    path = str(item.get("path") or "")
+    ext = Path(name).suffix.lower()
+    if ext not in _VIDEO_EXTS:
+        return None
+
+    stem = Path(name).stem
+    # 去掉末尾release group（如 -HHWEB, @CHDBits）
+    cleaned = re.sub(r"@[A-Za-z0-9._\-]+$", "", stem)
+    cleaned = re.sub(r"\[[^\]]*\]", " ", cleaned)
+    cleaned = re.sub(r"【[^】]*】", " ", cleaned)
+
+    ep_m = _EPISODE_RE.search(cleaned)
+    tmdb_m = _TMDB_RE.search(path) or _TMDB_RE.search(name)
+    year_m = _YEAR_RE.search(cleaned)
+
+    if ep_m:
+        season = int(ep_m.group(2))
+        episode = int(ep_m.group(3))
+        if tmdb_m:
+            return f"tv:tmdb:{tmdb_m.group(1)}:s{season:02d}e{episode:02d}", f"TMDB#{tmdb_m.group(1)} S{season:02d}E{episode:02d}"
+        title_part = cleaned[: ep_m.start()]
+        title_part = _RELEASE_NOISE_RE.sub(" ", title_part)
+        title_norm = re.sub(r"[\s._\-\(\)（）:：]+", "", title_part).lower()
+        if len(title_norm) < 2:
+            return None
+        return f"tv:{title_norm}:s{season:02d}e{episode:02d}", f"{title_part.strip(' ._-')} S{season:02d}E{episode:02d}"
+
+    # 电影：优先用 TMDB ID，其次用「规范化片名 + 年份」
+    if tmdb_m:
+        return f"movie:tmdb:{tmdb_m.group(1)}", f"TMDB#{tmdb_m.group(1)}"
+
+    title_part = cleaned[: year_m.start()] if year_m else cleaned
+    title_part = _RELEASE_NOISE_RE.sub(" ", title_part)
+    title_norm = re.sub(r"[\s._\-\(\)（）:：]+", "", title_part).lower()
+    if len(title_norm) < 2:
+        return None
+    if year_m:
+        year = year_m.group(1)
+        return f"movie:{title_norm}:{year}", f"{title_part.strip(' ._-')} ({year})"
+    return None
+
+
+class P115Dedup(_PluginBase):
+    """
+    115 网盘去重助手：
+    - 真重复检测：基于 115 元数据 SHA1 + 文件大小（字节级 100% 一致，零下载、零误删）
+    - 同片多版本筛查：按片名/年份/TMDB ID/剧集 SxxExx 归组，自动标出推荐保留版本，供人工核对
+    - 安全保护：默认 Dry-Run 只预览；支持将真重复移入指定 115 待删除目录或回收站；绝不自动删除多版本
+    - 后台守护线程执行，不占用 MP 生命周期准入锁
+    """
+
+    plugin_name = "115网盘去重助手"
+    plugin_desc = (
+        "115 网盘零下载秒级去重：支持「SHA1 + 大小」字节级真重复检测与「同片多版本」画质筛查；"
+        "默认仅预览报告，可选将真重复安全移入待删除目录或回收站。"
+    )
+    plugin_icon = (
+        "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/"
+        "main/icons/P115Dedup.png"
+    )
+    plugin_version = "3.0.0"
+    plugin_author = "marvin"
+    author_url = "https://github.com/marvin-ke"
+    plugin_config_prefix = "p115dedup_"
+    plugin_order = 33
+    auth_level = 2
+
+    def __init__(self):
+        super().__init__()
+        self._enabled: bool = False
+        self._onlyonce: bool = False
+        self._cron: str = ""
+        self._storage: str = "P115DiskPro"
+        self._scan_dirs: str = "/"
+        self._exclude_dirs: str = ""
+        self._cookie: str = ""
+        self._min_size_mb: int = 50
+        self._only_video: bool = True
+        self._keep_strategy: str = "earliest"  # earliest | latest | shortest_path | prefer_dir
+        self._prefer_dir: str = ""
+        self._action_mode: str = "dry_run"  # dry_run | move | delete
+        self._trash_dir: str = "/待删除去重"
+        self._enable_exact: bool = True
+        self._enable_multiversion: bool = True
+        self._notify: bool = True
+
+        self._lock = threading.Lock()
+        self._running: bool = False
+        self._progress_text: str = ""
+        self._scanned_files: int = 0
+        self._last_scan_at: str = ""
+        self._last_error: str = ""
+
+    def init_plugin(self, config: dict = None):
+        self.stop_service()
+        if config:
+            self._enabled = bool(config.get("enabled", False))
+            self._onlyonce = bool(config.get("onlyonce", False))
+            self._cron = str(config.get("cron") or "").strip()
+            self._storage = str(config.get("storage") or "P115DiskPro").strip() or "P115DiskPro"
+            self._scan_dirs = str(config.get("scan_dirs") or "/").strip() or "/"
+            self._exclude_dirs = str(config.get("exclude_dirs") or "").strip()
+            self._cookie = str(config.get("cookie") or "").strip()
+            self._min_size_mb = self._clamp_int(config.get("min_size_mb"), 50, 0, 102400)
+            self._only_video = bool(config.get("only_video", True))
+            ks = str(config.get("keep_strategy") or "earliest").strip()
+            self._keep_strategy = ks if ks in ("earliest", "latest", "shortest_path", "prefer_dir") else "earliest"
+            self._prefer_dir = str(config.get("prefer_dir") or "").strip()
+            am = str(config.get("action_mode") or "dry_run").strip()
+            self._action_mode = am if am in ("dry_run", "move", "delete") else "dry_run"
+            self._trash_dir = _norm_path(str(config.get("trash_dir") or "/待删除去重"))
+            self._enable_exact = bool(config.get("enable_exact", True))
+            self._enable_multiversion = bool(config.get("enable_multiversion", True))
+            self._notify = bool(config.get("notify", True))
+
+        if self._onlyonce:
+            self._onlyonce = False
+            self.update_config(self._build_config_dict())
+            self._kick_scan(reason="manual_onlyonce")
+
+    def _build_config_dict(self) -> Dict[str, Any]:
+        return {
+            "enabled": self._enabled,
+            "onlyonce": self._onlyonce,
+            "cron": self._cron,
+            "storage": self._storage,
+            "scan_dirs": self._scan_dirs,
+            "exclude_dirs": self._exclude_dirs,
+            "cookie": self._cookie,
+            "min_size_mb": self._min_size_mb,
+            "only_video": self._only_video,
+            "keep_strategy": self._keep_strategy,
+            "prefer_dir": self._prefer_dir,
+            "action_mode": self._action_mode,
+            "trash_dir": self._trash_dir,
+            "enable_exact": self._enable_exact,
+            "enable_multiversion": self._enable_multiversion,
+            "notify": self._notify,
+        }
+
+    @staticmethod
+    def _clamp_int(value: Any, default: int, min_val: int, max_val: int) -> int:
+        try:
+            num = int(str(value).strip())
+        except (TypeError, ValueError):
+            return default
+        return max(min_val, min(max_val, num))
+
+    def get_state(self) -> bool:
+        return self._enabled
+
+    @staticmethod
+    def get_command() -> List[Dict[str, Any]]:
+        return []
+
+    def get_api(self) -> List[Dict[str, Any]]:
+        return [
+            {
+                "path": "/status",
+                "endpoint": self.api_status,
+                "auth": "bear",
+                "methods": ["GET"],
+                "summary": "获取 115 去重扫描状态与报告",
+            },
+            {
+                "path": "/scan",
+                "endpoint": self.api_scan,
+                "auth": "bear",
+                "methods": ["POST"],
+                "summary": "立即启动 115 去重扫描",
+            },
+            {
+                "path": "/clean_exact",
+                "endpoint": self.api_clean_exact,
+                "auth": "bear",
+                "methods": ["POST"],
+                "summary": "按当前策略清理最近一次扫描出的 SHA1 真重复",
+            },
+        ]
+
+    def get_service(self) -> List[Dict[str, Any]]:
+        if not self._enabled or not self._cron:
+            return []
+        try:
+            trigger = CronTrigger.from_crontab(self._cron)
+        except Exception as err:
+            logger.warning(f"【P115Dedup】Cron 表达式无效 ({self._cron}): {err}")
+            return []
+        return [
+            {
+                "id": "P115Dedup.Scan",
+                "name": f"{self.plugin_name}定时扫描",
+                "trigger": trigger,
+                # 统一走后台守护线程，绝不占用 MP 生命周期准入锁
+                "func": self._kick_scan,
+                "kwargs": {"reason": "cron"},
+            }
+        ]
+
+    def stop_service(self):
+        pass
+
+    # -------------------- API --------------------
+
+    def api_status(self) -> Dict[str, Any]:
+        report = self.get_data("last_report") or {}
+        return {
+            "success": True,
+            "enabled": self._enabled,
+            "running": self._running,
+            "progress_text": self._progress_text,
+            "scanned_files": self._scanned_files,
+            "last_scan_at": self._last_scan_at,
+            "last_error": self._last_error,
+            "report": report,
+        }
+
+    def api_scan(self) -> Dict[str, Any]:
+        ok = self._kick_scan(reason="api_manual")
+        return {
+            "success": ok,
+            "message": "已在后台启动 115 去重扫描" if ok else "已有扫描任务正在运行中",
+        }
+
+    def api_clean_exact(self, mode: str = "move") -> Dict[str, Any]:
+        if mode not in ("move", "delete"):
+            return {"success": False, "message": "无效操作模式，仅支持 move 或 delete"}
+        report = self.get_data("last_report") or {}
+        exact_groups = report.get("exact_groups") or []
+        if not exact_groups:
+            return {"success": False, "message": "没有待清理的 SHA1 真重复组"}
+        ok = self._kick_clean(exact_groups, mode=mode)
+        return {
+            "success": ok,
+            "message": f"已在后台启动真重复清理（模式：{mode}）" if ok else "已有任务正在运行中",
+        }
+
+    # -------------------- 后台线程 --------------------
+
+    def _kick_scan(self, reason: str = "manual") -> bool:
+        with self._lock:
+            if self._running:
+                logger.info(f"【P115Dedup】已有任务在运行，跳过触发 ({reason})")
+                return False
+            self._running = True
+            self._progress_text = "正在初始化 115 客户端..."
+            self._scanned_files = 0
+            self._last_error = ""
+        t = threading.Thread(target=self._run_scan_worker, args=(reason,), daemon=True, name="P115DedupScan")
+        t.start()
+        return True
+
+    def _kick_clean(self, exact_groups: List[Dict[str, Any]], mode: str) -> bool:
+        with self._lock:
+            if self._running:
+                return False
+            self._running = True
+            self._progress_text = f"正在清理真重复 ({mode})..."
+            self._last_error = ""
+        t = threading.Thread(target=self._run_clean_worker, args=(exact_groups, mode), daemon=True, name="P115DedupClean")
+        t.start()
+        return True
+
+    # -------------------- 115 客户端获取 --------------------
+
+    def _get_p115_client(self) -> Any:
+        """优先使用自定义 Cookie，其次复用 P115DiskPro / P115DiskPro2 插件的 p115client。"""
+        if self._cookie:
+            try:
+                from p115client import P115Client
+                return P115Client(self._cookie, check_for_relogin=True)
+            except Exception as err:
+                logger.warning(f"【P115Dedup】使用自定义 Cookie 创建 P115Client 失败: {err}")
+
+        try:
+            from app.core.plugin import PluginManager
+            pm = PluginManager()
+            for plugin_id in (self._storage, "P115DiskPro", "P115DiskPro2"):
+                inst = getattr(pm, "_running_plugins", {}).get(plugin_id)
+                if not inst:
+                    continue
+                for attr in ("_client", "_p115_api", "client"):
+                    obj = getattr(inst, attr, None)
+                    if obj is None:
+                        continue
+                    if hasattr(obj, "client") and obj.client is not None:
+                        return obj.client
+                    if hasattr(obj, "fs_files") or hasattr(obj, "fs_delete"):
+                        return obj
+        except Exception as err:
+            logger.debug(f"【P115Dedup】尝试复用插件 P115Client 失败: {err}")
+        return None
+
+    def _parse_dir_list(self, text: str) -> List[str]:
+        result: List[str] = []
+        for line in (text or "").replace(";", "\n").splitlines():
+            p = line.strip()
+            if p:
+                result.append(_norm_path(p))
+        return result
+
+    def _is_excluded(self, path: str, excludes: List[str]) -> bool:
+        np = _norm_path(path)
+        for ex in excludes:
+            if np == ex or np.startswith(ex + "/"):
+                return True
+        if self._trash_dir and (np == self._trash_dir or np.startswith(self._trash_dir + "/")):
+            return True
+        return False
+
+    # -------------------- 核心扫描逻辑 --------------------
+
+    def _scan_with_p115client(self, client: Any, scan_dirs: List[str], excludes: List[str]) -> List[Dict[str, Any]]:
+        from p115client.tool.iterdir import iter_files_with_path
+        files: List[Dict[str, Any]] = []
+        min_bytes = int(self._min_size_mb) * 1024 * 1024
+
+        for root_dir in scan_dirs:
+            if self._is_excluded(root_dir, excludes):
+                continue
+            self._progress_text = f"正在通过 115 API 扫描: {root_dir}"
+            logger.info(f"【P115Dedup】开始扫描 115 目录: {root_dir}")
+            try:
+                cid = 0
+                if root_dir != "/":
+                    resp = client.fs_dir_getid(root_dir)
+                    cid = int((resp or {}).get("id") or 0)
+                    if cid <= 0:
+                        logger.warning(f"【P115Dedup】目录不存在或无法定位 cid: {root_dir}")
+                        continue
+                for info in iter_files_with_path(client, cid=cid, cooldown=1.2):
+                    fpath = str(info.get("path") or "").strip()
+                    fname = str(info.get("name") or Path(fpath).name)
+                    if not fpath or self._is_excluded(fpath, excludes):
+                        continue
+                    size = int(info.get("size") or 0)
+                    if size < min_bytes:
+                        continue
+                    if self._only_video and Path(fname).suffix.lower() not in _VIDEO_EXTS:
+                        continue
+                    files.append({
+                        "fileid": str(info.get("id") or info.get("file_id") or ""),
+                        "name": fname,
+                        "path": fpath,
+                        "size": size,
+                        "size_text": _human_size(size),
+                        "sha1": str(info.get("sha1") or "").upper(),
+                        "pickcode": str(info.get("pickcode") or ""),
+                        "ctime": float(info.get("ctime") or info.get("user_utime") or 0),
+                    })
+                    self._scanned_files = len(files)
+                    if len(files) % 500 == 0:
+                        self._progress_text = f"已扫描 {len(files)} 个文件（当前: {root_dir}）"
+            except Exception as err:
+                logger.error(f"【P115Dedup】扫描 {root_dir} 异常: {err}", exc_info=True)
+                self._last_error = f"{root_dir}: {err}"
+        return files
+
+    def _scan_with_storage_chain(self, scan_dirs: List[str], excludes: List[str]) -> List[Dict[str, Any]]:
+        """回退方案：通过 MP StorageChain 遍历（无 sha1 时仅用于多版本筛查与大小比对提示）。"""
+        from app.chain.storage import StorageChain
+        from app import schemas
+        sc = StorageChain()
+        files: List[Dict[str, Any]] = []
+        min_bytes = int(self._min_size_mb) * 1024 * 1024
+
+        for root_dir in scan_dirs:
+            if self._is_excluded(root_dir, excludes):
+                continue
+            self._progress_text = f"正在通过 StorageChain 扫描: {root_dir}"
+            try:
+                items = sc.list_files(
+                    schemas.FileItem(storage=self._storage, path=root_dir, type="dir"),
+                    recursion=True,
+                ) or []
+            except Exception as err:
+                logger.error(f"【P115Dedup】StorageChain 扫描 {root_dir} 失败: {err}")
+                self._last_error = f"{root_dir}: {err}"
+                continue
+            for it in items:
+                if getattr(it, "type", "") != "file":
+                    continue
+                fpath = str(getattr(it, "path", "") or "")
+                fname = str(getattr(it, "name", "") or Path(fpath).name)
+                if not fpath or self._is_excluded(fpath, excludes):
+                    continue
+                size = int(getattr(it, "size", 0) or 0)
+                if size < min_bytes:
+                    continue
+                if self._only_video and Path(fname).suffix.lower() not in _VIDEO_EXTS:
+                    continue
+                files.append({
+                    "fileid": str(getattr(it, "fileid", "") or ""),
+                    "name": fname,
+                    "path": fpath,
+                    "size": size,
+                    "size_text": _human_size(size),
+                    "sha1": "",
+                    "pickcode": str(getattr(it, "pickcode", "") or ""),
+                    "ctime": float(getattr(it, "modify_time", 0) or 0),
+                })
+                self._scanned_files = len(files)
+        return files
+
+    def _pick_keep_exact(self, items: List[Dict[str, Any]]) -> Tuple[Dict[str, Any], List[Dict[str, Any]]]:
+        prefer = _norm_path(self._prefer_dir) if self._prefer_dir else ""
+
+        def sort_key(it: Dict[str, Any]):
+            if self._keep_strategy == "latest":
+                return (-float(it.get("ctime") or 0), len(it.get("path") or ""))
+            if self._keep_strategy == "shortest_path":
+                return (len(it.get("path") or ""), float(it.get("ctime") or 0))
+            if self._keep_strategy == "prefer_dir" and prefer:
+                in_prefer = 0 if _norm_path(it.get("path") or "").startswith(prefer) else 1
+                return (in_prefer, float(it.get("ctime") or 0), len(it.get("path") or ""))
+            # earliest
+            return (float(it.get("ctime") or 0) or float("inf"), len(it.get("path") or ""))
+
+        ordered = sorted(items, key=sort_key)
+        return ordered[0], ordered[1:]
+
+    def _analyze(self, files: List[Dict[str, Any]], has_sha1: bool) -> Dict[str, Any]:
+        exact_groups: List[Dict[str, Any]] = []
+        exact_reclaim_bytes = 0
+        exact_dup_files = 0
+        exact_member_paths = set()
+
+        # 1) 真重复：SHA1 + 精确字节大小（无 sha1 时回退为「大小相同」，仅作提示不自动删）
+        if self._enable_exact:
+            buckets: Dict[Tuple[str, int], List[Dict[str, Any]]] = defaultdict(list)
+            for it in files:
+                key_hash = it.get("sha1") if has_sha1 else ""
+                if has_sha1 and not key_hash:
+                    continue
+                buckets[(key_hash, int(it.get("size") or 0))].append(it)
+            for (sha1, size), items in buckets.items():
+                if len(items) < 2:
+                    continue
+                keep, dupes = self._pick_keep_exact(items)
+                reclaim = size * len(dupes)
+                exact_reclaim_bytes += reclaim
+                exact_dup_files += len(dupes)
+                for it in items:
+                    exact_member_paths.add(it["path"])
+                exact_groups.append({
+                    "match_type": "sha1+size" if has_sha1 else "size_only",
+                    "sha1": sha1,
+                    "size": size,
+                    "size_text": _human_size(size),
+                    "reclaim_bytes": reclaim,
+                    "reclaim_text": _human_size(reclaim),
+                    "keep": keep,
+                    "dupes": dupes,
+                })
+            exact_groups.sort(key=lambda g: g["reclaim_bytes"], reverse=True)
+
+        # 2) 同片多版本筛查（排除已归入真重复的重复副本，只留不同版本对比）
+        multiversion_groups: List[Dict[str, Any]] = []
+        multi_extra_bytes = 0
+        if self._enable_multiversion:
+            mv_buckets: Dict[str, Tuple[str, List[Dict[str, Any]]]] = {}
+            for it in files:
+                res = _media_group_key(it)
+                if not res:
+                    continue
+                gkey, glabel = res
+                if gkey not in mv_buckets:
+                    mv_buckets[gkey] = (glabel, [])
+                mv_buckets[gkey][1].append(it)
+
+            for gkey, (glabel, items) in mv_buckets.items():
+                # 按 sha1（无 sha1 按 size+name）去重，只保留真正不同的版本
+                uniq_map = {}
+                for it in items:
+                    ukey = it.get("sha1") or f"{it.get('size')}|{it.get('name')}"
+                    if ukey not in uniq_map:
+                        uniq_map[ukey] = it
+                variants = list(uniq_map.values())
+                if len(variants) < 2:
+                    continue
+                ordered = sorted(variants, key=_quality_score, reverse=True)
+                keep = ordered[0]
+                others = ordered[1:]
+                extra_bytes = sum(int(x.get("size") or 0) for x in others)
+                multi_extra_bytes += extra_bytes
+                multiversion_groups.append({
+                    "key": gkey,
+                    "label": glabel,
+                    "keep": keep,
+                    "others": others,
+                    "extra_bytes": extra_bytes,
+                    "extra_text": _human_size(extra_bytes),
+                })
+            multiversion_groups.sort(key=lambda g: g["extra_bytes"], reverse=True)
+
+        return {
+            "scan_time": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            "has_sha1": has_sha1,
+            "total_files": len(files),
+            "exact_group_count": len(exact_groups),
+            "exact_dup_files": exact_dup_files,
+            "exact_reclaim_bytes": exact_reclaim_bytes,
+            "exact_reclaim_text": _human_size(exact_reclaim_bytes),
+            "multiversion_group_count": len(multiversion_groups),
+            "multiversion_extra_bytes": multi_extra_bytes,
+            "multiversion_extra_text": _human_size(multi_extra_bytes),
+            "exact_groups": exact_groups[:_MAX_GROUPS_PREVIEW],
+            "multiversion_groups": multiversion_groups[:_MAX_GROUPS_PREVIEW],
+        }
+
+    # -------------------- 清理执行（仅针对真重复） --------------------
+
+    def _ensure_trash_cid(self, client: Any) -> int:
+        resp = client.fs_dir_getid(self._trash_dir)
+        cid = int((resp or {}).get("id") or 0)
+        if cid > 0:
+            return cid
+        parts = [p for p in self._trash_dir.split("/") if p]
+        cur = 0
+        for part in parts:
+            sub = client.fs_makedirs_app(f"/{part}", pid=cur) if hasattr(client, "fs_makedirs_app") else None
+            if isinstance(sub, dict) and sub.get("cid"):
+                cur = int(sub["cid"])
+            else:
+                res = client.fs_mkdir(part, pid=cur)
+                cur = int((res or {}).get("file_id") or (res or {}).get("cid") or 0)
+        return cur
+
+    def _execute_clean(self, exact_groups: List[Dict[str, Any]], mode: str) -> Tuple[int, int]:
+        client = self._get_p115_client()
+        if not client:
+            self._last_error = "无法获取 P115Client，请在插件中填写 115 Cookie 或确保 P115DiskPro 已登录"
+            logger.error(f"【P115Dedup】{self._last_error}")
+            return 0, 0
+
+        ids: List[int] = []
+        for g in exact_groups:
+            if g.get("match_type") != "sha1+size":
+                # 严禁自动清理非 SHA1 校验的组
+                continue
+            for dup in g.get("dupes") or []:
+                fid = str(dup.get("fileid") or "").strip()
+                if fid.isdigit():
+                    ids.append(int(fid))
+
+        if not ids:
+            logger.info("【P115Dedup】没有符合 SHA1+大小 条件的待清理文件")
+            return 0, 0
+
+        ok_count = 0
+        fail_count = 0
+        if mode == "move":
+            trash_cid = self._ensure_trash_cid(client)
+            if trash_cid <= 0:
+                self._last_error = f"创建或定位待删除目录失败: {self._trash_dir}"
+                return 0, len(ids)
+            for i in range(0, len(ids), 50):
+                batch = ids[i : i + 50]
+                try:
+                    resp = client.fs_move(batch, pid=trash_cid)
+                    if resp and resp.get("state", True):
+                        ok_count += len(batch)
+                    else:
+                        fail_count += len(batch)
+                        logger.warning(f"【P115Dedup】移动批次返回失败: {resp}")
+                except Exception as err:
+                    fail_count += len(batch)
+                    logger.error(f"【P115Dedup】移动批次异常: {err}")
+        elif mode == "delete":
+            for i in range(0, len(ids), 50):
+                batch = ids[i : i + 50]
+                try:
+                    resp = client.fs_delete(batch)
+                    if resp and resp.get("state", True):
+                        ok_count += len(batch)
+                    else:
+                        fail_count += len(batch)
+                        logger.warning(f"【P115Dedup】删除批次返回失败: {resp}")
+                except Exception as err:
+                    fail_count += len(batch)
+                    logger.error(f"【P115Dedup】删除批次异常: {err}")
+        return ok_count, fail_count
+
+    def _run_scan_worker(self, reason: str):
+        started = time.time()
+        try:
+            self._last_scan_at = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+            scan_dirs = self._parse_dir_list(self._scan_dirs) or ["/"]
+            excludes = self._parse_dir_list(self._exclude_dirs)
+
+            client = self._get_p115_client()
+            has_sha1 = client is not None
+            if client is not None:
+                files = self._scan_with_p115client(client, scan_dirs, excludes)
+            else:
+                logger.warning("【P115Dedup】未获取到 P115Client，回退到 StorageChain 扫描（仅支持大小与多版本提示）")
+                files = self._scan_with_storage_chain(scan_dirs, excludes)
+
+            self._progress_text = f"正在分析 {len(files)} 个文件..."
+            report = self._analyze(files, has_sha1=has_sha1)
+            report["elapsed_sec"] = round(time.time() - started, 1)
+            self.save_data("last_report", report)
+
+            logger.info(
+                f"【P115Dedup】({reason}) 扫描完成: 文件={report['total_files']}, "
+                f"真重复={report['exact_group_count']}组/{report['exact_dup_files']}个 "
+                f"(可释放 {report['exact_reclaim_text']}), "
+                f"多版本={report['multiversion_group_count']}组 "
+                f"(冗余参考 {report['multiversion_extra_text']})"
+            )
+
+            action_note = "仅预览（未改动文件）"
+            if self._action_mode in ("move", "delete") and has_sha1 and report["exact_dup_files"] > 0:
+                ok_c, fail_c = self._execute_clean(report["exact_groups"], self._action_mode)
+                label = f"移入 {self._trash_dir}" if self._action_mode == "move" else "移入 115 回收站"
+                action_note = f"{label}: 成功 {ok_c} 个，失败 {fail_c} 个"
+
+            if self._notify:
+                self.post_message(
+                    mtype=NotificationType.Manual,
+                    title="🧹 115 网盘去重扫描完成",
+                    text=(
+                        f"扫描文件：{report['total_files']} 个（SHA1校验：{'是' if has_sha1 else '否-仅回退'}）\n"
+                        f"真重复：{report['exact_group_count']} 组 / {report['exact_dup_files']} 个，可释放 {report['exact_reclaim_text']}\n"
+                        f"同片多版本：{report['multiversion_group_count']} 组（人工核对，参考体积 {report['multiversion_extra_text']}）\n"
+                        f"执行动作：{action_note}"
+                    ),
+                )
+        except Exception as err:
+            self._last_error = str(err)
+            logger.error(f"【P115Dedup】扫描异常: {err}", exc_info=True)
+        finally:
+            with self._lock:
+                self._running = False
+                self._progress_text = ""
+
+    def _run_clean_worker(self, exact_groups: List[Dict[str, Any]], mode: str):
+        try:
+            ok_c, fail_c = self._execute_clean(exact_groups, mode)
+            label = f"移入 {self._trash_dir}" if mode == "move" else "移入 115 回收站"
+            logger.info(f"【P115Dedup】清理完成 ({label}): 成功 {ok_c}，失败 {fail_c}")
+            if self._notify:
+                self.post_message(
+                    mtype=NotificationType.Manual,
+                    title="🧹 115 真重复清理完成",
+                    text=f"动作：{label}\n成功：{ok_c} 个\n失败：{fail_c} 个",
+                )
+        except Exception as err:
+            self._last_error = str(err)
+            logger.error(f"【P115Dedup】清理异常: {err}", exc_info=True)
+        finally:
+            with self._lock:
+                self._running = False
+                self._progress_text = ""
+
+    # -------------------- 配置表单 (Vuetify) --------------------
+
+    def get_form(self) -> Tuple[List[dict], Dict[str, Any]]:
+        form = [
+            {
+                "component": "VForm",
+                "content": [
+                    {
+                        "component": "VRow",
+                        "content": [
+                            {
+                                "component": "VCol",
+                                "props": {"cols": 12},
+                                "content": [
+                                    {
+                                        "component": "VAlert",
+                                        "props": {
+                                            "type": "info",
+                                            "variant": "tonal",
+                                            "density": "compact",
+                                            "text": (
+                                                "真重复使用 115 元数据 SHA1 + 精确字节大小比对（零下载、零误删）；"
+                                                "同片多版本按片名/年份/TMDB ID/剧集 SxxExx 归组仅展示推荐，绝不自动删除。"
+                                                "默认仅预览报告，推荐先看结果再开启「移入待删除目录」。"
+                                            ),
+                                        },
+                                    }
+                                ],
+                            }
+                        ],
+                    },
+                    {
+                        "component": "VRow",
+                        "content": [
+                            {"component": "VCol", "props": {"cols": 6, "md": 3}, "content": [{"component": "VSwitch", "props": {"model": "enabled", "label": "启用插件"}}]},
+                            {"component": "VCol", "props": {"cols": 6, "md": 3}, "content": [{"component": "VSwitch", "props": {"model": "enable_exact", "label": "SHA1真重复检测"}}]},
+                            {"component": "VCol", "props": {"cols": 6, "md": 3}, "content": [{"component": "VSwitch", "props": {"model": "enable_multiversion", "label": "同片多版本筛查"}}]},
+                            {"component": "VCol", "props": {"cols": 6, "md": 3}, "content": [{"component": "VSwitch", "props": {"model": "onlyonce", "label": "立即扫描一次"}}]},
+                        ],
+                    },
+                    {
+                        "component": "VRow",
+                        "content": [
+                            {
+                                "component": "VCol",
+                                "props": {"cols": 12, "md": 4},
+                                "content": [
+                                    {
+                                        "component": "VSelect",
+                                        "props": {
+                                            "model": "storage",
+                                            "label": "复用 115 存储插件",
+                                            "items": [
+                                                {"title": "115网盘Pro (P115DiskPro)", "value": "P115DiskPro"},
+                                                {"title": "115网盘Pro2 (P115DiskPro2)", "value": "P115DiskPro2"},
+                                            ],
+                                        },
+                                    }
+                                ],
+                            },
+                            {
+                                "component": "VCol",
+                                "props": {"cols": 12, "md": 4},
+                                "content": [
+                                    {
+                                        "component": "VSelect",
+                                        "props": {
+                                            "model": "keep_strategy",
+                                            "label": "真重复保留策略",
+                                            "items": [
+                                                {"title": "保留最早创建", "value": "earliest"},
+                                                {"title": "保留最新创建", "value": "latest"},
+                                                {"title": "保留路径最短", "value": "shortest_path"},
+                                                {"title": "优先保留指定目录", "value": "prefer_dir"},
+                                            ],
+                                        },
+                                    }
+                                ],
+                            },
+                            {
+                                "component": "VCol",
+                                "props": {"cols": 12, "md": 4},
+                                "content": [
+                                    {
+                                        "component": "VSelect",
+                                        "props": {
+                                            "model": "action_mode",
+                                            "label": "真重复处理方式",
+                                            "items": [
+                                                {"title": "仅预览报告（最安全）", "value": "dry_run"},
+                                                {"title": "移入待删除目录（推荐）", "value": "move"},
+                                                {"title": "移入 115 回收站", "value": "delete"},
+                                            ],
+                                        },
+                                    }
+                                ],
+                            },
+                        ],
+                    },
+                    {
+                        "component": "VRow",
+                        "content": [
+                            {
+                                "component": "VCol",
+                                "props": {"cols": 12, "md": 6},
+                                "content": [
+                                    {
+                                        "component": "VTextarea",
+                                        "props": {
+                                            "model": "scan_dirs",
+                                            "label": "扫描 115 目录（每行一个路径）",
+                                            "placeholder": "/【115媒体库】\n/电影",
+                                            "rows": 3,
+                                        },
+                                    }
+                                ],
+                            },
+                            {
+                                "component": "VCol",
+                                "props": {"cols": 12, "md": 6},
+                                "content": [
+                                    {
+                                        "component": "VTextarea",
+                                        "props": {
+                                            "model": "exclude_dirs",
+                                            "label": "排除目录（每行一个路径）",
+                                            "placeholder": "/待删除去重\n/重要备份",
+                                            "rows": 3,
+                                        },
+                                    }
+                                ],
+                            },
+                        ],
+                    },
+                    {
+                        "component": "VRow",
+                        "content": [
+                            {"component": "VCol", "props": {"cols": 12, "md": 4}, "content": [{"component": "VTextField", "props": {"model": "trash_dir", "label": "待删除目录（移入模式）", "placeholder": "/待删除去重"}}]},
+                            {"component": "VCol", "props": {"cols": 12, "md": 4}, "content": [{"component": "VTextField", "props": {"model": "prefer_dir", "label": "优先保留目录（可选）", "placeholder": "/【115媒体库】/【影库】"}}]},
+                            {"component": "VCol", "props": {"cols": 6, "md": 2}, "content": [{"component": "VTextField", "props": {"model": "min_size_mb", "label": "最小体积 (MB)", "type": "number"}}]},
+                            {"component": "VCol", "props": {"cols": 6, "md": 2}, "content": [{"component": "VTextField", "props": {"model": "cron", "label": "定时 Cron（可选）", "placeholder": "0 4 * * 0"}}]},
+                        ],
+                    },
+                    {
+                        "component": "VRow",
+                        "content": [
+                            {"component": "VCol", "props": {"cols": 12, "md": 6}, "content": [{"component": "VTextField", "props": {"model": "cookie", "label": "115 Cookie（留空自动复用 P115DiskPro 登录态）", "type": "password"}}]},
+                            {"component": "VCol", "props": {"cols": 6, "md": 3}, "content": [{"component": "VSwitch", "props": {"model": "only_video", "label": "仅扫描视频文件"}}]},
+                            {"component": "VCol", "props": {"cols": 6, "md": 3}, "content": [{"component": "VSwitch", "props": {"model": "notify", "label": "完成后推送通知"}}]},
+                        ],
+                    },
+                ],
+            }
+        ]
+        return form, self._build_config_dict()
+
+    # -------------------- 数据详情页 (Vuetify) --------------------
+
+    def get_page(self) -> List[dict]:
+        report = self.get_data("last_report") or {}
+        exact_groups = report.get("exact_groups") or []
+        mv_groups = report.get("multiversion_groups") or []
+
+        status_text = (
+            f"运行中：{self._progress_text or '扫描中...'}"
+            if self._running
+            else (f"上次扫描：{report.get('scan_time')}" if report.get("scan_time") else "尚未扫描")
+        )
+
+        exact_rows = []
+        for g in exact_groups[:40]:
+            keep = g.get("keep") or {}
+            dupes = g.get("dupes") or []
+            dupe_text = " / ".join(str(d.get("path") or "") for d in dupes[:3])
+            if len(dupes) > 3:
+                dupe_text += f" ...（共 {len(dupes)} 个）"
+            exact_rows.append(
+                {
+                    "component": "tr",
+                    "content": [
+                        {"component": "td", "text": str(g.get("match_type") or "-")},
+                        {"component": "td", "text": str(g.get("size_text") or "-")},
+                        {"component": "td", "text": str(g.get("reclaim_text") or "-")},
+                        {"component": "td", "text": str(keep.get("path") or "-")},
+                        {"component": "td", "text": dupe_text or "-"},
+                    ],
+                }
+            )
+        if not exact_rows:
+            exact_rows.append(
+                {
+                    "component": "tr",
+                    "content": [
+                        {
+                            "component": "td",
+                            "props": {"colspan": 5, "class": "text-center text-medium-emphasis py-4"},
+                            "text": "暂无真重复记录",
+                        }
+                    ],
+                }
+            )
+
+        mv_rows = []
+        for g in mv_groups[:40]:
+            keep = g.get("keep") or {}
+            others = g.get("others") or []
+            other_text = " / ".join(f"{o.get('name')} ({o.get('size_text')})" for o in others[:3])
+            if len(others) > 3:
+                other_text += f" ...（共 {len(others)} 个）"
+            mv_rows.append(
+                {
+                    "component": "tr",
+                    "content": [
+                        {"component": "td", "text": str(g.get("label") or "-")},
+                        {"component": "td", "text": f"{keep.get('name')} ({keep.get('size_text')})"},
+                        {"component": "td", "text": other_text or "-"},
+                        {"component": "td", "text": str(g.get("extra_text") or "-")},
+                    ],
+                }
+            )
+        if not mv_rows:
+            mv_rows.append(
+                {
+                    "component": "tr",
+                    "content": [
+                        {
+                            "component": "td",
+                            "props": {"colspan": 4, "class": "text-center text-medium-emphasis py-4"},
+                            "text": "暂无同片多版本记录",
+                        }
+                    ],
+                }
+            )
+
+        return [
+            {
+                "component": "div",
+                "props": {"class": "pa-2"},
+                "content": [
+                    {
+                        "component": "VRow",
+                        "content": [
+                            {
+                                "component": "VCol",
+                                "props": {"cols": 6, "md": 3},
+                                "content": [
+                                    {
+                                        "component": "VCard",
+                                        "props": {"variant": "tonal", "class": "pa-3"},
+                                        "content": [
+                                            {"component": "div", "props": {"class": "text-caption text-medium-emphasis"}, "text": "状态 / 文件数"},
+                                            {"component": "div", "props": {"class": "text-subtitle-2 font-weight-bold mt-1"}, "text": f"{status_text}（{report.get('total_files', 0)} 个）"},
+                                        ],
+                                    }
+                                ],
+                            },
+                            {
+                                "component": "VCol",
+                                "props": {"cols": 6, "md": 3},
+                                "content": [
+                                    {
+                                        "component": "VCard",
+                                        "props": {"variant": "tonal", "color": "success", "class": "pa-3"},
+                                        "content": [
+                                            {"component": "div", "props": {"class": "text-caption text-medium-emphasis"}, "text": "SHA1 真重复"},
+                                            {"component": "div", "props": {"class": "text-subtitle-1 font-weight-bold mt-1"}, "text": f"{report.get('exact_group_count', 0)} 组 / {report.get('exact_dup_files', 0)} 个"},
+                                        ],
+                                    }
+                                ],
+                            },
+                            {
+                                "component": "VCol",
+                                "props": {"cols": 6, "md": 3},
+                                "content": [
+                                    {
+                                        "component": "VCard",
+                                        "props": {"variant": "tonal", "color": "warning", "class": "pa-3"},
+                                        "content": [
+                                            {"component": "div", "props": {"class": "text-caption text-medium-emphasis"}, "text": "真重复可释放"},
+                                            {"component": "div", "props": {"class": "text-subtitle-1 font-weight-bold mt-1"}, "text": str(report.get("exact_reclaim_text") or "0 B")},
+                                        ],
+                                    }
+                                ],
+                            },
+                            {
+                                "component": "VCol",
+                                "props": {"cols": 6, "md": 3},
+                                "content": [
+                                    {
+                                        "component": "VCard",
+                                        "props": {"variant": "tonal", "color": "info", "class": "pa-3"},
+                                        "content": [
+                                            {"component": "div", "props": {"class": "text-caption text-medium-emphasis"}, "text": "同片多版本"},
+                                            {"component": "div", "props": {"class": "text-subtitle-1 font-weight-bold mt-1"}, "text": f"{report.get('multiversion_group_count', 0)} 组（{report.get('multiversion_extra_text') or '0 B'}）"},
+                                        ],
+                                    }
+                                ],
+                            },
+                        ],
+                    },
+                    {
+                        "component": "VCard",
+                        "props": {"variant": "outlined", "class": "mt-4"},
+                        "content": [
+                            {"component": "VCardTitle", "props": {"class": "text-subtitle-1"}, "text": "SHA1 真重复列表（前 40 组）"},
+                            {
+                                "component": "VTable",
+                                "props": {"density": "compact"},
+                                "content": [
+                                    {
+                                        "component": "thead",
+                                        "content": [
+                                            {
+                                                "component": "tr",
+                                                "content": [
+                                                    {"component": "th", "text": "校验方式"},
+                                                    {"component": "th", "text": "单文件大小"},
+                                                    {"component": "th", "text": "可释放"},
+                                                    {"component": "th", "text": "保留路径"},
+                                                    {"component": "th", "text": "重复副本"},
+                                                ],
+                                            }
+                                        ],
+                                    },
+                                    {"component": "tbody", "content": exact_rows},
+                                ],
+                            },
+                        ],
+                    },
+                    {
+                        "component": "VCard",
+                        "props": {"variant": "outlined", "class": "mt-4"},
+                        "content": [
+                            {"component": "VCardTitle", "props": {"class": "text-subtitle-1"}, "text": "同片多版本列表（仅供人工核对，绝不自动删除）"},
+                            {
+                                "component": "VTable",
+                                "props": {"density": "compact"},
+                                "content": [
+                                    {
+                                        "component": "thead",
+                                        "content": [
+                                            {
+                                                "component": "tr",
+                                                "content": [
+                                                    {"component": "th", "text": "片名/集数"},
+                                                    {"component": "th", "text": "推荐保留（按画质打分）"},
+                                                    {"component": "th", "text": "其他版本"},
+                                                    {"component": "th", "text": "参考冗余"},
+                                                ],
+                                            }
+                                        ],
+                                    },
+                                    {"component": "tbody", "content": mv_rows},
+                                ],
+                            },
+                        ],
+                    },
+                ],
+            }
+        ]

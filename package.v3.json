@@ -610,5 +610,20 @@
     "history": {
       "v3.0.0": "1) 支持复用 P115DiskPro / P115DiskPro2 登录态或自定义 Cookie，零下载秒级扫描 115 元数据；2) 支持「SHA1 + 文件大小」字节级真重复去重与「同片多版本」画质打分筛查；3) 默认仅预览，可选将真重复安全移入指定待删除目录或回收站，多版本永不自动删除；4) 全程后台守护线程执行，不占用 MP 生命周期准入锁。"
     }
+  },
+  "UnrecognizedMover": {
+    "name": "未识别媒体分拣助手",
+    "description": "对指定目录（本地 / 115网盘Pro / 115网盘Pro2）仅做 MoviePilot 元数据识别：识别成功的留在源目录不动，未识别的自动挪入指定文件夹。",
+    "labels": "整理,识别,分拣,工具",
+    "version": "3.0.0",
+    "release": true,
+    "v3": true,
+    "icon": "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/UnrecognizedMover.png",
+    "author": "marvin",
+    "level": 2,
+    "system_version": ">=3.1.6",
+    "history": {
+      "v3.0.0": "1) 支持本地目录与 P115DiskPro / P115DiskPro2 存储；2) 仅调用 MP 原生 MetaInfoPath + MediaChain.recognize_by_meta 做识别，不改名、不写 NFO、不下载海报；3) 识别成功的留在源目录，未识别的默认预览或挪到指定目录（可选保留相对子目录结构）；4) 全程后台守护线程执行，不占用 MP 生命周期准入锁。"
+    }
   }
 }

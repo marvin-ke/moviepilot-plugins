@@ -37,16 +37,12 @@ _TMDB_RE = re.compile(r"(?i)(?:tmdb|tmdbid)[=:\-\s]*(\d{2,9})")
 _MAX_GROUPS_PREVIEW = 100
 
 _DEFAULT_PT_KEYWORDS = (
-    "REMUX,BluRay,Blu-Ray,UHD,WEB-DL,WEBDL,HDTV,BDRip,DVDRip,"
-    "x264,x265,H264,H265,H.264,H.265,HEVC,AVC,AV1,"
-    "Atmos,TrueHD,DTS,DDP,AC3,AAC,FLAC,LPCM,"
-    "HDR,DV,DoVi,2160p,1080p,1080i,720p,"
-    "CHDBits,OurBits,HDSky,MTeam,TTG,Wiki,CMCT,Pter,FRDS,"
+    "CHDBits,OurBits,HDSky,MTeam,TTG,Wiki,CMCT,PTer,FRDS,"
     "ADWeb,HHWEB,UBWEB,QHstudIo,sGnb,BHYS,DIY,FFansDIY,PTsbao,"
-    "Hares,CHD,HDHome,LeagueHD,Beast,BeiTai,ZmWeb,Panda,GodDramas,KOGi,NTb"
+    "Hares,CHD,HDHome,LeagueHD,Beast,BeiTai,ZmWeb,Panda,GodDramas,"
+    "KOGi,NTb,HQC,Dream,Sunny,TJUPT,PuTao,HDTime,HDFans,HDAREA,"
+    "Audiences,UBits,KamePT,PTTime,OpenCD,SSD,CMCTV,BYRPT,ZHUQUE"
 )
-
-_PT_GROUP_SUFFIX_RE = re.compile(r"(?:-[A-Za-z0-9]{2,18}|@[A-Za-z0-9._]{2,20})$")
 
 
 def _human_size(num_bytes: int) -> str:
@@ -182,7 +178,7 @@ class P115Dedup(_PluginBase):
         "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/"
         "main/icons/P115Dedup.png"
     )
-    plugin_version = "3.1.1"
+    plugin_version = "3.1.2"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "p115dedup_"
@@ -456,15 +452,9 @@ class P115Dedup(_PluginBase):
         return parts
 
     def _looks_like_pt_name(self, filename: str, keywords: List[str]) -> bool:
-        """判断文件名是否包含常见 PT 规格/制作组特征（不区分大小写）。"""
-        stem = Path(filename).stem
-        low = stem.lower()
-        for kw in keywords:
-            if kw in low:
-                return True
-        if _PT_GROUP_SUFFIX_RE.search(stem):
-            return True
-        return False
+        """仅按 PT 官组/站点后缀关键词判定（不区分大小写），避免通用规格词误判。"""
+        low = Path(filename).stem.lower()
+        return any(kw in low for kw in keywords)
 
     # -------------------- 核心扫描逻辑 --------------------
 
@@ -979,7 +969,7 @@ class P115Dedup(_PluginBase):
                                         "component": "VTextarea",
                                         "props": {
                                             "model": "pt_keywords",
-                                            "label": "PT 命名特征词（逗号分隔，文件名不含这些特征且无 -组名/@组名 后缀即判定为非PT）",
+                                            "label": "PT 官组/站点后缀词（逗号分隔，仅按此列表判定）",
                                             "rows": 2,
                                         },
                                     }

@@ -620,7 +620,7 @@
     "name": "未识别媒体分拣助手",
     "description": "对指定目录（本地 / 115网盘Pro / 115网盘Pro2）仅做 MoviePilot 元数据识别：识别成功的留在源目录不动，未识别的自动挪入指定文件夹。",
     "labels": "整理,识别,分拣,工具",
-    "version": "3.2.2",
+    "version": "3.2.3",
     "release": true,
     "v3": true,
     "icon": "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/UnrecognizedMover.png",
@@ -628,6 +628,7 @@
     "level": 2,
     "system_version": ">=3.1.6",
     "history": {
+      "v3.2.3": "1) 修复扫描 P115DiskPro / P115DiskPro2 返回 0 个文件的问题：复用插件内部 p115client 并改用 fs_files_iter + normalize_attr BFS 遍历（与 P115Dedup 一致），同时改名与移动也直走 fs_rename / fs_move 更稳定。",
       "v3.2.2": "1) 修复末尾带中文发布组（如 -FFansDIY@至尊宝）时漏保留原英文发布名的问题；原生识别成功的正常 PT 原盘也统一支持改名为「名称 年份 [tmdbid=xxx]原英文发布名.ext」。",
       "v3.2.1": "1) 规范名格式按要求调整为「名称 年份 [tmdbid=xxx]原英文发布名.ext」（如：鬼入侵 1999 [tmdbid=xxx]The.Haunting.1999.1080p...）。",
       "v3.2.0": "1) 规范名升级为「名称 (年份) {tmdbid-xxx} 原英文发布名」，自动保留 PT 原英文名与规格/官组后缀（如 sGnb@CHDBits）；2) 新增「直接重命名已识别文件」开关（默认仍仅预览，改名幂等且网盘 1.5s 节流防风控）。",

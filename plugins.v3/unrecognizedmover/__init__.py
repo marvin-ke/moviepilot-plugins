@@ -333,7 +333,7 @@ class UnrecognizedMover(_PluginBase):
         "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/"
         "main/icons/UnrecognizedMover.png"
     )
-    plugin_version = "3.2.2"
+    plugin_version = "3.2.3"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "unrecognizedmover_"
@@ -607,7 +607,55 @@ class UnrecognizedMover(_PluginBase):
         except Exception as err:
             return False, f"移动失败: {err}"
 
-    def _move_cloud(self, storage_chain: Any, schemas_mod: Any, fileitem: Any, dest: str) -> Tuple[bool, str]:
+    def _get_p115_client(self) -> Any:
+        """复用 P115DiskPro / P115DiskPro2 插件内部的 p115client。"""
+        try:
+            from app.core.plugin import PluginManager
+            pm = PluginManager()
+            for plugin_id in (self._storage, "P115DiskPro", "P115DiskPro2"):
+                inst = getattr(pm, "_running_plugins", {}).get(plugin_id)
+                if not inst:
+                    continue
+                for attr in ("_client", "_p115_api", "client"):
+                    obj = getattr(inst, attr, None)
+                    if obj is None:
+                        continue
+                    if hasattr(obj, "client") and obj.client is not None:
+                        return obj.client
+                    if hasattr(obj, "fs_files") or hasattr(obj, "fs_dir_getid"):
+                        return obj
+        except Exception as err:
+            logger.debug(f"【UnrecognizedMover】复用 P115Client 失败: {err}")
+        return None
+
+    def _ensure_p115_dir(self, client: Any, path: str) -> int:
+        norm = _norm_path(path)
+        if norm == "/":
+            return 0
+        try:
+            resp = client.fs_dir_getid(norm)
+            cid = int((resp or {}).get("id") or 0)
+            if cid > 0:
+                return cid
+        except Exception:
+            pass
+        resp = client.fs_makedirs_app(norm)
+        return int((resp or {}).get("cid") or (resp or {}).get("id") or 0)
+
+    def _move_cloud(self, storage_chain: Any, schemas_mod: Any, fileitem: Any, dest: str, p115_client: Any = None) -> Tuple[bool, str]:
+        if p115_client is not None and isinstance(fileitem, dict) and fileitem.get("fileid"):
+            try:
+                fid = int(fileitem["fileid"])
+                dest_parent = str(Path(dest).parent)
+                dest_cid = self._ensure_p115_dir(p115_client, dest_parent)
+                if dest_cid <= 0:
+                    return False, f"无法创建或定位目标目录: {dest_parent}"
+                resp = p115_client.fs_move([fid], pid=dest_cid)
+                if isinstance(resp, dict) and not resp.get("state", True):
+                    return False, f"115 移动失败: {resp.get('error') or resp}"
+                return True, f"已移动到 {dest}"
+            except Exception as err:
+                return False, f"115 移动失败: {err}"
         try:
             dest_p = Path(dest)
             ok = storage_chain.move_file(
@@ -617,7 +665,6 @@ class UnrecognizedMover(_PluginBase):
             )
             if ok:
                 return True, f"已移动到 {dest}"
-            # 回退尝试 rename/move 签名差异
             src_dir = storage_chain.get_file_item(self._storage, dest_p.parent)
             if not src_dir:
                 storage_chain.get_folder(
@@ -640,9 +687,18 @@ class UnrecognizedMover(_PluginBase):
         except Exception as err:
             return False, f"改名失败: {err}"
 
-    def _rename_cloud(self, storage_chain: Any, fileitem: Any, old_name: str, new_name: str) -> Tuple[bool, str]:
+    def _rename_cloud(self, storage_chain: Any, fileitem: Any, old_name: str, new_name: str, p115_client: Any = None) -> Tuple[bool, str]:
         if old_name == new_name:
             return True, "已是规范名，跳过"
+        if p115_client is not None and isinstance(fileitem, dict) and fileitem.get("fileid"):
+            try:
+                fid = int(fileitem["fileid"])
+                resp = p115_client.fs_rename((fid, new_name))
+                if isinstance(resp, dict) and not resp.get("state", True):
+                    return False, f"115 改名失败: {resp.get('error') or resp}"
+                return True, f"已改名为 {new_name}"
+            except Exception as err:
+                return False, f"115 改名失败: {err}"
         try:
             ok = storage_chain.rename_file(fileitem, new_name)
             if ok:
@@ -650,6 +706,77 @@ class UnrecognizedMover(_PluginBase):
             return False, "StorageChain 改名返回 False"
         except Exception as err:
             return False, f"网盘改名失败: {err}"
+
+    def _collect_with_p115client(
+        self,
+        client: Any,
+        scan_dirs: List[str],
+        excludes: List[str],
+        target_norm: str,
+    ) -> List[Tuple[str, str, int, Any]]:
+        from collections import deque
+        from p115client.tool.attr import normalize_attr
+        from p115client.tool.fs_files import fs_files_iter
+
+        min_bytes = int(self._min_size_mb) * 1024 * 1024
+        collected: List[Tuple[str, str, int, Any]] = []
+        seen_cids = set()
+
+        for root_dir in scan_dirs:
+            if self._is_excluded(root_dir, excludes, target_norm):
+                continue
+            self._progress_text = f"正在通过 115 API 扫描: {root_dir}"
+            logger.info(f"【UnrecognizedMover】开始通过 p115client 扫描 115 目录: {root_dir}")
+            try:
+                root_cid = 0
+                if root_dir != "/":
+                    resp = client.fs_dir_getid(root_dir)
+                    root_cid = int((resp or {}).get("id") or 0)
+                    if root_cid <= 0:
+                        logger.warning(f"【UnrecognizedMover】115 目录不存在或无法定位 cid: {root_dir}")
+                        continue
+
+                queue = deque([(root_cid, _norm_path(root_dir))])
+                while queue:
+                    cid, cur_path = queue.popleft()
+                    if cid in seen_cids:
+                        continue
+                    seen_cids.add(cid)
+                    try:
+                        pages = fs_files_iter(client, cid, cooldown=1.5)
+                        for data in pages:
+                            for raw in (data or {}).get("data", []):
+                                info = normalize_attr(raw)
+                                name = str(info.get("name") or "").strip()
+                                if not name:
+                                    continue
+                                fpath = _norm_path(f"{cur_path}/{name}")
+                                if self._is_excluded(fpath, excludes, target_norm):
+                                    continue
+                                if info.get("is_dir"):
+                                    sub_cid = int(info.get("id") or 0)
+                                    if sub_cid > 0 and sub_cid not in seen_cids:
+                                        queue.append((sub_cid, fpath))
+                                    continue
+                                size = int(info.get("size") or 0)
+                                if size < min_bytes:
+                                    continue
+                                if self._only_video and Path(name).suffix.lower() not in _VIDEO_EXTS:
+                                    continue
+                                collected.append((
+                                    root_dir,
+                                    fpath,
+                                    size,
+                                    {"fileid": str(info.get("id") or ""), "name": name, "path": fpath},
+                                ))
+                                self._progress_text = f"正在列出 115 文件: {len(collected)} 个"
+                    except Exception as err:
+                        logger.warning(f"【UnrecognizedMover】遍历目录 {cur_path} (cid={cid}) 异常: {err}")
+            except Exception as err:
+                logger.error(f"【UnrecognizedMover】扫描 {root_dir} 失败: {err}")
+                self._last_error = f"{root_dir}: {err}"
+        logger.info(f"【UnrecognizedMover】通过 p115client 共扫描到 {len(collected)} 个待识别文件")
+        return collected
 
     def _collect_local_files(self, scan_dirs: List[str], excludes: List[str], target_norm: str) -> List[Tuple[str, str, int, Any]]:
         min_bytes = int(self._min_size_mb) * 1024 * 1024
@@ -737,13 +864,19 @@ class UnrecognizedMover(_PluginBase):
             storage_chain = None
             schemas_mod = None
 
+            p115_client = None
             if self._storage == "local":
                 files = self._collect_local_files(scan_dirs, excludes, target_norm)
             else:
-                from app.chain.storage import StorageChain
-                from app import schemas as schemas_mod
-                storage_chain = StorageChain()
-                files = self._collect_cloud_files(storage_chain, schemas_mod, scan_dirs, excludes, target_norm)
+                p115_client = self._get_p115_client()
+                if p115_client is not None:
+                    files = self._collect_with_p115client(p115_client, scan_dirs, excludes, target_norm)
+                else:
+                    logger.warning("【UnrecognizedMover】未获取到 P115Client，回退到 StorageChain.list_files")
+                    from app.chain.storage import StorageChain
+                    from app import schemas as schemas_mod
+                    storage_chain = StorageChain()
+                    files = self._collect_cloud_files(storage_chain, schemas_mod, scan_dirs, excludes, target_norm)
 
             total = len(files)
             recognized_count = 0
@@ -777,7 +910,7 @@ class UnrecognizedMover(_PluginBase):
                                 rename_status = "failed"
                             rename_note = rmsg
                         else:
-                            rok, rmsg = self._rename_cloud(storage_chain, fileitem, fname, rename_hint)
+                            rok, rmsg = self._rename_cloud(storage_chain, fileitem, fname, rename_hint, p115_client=p115_client)
                             if rok:
                                 renamed_count += 1
                                 rename_status = "renamed"
@@ -811,7 +944,7 @@ class UnrecognizedMover(_PluginBase):
                     if self._storage == "local":
                         moved, msg = self._move_local(fpath, dest)
                     else:
-                        moved, msg = self._move_cloud(storage_chain, schemas_mod, fileitem, dest)
+                        moved, msg = self._move_cloud(storage_chain, schemas_mod, fileitem, dest, p115_client=p115_client)
                         # 网盘移动节流，避免大量未识别文件连续请求触发 115 风控
                         time.sleep(1.5)
                     if moved:

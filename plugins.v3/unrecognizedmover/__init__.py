@@ -1,5 +1,6 @@
 from datetime import datetime
 from pathlib import Path
+import re
 import shutil
 import threading
 import time
@@ -18,6 +19,188 @@ _VIDEO_EXTS = {
 }
 
 _MAX_RECORDS = 150
+_MAX_RECOGNIZED_PREVIEW = 60
+
+_TMDB_RE = re.compile(r"(?i)(?:tmdb|tmdbid)[=:\-\s]*(\d{2,9})")
+_IMDB_RE = re.compile(r"(?i)(?:^|[^A-Za-z0-9])(tt\d{7,9})(?:[^A-Za-z0-9]|$)")
+_YEAR_RE = re.compile(r"(?<!\d)(19\d{2}|20\d{2})(?!\d)")
+_CJK_RE = re.compile(r"[\u4e00-\u9fff]")
+_LATIN_RE = re.compile(r"[A-Za-z]{2,}")
+_BRACKET_RE = re.compile(r"【([^】]+)】|\[([^\]]+)\]|《([^》]+)》")
+_LEADING_INDEX_RE = re.compile(r"^\s*\d{1,4}\s*\.\s*")
+_FS_BAD_CHARS_RE = re.compile(r'[\\/:*?"<>|]+')
+
+_STRONG_NOISE_RE = re.compile(
+    r"(?i)("
+    r"sgnb|bhys|chdbits|ourbits|hdsky|mteam|ttg|adweb|hhweb|ubweb|qhstudio|ffansdiy|ptsbao|pter|frds|"
+    r"第\s*\d+\s*部|豆瓣.{0,6}top\s*\d*|top\s*250|"
+    r"蓝光原盘|uhd原盘|原盘diy|原盘中字|diy中字|diy简繁|diy国语|diy次国|diy次世代|"
+    r"简繁英?|双语特效|特效四?字幕|国配|粤语|台配|音轨|菜单修改|菜单汉化|全花絮|花絮中字|"
+    r"次时代|次世代|重制版|狮门锁|原生中字|自带中字|双国语|三国语|四国语|临境声|"
+    r"欧版原盘|美版原盘|港版原盘|德版原盘|英版原盘|日版原盘|cc版|bdj|"
+    r"^\s*\d+(?:\.\d+)?\s*[gt]b\s*$"
+    r")"
+)
+_TECH_ONLY_NOISE_RE = re.compile(
+    r"(?i)(?:dolby\s*vision|dovi|hdr10\+?|truehd|dts-?hd|dts:x|atmos|lpcm|hevc|avc|2160p|1080p|1080i|720p|blu-?ray|uhdbd|web-?dl|remux|bdrip|dvdrip)"
+)
+
+_TAIL_TECH_RE = re.compile(
+    r"(?i)(?:[\s._\-]+(?:4k|uhd|uhdbd|bd|fhd|hd|2160p|1080p|1080i|720p|blu-?ray|remux|web-?dl|webdl|diy|dovi|hdr10\+?|hdr|cee|gbr|usa|fra|ger|jpn|kor|hkg).*)$"
+)
+_ALIAS_REGION_RE = re.compile(r"\s*\((?:港|台|港\s*台|台\s*港|中|英)\)|\s*(?:港|台)(?=\s|$)")
+
+
+def _safe_filename(text: str) -> str:
+    return _FS_BAD_CHARS_RE.sub(" ", str(text or "")).strip(" ._-")
+
+
+def _extract_media_ids(name: str, path: str = "") -> Tuple[Optional[str], Optional[str]]:
+    """从文件名/路径中提取 tmdbid 与 imdbid（ttxxxxxxx）。"""
+    tmdb_m = _TMDB_RE.search(path) or _TMDB_RE.search(name)
+    imdb_m = _IMDB_RE.search(name) or _IMDB_RE.search(path)
+    tmdb_id = tmdb_m.group(1) if tmdb_m else None
+    imdb_id = imdb_m.group(1).lower() if imdb_m else None
+    return tmdb_id, imdb_id
+
+
+def _clean_title_piece(text: str) -> Tuple[str, Optional[str]]:
+    """清洗单个候选片名片段，返回 (clean_title, year)。"""
+    s = str(text or "").strip(" ._-[]【】《》")
+    s = re.sub(r"@[A-Za-z0-9._\-]+$", "", s)
+    s = _TAIL_TECH_RE.sub("", s)
+    year_m = _YEAR_RE.search(s)
+    year = year_m.group(1) if year_m else None
+    if year_m:
+        s = s[: year_m.start()]
+    s = _ALIAS_REGION_RE.sub("", s)
+    s = re.sub(r"(?i)(?:4k|uhdbd|uhd|fhd|diy|remux|hdr10\+?|hdr|dovi)$", "", s)
+    s = re.sub(r"(?i)\b(?:4k|uhd|uhdbd|hd|diy|豆瓣电影top\s*\d*)\b", " ", s)
+    s = s.replace(".", " ").replace("_", " ")
+    s = re.sub(r"\s+", " ", s).strip(" ._-:：")
+    return s, year
+
+
+def _split_bilingual_candidates(piece: str) -> List[str]:
+    """把 '王牌保镖 The Hitman's Bodyguard 2017' 拆成英文优先 + 中文兜底候选。"""
+    raw_title, year = _clean_title_piece(piece)
+    if not raw_title or len(raw_title) < 2:
+        return []
+    out: List[str] = []
+    has_cjk = bool(_CJK_RE.search(raw_title))
+    has_latin = bool(_LATIN_RE.search(raw_title))
+
+    if has_cjk and has_latin:
+        # 提取连续英文片名（去掉前面的中文）
+        m_en = re.search(r"([A-Za-z][A-Za-z0-9'’&:\-\s]{2,})$", raw_title)
+        if m_en:
+            en = m_en.group(1).strip(" ._-")
+            if len(en) >= 3:
+                out.append(f"{en} ({year})" if year else en)
+            zh = raw_title[: m_en.start()].strip(" ._-")
+            if len(zh) >= 2:
+                out.append(f"{zh} ({year})" if year else zh)
+    elif has_cjk:
+        # 处理 '泰坦尼克号 铁达尼号' 或 '敢死队 4 最终章 浴血任务4' 这类多别名
+        parts = [p.strip() for p in re.split(r"\s{1,}", raw_title) if p.strip()]
+        out.append(f"{raw_title} ({year})" if year else raw_title)
+        if len(parts) >= 2 and not re.match(r"^\d+$", parts[0]):
+            first = parts[0]
+            if len(parts) >= 2 and re.match(r"^\d+$", parts[1]):
+                first = f"{parts[0]} {parts[1]}"
+            if first != raw_title and len(first) >= 2:
+                out.append(f"{first} ({year})" if year else first)
+    else:
+        out.append(f"{raw_title} ({year})" if year else raw_title)
+    return out
+
+
+def _is_noise_bracket(seg: str) -> bool:
+    s = seg.strip()
+    if not s:
+        return True
+    if _IMDB_RE.fullmatch(s) or _TMDB_RE.search(s):
+        return True
+    if re.fullmatch(r"(?i)(?:4k|uhd|uhdbd|hd|bd|diy|remux|2160p|1080p|720p|\d+(?:\.\d+)?[gt]b)", s):
+        return True
+    if re.fullmatch(r"[A-Za-z0-9]+-[A-Za-z0-9]+-\d+", s):
+        return True
+    if _STRONG_NOISE_RE.search(s):
+        return True
+    if "@" in s and len(s) < 35:
+        return True
+    # 如果包含技术词（如 Blu-ray/1080p），但前面本身有清晰片名（如 'Perfect Stranger 2007 Blu-ray CEE 1080p'），保留！
+    if _TECH_ONLY_NOISE_RE.search(s):
+        head, _ = _clean_title_piece(s)
+        if len(head) >= 3 and (_CJK_RE.search(head) or _LATIN_RE.search(head)):
+            return False
+        return True
+    return False
+
+
+def _extract_smart_candidates(filename: str) -> List[str]:
+    """
+    针对 115 常见原盘/BDMV/PT 混合命名提取有序候选识别名（最多 5 个）。
+    兼容：
+    - 【SGNB-329】[海王 2 失落的王国][SGNB第329部UHD...]
+    - 【蓝光原盘DIY中字】远方.Uzak.2002.1080p...
+    - 145. 利刃出鞘 Knives Out 2019 [SGNB第145部...]
+    - 158.UHD原盘DIY][SGNB第158部UHD原盘DIY][绝地战...]
+    - 《黑衣人2》[DIY简繁字幕]Men.in.Black.II.2002...
+    - [王牌保镖 The Hitman's Bodyguard 2017][DIY...]
+    """
+    stem = Path(filename).stem
+    stem = _LEADING_INDEX_RE.sub("", stem).strip()
+
+    book_titles: List[str] = []
+    bracket_titles: List[str] = []
+
+    for m in _BRACKET_RE.finditer(stem):
+        g_black, g_sq, g_book = m.group(1), m.group(2), m.group(3)
+        if g_book:
+            if not _is_noise_bracket(g_book):
+                book_titles.append(g_book.strip())
+        elif g_black:
+            if not _is_noise_bracket(g_black):
+                bracket_titles.append(g_black.strip())
+        elif g_sq:
+            if not _is_noise_bracket(g_sq):
+                bracket_titles.append(g_sq.strip())
+
+    # 剥掉成对括号，保留剩余文本（兼容 '158.UHD原盘DIY][绝地战...' 这种缺左括号格式）
+    rest = _BRACKET_RE.sub(" ", stem)
+    if "]" in rest or "[" in rest:
+        rest_parts = [p.strip() for p in re.split(r"[\[\]【】]+", rest) if p.strip()]
+        for rp in rest_parts:
+            if not _is_noise_bracket(rp):
+                bracket_titles.append(rp)
+        rest = ""
+
+    # 英文+年份候选优先级最高，其次《书名号》，其次括号片名，其次正文
+    en_cands: List[str] = []
+    zh_cands: List[str] = []
+
+    def _add(text: str):
+        for c in _split_bilingual_candidates(text):
+            if _LATIN_RE.search(c) and not _CJK_RE.search(c):
+                if c not in en_cands:
+                    en_cands.append(c)
+            else:
+                if c not in zh_cands:
+                    zh_cands.append(c)
+
+    if rest.strip():
+        _add(rest)
+    for bt in book_titles:
+        _add(bt)
+    for bt in bracket_titles:
+        _add(bt)
+
+    merged: List[str] = []
+    for c in en_cands + zh_cands:
+        if c not in merged:
+            merged.append(c)
+    return merged[:5]
 
 
 def _human_size(num_bytes: int) -> str:
@@ -60,7 +243,7 @@ class UnrecognizedMover(_PluginBase):
         "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/"
         "main/icons/UnrecognizedMover.png"
     )
-    plugin_version = "3.0.1"
+    plugin_version = "3.1.0"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "unrecognizedmover_"
@@ -80,6 +263,7 @@ class UnrecognizedMover(_PluginBase):
         self._action_mode: str = "dry_run"  # dry_run | move
         self._min_size_mb: int = 50
         self._only_video: bool = True
+        self._enable_smart_parse: bool = True
         self._notify: bool = True
 
         self._lock = threading.Lock()
@@ -104,6 +288,7 @@ class UnrecognizedMover(_PluginBase):
             self._action_mode = am if am in ("dry_run", "move") else "dry_run"
             self._min_size_mb = self._clamp_int(config.get("min_size_mb"), 50, 0, 102400)
             self._only_video = bool(config.get("only_video", True))
+            self._enable_smart_parse = bool(config.get("enable_smart_parse", True))
             self._notify = bool(config.get("notify", True))
 
         if self._onlyonce:
@@ -124,6 +309,7 @@ class UnrecognizedMover(_PluginBase):
             "action_mode": self._action_mode,
             "min_size_mb": self._min_size_mb,
             "only_video": self._only_video,
+            "enable_smart_parse": self._enable_smart_parse,
             "notify": self._notify,
         }
 
@@ -238,25 +424,80 @@ class UnrecognizedMover(_PluginBase):
                 return True
         return False
 
-    def _recognize_file(self, media_chain: Any, meta_cls: Any, file_path: str) -> Tuple[bool, str]:
-        """仅做识别，不刮削、不改名、不写盘。返回 (recognized, media_label)。"""
+    def _format_recognized(self, mediainfo: Any, file_path: str) -> Tuple[bool, str, str]:
+        if not mediainfo:
+            return False, "", ""
+        tmdb_id = getattr(mediainfo, "tmdb_id", None)
+        douban_id = getattr(mediainfo, "douban_id", None)
+        imdb_id = getattr(mediainfo, "imdb_id", None)
+        if not (tmdb_id or douban_id or imdb_id):
+            return False, "", ""
+        title = getattr(mediainfo, "title", "") or getattr(mediainfo, "cn_name", "") or ""
+        year = getattr(mediainfo, "year", "") or ""
+        id_tag = f"TMDB:{tmdb_id}" if tmdb_id else (f"DB:{douban_id}" if douban_id else f"IMDb:{imdb_id}")
+        label = f"{title} ({year}) [{id_tag}]".strip() if year else f"{title} [{id_tag}]".strip()
+        ext = Path(file_path).suffix
+        safe_title = _safe_filename(title)
+        if tmdb_id:
+            rename_hint = f"{safe_title} ({year}) {{tmdbid-{tmdb_id}}}{ext}" if year else f"{safe_title} {{tmdbid-{tmdb_id}}}{ext}"
+        elif imdb_id:
+            rename_hint = f"{safe_title} ({year}) {{imdb-{imdb_id}}}{ext}" if year else f"{safe_title} {{imdb-{imdb_id}}}{ext}"
+        else:
+            rename_hint = f"{safe_title} ({year}){ext}" if year else f"{safe_title}{ext}"
+        return True, label, rename_hint
+
+    def _recognize_file(self, media_chain: Any, meta_cls: Any, file_path: str) -> Tuple[bool, str, str, str, str]:
+        """
+        仅做识别，不刮削、不改名、不写盘。
+        返回 (recognized, media_label, method, rename_hint, candidates_text)。
+        """
+        fname = Path(file_path).name
+        candidates: List[str] = []
         try:
+            # 1) 智能模式：优先用文件名/路径中的 tmdbid / imdbid 直查
+            if self._enable_smart_parse:
+                tmdb_id, imdb_id = _extract_media_ids(fname, file_path)
+                if tmdb_id:
+                    try:
+                        mi = media_chain.recognize_media(tmdbid=int(tmdb_id))
+                        ok, label, hint = self._format_recognized(mi, file_path)
+                        if ok:
+                            return True, label, "TMDB ID直查", hint, f"tmdbid={tmdb_id}"
+                    except Exception:
+                        pass
+                if imdb_id:
+                    try:
+                        mi = media_chain.recognize_media(imdbid=imdb_id)
+                        ok, label, hint = self._format_recognized(mi, file_path)
+                        if ok:
+                            return True, label, "IMDb ID直查", hint, imdb_id
+                    except Exception:
+                        pass
+
+            # 2) MoviePilot 原生 MetaInfoPath 识别
             meta = meta_cls(Path(file_path))
             mediainfo = media_chain.recognize_by_meta(meta)
-            if not mediainfo:
-                return False, ""
-            tmdb_id = getattr(mediainfo, "tmdb_id", None)
-            douban_id = getattr(mediainfo, "douban_id", None)
-            imdb_id = getattr(mediainfo, "imdb_id", None)
-            if tmdb_id or douban_id or imdb_id:
-                title = getattr(mediainfo, "title", "") or getattr(mediainfo, "cn_name", "") or ""
-                year = getattr(mediainfo, "year", "") or ""
-                id_tag = f"TMDB:{tmdb_id}" if tmdb_id else (f"DB:{douban_id}" if douban_id else f"IMDb:{imdb_id}")
-                return True, f"{title} ({year}) [{id_tag}]".strip()
-            return False, ""
+            ok, label, hint = self._format_recognized(mediainfo, file_path)
+            if ok:
+                return True, label, "原生识别", hint, "-"
+
+            # 3) 智能多候选清洗重试（兼容 SGNB / 【蓝光原盘】 / 《书名号》 / 编号前缀 / 缺左括号）
+            if self._enable_smart_parse:
+                candidates = _extract_smart_candidates(fname)
+                ext = Path(fname).suffix
+                for cand in candidates:
+                    try:
+                        cand_meta = meta_cls(Path(f"{cand}{ext}"))
+                        mi = media_chain.recognize_by_meta(cand_meta)
+                        ok, label, hint = self._format_recognized(mi, file_path)
+                        if ok:
+                            return True, label, f"智能候选({cand})", hint, " | ".join(candidates)
+                    except Exception:
+                        continue
+            return False, "", "未命中", "", " | ".join(candidates) if candidates else "-"
         except Exception as err:
             logger.debug(f"【UnrecognizedMover】识别异常 {file_path}: {err}")
-            return False, f"异常: {err}"
+            return False, f"异常: {err}", "异常", "", " | ".join(candidates) if candidates else "-"
 
     def _compute_dest_path(self, scan_root: str, file_path: str, target_dir: str) -> str:
         root_n = _norm_path(scan_root)
@@ -399,20 +640,31 @@ class UnrecognizedMover(_PluginBase):
             moved_count = 0
             move_failed_count = 0
             records: List[Dict[str, Any]] = []
+            recognized_records: List[Dict[str, Any]] = []
 
             for idx, (scan_root, fpath, size, fileitem) in enumerate(files, start=1):
                 fname = Path(fpath).name
                 self._progress_text = f"[{idx}/{total}] 识别: {fname}"
-                ok, label = self._recognize_file(media_chain, MetaInfoPath, fpath)
+                ok, label, method, rename_hint, cands_text = self._recognize_file(media_chain, MetaInfoPath, fpath)
                 if ok:
                     recognized_count += 1
-                    logger.debug(f"【UnrecognizedMover】已识别保留: {fname} -> {label}")
+                    logger.debug(f"【UnrecognizedMover】已识别保留: {fname} -> {label} ({method})")
+                    if len(recognized_records) < _MAX_RECOGNIZED_PREVIEW:
+                        recognized_records.append({
+                            "name": fname,
+                            "method": method,
+                            "media": label,
+                            "rename_hint": rename_hint,
+                            "size_text": _human_size(size),
+                        })
+                    if self._storage != "local":
+                        time.sleep(0.12)
                     continue
 
                 unrecognized_count += 1
                 dest = self._compute_dest_path(scan_root, fpath, target_norm) if target_norm else "-"
                 action_status = "preview"
-                note = "未识别（仅预览，未移动）"
+                note = f"未识别（已试: {cands_text}）" if cands_text and cands_text != "-" else "未识别（仅预览，未移动）"
 
                 if self._action_mode == "move" and target_norm:
                     if self._storage == "local":
@@ -453,6 +705,7 @@ class UnrecognizedMover(_PluginBase):
                 "unrecognized": unrecognized_count,
                 "moved": moved_count,
                 "move_failed": move_failed_count,
+                "recognized_records": recognized_records,
                 "records": records[:_MAX_RECORDS],
             }
             self.save_data("last_report", report)
@@ -615,9 +868,10 @@ class UnrecognizedMover(_PluginBase):
                     {
                         "component": "VRow",
                         "content": [
-                            {"component": "VCol", "props": {"cols": 6, "md": 4}, "content": [{"component": "VTextField", "props": {"model": "min_size_mb", "label": "最小体积 (MB)", "type": "number"}}]},
-                            {"component": "VCol", "props": {"cols": 6, "md": 4}, "content": [{"component": "VTextField", "props": {"model": "cron", "label": "定时扫描 Cron（可选）", "placeholder": "0 3 * * *"}}]},
-                            {"component": "VCol", "props": {"cols": 12, "md": 4}, "content": [{"component": "VSwitch", "props": {"model": "only_video", "label": "仅识别视频文件"}}]},
+                            {"component": "VCol", "props": {"cols": 6, "md": 3}, "content": [{"component": "VTextField", "props": {"model": "min_size_mb", "label": "最小体积 (MB)", "type": "number"}}]},
+                            {"component": "VCol", "props": {"cols": 6, "md": 3}, "content": [{"component": "VTextField", "props": {"model": "cron", "label": "定时扫描 Cron（可选）", "placeholder": "0 3 * * *"}}]},
+                            {"component": "VCol", "props": {"cols": 6, "md": 3}, "content": [{"component": "VSwitch", "props": {"model": "only_video", "label": "仅识别视频文件"}}]},
+                            {"component": "VCol", "props": {"cols": 6, "md": 3}, "content": [{"component": "VSwitch", "props": {"model": "enable_smart_parse", "label": "原盘智能清洗与ID直查"}}]},
                         ],
                     },
                 ],
@@ -630,11 +884,39 @@ class UnrecognizedMover(_PluginBase):
     def get_page(self) -> List[dict]:
         report = self.get_data("last_report") or {}
         records = report.get("records") or []
+        recognized_records = report.get("recognized_records") or []
         status_text = (
             f"运行中：{self._progress_text or '识别中...'}"
             if self._running
             else (f"上次扫描：{report.get('scan_time')}" if report.get("scan_time") else "尚未运行")
         )
+
+        rec_rows = []
+        for rr in recognized_records[:_MAX_RECOGNIZED_PREVIEW]:
+            rec_rows.append(
+                {
+                    "component": "tr",
+                    "content": [
+                        {"component": "td", "text": str(rr.get("name") or "-")},
+                        {"component": "td", "text": str(rr.get("method") or "-")},
+                        {"component": "td", "text": str(rr.get("media") or "-")},
+                        {"component": "td", "text": str(rr.get("rename_hint") or "-")},
+                    ],
+                }
+            )
+        if not rec_rows:
+            rec_rows.append(
+                {
+                    "component": "tr",
+                    "content": [
+                        {
+                            "component": "td",
+                            "props": {"colspan": 4, "class": "text-center text-medium-emphasis py-4"},
+                            "text": "暂无已识别预览记录",
+                        }
+                    ],
+                }
+            )
 
         rows = []
         for rec in records[:60]:
@@ -739,6 +1021,34 @@ class UnrecognizedMover(_PluginBase):
                                             {"component": "div", "props": {"class": "text-subtitle-1 font-weight-bold mt-1"}, "text": f"{report.get('moved', 0)} / {report.get('move_failed', 0)}"},
                                         ],
                                     }
+                                ],
+                            },
+                        ],
+                    },
+                    {
+                        "component": "VCard",
+                        "props": {"variant": "outlined", "class": "mt-4"},
+                        "content": [
+                            {"component": "VCardTitle", "props": {"class": "text-subtitle-1"}, "text": "已识别结果与建议重命名（仅预览，前 60 条）"},
+                            {
+                                "component": "VTable",
+                                "props": {"density": "compact"},
+                                "content": [
+                                    {
+                                        "component": "thead",
+                                        "content": [
+                                            {
+                                                "component": "tr",
+                                                "content": [
+                                                    {"component": "th", "text": "原文件名"},
+                                                    {"component": "th", "text": "命中方式"},
+                                                    {"component": "th", "text": "识别结果 (TMDB)"},
+                                                    {"component": "th", "text": "建议规范名（不自动改）"},
+                                                ],
+                                            }
+                                        ],
+                                    },
+                                    {"component": "tbody", "content": rec_rows},
                                 ],
                             },
                         ],

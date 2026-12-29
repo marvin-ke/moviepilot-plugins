@@ -600,7 +600,7 @@
     "name": "115网盘去重助手",
     "description": "115 网盘零下载秒级去重：支持「SHA1 + 大小」字节级真重复检测与「同片多版本」画质筛查，默认仅预览报告，可选将真重复安全移入待删除目录或回收站。",
     "labels": "115,网盘,去重,工具",
-    "version": "3.1.2",
+    "version": "3.2.0",
     "release": true,
     "v3": true,
     "icon": "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/P115Dedup.png",
@@ -608,6 +608,7 @@
     "level": 2,
     "system_version": ">=3.1.6",
     "history": {
+      "v3.2.0": "1) 同片多版本归组升级智能原盘命名解析：支持 IMDb ID（ttxxxxxxx）与 TMDB ID 直配，自动剥离 SGNB/第xxx部/蓝光原盘/DIY 等垃圾标签及编号前缀，兼容《书名号》、缺左括号与中英文混合括号片名。",
       "v3.1.2": "1) 默认 PT 识别词精简为纯 PT 官组/站点后缀，去掉 1080p/2160p/AAC/H265 等通用规格词，并移除宽泛 -组名 正则，严格按后缀列表判定。",
       "v3.1.1": "1) 修复新版 p115client 不存在 iter_files_with_path 的 ImportError，改用与 P115DiskPro 一致的 fs_files_iter + normalize_attr BFS 遍历（遇到排除目录直接跳过不深入，更省请求更防风控）。",
       "v3.1.0": "1) 新增「非 PT 命名视频筛查」：支持自定义 PT 特征词并自动识别 -组名/@组名 后缀，将不含 PT 特征的视频单独列出或安全移入指定目录（默认仅预览，走 30 个/批 + 2.0s 节流）。",
@@ -619,7 +620,7 @@
     "name": "未识别媒体分拣助手",
     "description": "对指定目录（本地 / 115网盘Pro / 115网盘Pro2）仅做 MoviePilot 元数据识别：识别成功的留在源目录不动，未识别的自动挪入指定文件夹。",
     "labels": "整理,识别,分拣,工具",
-    "version": "3.0.1",
+    "version": "3.1.0",
     "release": true,
     "v3": true,
     "icon": "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/UnrecognizedMover.png",
@@ -627,6 +628,7 @@
     "level": 2,
     "system_version": ">=3.1.6",
     "history": {
+      "v3.1.0": "1) 新增原盘智能清洗与 ID 直查（默认开启）：自动提取 tmdbid / IMDb ID（ttxxxxxxx）直查 TMDB，剥离 SGNB/第xxx部/蓝光原盘/DIY 等垃圾标签、编号前缀与缺左括号，拆分中英文混合与《书名号》多候选重试；2) 详情页新增「已识别结果与建议规范名（仅预览，绝不自动改名）」表格及未识别候选词诊断。",
       "v3.0.1": "1) 加强防风控节流：115 网盘移动增加 1.5s/次 间隔，识别阶段增加轻微节流避免触发 115/TMDB/豆瓣频控。",
       "v3.0.0": "1) 支持本地目录与 P115DiskPro / P115DiskPro2 存储；2) 仅调用 MP 原生 MetaInfoPath + MediaChain.recognize_by_meta 做识别，不改名、不写 NFO、不下载海报；3) 识别成功的留在源目录，未识别的默认预览或挪到指定目录（可选保留相对子目录结构）；4) 全程后台守护线程执行，不占用 MP 生命周期准入锁。"
     }

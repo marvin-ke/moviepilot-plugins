@@ -34,6 +34,29 @@ _RELEASE_NOISE_RE = re.compile(
 _EPISODE_RE = re.compile(r"(?i)(?:^|[\s._\-\[\(])(s(\d{1,2})e(\d{1,3}))(?:$|[\s._\-\]\)])")
 _YEAR_RE = re.compile(r"(?<!\d)(19\d{2}|20\d{2})(?!\d)")
 _TMDB_RE = re.compile(r"(?i)(?:tmdb|tmdbid)[=:\-\s]*(\d{2,9})")
+_IMDB_RE = re.compile(r"(?i)(?:^|[^A-Za-z0-9])(tt\d{7,9})(?:[^A-Za-z0-9]|$)")
+_CJK_RE = re.compile(r"[\u4e00-\u9fff]")
+_LATIN_RE = re.compile(r"[A-Za-z]{2,}")
+_BRACKET_RE = re.compile(r"【([^】]+)】|\[([^\]]+)\]|《([^》]+)》")
+_LEADING_INDEX_RE = re.compile(r"^\s*\d{1,4}\s*\.\s*")
+_STRONG_NOISE_RE = re.compile(
+    r"(?i)("
+    r"sgnb|bhys|chdbits|ourbits|hdsky|mteam|ttg|adweb|hhweb|ubweb|qhstudio|ffansdiy|ptsbao|pter|frds|"
+    r"第\s*\d+\s*部|豆瓣.{0,6}top\s*\d*|top\s*250|"
+    r"蓝光原盘|uhd原盘|原盘diy|原盘中字|diy中字|diy简繁|diy国语|diy次国|diy次世代|"
+    r"简繁英?|双语特效|特效四?字幕|国配|粤语|台配|音轨|菜单修改|菜单汉化|全花絮|花絮中字|"
+    r"次时代|次世代|重制版|狮门锁|原生中字|自带中字|双国语|三国语|四国语|临境声|"
+    r"欧版原盘|美版原盘|港版原盘|德版原盘|英版原盘|日版原盘|cc版|bdj|"
+    r"^\s*\d+(?:\.\d+)?\s*[gt]b\s*$"
+    r")"
+)
+_TECH_ONLY_NOISE_RE = re.compile(
+    r"(?i)(?:dolby\s*vision|dovi|hdr10\+?|truehd|dts-?hd|dts:x|atmos|lpcm|hevc|avc|2160p|1080p|1080i|720p|blu-?ray|uhdbd|web-?dl|remux|bdrip|dvdrip)"
+)
+_TAIL_TECH_RE = re.compile(
+    r"(?i)(?:[\s._\-]+(?:4k|uhd|uhdbd|bd|fhd|hd|2160p|1080p|1080i|720p|blu-?ray|remux|web-?dl|webdl|diy|dovi|hdr10\+?|hdr|cee|gbr|usa|fra|ger|jpn|kor|hkg).*)$"
+)
+_ALIAS_REGION_RE = re.compile(r"\s*\((?:港|台|港\s*台|台\s*港|中|英)\)|\s*(?:港|台)(?=\s|$)")
 _MAX_GROUPS_PREVIEW = 100
 
 _DEFAULT_PT_KEYWORDS = (
@@ -112,10 +135,48 @@ def _quality_score(item: Dict[str, Any]) -> Tuple[int, int]:
     return score, int(item.get("size") or 0)
 
 
+def _is_noise_bracket(seg: str) -> bool:
+    s = seg.strip()
+    if not s:
+        return True
+    if _IMDB_RE.fullmatch(s) or _TMDB_RE.search(s):
+        return True
+    if re.fullmatch(r"(?i)(?:4k|uhd|uhdbd|hd|bd|diy|remux|2160p|1080p|720p|\d+(?:\.\d+)?[gt]b)", s):
+        return True
+    if re.fullmatch(r"[A-Za-z0-9]+-[A-Za-z0-9]+-\d+", s):
+        return True
+    if _STRONG_NOISE_RE.search(s):
+        return True
+    if "@" in s and len(s) < 35:
+        return True
+    if _TECH_ONLY_NOISE_RE.search(s):
+        head, _ = _clean_group_piece(s)
+        if len(head) >= 3 and (_CJK_RE.search(head) or _LATIN_RE.search(head)):
+            return False
+        return True
+    return False
+
+
+def _clean_group_piece(text: str) -> Tuple[str, Optional[str]]:
+    s = str(text or "").strip(" ._-[]【】《》")
+    s = re.sub(r"@[A-Za-z0-9._\-]+$", "", s)
+    s = _TAIL_TECH_RE.sub("", s)
+    year_m = _YEAR_RE.search(s)
+    year = year_m.group(1) if year_m else None
+    if year_m:
+        s = s[: year_m.start()]
+    s = _ALIAS_REGION_RE.sub("", s)
+    s = re.sub(r"(?i)(?:4k|uhdbd|uhd|fhd|diy|remux|hdr10\+?|hdr|dovi)$", "", s)
+    s = re.sub(r"(?i)\b(?:4k|uhd|uhdbd|hd|diy|豆瓣电影top\s*\d*)\b", " ", s)
+    s = s.replace(".", " ").replace("_", " ")
+    s = re.sub(r"\s+", " ", s).strip(" ._-:：")
+    return s, year
+
+
 def _media_group_key(item: Dict[str, Any]) -> Optional[Tuple[str, str]]:
     """
-    提取用于「同片多版本」归组的 key。
-    返回 (kind, display_label)，无法可靠识别时返回 None。
+    提取用于「同片多版本」归组的 key（兼容 SGNB / 【蓝光原盘】 / 《书名号》 / 编号前缀 / 缺左括号 / IMDb / TMDB ID）。
+    返回 (group_key, display_label)，无法可靠识别时返回 None。
     """
     name = str(item.get("name") or "")
     path = str(item.get("path") or "")
@@ -123,41 +184,89 @@ def _media_group_key(item: Dict[str, Any]) -> Optional[Tuple[str, str]]:
     if ext not in _VIDEO_EXTS:
         return None
 
-    stem = Path(name).stem
-    # 去掉末尾release group（如 -HHWEB, @CHDBits）
-    cleaned = re.sub(r"@[A-Za-z0-9._\-]+$", "", stem)
-    cleaned = re.sub(r"\[[^\]]*\]", " ", cleaned)
-    cleaned = re.sub(r"【[^】]*】", " ", cleaned)
-
-    ep_m = _EPISODE_RE.search(cleaned)
+    stem = _LEADING_INDEX_RE.sub("", Path(name).stem).strip()
     tmdb_m = _TMDB_RE.search(path) or _TMDB_RE.search(name)
-    year_m = _YEAR_RE.search(cleaned)
+    imdb_m = _IMDB_RE.search(name) or _IMDB_RE.search(path)
 
+    # 剧集仍按原逻辑识别 SxxExx
+    cleaned_all = re.sub(r"@[A-Za-z0-9._\-]+$", "", stem)
+    cleaned_no_brk = re.sub(r"\[[^\]]*\]|【[^】]*】", " ", cleaned_all)
+    ep_m = _EPISODE_RE.search(cleaned_no_brk)
     if ep_m:
         season = int(ep_m.group(2))
         episode = int(ep_m.group(3))
         if tmdb_m:
             return f"tv:tmdb:{tmdb_m.group(1)}:s{season:02d}e{episode:02d}", f"TMDB#{tmdb_m.group(1)} S{season:02d}E{episode:02d}"
-        title_part = cleaned[: ep_m.start()]
-        title_part = _RELEASE_NOISE_RE.sub(" ", title_part)
+        if imdb_m:
+            iid = imdb_m.group(1).lower()
+            return f"tv:imdb:{iid}:s{season:02d}e{episode:02d}", f"IMDb#{iid} S{season:02d}E{episode:02d}"
+        title_part = _RELEASE_NOISE_RE.sub(" ", cleaned_no_brk[: ep_m.start()])
         title_norm = re.sub(r"[\s._\-\(\)（）:：]+", "", title_part).lower()
         if len(title_norm) < 2:
             return None
         return f"tv:{title_norm}:s{season:02d}e{episode:02d}", f"{title_part.strip(' ._-')} S{season:02d}E{episode:02d}"
 
-    # 电影：优先用 TMDB ID，其次用「规范化片名 + 年份」
+    # 电影：优先 TMDB ID / IMDb ID（100% 精准）
     if tmdb_m:
         return f"movie:tmdb:{tmdb_m.group(1)}", f"TMDB#{tmdb_m.group(1)}"
+    if imdb_m:
+        iid = imdb_m.group(1).lower()
+        return f"movie:imdb:{iid}", f"IMDb#{iid}"
 
-    title_part = cleaned[: year_m.start()] if year_m else cleaned
-    title_part = _RELEASE_NOISE_RE.sub(" ", title_part)
-    title_norm = re.sub(r"[\s._\-\(\)（）:：]+", "", title_part).lower()
+    # 智能提取片名片段
+    book_titles: List[str] = []
+    bracket_titles: List[str] = []
+    for m in _BRACKET_RE.finditer(stem):
+        g_black, g_sq, g_book = m.group(1), m.group(2), m.group(3)
+        if g_book and not _is_noise_bracket(g_book):
+            book_titles.append(g_book.strip())
+        elif g_black and not _is_noise_bracket(g_black):
+            bracket_titles.append(g_black.strip())
+        elif g_sq and not _is_noise_bracket(g_sq):
+            bracket_titles.append(g_sq.strip())
+
+    rest = _BRACKET_RE.sub(" ", stem)
+    if "]" in rest or "[" in rest:
+        for rp in re.split(r"[\[\]【】]+", rest):
+            rp = rp.strip()
+            if rp and not _is_noise_bracket(rp):
+                bracket_titles.append(rp)
+        rest = ""
+
+    pieces = []
+    if rest.strip():
+        pieces.append(rest.strip())
+    pieces.extend(book_titles)
+    pieces.extend(bracket_titles)
+
+    best_title = ""
+    best_year: Optional[str] = None
+    fallback_title = ""
+    for p in pieces:
+        ct, cy = _clean_group_piece(p)
+        if len(ct) < 2:
+            continue
+        # 若混有中英文，优先取英文部分用于稳定归组
+        if _CJK_RE.search(ct) and _LATIN_RE.search(ct):
+            m_en = re.search(r"([A-Za-z][A-Za-z0-9'’&:\-\s]{2,})$", ct)
+            if m_en:
+                ct = m_en.group(1).strip(" ._-")
+        if cy and not best_title:
+            best_title, best_year = ct, cy
+        elif not fallback_title:
+            fallback_title = ct
+        if cy and not best_year:
+            best_year = cy
+
+    use_title = best_title or fallback_title
+    if not use_title:
+        return None
+    title_norm = re.sub(r"[\s._\-\(\)（）:：'’]+", "", use_title).lower()
     if len(title_norm) < 2:
         return None
-    if year_m:
-        year = year_m.group(1)
-        return f"movie:{title_norm}:{year}", f"{title_part.strip(' ._-')} ({year})"
-    return None
+    if best_year:
+        return f"movie:{title_norm}:{best_year}", f"{use_title} ({best_year})"
+    return f"movie:{title_norm}", use_title
 
 
 class P115Dedup(_PluginBase):
@@ -178,7 +287,7 @@ class P115Dedup(_PluginBase):
         "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/"
         "main/icons/P115Dedup.png"
     )
-    plugin_version = "3.1.2"
+    plugin_version = "3.2.0"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "p115dedup_"

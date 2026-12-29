@@ -170,7 +170,7 @@ class P115Dedup(_PluginBase):
         "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/"
         "main/icons/P115Dedup.png"
     )
-    plugin_version = "3.0.0"
+    plugin_version = "3.0.1"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "p115dedup_"
@@ -440,7 +440,7 @@ class P115Dedup(_PluginBase):
                     if cid <= 0:
                         logger.warning(f"【P115Dedup】目录不存在或无法定位 cid: {root_dir}")
                         continue
-                for info in iter_files_with_path(client, cid=cid, cooldown=1.2):
+                for info in iter_files_with_path(client, cid=cid, cooldown=1.5):
                     fpath = str(info.get("path") or "").strip()
                     fname = str(info.get("name") or Path(fpath).name)
                     if not fpath or self._is_excluded(fpath, excludes):
@@ -666,8 +666,8 @@ class P115Dedup(_PluginBase):
             if trash_cid <= 0:
                 self._last_error = f"创建或定位待删除目录失败: {self._trash_dir}"
                 return 0, len(ids)
-            for i in range(0, len(ids), 50):
-                batch = ids[i : i + 50]
+            for i in range(0, len(ids), 30):
+                batch = ids[i : i + 30]
                 try:
                     resp = client.fs_move(batch, pid=trash_cid)
                     if resp and resp.get("state", True):
@@ -678,9 +678,11 @@ class P115Dedup(_PluginBase):
                 except Exception as err:
                     fail_count += len(batch)
                     logger.error(f"【P115Dedup】移动批次异常: {err}")
+                if i + 30 < len(ids):
+                    time.sleep(2.0)
         elif mode == "delete":
-            for i in range(0, len(ids), 50):
-                batch = ids[i : i + 50]
+            for i in range(0, len(ids), 30):
+                batch = ids[i : i + 30]
                 try:
                     resp = client.fs_delete(batch)
                     if resp and resp.get("state", True):
@@ -691,6 +693,8 @@ class P115Dedup(_PluginBase):
                 except Exception as err:
                     fail_count += len(batch)
                     logger.error(f"【P115Dedup】删除批次异常: {err}")
+                if i + 30 < len(ids):
+                    time.sleep(2.0)
         return ok_count, fail_count
 
     def _run_scan_worker(self, reason: str):

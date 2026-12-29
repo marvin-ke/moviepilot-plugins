@@ -60,7 +60,7 @@ class UnrecognizedMover(_PluginBase):
         "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/"
         "main/icons/UnrecognizedMover.png"
     )
-    plugin_version = "3.0.0"
+    plugin_version = "3.0.1"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "unrecognizedmover_"
@@ -419,6 +419,8 @@ class UnrecognizedMover(_PluginBase):
                         moved, msg = self._move_local(fpath, dest)
                     else:
                         moved, msg = self._move_cloud(storage_chain, schemas_mod, fileitem, dest)
+                        # 网盘移动节流，避免大量未识别文件连续请求触发 115 风控
+                        time.sleep(1.5)
                     if moved:
                         moved_count += 1
                         action_status = "moved"
@@ -426,6 +428,9 @@ class UnrecognizedMover(_PluginBase):
                         move_failed_count += 1
                         action_status = "failed"
                     note = msg
+                elif self._storage != "local":
+                    # 轻微节流，保护 TMDB / 豆瓣识别频率
+                    time.sleep(0.15)
 
                 records.append({
                     "time": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),

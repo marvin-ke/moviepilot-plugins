@@ -39,7 +39,7 @@ class P115DiskPro(_PluginBase):
         "refs/heads/v2/src/assets/images/misc/u115.png"
     )
     # 插件版本
-    plugin_version = "3.2.1"
+    plugin_version = "3.2.2"
     # 插件作者
     plugin_author = "marvin"
     # 作者主页
@@ -1655,8 +1655,13 @@ class P115DiskPro(_PluginBase):
                     self._qr_state = {"status": "error", "message": "扫码超时（3分钟），请重新生成二维码"}
 
     def _is_rate_limit_error(self, err_text: str) -> bool:
-        low = str(err_text or "").lower()
-        return any(tok in low for tok in ("405", "403", "429", "method not allowed", "频繁", "captcha", "verify"))
+        import re as _re
+        return bool(
+            _re.search(
+                r"(?i)(?:http(?:\s+error)?\s*(?:403|405|429)\b|status\s*[:=]?\s*(?:403|405|429)\b|method\s+not\s+allowed|too\s+many\s+requests|频繁|captcha|verify)",
+                str(err_text or ""),
+            )
+        )
 
     def report_rate_limit(self, err_text: str = "HTTP 405"):
         """供本插件或其他插件（如 P115Dedup/UnrecognizedMover）主动上报 115 风控状态。"""

@@ -368,7 +368,7 @@ class UnrecognizedMover(_PluginBase):
         "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/"
         "main/icons/UnrecognizedMover.png"
     )
-    plugin_version = "3.4.6"
+    plugin_version = "3.4.7"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "unrecognizedmover_"
@@ -822,8 +822,13 @@ class UnrecognizedMover(_PluginBase):
 
     @staticmethod
     def _is_rate_limit_text(text: str) -> bool:
-        low = str(text or "").lower()
-        return any(tok in low for tok in ("405", "403", "429", "method not allowed", "频繁", "captcha", "verify"))
+        low = str(text or "")
+        return bool(
+            re.search(
+                r"(?i)(?:http(?:\s+error)?\s*(?:403|405|429)\b|status\s*[:=]?\s*(?:403|405|429)\b|method\s+not\s+allowed|too\s+many\s+requests|频繁|captcha|verify)",
+                low,
+            )
+        )
 
     def _wait_for_rate_limit_recovery(self, p115_client: Any, reason: str, remaining: int) -> bool:
         """
@@ -1185,7 +1190,7 @@ class UnrecognizedMover(_PluginBase):
                             else:
                                 rok, rmsg = self._rename_cloud(storage_chain, fileitem, fname, rename_hint, p115_client=p115_client)
 
-                            if self._storage != "local" and rename_status != "skipped" and self._is_rate_limit_text(rmsg):
+                            if not rok and self._storage != "local" and rename_status != "skipped" and self._is_rate_limit_text(rmsg):
                                 remaining = max(0, total - idx + 1)
                                 if _try == 0 and self._wait_for_rate_limit_recovery(p115_client, rmsg, remaining):
                                     continue

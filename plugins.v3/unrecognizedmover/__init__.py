@@ -69,7 +69,9 @@ def _clean_title_piece(text: str) -> Tuple[str, Optional[str]]:
     s = str(text or "").strip(" ._-[]【】《》")
     s = re.sub(r"@[A-Za-z0-9._\-]+$", "", s)
     s = _TAIL_TECH_RE.sub("", s)
-    year_m = _YEAR_RE.search(s)
+    year_ms = list(_YEAR_RE.finditer(s))
+    # 兼容片名本身就是 4 位数字年份的情况（如 '1917 2019'、'2012 2009'、'2046 2004'）
+    year_m = year_ms[1] if (len(year_ms) >= 2 and year_ms[0].start() == 0) else (year_ms[0] if year_ms else None)
     year = year_m.group(1) if year_m else None
     if year_m:
         s = s[: year_m.start()]
@@ -125,6 +127,13 @@ def _is_noise_bracket(seg: str) -> bool:
         return True
     if re.fullmatch(r"[A-Za-z0-9]+-[A-Za-z0-9]+-\d+", s):
         return True
+    # 关键修复：即使末尾带 -sGnB@CHDBits / -BHYS@OurBits，只要前半段是清晰的英文/数字片名+年份（无中文垃圾说明），必须保留！
+    # 例如 'The.Lord.of.the.Rings.The.Return.of.the.King.2003.HKG.Extended.Disc1.Blu-ray.UHD.2160p...-sGnB@CHDBits'
+    # 或 '1917 2019 V2 ULTRAHD BluRay...-sGnb@CHDBits' / 'Fast X 2023 V2 ULTRAHD BluRay...-sGnb@CHDBits'
+    if not _CJK_RE.search(re.sub(r"@[^\s\[\]【】]+$", "", s)):
+        head, year = _clean_title_piece(s)
+        if year and head and len(head) >= 2 and not re.fullmatch(r"(?i)sgnb[-_\s]*\d+", head):
+            return False
     if _STRONG_NOISE_RE.search(s):
         return True
     if "@" in s and len(s) < 35:
@@ -200,7 +209,21 @@ def _extract_smart_candidates(filename: str) -> List[str]:
     for c in en_cands + zh_cands:
         if c not in merged:
             merged.append(c)
-    return merged[:5]
+
+    # 英文候选逐词截短兜底（例如 'My Father Is A Hero Letter (1995)' -> 'My Father Is A Hero (1995)'，
+    # 'Pirate Radio The Boat That Rocked (2009)' -> 'Pirate Radio (2009)'）
+    if en_cands:
+        base_en = en_cands[0]
+        ym = re.search(r"\((\d{4})\)$", base_en)
+        yr_str = f" ({ym.group(1)})" if ym else ""
+        words = (base_en[: ym.start()].strip() if ym else base_en).split()
+        if len(words) >= 4:
+            for cut in (len(words) - 1, 2):
+                if 2 <= cut < len(words):
+                    trimmed = f"{' '.join(words[:cut])}{yr_str}"
+                    if trimmed not in merged:
+                        merged.append(trimmed)
+    return merged[:7]
 
 
 _RELEASE_TOKEN_RE = re.compile(
@@ -343,7 +366,7 @@ class UnrecognizedMover(_PluginBase):
         "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/"
         "main/icons/UnrecognizedMover.png"
     )
-    plugin_version = "3.4.3"
+    plugin_version = "3.4.4"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "unrecognizedmover_"

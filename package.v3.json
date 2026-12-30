@@ -634,7 +634,7 @@
     "name": "未识别媒体分拣助手",
     "description": "对指定目录（本地 / 115网盘Pro / 115网盘Pro2）仅做 MoviePilot 元数据识别：识别成功的留在源目录不动，未识别的自动挪入指定文件夹。",
     "labels": "整理,识别,分拣,工具",
-    "version": "3.4.7",
+    "version": "3.4.8",
     "release": true,
     "v3": true,
     "icon": "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/UnrecognizedMover.png",
@@ -642,6 +642,7 @@
     "level": 2,
     "system_version": ">=3.1.6",
     "history": {
+      "v3.4.8": "1) 增强智能候选提取：支持 '+' 双片合集拆分（自动继承年份）、清洗 Collector's Edition/Director's Cut/Extended/Criterion 等版本词、拉丁音标字母归一化（如 ô->o）。",
       "v3.4.7": "1) 修复成功归档时因 tmdbid 包含 403/405/429（如 [tmdbid=40351]）被误判为风控暂停的 Bug：仅在失败(not rok)时检查，并严格匹配 HTTP 403/405/429 状态码。",
       "v3.4.6": "1) 新增遇 405/403/429 自动挂起等待恢复并从断点续跑：每 5 分钟轻探 1 次根目录（最多等待 6 小时，期间随时可取消），恢复后自动通知 MP 机器人并继续处理失败及剩余文件。",
       "v3.4.5": "1) 生成规范名时自动剥离末尾的 (1)/(2) 重复后缀（如 -FFansDIY@至尊宝(1).iso -> -FFansDIY@至尊宝.iso）。",

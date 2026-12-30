@@ -4,6 +4,7 @@ import re
 import shutil
 import threading
 import time
+import unicodedata
 from typing import Any, Dict, List, Optional, Tuple
 
 from apscheduler.triggers.cron import CronTrigger
@@ -48,7 +49,18 @@ _TECH_ONLY_NOISE_RE = re.compile(
 _TAIL_TECH_RE = re.compile(
     r"(?i)(?:[\s._\-]+(?:4k|uhd|uhdbd|bd|fhd|hd|2160p|1080p|1080i|720p|blu-?ray|remux|web-?dl|webdl|diy|dovi|hdr10\+?|hdr|cee|gbr|usa|fra|ger|jpn|kor|hkg).*)$"
 )
+_EDITION_NOISE_RE = re.compile(
+    r"(?i)(?:[\s._\-]+(?:collector['’]?s|director['’]?s|ultimate|special|limited|anniversary|criterion|extended|unrated|uncut|theatrical|remastered|restored|deluxe)\s*(?:edition|cut|collection|version|boxset|box\s*set)?)"
+)
 _ALIAS_REGION_RE = re.compile(r"\s*\((?:港|台|港\s*台|台\s*港|中|英)\)|\s*(?:港|台)(?=\s|$)")
+
+
+def _strip_accents(text: str) -> str:
+    """将带音标的拉丁字符归一化为基础 ASCII 字母（如 ô -> o, é -> e）。"""
+    if not text:
+        return ""
+    nfkd = unicodedata.normalize("NFKD", text)
+    return "".join(ch for ch in nfkd if not unicodedata.combining(ch))
 
 
 def _safe_filename(text: str) -> str:
@@ -76,6 +88,7 @@ def _clean_title_piece(text: str) -> Tuple[str, Optional[str]]:
     if year_m:
         s = s[: year_m.start()]
     s = _ALIAS_REGION_RE.sub("", s)
+    s = _EDITION_NOISE_RE.sub("", s)
     s = re.sub(r"(?i)(?:4k|uhdbd|uhd|fhd|diy|remux|hdr10\+?|hdr|dovi)$", "", s)
     s = re.sub(r"(?i)\b(?:4k|uhd|uhdbd|hd|diy|豆瓣电影top\s*\d*)\b", " ", s)
     s = s.replace(".", " ").replace("_", " ")
@@ -199,6 +212,19 @@ def _extract_smart_candidates(filename: str) -> List[str]:
                     zh_cands.append(c)
 
     if rest.strip():
+        # 处理 '+' 双片合集原盘（如 'Five Shaolin Masters+Shaolin Temple.1974...'、
+        # 'Draguse.or.the.Infernal.Mansion.1976+Le.bi...'）
+        cleaned_rest = re.sub(r"(?i)hdr10\+", "HDR10", rest)
+        if "+" in cleaned_rest:
+            plus_parts = [p.strip() for p in cleaned_rest.split("+") if p.strip()]
+            if len(plus_parts) >= 2:
+                shared_year_m = _YEAR_RE.search(_TAIL_TECH_RE.sub("", cleaned_rest))
+                shared_year = shared_year_m.group(1) if shared_year_m else None
+                for pp in plus_parts[:2]:
+                    pt, py = _clean_title_piece(pp)
+                    if pt and len(pt) >= 3:
+                        use_y = py or shared_year
+                        _add(f"{pt} {use_y}" if use_y else pt)
         _add(rest)
     for bt in book_titles:
         _add(bt)
@@ -209,6 +235,11 @@ def _extract_smart_candidates(filename: str) -> List[str]:
     for c in en_cands + zh_cands:
         if c not in merged:
             merged.append(c)
+        # 音标归一化兜底（如 'Shuudôjo' -> 'Shuudojo'）
+        if _LATIN_RE.search(c):
+            ascii_c = _strip_accents(c)
+            if ascii_c and ascii_c != c and ascii_c not in merged:
+                merged.append(ascii_c)
 
     # 英文候选逐词截短兜底（例如 'My Father Is A Hero Letter (1995)' -> 'My Father Is A Hero (1995)'，
     # 'Pirate Radio The Boat That Rocked (2009)' -> 'Pirate Radio (2009)'）
@@ -223,7 +254,7 @@ def _extract_smart_candidates(filename: str) -> List[str]:
                     trimmed = f"{' '.join(words[:cut])}{yr_str}"
                     if trimmed not in merged:
                         merged.append(trimmed)
-    return merged[:7]
+    return merged[:9]
 
 
 _RELEASE_TOKEN_RE = re.compile(
@@ -368,7 +399,7 @@ class UnrecognizedMover(_PluginBase):
         "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/"
         "main/icons/UnrecognizedMover.png"
     )
-    plugin_version = "3.4.7"
+    plugin_version = "3.4.8"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "unrecognizedmover_"

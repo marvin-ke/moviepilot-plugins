@@ -312,6 +312,8 @@ def _build_规范_filename(title: str, year: str, tmdb_id: Any, imdb_id: Any, fi
     # 避免重复粘贴已有 tmdbid 标记
     if en_tail:
         en_tail = re.sub(r"(?i)[\{\[]?(?:tmdb|tmdbid)[=:\-\s]*\d+[\}\]]?", "", en_tail).strip(" ._-")
+        # 去掉末尾 115 重名生成的 (1) / (2) 等后缀（如 -FFansDIY@至尊宝(1) -> -FFansDIY@至尊宝）
+        en_tail = re.sub(r"\s*\(\d+\)\s*$", "", en_tail).strip(" ._-")
         # 若尾巴纯等于片名本身且没有任何额外信息，就不重复拼
         if re.sub(r"\W+", "", en_tail).lower() == re.sub(r"\W+", "", safe_title).lower():
             en_tail = ""
@@ -366,7 +368,7 @@ class UnrecognizedMover(_PluginBase):
         "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/"
         "main/icons/UnrecognizedMover.png"
     )
-    plugin_version = "3.4.4"
+    plugin_version = "3.4.5"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "unrecognizedmover_"

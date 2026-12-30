@@ -632,7 +632,7 @@
     "name": "未识别媒体分拣助手",
     "description": "对指定目录（本地 / 115网盘Pro / 115网盘Pro2）仅做 MoviePilot 元数据识别：识别成功的留在源目录不动，未识别的自动挪入指定文件夹。",
     "labels": "整理,识别,分拣,工具",
-    "version": "3.4.4",
+    "version": "3.4.5",
     "release": true,
     "v3": true,
     "icon": "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/UnrecognizedMover.png",
@@ -640,6 +640,7 @@
     "level": 2,
     "system_version": ">=3.1.6",
     "history": {
+      "v3.4.5": "1) 生成规范名时自动剥离末尾的 (1)/(2) 重复后缀（如 -FFansDIY@至尊宝(1).iso -> -FFansDIY@至尊宝.iso）。",
       "v3.4.4": "1) 修复末尾带 -sGnB@CHDBits 的英文片名+年份段因含组名被误过滤的问题（一次救回【SGNB-195】指环王3、【SGNB-149】1917、【SGNB-304】速度与激情10、【SGNB-298】疾速追杀4、【SGNB-235】寂静之地2、【SGNB-327】惊奇队长2 等）；2) 新增英文长标题逐词截短兜底（如 My Father Is A Hero Letter 1995 / Pirate Radio The Boat That Rocked 2009）。",
       "v3.4.3": "1) 扫描时预缓存扫描根目录下所有已存在的 [tmdbid=xxx] 文件夹 cid：同一部电影的多个版本自动归入同一个文件夹（同时省去多余查询请求，彻底避免产生 (1) 重复文件夹）。",
       "v3.4.2": "1) 新增防误识别校验：文件名带明确年份且与 TMDB 返回年份相差 > 1 年时自动拦截并回退智能候选（杜绝 Vision 2024、Up in the Air 2026、惊奇队长2019、疾速追杀2014 等错认）；无 SxxExx 时自动拦截误配电视剧（如生化危机2002/生死狙击2007）；无法通过校验则保留原名列为未识别。",

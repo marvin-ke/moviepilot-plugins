@@ -343,7 +343,7 @@ class UnrecognizedMover(_PluginBase):
         "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/"
         "main/icons/UnrecognizedMover.png"
     )
-    plugin_version = "3.3.2"
+    plugin_version = "3.4.0"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "unrecognizedmover_"
@@ -363,6 +363,8 @@ class UnrecognizedMover(_PluginBase):
         self._action_mode: str = "dry_run"  # dry_run | move
         self._rename_mode: str = "preview"  # preview | rename_recognized
         self._create_movie_folder: bool = False
+        self._throttle_sec: float = 5.0
+        self._batch_rest_every: int = 50
         self._min_size_mb: int = 50
         self._only_video: bool = True
         self._enable_smart_parse: bool = True
@@ -392,6 +394,8 @@ class UnrecognizedMover(_PluginBase):
             rm = str(config.get("rename_mode") or "preview").strip()
             self._rename_mode = rm if rm in ("preview", "rename_recognized") else "preview"
             self._create_movie_folder = bool(config.get("create_movie_folder", False))
+            self._throttle_sec = float(self._clamp_int(config.get("throttle_sec"), 5, 1, 60))
+            self._batch_rest_every = self._clamp_int(config.get("batch_rest_every"), 50, 0, 500)
             self._min_size_mb = self._clamp_int(config.get("min_size_mb"), 50, 0, 102400)
             self._only_video = bool(config.get("only_video", True))
             self._enable_smart_parse = bool(config.get("enable_smart_parse", True))
@@ -415,6 +419,8 @@ class UnrecognizedMover(_PluginBase):
             "action_mode": self._action_mode,
             "rename_mode": self._rename_mode,
             "create_movie_folder": self._create_movie_folder,
+            "throttle_sec": int(self._throttle_sec),
+            "batch_rest_every": self._batch_rest_every,
             "min_size_mb": self._min_size_mb,
             "only_video": self._only_video,
             "enable_smart_parse": self._enable_smart_parse,
@@ -743,6 +749,17 @@ class UnrecognizedMover(_PluginBase):
         except Exception as err:
             return False, f"归入文件夹失败: {err}"
 
+    def _report_rate_limit_to_disk(self, err_text: str):
+        """通知 115网盘Pro/Pro2 的风控监视器，便于恢复后自动 MP 机器人提醒。"""
+        try:
+            from app.core.plugin import PluginManager
+            pm = PluginManager()
+            inst = getattr(pm, "_running_plugins", {}).get(self._storage)
+            if inst and hasattr(inst, "report_rate_limit"):
+                inst.report_rate_limit(err_text)
+        except Exception:
+            pass
+
     def _organize_into_folder_cloud(
         self,
         p115_client: Any,
@@ -776,7 +793,8 @@ class UnrecognizedMover(_PluginBase):
             if isinstance(resp, dict) and not resp.get("state", True):
                 return False, f"115 移入文件夹失败: {resp.get('error') or resp}"
             if old_name != new_name:
-                time.sleep(0.6)
+                if self._stop_event.wait(1.2):
+                    return False, "已取消"
                 rresp = p115_client.fs_rename((fid, new_name))
                 if isinstance(rresp, dict) and not rresp.get("state", True):
                     return False, f"已移入 {folder_name}，但改名失败: {rresp.get('error') or rresp}"
@@ -1008,7 +1026,6 @@ class UnrecognizedMover(_PluginBase):
                                 rok, rmsg = self._organize_into_folder_cloud(
                                     p115_client, fileitem, fpath, fname, folder_name, rename_hint, dir_cache
                                 )
-                                time.sleep(2.0)
                         elif fname == rename_hint:
                             rok, rmsg = True, "已是规范名"
                             rename_status = "skipped"
@@ -1016,7 +1033,6 @@ class UnrecognizedMover(_PluginBase):
                             rok, rmsg = self._rename_local(fpath, rename_hint)
                         else:
                             rok, rmsg = self._rename_cloud(storage_chain, fileitem, fname, rename_hint, p115_client=p115_client)
-                            time.sleep(1.5)
                         if rename_status != "skipped":
                             if rok:
                                 renamed_count += 1
@@ -1028,7 +1044,15 @@ class UnrecognizedMover(_PluginBase):
                         if any(tok in rmsg.lower() for tok in ("405", "403", "429", "method not allowed", "频繁", "captcha", "verify")):
                             self._last_error = f"触发 115 频率风控，已停止后续改名/建目录: {rmsg}"
                             logger.error("【UnrecognizedMover】检测到 115 频率风控 (405/403/429)，已熔断停止！")
+                            self._report_rate_limit_to_disk(rmsg)
                             break
+                        if self._storage != "local" and rename_status != "skipped":
+                            if self._stop_event.wait(self._throttle_sec):
+                                break
+                            if self._batch_rest_every > 0 and renamed_count > 0 and renamed_count % self._batch_rest_every == 0:
+                                logger.info(f"【UnrecognizedMover】已处理 {renamed_count} 部，主动休眠 30s 防 115 风控...")
+                                if self._stop_event.wait(30.0):
+                                    break
                     elif self._storage != "local":
                         time.sleep(0.12)
 
@@ -1295,6 +1319,13 @@ class UnrecognizedMover(_PluginBase):
                             {"component": "VCol", "props": {"cols": 6, "md": 3}, "content": [{"component": "VSwitch", "props": {"model": "only_video", "label": "仅识别视频文件"}}]},
                             {"component": "VCol", "props": {"cols": 6, "md": 3}, "content": [{"component": "VSwitch", "props": {"model": "enable_smart_parse", "label": "原盘智能清洗与ID直查"}}]},
                             {"component": "VCol", "props": {"cols": 12, "md": 6}, "content": [{"component": "VSwitch", "props": {"model": "create_movie_folder", "label": "新建片名文件夹并移入（片名 (年份) [tmdbid=xxx]/）"}}]},
+                        ],
+                    },
+                    {
+                        "component": "VRow",
+                        "content": [
+                            {"component": "VCol", "props": {"cols": 6, "md": 4}, "content": [{"component": "VTextField", "props": {"model": "throttle_sec", "label": "115 写入间隔(秒)", "type": "number"}}]},
+                            {"component": "VCol", "props": {"cols": 6, "md": 4}, "content": [{"component": "VTextField", "props": {"model": "batch_rest_every", "label": "每 N 部自动休眠 30s (0禁用)", "type": "number"}}]},
                         ],
                     },
                 ],

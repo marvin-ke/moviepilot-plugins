@@ -343,7 +343,7 @@ class UnrecognizedMover(_PluginBase):
         "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/"
         "main/icons/UnrecognizedMover.png"
     )
-    plugin_version = "3.4.0"
+    plugin_version = "3.4.1"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "unrecognizedmover_"
@@ -732,14 +732,14 @@ class UnrecognizedMover(_PluginBase):
         except Exception as err:
             return False, f"网盘改名失败: {err}"
 
-    def _organize_into_folder_local(self, src: str, folder_name: str, new_name: str) -> Tuple[bool, str]:
+    def _organize_into_folder_local(self, src: str, scan_root: str, folder_name: str, new_name: str) -> Tuple[bool, str]:
         try:
             src_p = Path(src)
-            if src_p.parent.name == folder_name:
+            dest_dir = Path(scan_root) / folder_name
+            if src_p.parent == dest_dir:
                 if src_p.name == new_name:
                     return True, "已在目标文件夹且已是规范名，跳过"
                 return self._rename_local(src, new_name)
-            dest_dir = src_p.parent / folder_name
             dest_dir.mkdir(parents=True, exist_ok=True)
             dest_p = dest_dir / new_name
             if dest_p.exists():
@@ -765,6 +765,7 @@ class UnrecognizedMover(_PluginBase):
         p115_client: Any,
         fileitem: Any,
         src_path: str,
+        scan_root: str,
         old_name: str,
         folder_name: str,
         new_name: str,
@@ -774,13 +775,12 @@ class UnrecognizedMover(_PluginBase):
             return False, "缺少 p115client 或 fileid，无法自动建文件夹移动"
         try:
             fid = int(fileitem["fileid"])
-            parent_p = Path(src_path).parent
-            if parent_p.name == folder_name:
+            dest_dir = _norm_path(f"{scan_root}/{folder_name}")
+            if _norm_path(str(Path(src_path).parent)) == dest_dir:
                 if old_name == new_name:
                     return True, "已在目标文件夹且已是规范名，跳过"
                 return self._rename_cloud(None, fileitem, old_name, new_name, p115_client=p115_client)
 
-            dest_dir = _norm_path(f"{parent_p}/{folder_name}")
             dest_cid = dir_cache.get(dest_dir, 0)
             if dest_cid <= 0:
                 dest_cid = self._ensure_p115_dir(p115_client, dest_dir)
@@ -1021,10 +1021,10 @@ class UnrecognizedMover(_PluginBase):
                     if self._rename_mode == "rename_recognized" and rename_hint:
                         if self._create_movie_folder and folder_name:
                             if self._storage == "local":
-                                rok, rmsg = self._organize_into_folder_local(fpath, folder_name, rename_hint)
+                                rok, rmsg = self._organize_into_folder_local(fpath, scan_root, folder_name, rename_hint)
                             else:
                                 rok, rmsg = self._organize_into_folder_cloud(
-                                    p115_client, fileitem, fpath, fname, folder_name, rename_hint, dir_cache
+                                    p115_client, fileitem, fpath, scan_root, fname, folder_name, rename_hint, dir_cache
                                 )
                         elif fname == rename_hint:
                             rok, rmsg = True, "已是规范名"

@@ -309,7 +309,7 @@ class P115Dedup(_PluginBase):
         "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/"
         "main/icons/P115Dedup.png"
     )
-    plugin_version = "3.5.3"
+    plugin_version = "3.5.4"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "p115dedup_"
@@ -351,6 +351,10 @@ class P115Dedup(_PluginBase):
         self._merge_dst_dir: str = ""
         self._merge_dup_action: str = "move_trash"  # move_trash | skip
         self._merge_action: str = "dry_run"  # dry_run | execute
+        self._enable_dup_suffix_clean: bool = False
+        self._dup_suffix_dir: str = ""
+        self._dup_suffix_require_orig: bool = True
+        self._dup_suffix_action: str = "dry_run"  # dry_run | move_trash | delete
         self._notify: bool = True
 
         self._lock = threading.Lock()
@@ -405,6 +409,11 @@ class P115Dedup(_PluginBase):
             self._merge_dup_action = mda if mda in ("move_trash", "skip") else "move_trash"
             ma = str(config.get("merge_action") or "dry_run").strip()
             self._merge_action = ma if ma in ("dry_run", "execute") else "dry_run"
+            self._enable_dup_suffix_clean = bool(config.get("enable_dup_suffix_clean", False))
+            self._dup_suffix_dir = _norm_path(str(config.get("dup_suffix_dir") or "")) if str(config.get("dup_suffix_dir") or "").strip() else ""
+            self._dup_suffix_require_orig = bool(config.get("dup_suffix_require_orig", True))
+            dsa = str(config.get("dup_suffix_action") or "dry_run").strip()
+            self._dup_suffix_action = dsa if dsa in ("dry_run", "move_trash", "delete") else "dry_run"
             self._notify = bool(config.get("notify", True))
 
         if self._onlyonce:
@@ -447,6 +456,10 @@ class P115Dedup(_PluginBase):
             "merge_dst_dir": self._merge_dst_dir,
             "merge_dup_action": self._merge_dup_action,
             "merge_action": self._merge_action,
+            "enable_dup_suffix_clean": self._enable_dup_suffix_clean,
+            "dup_suffix_dir": self._dup_suffix_dir,
+            "dup_suffix_require_orig": self._dup_suffix_require_orig,
+            "dup_suffix_action": self._dup_suffix_action,
             "notify": self._notify,
         }
 
@@ -1552,6 +1565,115 @@ class P115Dedup(_PluginBase):
             "note": note,
         }
 
+    def _run_dup_suffix_clean(self, client: Any, excludes: List[str]) -> Dict[str, Any]:
+        """
+        检测并清理指定目录（含子文件夹）下所有带 (1)/(2)/（1） 等重复后缀的视频文件。
+        默认要求同文件夹存在对应无后缀原文件（或同 SHA1/大小副本），防止误删唯一文件。
+        """
+        target_dir = _norm_path(self._dup_suffix_dir)
+        if not target_dir or client is None:
+            return {"enabled": False, "note": "未配置目录或无 P115Client"}
+
+        suffix_re = re.compile(r"\s*[\(（](\d{1,2})[\)）]\s*$")
+        logger.info(
+            f"【P115Dedup】(1)后缀清理开始: 目录={target_dir}, "
+            f"需存在原文件={self._dup_suffix_require_orig}, 动作={self._dup_suffix_action}"
+        )
+        self._progress_text = f"正在扫描 (1) 后缀视频: {target_dir}"
+        files = self._scan_with_p115client(client, [target_dir], excludes)
+
+        # 按所在父目录分组，便于校验是否存在无 (1) 原文件或同 SHA1/大小副本
+        by_parent: Dict[str, List[Dict[str, Any]]] = {}
+        for f in files:
+            p = _norm_path(str(f.get("path") or ""))
+            parent = str(Path(p).parent)
+            by_parent.setdefault(parent, []).append(f)
+
+        hits: List[Dict[str, Any]] = []
+        skipped_no_orig = 0
+        total_bytes = 0
+        for parent, items in by_parent.items():
+            # 建立同目录去后缀名 -> 文件列表 & (sha1, size) 计数
+            sha_counts: Dict[Tuple[str, int], int] = {}
+            size_counts: Dict[int, int] = {}
+            non_suffix_stems = set()
+            for it in items:
+                name = str(it.get("name") or "")
+                stem = Path(name).stem
+                ext = Path(name).suffix.lower()
+                sha = str(it.get("sha1") or "").upper()
+                sz = int(it.get("size") or 0)
+                if sha and sz > 0:
+                    sha_counts[(sha, sz)] = sha_counts.get((sha, sz), 0) + 1
+                if sz > 0:
+                    size_counts[sz] = size_counts.get(sz, 0) + 1
+                if not suffix_re.search(stem):
+                    non_suffix_stems.add((stem.strip().lower(), ext))
+
+            for it in items:
+                name = str(it.get("name") or "")
+                stem = Path(name).stem
+                ext = Path(name).suffix.lower()
+                m = suffix_re.search(stem)
+                if not m:
+                    continue
+                base_stem = stem[: m.start()].strip().lower()
+                sha = str(it.get("sha1") or "").upper()
+                sz = int(it.get("size") or 0)
+                has_orig = (
+                    (base_stem, ext) in non_suffix_stems
+                    or (sha and sz > 0 and sha_counts.get((sha, sz), 0) >= 2)
+                    or (sz > 0 and size_counts.get(sz, 0) >= 2)
+                )
+                if self._dup_suffix_require_orig and not has_orig:
+                    skipped_no_orig += 1
+                    continue
+                hits.append(it)
+                total_bytes += sz
+
+        for h in hits[:20]:
+            logger.info(f"【P115Dedup】[(1)后缀命中] {h.get('path')} ({_human_size(int(h.get('size') or 0))})")
+
+        note = "仅预览（未改动文件）"
+        ok_c = 0
+        fail_c = 0
+        if self._dup_suffix_action == "move_trash" and hits:
+            ok_c, fail_c = self._move_file_items(client, hits, self._trash_dir)
+            note = f"移入 {self._trash_dir}: 成功 {ok_c} 个，失败 {fail_c} 个"
+        elif self._dup_suffix_action == "delete" and hits:
+            ids = [int(h["fileid"]) for h in hits if str(h.get("fileid") or "").isdigit()]
+            for i in range(0, len(ids), 30):
+                if self._stop_event.is_set():
+                    break
+                batch = ids[i : i + 30]
+                try:
+                    resp = client.fs_delete(batch)
+                    if resp and resp.get("state", True):
+                        ok_c += len(batch)
+                    else:
+                        fail_c += len(batch)
+                except Exception as err:
+                    fail_c += len(batch)
+                    logger.warning(f"【P115Dedup】删除 (1) 后缀文件失败: {err}")
+                if i + 30 < len(ids):
+                    time.sleep(2.0)
+            note = f"移入 115 回收站: 成功 {ok_c} 个，失败 {fail_c} 个"
+
+        logger.info(
+            f"【P115Dedup】(1)后缀清理完成: 命中={len(hits)}个 ({_human_size(total_bytes)}), "
+            f"无原文件保护跳过={skipped_no_orig}个, 动作={note}"
+        )
+        return {
+            "enabled": True,
+            "count": len(hits),
+            "bytes": total_bytes,
+            "text": _human_size(total_bytes),
+            "skipped_no_orig": skipped_no_orig,
+            "ok": ok_c,
+            "fail": fail_c,
+            "note": note,
+        }
+
     def _run_scan_worker(self, reason: str):
         started = time.time()
         try:
@@ -1561,6 +1683,25 @@ class P115Dedup(_PluginBase):
 
             client = self._get_p115_client()
             has_sha1 = client is not None
+
+            # 启用「(1)后缀副本清理」且填好了目录时，直通执行清理（跳过全盘去重与其它移动）
+            if self._enable_dup_suffix_clean and self._dup_suffix_dir and not self._enable_merge_move:
+                self._progress_text = "正在扫描并清理 (1) 后缀副本..."
+                logger.info("【P115Dedup】检测到已启用「(1)后缀副本清理」，直通执行。")
+                ds_summary = self._run_dup_suffix_clean(client, excludes)
+                self.save_data("last_report", {"dup_suffix": ds_summary, "elapsed_sec": round(time.time() - started, 1)})
+                if self._notify:
+                    self.post_message(
+                        mtype=NotificationType.Manual,
+                        title="🧹 115 (1)后缀副本清理完成",
+                        text=(
+                            f"目录：{self._dup_suffix_dir}\n"
+                            f"命中：{ds_summary.get('count', 0)} 个（{ds_summary.get('text', '0 B')}）\n"
+                            f"无原文件保护跳过：{ds_summary.get('skipped_no_orig', 0)} 个\n"
+                            f"结果：{ds_summary.get('note', '')}"
+                        ),
+                    )
+                return
 
             # 启用「目录合并迁移」且填好了源/目标目录时，直通执行合并迁移：
             # 跳过全盘递归扫描与真重复/多版本/非PT 自动移动，避免误操作和多余 API 触发风控！
@@ -2043,6 +2184,50 @@ class P115Dedup(_PluginBase):
                                         "props": {
                                             "model": "merge_dst_dir",
                                             "label": "合并迁移目标目录（图2）",
+                                            "placeholder": "/【115媒体库】/【影库】/【电影】/【蓝光原盘】",
+                                        },
+                                    }
+                                ],
+                            },
+                        ],
+                    },
+                    {
+                        "component": "VRow",
+                        "content": [
+                            {"component": "VCol", "props": {"cols": 12, "md": 4}, "content": [{"component": "VSwitch", "props": {"model": "enable_dup_suffix_clean", "label": "启用 (1)/（1） 后缀副本清理"}}]},
+                            {"component": "VCol", "props": {"cols": 12, "md": 4}, "content": [{"component": "VSwitch", "props": {"model": "dup_suffix_require_orig", "label": "仅在同目录有原文件/同大小副本时清理(防误删)"}}]},
+                            {
+                                "component": "VCol",
+                                "props": {"cols": 12, "md": 4},
+                                "content": [
+                                    {
+                                        "component": "VSelect",
+                                        "props": {
+                                            "model": "dup_suffix_action",
+                                            "label": "(1)后缀清理动作",
+                                            "items": [
+                                                {"title": "仅预览报告（安全）", "value": "dry_run"},
+                                                {"title": "移入待删除目录（推荐）", "value": "move_trash"},
+                                                {"title": "移入 115 回收站", "value": "delete"},
+                                            ],
+                                        },
+                                    }
+                                ],
+                            },
+                        ],
+                    },
+                    {
+                        "component": "VRow",
+                        "content": [
+                            {
+                                "component": "VCol",
+                                "props": {"cols": 12},
+                                "content": [
+                                    {
+                                        "component": "VTextField",
+                                        "props": {
+                                            "model": "dup_suffix_dir",
+                                            "label": "(1)后缀清理扫描目录",
                                             "placeholder": "/【115媒体库】/【影库】/【电影】/【蓝光原盘】",
                                         },
                                     }

@@ -309,7 +309,7 @@ class P115Dedup(_PluginBase):
         "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/"
         "main/icons/P115Dedup.png"
     )
-    plugin_version = "3.5.2"
+    plugin_version = "3.5.3"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "p115dedup_"
@@ -1561,6 +1561,30 @@ class P115Dedup(_PluginBase):
 
             client = self._get_p115_client()
             has_sha1 = client is not None
+
+            # 启用「目录合并迁移」且填好了源/目标目录时，直通执行合并迁移：
+            # 跳过全盘递归扫描与真重复/多版本/非PT 自动移动，避免误操作和多余 API 触发风控！
+            if self._enable_merge_move and self._merge_src_dir and self._merge_dst_dir:
+                self._progress_text = "正在执行目录合并迁移（已自动跳过全盘扫描）..."
+                logger.info("【P115Dedup】检测到已启用「目录合并迁移」，自动跳过全盘扫描与其它自动移动，直通合并迁移。")
+                merge_summary = self._run_merge_move(client, excludes, has_sha1=has_sha1)
+                self.save_data("last_report", {"merge_move": merge_summary, "elapsed_sec": round(time.time() - started, 1)})
+                if self._notify:
+                    self.post_message(
+                        mtype=NotificationType.Manual,
+                        title="📁 115 目录合并迁移完成",
+                        text=(
+                            f"源目录：{self._merge_src_dir}\n"
+                            f"目标目录：{self._merge_dst_dir}\n"
+                            f"整文件夹直移：{merge_summary.get('direct_dirs', 0)} 个\n"
+                            f"同片需合并目录：{merge_summary.get('merge_dirs', 0)} 个\n"
+                            f"并入已有目录文件：{merge_summary.get('merged_files', 0)} 个\n"
+                            f"迁前去重 (SHA1+大小)：{merge_summary.get('dup_count', 0)} 个（{merge_summary.get('dup_text', '0 B')}）\n"
+                            f"结果：{merge_summary.get('note', '')}"
+                        ),
+                    )
+                return
+
             if client is not None:
                 files = self._scan_with_p115client(client, scan_dirs, excludes)
             else:

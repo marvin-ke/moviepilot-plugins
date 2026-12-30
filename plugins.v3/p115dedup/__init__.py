@@ -309,7 +309,7 @@ class P115Dedup(_PluginBase):
         "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/"
         "main/icons/P115Dedup.png"
     )
-    plugin_version = "3.5.1"
+    plugin_version = "3.5.2"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "p115dedup_"
@@ -346,6 +346,11 @@ class P115Dedup(_PluginBase):
         self._compare_match_mode: str = "sha1"  # sha1 | sha1_or_media
         self._compare_action: str = "dry_run"  # dry_run | move | delete
         self._compare_fast_folder_mode: bool = True
+        self._enable_merge_move: bool = False
+        self._merge_src_dir: str = ""
+        self._merge_dst_dir: str = ""
+        self._merge_dup_action: str = "move_trash"  # move_trash | skip
+        self._merge_action: str = "dry_run"  # dry_run | execute
         self._notify: bool = True
 
         self._lock = threading.Lock()
@@ -393,6 +398,13 @@ class P115Dedup(_PluginBase):
             ca = str(config.get("compare_action") or "dry_run").strip()
             self._compare_action = ca if ca in ("dry_run", "move", "delete") else "dry_run"
             self._compare_fast_folder_mode = bool(config.get("compare_fast_folder_mode", True))
+            self._enable_merge_move = bool(config.get("enable_merge_move", False))
+            self._merge_src_dir = _norm_path(str(config.get("merge_src_dir") or "")) if str(config.get("merge_src_dir") or "").strip() else ""
+            self._merge_dst_dir = _norm_path(str(config.get("merge_dst_dir") or "")) if str(config.get("merge_dst_dir") or "").strip() else ""
+            mda = str(config.get("merge_dup_action") or "move_trash").strip()
+            self._merge_dup_action = mda if mda in ("move_trash", "skip") else "move_trash"
+            ma = str(config.get("merge_action") or "dry_run").strip()
+            self._merge_action = ma if ma in ("dry_run", "execute") else "dry_run"
             self._notify = bool(config.get("notify", True))
 
         if self._onlyonce:
@@ -430,6 +442,11 @@ class P115Dedup(_PluginBase):
             "compare_match_mode": self._compare_match_mode,
             "compare_action": self._compare_action,
             "compare_fast_folder_mode": self._compare_fast_folder_mode,
+            "enable_merge_move": self._enable_merge_move,
+            "merge_src_dir": self._merge_src_dir,
+            "merge_dst_dir": self._merge_dst_dir,
+            "merge_dup_action": self._merge_dup_action,
+            "merge_action": self._merge_action,
             "notify": self._notify,
         }
 
@@ -1225,6 +1242,316 @@ class P115Dedup(_PluginBase):
             "matches": matches[:100],
         }
 
+    def _run_merge_move(self, client: Any, excludes: List[str], has_sha1: bool) -> Dict[str, Any]:
+        """
+        目录合并迁移（同 [tmdbid=xxx] 合并 + 迁前 SHA1+大小 去重）：
+        - 目标不存在该电影文件夹：整文件夹直接 fs_move 移进目标目录（1 文件夹 = 1 次 API）
+        - 目标已存在该电影文件夹：读取两侧文件夹内文件，先按 SHA1+大小 去重；
+          重复文件按策略挪入待删除目录或跳过；不同版本文件直接放进目标已有文件夹；源文件夹变空后自动清理。
+        """
+        from p115client.tool.attr import normalize_attr
+        from p115client.tool.fs_files import fs_files_iter
+
+        src_dir = _norm_path(self._merge_src_dir)
+        dst_dir = _norm_path(self._merge_dst_dir)
+        if not src_dir or not dst_dir or src_dir == dst_dir or client is None:
+            return {"enabled": False, "note": "未配置源/目标目录或目录相同"}
+
+        if dst_dir.startswith(src_dir + "/"):
+            return {"enabled": True, "note": "目标目录不能位于源目录内部（已阻止）"}
+
+        self._progress_text = f"目录合并迁移：正在定位 {src_dir} 与 {dst_dir}..."
+        logger.info(f"【P115Dedup】目录合并迁移开始: {src_dir} -> {dst_dir} (动作={self._merge_action}, 重复处理={self._merge_dup_action})")
+
+        def _is_rl(err_s: str) -> bool:
+            low = err_s.lower()
+            return any(tok in low for tok in ("405", "403", "429", "method not allowed", "频繁", "captcha", "verify"))
+
+        def _list_one_level(cid: int) -> List[Dict[str, Any]]:
+            out: List[Dict[str, Any]] = []
+            for page in fs_files_iter(client, cid, cooldown=1.5):
+                if self._stop_event.is_set():
+                    break
+                for raw in (page or {}).get("data", []):
+                    info = normalize_attr(raw)
+                    name = str(info.get("name") or "").strip()
+                    if not name:
+                        continue
+                    out.append({
+                        "id": str(info.get("id") or ""),
+                        "name": name,
+                        "is_dir": bool(info.get("is_dir")),
+                        "size": int(info.get("size") or 0),
+                        "sha1": str(info.get("sha1") or raw.get("sha") or raw.get("sha1") or "").upper(),
+                    })
+            return out
+
+        def _extract_tmdb(folder_name: str) -> Optional[str]:
+            m = _TMDB_RE.search(folder_name)
+            return m.group(1) if m else None
+
+        try:
+            src_cid = int((client.fs_dir_getid(src_dir) or {}).get("id") or 0)
+            dst_cid = int((client.fs_dir_getid(dst_dir) or {}).get("id") or 0)
+        except Exception as err:
+            logger.error(f"【P115Dedup】目录合并迁移定位目录失败: {err}")
+            return {"enabled": True, "note": f"定位目录失败: {err}"}
+
+        if src_cid <= 0 or dst_cid <= 0:
+            return {"enabled": True, "note": f"源或目标目录不存在 (src_cid={src_cid}, dst_cid={dst_cid})"}
+
+        try:
+            src_items = _list_one_level(src_cid)
+            time.sleep(0.5)
+            dst_items = _list_one_level(dst_cid)
+        except Exception as err:
+            err_s = str(err)
+            if _is_rl(err_s):
+                self._last_error = f"触发 115 风控，已熔断: {err_s}"
+            return {"enabled": True, "note": f"扫描一级目录失败: {err_s}"}
+
+        dst_by_tmdb: Dict[str, Dict[str, Any]] = {}
+        dst_by_name: Dict[str, Dict[str, Any]] = {}
+        dst_root_sha: set = set()
+        for di in dst_items:
+            if di["is_dir"]:
+                tid = _extract_tmdb(di["name"])
+                if tid:
+                    dst_by_tmdb.setdefault(tid, di)
+                dst_by_name.setdefault(di["name"].lower().strip(), di)
+            elif has_sha1 and di["sha1"] and di["size"] > 0:
+                dst_root_sha.add((di["sha1"], di["size"]))
+
+        direct_move_dirs: List[Dict[str, Any]] = []
+        merge_pairs: List[Tuple[Dict[str, Any], Dict[str, Any]]] = []
+        loose_files: List[Dict[str, Any]] = []
+
+        for si in src_items:
+            spath = _norm_path(f"{src_dir}/{si['name']}")
+            if self._is_excluded(spath, excludes):
+                continue
+            if si["is_dir"]:
+                tid = _extract_tmdb(si["name"])
+                matched = dst_by_tmdb.get(tid) if tid else None
+                if matched is None:
+                    matched = dst_by_name.get(si["name"].lower().strip())
+                if matched is not None:
+                    merge_pairs.append((si, matched))
+                else:
+                    direct_move_dirs.append(si)
+            else:
+                loose_files.append(si)
+
+        logger.info(
+            f"【P115Dedup】合并迁移预统计: 源一级={len(src_items)}, 目标一级={len(dst_items)}, "
+            f"整文件夹直移={len(direct_move_dirs)}, 同片需合并={len(merge_pairs)}, 平铺文件={len(loose_files)}"
+        )
+
+        # 预览样例
+        for si in direct_move_dirs[:10]:
+            logger.info(f"【P115Dedup】[直移样例] {si['name']} -> {dst_dir}/{si['name']}")
+        for si, di in merge_pairs[:10]:
+            logger.info(f"【P115Dedup】[合并样例] {si['name']} -> 并入已有 {di['name']}")
+
+        dup_count = 0
+        dup_bytes = 0
+        merged_file_count = 0
+        moved_dir_ok = 0
+        moved_dir_fail = 0
+        cleaned_empty_dirs = 0
+        trash_cid = 0
+        aborted = False
+
+        if self._merge_action == "execute" and self._merge_dup_action == "move_trash":
+            trash_cid = self._ensure_trash_cid(client)
+
+        # 1) 整文件夹直接移动（目标不存在同名/同 tmdbid）
+        if self._merge_action == "execute" and direct_move_dirs:
+            direct_ids = [int(si["id"]) for si in direct_move_dirs if si["id"].isdigit()]
+            for i in range(0, len(direct_ids), 20):
+                if self._stop_event.is_set() or aborted:
+                    break
+                batch = direct_ids[i : i + 20]
+                self._progress_text = f"合并迁移：直移文件夹 {i}/{len(direct_ids)}"
+                try:
+                    resp = client.fs_move(batch, pid=dst_cid)
+                    if resp and resp.get("state", True):
+                        moved_dir_ok += len(batch)
+                    else:
+                        err_s = str((resp or {}).get("error") or resp)
+                        if _is_rl(err_s):
+                            self._last_error = f"触发 115 风控，已熔断: {err_s}"
+                            logger.error(f"【P115Dedup】合并迁移触发风控已熔断: {err_s}")
+                            aborted = True
+                            break
+                        moved_dir_fail += len(batch)
+                        logger.warning(f"【P115Dedup】整文件夹直移批次失败: {err_s}")
+                except Exception as err:
+                    err_s = str(err)
+                    if _is_rl(err_s):
+                        self._last_error = f"触发 115 风控，已熔断: {err_s}"
+                        aborted = True
+                        break
+                    moved_dir_fail += len(batch)
+                    logger.warning(f"【P115Dedup】整文件夹直移异常: {err_s}")
+                if i + 20 < len(direct_ids):
+                    time.sleep(1.5)
+
+        # 2) 同片文件夹合并 + 迁前 SHA1+大小 去重
+        for idx, (si, di) in enumerate(merge_pairs, 1):
+            if self._stop_event.is_set() or aborted:
+                break
+            self._progress_text = f"合并迁移：核对合并文件夹 {idx}/{len(merge_pairs)} ({si['name']})"
+            try:
+                s_files = _list_one_level(int(si["id"]))
+                time.sleep(0.4)
+                d_files = _list_one_level(int(di["id"]))
+                time.sleep(0.4)
+            except Exception as err:
+                err_s = str(err)
+                if _is_rl(err_s):
+                    self._last_error = f"触发 115 风控，已熔断: {err_s}"
+                    logger.error(f"【P115Dedup】读取合并目录触发风控已熔断: {err_s}")
+                    aborted = True
+                    break
+                logger.warning(f"【P115Dedup】读取合并目录失败 {si['name']}: {err_s}")
+                continue
+
+            d_sha_set = {
+                (f["sha1"], f["size"])
+                for f in d_files
+                if not f["is_dir"] and f["sha1"] and f["size"] > 0
+            }
+            to_merge_ids: List[int] = []
+            to_trash_ids: List[int] = []
+            skipped_in_src = 0
+            for sf in s_files:
+                if sf["is_dir"]:
+                    skipped_in_src += 1
+                    continue
+                is_dup = bool(has_sha1 and sf["sha1"] and sf["size"] > 0 and (sf["sha1"], sf["size"]) in d_sha_set)
+                if is_dup:
+                    dup_count += 1
+                    dup_bytes += sf["size"]
+                    if idx <= 20:
+                        logger.info(f"【P115Dedup】[迁前去重-重复] {si['name']}/{sf['name']} ({_human_size(sf['size'])})")
+                    if self._merge_dup_action == "move_trash" and sf["id"].isdigit():
+                        to_trash_ids.append(int(sf["id"]))
+                    else:
+                        skipped_in_src += 1
+                else:
+                    merged_file_count += 1
+                    if idx <= 20:
+                        logger.info(f"【P115Dedup】[并入已有目录] {si['name']}/{sf['name']} -> {di['name']}/")
+                    if sf["id"].isdigit():
+                        to_merge_ids.append(int(sf["id"]))
+
+            if self._merge_action == "execute":
+                move_ok = True
+                if to_merge_ids:
+                    try:
+                        resp = client.fs_move(to_merge_ids, pid=int(di["id"]))
+                        if not (resp and resp.get("state", True)):
+                            err_s = str((resp or {}).get("error") or resp)
+                            move_ok = False
+                            if _is_rl(err_s):
+                                self._last_error = f"触发 115 风控，已熔断: {err_s}"
+                                aborted = True
+                                break
+                            logger.warning(f"【P115Dedup】并入目标失败 {si['name']}: {err_s}")
+                        time.sleep(0.8)
+                    except Exception as err:
+                        move_ok = False
+                        err_s = str(err)
+                        if _is_rl(err_s):
+                            self._last_error = f"触发 115 风控，已熔断: {err_s}"
+                            aborted = True
+                            break
+                        logger.warning(f"【P115Dedup】并入目标异常 {si['name']}: {err_s}")
+
+                if to_trash_ids and trash_cid > 0 and move_ok:
+                    try:
+                        resp = client.fs_move(to_trash_ids, pid=trash_cid)
+                        if not (resp and resp.get("state", True)):
+                            err_s = str((resp or {}).get("error") or resp)
+                            move_ok = False
+                            if _is_rl(err_s):
+                                self._last_error = f"触发 115 风控，已熔断: {err_s}"
+                                aborted = True
+                                break
+                            logger.warning(f"【P115Dedup】重复文件移入待删失败 {si['name']}: {err_s}")
+                        time.sleep(0.8)
+                    except Exception as err:
+                        move_ok = False
+                        err_s = str(err)
+                        if _is_rl(err_s):
+                            self._last_error = f"触发 115 风控，已熔断: {err_s}"
+                            aborted = True
+                            break
+                elif to_trash_ids and trash_cid <= 0:
+                    move_ok = False
+
+                if move_ok and skipped_in_src == 0 and si["id"].isdigit():
+                    try:
+                        client.fs_delete(int(si["id"]))
+                        cleaned_empty_dirs += 1
+                        time.sleep(0.5)
+                    except Exception as err:
+                        logger.debug(f"【P115Dedup】删除已空源目录失败 {si['name']}: {err}")
+
+        # 3) 根目录平铺文件
+        if self._merge_action == "execute" and loose_files and not aborted:
+            loose_merge: List[int] = []
+            loose_trash: List[int] = []
+            for lf in loose_files:
+                if has_sha1 and lf["sha1"] and lf["size"] > 0 and (lf["sha1"], lf["size"]) in dst_root_sha:
+                    dup_count += 1
+                    dup_bytes += lf["size"]
+                    if self._merge_dup_action == "move_trash" and lf["id"].isdigit():
+                        loose_trash.append(int(lf["id"]))
+                elif lf["id"].isdigit():
+                    loose_merge.append(int(lf["id"]))
+                    merged_file_count += 1
+            if loose_merge:
+                try:
+                    client.fs_move(loose_merge, pid=dst_cid)
+                    time.sleep(0.8)
+                except Exception as err:
+                    logger.warning(f"【P115Dedup】平铺文件移入目标失败: {err}")
+            if loose_trash and trash_cid > 0:
+                try:
+                    client.fs_move(loose_trash, pid=trash_cid)
+                except Exception as err:
+                    logger.warning(f"【P115Dedup】平铺重复文件移入待删失败: {err}")
+
+        note = (
+            "仅预览（未改动文件）"
+            if self._merge_action == "dry_run"
+            else (
+                f"已执行{'（中途风控熔断）' if aborted else ''}: "
+                f"直移目录 {moved_dir_ok} 个(失败{moved_dir_fail}), "
+                f"并入已有目录文件 {merged_file_count} 个, 迁前去重 {dup_count} 个({_human_size(dup_bytes)}), "
+                f"清理空目录 {cleaned_empty_dirs} 个"
+            )
+        )
+        logger.info(
+            f"【P115Dedup】目录合并迁移完成: 直移={len(direct_move_dirs)}, 需合并目录={len(merge_pairs)}, "
+            f"并入文件={merged_file_count}, 迁前重复={dup_count} ({_human_size(dup_bytes)}), 动作={note}"
+        )
+        return {
+            "enabled": True,
+            "direct_dirs": len(direct_move_dirs),
+            "merge_dirs": len(merge_pairs),
+            "merged_files": merged_file_count,
+            "dup_count": dup_count,
+            "dup_bytes": dup_bytes,
+            "dup_text": _human_size(dup_bytes),
+            "moved_dir_ok": moved_dir_ok,
+            "moved_dir_fail": moved_dir_fail,
+            "cleaned_empty_dirs": cleaned_empty_dirs,
+            "note": note,
+        }
+
     def _run_scan_worker(self, reason: str):
         started = time.time()
         try:
@@ -1256,6 +1583,11 @@ class P115Dedup(_PluginBase):
                     f"动作={compare_summary['note']}"
                 )
             report["compare"] = compare_summary
+            merge_summary = {"enabled": False, "note": "未启用"}
+            if self._enable_merge_move:
+                self._progress_text = "正在执行目录合并迁移..."
+                merge_summary = self._run_merge_move(client, excludes, has_sha1=has_sha1)
+            report["merge_move"] = merge_summary
             report["elapsed_sec"] = round(time.time() - started, 1)
             self.save_data("last_report", report)
 
@@ -1306,6 +1638,11 @@ class P115Dedup(_PluginBase):
                         + (
                             f"目录对比去重：{compare_summary['count']} 个（{compare_summary['text']}，{compare_summary['note']}）\n"
                             if compare_summary.get("enabled")
+                            else ""
+                        )
+                        + (
+                            f"目录合并迁移：直移 {merge_summary.get('direct_dirs', 0)} 个 / 合并 {merge_summary.get('merge_dirs', 0)} 个目录 / 迁前去重 {merge_summary.get('dup_count', 0)} 个（{merge_summary.get('dup_text', '0 B')}）\n  {merge_summary.get('note', '')}\n"
+                            if merge_summary.get("enabled")
                             else ""
                         )
                         + f"去重动作：{action_note}"
@@ -1610,6 +1947,79 @@ class P115Dedup(_PluginBase):
                                             "label": "待清理目标目录（每行一个，只删这里面的重复）",
                                             "placeholder": "/【115媒体库】/【影库】/【蓝光原盘】",
                                             "rows": 3,
+                                        },
+                                    }
+                                ],
+                            },
+                        ],
+                    },
+                    {
+                        "component": "VRow",
+                        "content": [
+                            {"component": "VCol", "props": {"cols": 12, "md": 4}, "content": [{"component": "VSwitch", "props": {"model": "enable_merge_move", "label": "启用目录合并迁移(同tmdbid合并+迁前SHA1去重)"}}]},
+                            {
+                                "component": "VCol",
+                                "props": {"cols": 12, "md": 4},
+                                "content": [
+                                    {
+                                        "component": "VSelect",
+                                        "props": {
+                                            "model": "merge_dup_action",
+                                            "label": "迁前发现完全重复(SHA1+大小)处理",
+                                            "items": [
+                                                {"title": "移入待删除目录（推荐）", "value": "move_trash"},
+                                                {"title": "跳过不移（留在源目录）", "value": "skip"},
+                                            ],
+                                        },
+                                    }
+                                ],
+                            },
+                            {
+                                "component": "VCol",
+                                "props": {"cols": 12, "md": 4},
+                                "content": [
+                                    {
+                                        "component": "VSelect",
+                                        "props": {
+                                            "model": "merge_action",
+                                            "label": "目录合并迁移模式",
+                                            "items": [
+                                                {"title": "仅预览统计（安全，推荐先跑）", "value": "dry_run"},
+                                                {"title": "执行合并迁移", "value": "execute"},
+                                            ],
+                                        },
+                                    }
+                                ],
+                            },
+                        ],
+                    },
+                    {
+                        "component": "VRow",
+                        "content": [
+                            {
+                                "component": "VCol",
+                                "props": {"cols": 12, "md": 6},
+                                "content": [
+                                    {
+                                        "component": "VTextField",
+                                        "props": {
+                                            "model": "merge_src_dir",
+                                            "label": "合并迁移源目录（图1）",
+                                            "placeholder": "/【115媒体库】/【影库】/【蓝光原盘】",
+                                        },
+                                    }
+                                ],
+                            },
+                            {
+                                "component": "VCol",
+                                "props": {"cols": 12, "md": 6},
+                                "content": [
+                                    {
+                                        "component": "VTextField",
+                                        "props": {
+                                            "model": "merge_dst_dir",
+                                            "label": "合并迁移目标目录（图2）",
+                                            "placeholder": "/【115媒体库】/【影库】/【电影】/【蓝光原盘】",
                                         },
                                     }
                                 ],

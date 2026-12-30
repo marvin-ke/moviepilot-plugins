@@ -343,7 +343,7 @@ class UnrecognizedMover(_PluginBase):
         "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/"
         "main/icons/UnrecognizedMover.png"
     )
-    plugin_version = "3.4.2"
+    plugin_version = "3.4.3"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "unrecognizedmover_"
@@ -829,9 +829,16 @@ class UnrecognizedMover(_PluginBase):
 
             dest_cid = dir_cache.get(dest_dir, 0)
             if dest_cid <= 0:
+                tm = _TMDB_RE.search(folder_name)
+                if tm:
+                    dest_cid = dir_cache.get(f"{_norm_path(scan_root)}::tmdb::{tm.group(1)}", 0)
+            if dest_cid <= 0:
                 dest_cid = self._ensure_p115_dir(p115_client, dest_dir)
                 if dest_cid > 0:
                     dir_cache[dest_dir] = dest_cid
+                    tm = _TMDB_RE.search(folder_name)
+                    if tm:
+                        dir_cache.setdefault(f"{_norm_path(scan_root)}::tmdb::{tm.group(1)}", dest_cid)
             if dest_cid <= 0:
                 return False, f"创建文件夹失败: {folder_name}"
 
@@ -854,6 +861,7 @@ class UnrecognizedMover(_PluginBase):
         scan_dirs: List[str],
         excludes: List[str],
         target_norm: str,
+        dir_cache: Optional[Dict[str, int]] = None,
     ) -> List[Tuple[str, str, int, Any]]:
         from collections import deque
         from p115client.tool.attr import normalize_attr
@@ -902,10 +910,18 @@ class UnrecognizedMover(_PluginBase):
                                     continue
                                 if info.get("is_dir"):
                                     # 已整理好的片名目录（如 '英雄本色2 (1987) [tmdbid=18305]'）直接跳过不深入，省请求防 405
-                                    if _TMDB_RE.search(name):
-                                        skipped_organized += 1
-                                        continue
                                     sub_cid = int(info.get("id") or 0)
+                                    tm = _TMDB_RE.search(name)
+                                    if tm:
+                                        skipped_organized += 1
+                                        if dir_cache is not None and sub_cid > 0 and _norm_path(cur_path) == _norm_path(root_dir):
+                                            dir_cache.setdefault(fpath, sub_cid)
+                                            # 同片多版本复用同一个已有文件夹，避免 115 生成 (1) 重复文件夹
+                                            if not re.search(r"\(\d+\)\s*$", name):
+                                                dir_cache[f"{_norm_path(root_dir)}::tmdb::{tm.group(1)}"] = sub_cid
+                                            else:
+                                                dir_cache.setdefault(f"{_norm_path(root_dir)}::tmdb::{tm.group(1)}", sub_cid)
+                                        continue
                                     if sub_cid > 0 and sub_cid not in seen_cids:
                                         queue.append((sub_cid, fpath))
                                     continue
@@ -1027,13 +1043,14 @@ class UnrecognizedMover(_PluginBase):
             storage_chain = None
             schemas_mod = None
 
+            dir_cache: Dict[str, int] = {}
             p115_client = None
             if self._storage == "local":
                 files = self._collect_local_files(scan_dirs, excludes, target_norm)
             else:
                 p115_client = self._get_p115_client()
                 if p115_client is not None:
-                    files = self._collect_with_p115client(p115_client, scan_dirs, excludes, target_norm)
+                    files = self._collect_with_p115client(p115_client, scan_dirs, excludes, target_norm, dir_cache=dir_cache)
                 else:
                     logger.warning("【UnrecognizedMover】未获取到 P115Client，回退到 StorageChain.list_files")
                     from app.chain.storage import StorageChain
@@ -1050,7 +1067,6 @@ class UnrecognizedMover(_PluginBase):
             move_failed_count = 0
             records: List[Dict[str, Any]] = []
             recognized_records: List[Dict[str, Any]] = []
-            dir_cache: Dict[str, int] = {}
 
             for idx, (scan_root, fpath, size, fileitem) in enumerate(files, start=1):
                 if self._stop_event.is_set():

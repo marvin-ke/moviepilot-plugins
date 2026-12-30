@@ -63,6 +63,29 @@ def _strip_accents(text: str) -> str:
     return "".join(ch for ch in nfkd if not unicodedata.combining(ch))
 
 
+def _split_camel_case_title(text: str) -> str:
+    """
+    拆分无空格连写驼峰英文片名，例如：
+    'ViolenceinaWomen\'sPrison' -> "Violence in a Women's Prison"
+    """
+    if not text or _CJK_RE.search(text):
+        return text
+    # 只在存在明显连写词（长度>=8的无空格英文片段且含小写->大写跳变）时触发
+    if not re.search(r"[a-z][A-Z]", text):
+        return text
+    s = re.sub(r"([a-z])([A-Z])", r"\1 \2", text)
+    s = re.sub(r"([A-Z]+)([A-Z][a-z])", r"\1 \2", s)
+    # 处理常见连写介词/冠词（如 'Violence ina Women's Prison'）
+    s = re.sub(r"(?i)\b([a-z]{3,})(ina|ofa|inthe|ofthe|onthe|tothe)\b", lambda m: f"{m.group(1)} {m.group(2)}", s)
+    s = re.sub(r"(?i)\bina\b", "in a", s)
+    s = re.sub(r"(?i)\bofa\b", "of a", s)
+    s = re.sub(r"(?i)\binthe\b", "in the", s)
+    s = re.sub(r"(?i)\bofthe\b", "of the", s)
+    s = re.sub(r"(?i)\bonthe\b", "on the", s)
+    s = re.sub(r"(?i)\btothe\b", "to the", s)
+    return re.sub(r"\s+", " ", s).strip()
+
+
 def _safe_filename(text: str) -> str:
     return _FS_BAD_CHARS_RE.sub(" ", str(text or "")).strip(" ._-")
 
@@ -240,6 +263,10 @@ def _extract_smart_candidates(filename: str) -> List[str]:
             ascii_c = _strip_accents(c)
             if ascii_c and ascii_c != c and ascii_c not in merged:
                 merged.append(ascii_c)
+            # 无空格连写驼峰拆分兜底（如 "ViolenceinaWomen'sPrison" -> "Violence in a Women's Prison"）
+            camel_c = _split_camel_case_title(ascii_c or c)
+            if camel_c and camel_c != c and camel_c != ascii_c and camel_c not in merged:
+                merged.append(camel_c)
 
     # 英文候选逐词截短兜底（例如 'My Father Is A Hero Letter (1995)' -> 'My Father Is A Hero (1995)'，
     # 'Pirate Radio The Boat That Rocked (2009)' -> 'Pirate Radio (2009)'）
@@ -247,14 +274,21 @@ def _extract_smart_candidates(filename: str) -> List[str]:
         base_en = en_cands[0]
         ym = re.search(r"\((\d{4})\)$", base_en)
         yr_str = f" ({ym.group(1)})" if ym else ""
-        words = (base_en[: ym.start()].strip() if ym else base_en).split()
+        title_only = base_en[: ym.start()].strip() if ym else base_en
+        words = title_only.split()
         if len(words) >= 4:
             for cut in (len(words) - 1, 2):
                 if 2 <= cut < len(words):
                     trimmed = f"{' '.join(words[:cut])}{yr_str}"
                     if trimmed not in merged:
                         merged.append(trimmed)
-    return merged[:9]
+        # 英文冠词兜底（如 'Confucian Confusion (1994)' -> 'A Confucian Confusion (1994)'）
+        if 1 <= len(words) <= 5 and not re.match(r"(?i)^(?:a|an|the)\s+", title_only):
+            for art in ("A ", "The "):
+                art_cand = f"{art}{title_only}{yr_str}"
+                if art_cand not in merged:
+                    merged.append(art_cand)
+    return merged[:12]
 
 
 _RELEASE_TOKEN_RE = re.compile(
@@ -399,7 +433,7 @@ class UnrecognizedMover(_PluginBase):
         "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/"
         "main/icons/UnrecognizedMover.png"
     )
-    plugin_version = "3.4.8"
+    plugin_version = "3.4.9"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "unrecognizedmover_"
@@ -643,6 +677,73 @@ class UnrecognizedMover(_PluginBase):
                 return f"年份不符(文件名={expected_year}, TMDB={mi_year}:{getattr(mediainfo, 'title', '')})"
         return None
 
+    def _search_tmdb_adult_fallback(
+        self,
+        media_chain: Any,
+        candidates: List[str],
+        expected_year: Optional[int],
+        file_path: str,
+    ) -> Tuple[bool, str, str, str, str]:
+        """
+        常规识别完全失败后的兜底：直连 TMDB API 开启 include_adult=true 搜索电影。
+        严格校验年份差 <= 1 年，不影响正常电影识别。
+        """
+        if not candidates:
+            return False, "", "", "", ""
+        try:
+            import json as _json
+            import urllib.parse as _up
+            import urllib.request as _ur
+            from app.core.config import settings
+
+            api_key = str(getattr(settings, "TMDB_API_KEY", "") or "").strip()
+            domain = str(getattr(settings, "TMDB_API_DOMAIN", "") or "api.themoviedb.org").strip().strip("/")
+            if not api_key:
+                return False, "", "", "", ""
+        except Exception:
+            return False, "", "", "", ""
+
+        tried = set()
+        for cand in candidates[:4]:
+            # 去掉末尾 (YYYY) 作为纯片名 query
+            q = re.sub(r"\s*\(\d{4}\)$", "", cand).strip()
+            if not q or len(q) < 2 or q.lower() in tried:
+                continue
+            tried.add(q.lower())
+            params = {
+                "api_key": api_key,
+                "query": q,
+                "include_adult": "true",
+                "language": "zh-CN",
+            }
+            if expected_year:
+                params["year"] = str(expected_year)
+            url = f"https://{domain}/3/search/movie?{_up.urlencode(params)}"
+            try:
+                req = _ur.Request(url, headers={"User-Agent": "MoviePilot-UnrecognizedMover/3.4.9"})
+                with _ur.urlopen(req, timeout=8) as resp:
+                    data = _json.loads(resp.read().decode("utf-8", errors="ignore"))
+                results = data.get("results") or []
+                for item in results[:5]:
+                    rdate = str(item.get("release_date") or "").strip()
+                    ryear = int(rdate[:4]) if (len(rdate) >= 4 and rdate[:4].isdigit()) else None
+                    if expected_year and ryear and abs(ryear - expected_year) > 1:
+                        continue
+                    tmdbid = item.get("id")
+                    if not tmdbid:
+                        continue
+                    try:
+                        mi = media_chain.recognize_media(tmdbid=int(tmdbid))
+                        ok, label, hint, folder_name = self._format_recognized(mi, file_path)
+                        if ok:
+                            return True, label, f"TMDB成人兜底({q})", hint, folder_name
+                    except Exception:
+                        continue
+            except Exception as err:
+                logger.debug(f"【UnrecognizedMover】TMDB adult fallback 异常 ({q}): {err}")
+                continue
+        return False, "", "", "", ""
+
     def _recognize_file(self, media_chain: Any, meta_cls: Any, file_path: str) -> Tuple[bool, str, str, str, str, str]:
         """
         仅做识别，不刮削、不改名、不写盘。
@@ -693,7 +794,7 @@ class UnrecognizedMover(_PluginBase):
                         if not _YEAR_RE.search(c):
                             enriched.append(f"{c} ({expected_year})")
                         enriched.append(c)
-                    candidates = enriched[:6]
+                    candidates = enriched[:8]
                 ext = Path(fname).suffix
                 for cand in candidates:
                     try:
@@ -707,6 +808,13 @@ class UnrecognizedMover(_PluginBase):
                             reject_reasons.append(f"{cand}:{mismatch}")
                     except Exception:
                         continue
+
+                # 4) TMDB include_adult=true 兜底（救回被 MP 默认过滤的欧美/日本老 R18 原盘）
+                a_ok, a_label, a_method, a_hint, a_folder = self._search_tmdb_adult_fallback(
+                    media_chain, candidates, expected_year, file_path
+                )
+                if a_ok:
+                    return True, a_label, a_method, a_hint, a_folder, " | ".join(candidates)
             diag = " | ".join(reject_reasons + candidates) if (reject_reasons or candidates) else "-"
             return False, "", "未命中", "", "", diag
         except Exception as err:

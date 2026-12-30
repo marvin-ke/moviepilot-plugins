@@ -343,7 +343,7 @@ class UnrecognizedMover(_PluginBase):
         "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/"
         "main/icons/UnrecognizedMover.png"
     )
-    plugin_version = "3.4.1"
+    plugin_version = "3.4.2"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "unrecognizedmover_"
@@ -558,6 +558,35 @@ class UnrecognizedMover(_PluginBase):
         folder_name = _build_folder_name(title, year, tmdb_id, imdb_id)
         return True, label, rename_hint, folder_name
 
+    @staticmethod
+    def _extract_expected_year(fname: str) -> Optional[int]:
+        """提取文件名中最可信的 4 位上映年份（忽略 2160/1080 等分辨率）。"""
+        years = [int(m.group(1)) for m in _YEAR_RE.finditer(fname)]
+        for y in years:
+            if 1900 <= y <= 2030:
+                return y
+        return None
+
+    @staticmethod
+    def _is_year_or_type_mismatch(mediainfo: Any, fname: str, expected_year: Optional[int]) -> Optional[str]:
+        """
+        防误识别校验：
+        1) 文件名不含 SxxExx 却被识别成电视剧 -> 拒绝（防止 生化危机2002/生死狙击2007 误配电视剧）
+        2) 文件名带明确年份且与 TMDB 返回年份相差 > 1 年 -> 拒绝（防止 Vision 2024 / 惊奇队长2019 / 疾速追杀2014 等误配）
+        """
+        if not mediainfo:
+            return "空结果"
+        mtype = str(getattr(mediainfo, "type", "") or "").lower()
+        has_ep = bool(re.search(r"(?i)(?:^|[\s._\-\[\(])s\d{1,2}e\d{1,3}(?:$|[\s._\-\]\)])", fname))
+        if not has_ep and ("tv" in mtype or "电视剧" in mtype):
+            return f"类型不符(疑似电影却识别为电视剧:{getattr(mediainfo, 'title', '')})"
+        mi_year_raw = str(getattr(mediainfo, "year", "") or "").strip()
+        if expected_year and mi_year_raw.isdigit():
+            mi_year = int(mi_year_raw)
+            if abs(mi_year - expected_year) > 1:
+                return f"年份不符(文件名={expected_year}, TMDB={mi_year}:{getattr(mediainfo, 'title', '')})"
+        return None
+
     def _recognize_file(self, media_chain: Any, meta_cls: Any, file_path: str) -> Tuple[bool, str, str, str, str, str]:
         """
         仅做识别，不刮削、不改名、不写盘。
@@ -565,8 +594,10 @@ class UnrecognizedMover(_PluginBase):
         """
         fname = Path(file_path).name
         candidates: List[str] = []
+        reject_reasons: List[str] = []
+        expected_year = self._extract_expected_year(fname)
         try:
-            # 1) 智能模式：优先用文件名/路径中的 tmdbid / imdbid 直查
+            # 1) 智能模式：优先用文件名/路径中的 tmdbid / imdbid 直查（ID 直查最准，不做年份拦截）
             if self._enable_smart_parse:
                 tmdb_id, imdb_id = _extract_media_ids(fname, file_path)
                 if tmdb_id:
@@ -586,16 +617,27 @@ class UnrecognizedMover(_PluginBase):
                     except Exception:
                         pass
 
-            # 2) MoviePilot 原生 MetaInfoPath 识别
+            # 2) MoviePilot 原生 MetaInfoPath 识别（加年份差>1年 & 误配电视剧拦截）
             meta = meta_cls(Path(file_path))
             mediainfo = media_chain.recognize_by_meta(meta)
             ok, label, hint, folder_name = self._format_recognized(mediainfo, file_path)
             if ok:
-                return True, label, "原生识别", hint, folder_name, "-"
+                mismatch = self._is_year_or_type_mismatch(mediainfo, fname, expected_year) if self._enable_smart_parse else None
+                if not mismatch:
+                    return True, label, "原生识别", hint, folder_name, "-"
+                reject_reasons.append(f"原生:{mismatch}")
 
             # 3) 智能多候选清洗重试（兼容 SGNB / 【蓝光原盘】 / 《书名号》 / 编号前缀 / 缺左括号）
             if self._enable_smart_parse:
                 candidates = _extract_smart_candidates(fname)
+                # 如果候选里没有带年份但文件名有年份，补一个带年份版本优先试
+                if expected_year:
+                    enriched: List[str] = []
+                    for c in candidates:
+                        if not _YEAR_RE.search(c):
+                            enriched.append(f"{c} ({expected_year})")
+                        enriched.append(c)
+                    candidates = enriched[:6]
                 ext = Path(fname).suffix
                 for cand in candidates:
                     try:
@@ -603,10 +645,14 @@ class UnrecognizedMover(_PluginBase):
                         mi = media_chain.recognize_by_meta(cand_meta)
                         ok, label, hint, folder_name = self._format_recognized(mi, file_path)
                         if ok:
-                            return True, label, f"智能候选({cand})", hint, folder_name, " | ".join(candidates)
+                            mismatch = self._is_year_or_type_mismatch(mi, fname, expected_year)
+                            if not mismatch:
+                                return True, label, f"智能候选({cand})", hint, folder_name, " | ".join(candidates)
+                            reject_reasons.append(f"{cand}:{mismatch}")
                     except Exception:
                         continue
-            return False, "", "未命中", "", "", " | ".join(candidates) if candidates else "-"
+            diag = " | ".join(reject_reasons + candidates) if (reject_reasons or candidates) else "-"
+            return False, "", "未命中", "", "", diag
         except Exception as err:
             logger.debug(f"【UnrecognizedMover】识别异常 {file_path}: {err}")
             return False, f"异常: {err}", "异常", "", "", " | ".join(candidates) if candidates else "-"

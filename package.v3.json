@@ -422,7 +422,7 @@
     "name": "115网盘Pro",
     "description": "更快更强的独立 115 网盘存储模块。",
     "labels": "云盘,115",
-    "version": "3.2.0",
+    "version": "3.2.1",
     "release": true,
     "v3": true,
     "icon": "https://raw.githubusercontent.com/jxxghp/MoviePilot-Frontend/refs/heads/v2/src/assets/images/misc/u115.png",
@@ -430,6 +430,7 @@
     "system_version": ">=3.2.12",
     "level": 1,
     "history": {
+      "v3.2.1": "1) 统一插件库版本号规范（自 .1 起递增，便于顺序管理）。",
       "v3.2.0": "1) 新增 115 风控(405/403/429)自动低频探测与恢复通知：每 5 分钟仅执行 1 次极轻量根目录探测（cid=0, limit=1），触发风控及风控恢复时各自动通过 MP 机器人通知 1 次（不刷屏）；2) 新增 /rate_limit_status 与 /check_rate_limit 接口并支持插件退出时立刻停止探测线程。",
       "v3.1.4": "1) 修复 move() 移动后因远端路径查询延迟导致跳过重命名的问题（改为直接按已知 fileid 重命名并清理相关路径缓存）；2) 优化 get_item_strict() 严格核验逻辑，绕过乐观缓存直接刷新远端真实状态；3) 强化 get_pid_by_path() 目录 ID 校验（仅根目录允许返回 0，防止异常响应误写入根目录）。",
       "v3.1.3": "1) 移除运行数据页底部的「115 离线任务列表」与离线任务计数，精简页面并明确提示快捷扫码确认后自动保存生效。",
@@ -451,7 +452,7 @@
     "name": "115网盘Pro2",
     "description": "第二个独立 115 网盘存储模块，可同时挂载第二个 115 账号（支持官方扫码登录）。",
     "labels": "云盘,115",
-    "version": "3.2.0",
+    "version": "3.2.1",
     "release": true,
     "v3": true,
     "icon": "https://raw.githubusercontent.com/jxxghp/MoviePilot-Frontend/refs/heads/v2/src/assets/images/misc/u115.png",
@@ -459,6 +460,7 @@
     "system_version": ">=3.2.12",
     "level": 1,
     "history": {
+      "v3.2.1": "1) 统一插件库版本号规范（自 .1 起递增，便于顺序管理）。",
       "v3.2.0": "1) 新增 115 风控(405/403/429)自动低频探测与恢复通知：每 5 分钟仅执行 1 次极轻量根目录探测（cid=0, limit=1），触发风控及风控恢复时各自动通过 MP 机器人通知 1 次（不刷屏）；2) 新增 /rate_limit_status 与 /check_rate_limit 接口并支持插件退出时立刻停止探测线程。",
       "v3.1.4": "1) 修复 move() 移动后因远端路径查询延迟导致跳过重命名的问题（改为直接按已知 fileid 重命名并清理相关路径缓存）；2) 优化 get_item_strict() 严格核验逻辑，绕过乐观缓存直接刷新远端真实状态；3) 强化 get_pid_by_path() 目录 ID 校验（仅根目录允许返回 0，防止异常响应误写入根目录）。",
       "v3.1.3": "1) 移除运行数据页底部的「115 离线任务列表」与离线任务计数，精简页面并明确提示快捷扫码确认后自动保存生效。",
@@ -533,7 +535,7 @@
     "name": "PT站保活提醒",
     "description": "追踪各 PT 站上次登录时间与保活周期，临期/逾期自动推送提醒，支持一键打卡与 TG Bot 通知。",
     "labels": "站点,PT,提醒",
-    "version": "1.0.0",
+    "version": "3.0.1",
     "release": true,
     "v3": true,
     "icon": "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/PTKeepAlive.png",
@@ -541,6 +543,7 @@
     "level": 2,
     "system_version": ">=3.2.12",
     "history": {
+      "v3.0.1": "1) 统一插件库版本号规范至 3.0.x 序列（3.0.1 起递增）。",
       "v1.0.0": "1) 初始发布：支持自动同步 MoviePilot 已启用站点及手动添加自定义站点；2) 支持每站独立保活周期（默认 30 天）与提前提醒天数（默认 5 天），看板按逾期/临期/安全紧迫度排序展示剩余天数与进度条；3) 支持一键「刚登录」打卡与修改上次登录日期，支持 Cron 定时巡检及独立 TG Bot / MoviePilot 系统通知推送。"
     }
   },
@@ -548,7 +551,7 @@
     "name": "Navidrome电台源Pro",
     "description": "自动同步公开电台（央广网、云听、喜马拉雅）到 Navidrome 网络电台。",
     "labels": "媒体工具,音乐,Navidrome",
-    "version": "1.0.0",
+    "version": "3.0.1",
     "release": true,
     "v3": true,
     "icon": "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/NavidromeRadioPro.png",
@@ -556,6 +559,7 @@
     "level": 1,
     "system_version": ">=3.0.0",
     "history": {
+      "v3.0.1": "1) 统一插件库版本号规范至 3.0.x 序列（3.0.1 起递增）。",
       "v1.0.0": "1) 独立迁移并升级为深海午夜蓝 + 电光青紫玻璃拟态 Vue 前端（支持配置页与同步状态看板）；2) 支持自动读取 MoviePilot 中的 Navidrome 服务器并同步央广网、云听、喜马拉雅公开电台，支持一键立即同步与 Cron 定时刷新。"
     }
   },
@@ -587,7 +591,7 @@
     "name": "蓝光原盘转ISO助手",
     "description": "自动检测下载/入库完成的蓝光 BDMV 原盘文件夹，自动补齐缺失的 BDMV/CERTIFICATE 标准空目录并打包为 UDF ISO 写入指定文件夹，默认保留源目录不影响 PT 做种。",
     "labels": "蓝光,ISO,原盘,工具",
-    "version": "3.0.0",
+    "version": "3.0.1",
     "release": true,
     "v3": true,
     "icon": "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/BdmvToIso.png",
@@ -595,6 +599,7 @@
     "level": 2,
     "system_version": ">=3.1.6",
     "history": {
+      "v3.0.1": "1) 统一插件库版本号规范（自 3.0.1 起递增）。",
       "v3.0.0": "1) 支持监听 TransferComplete 事件与定时扫描监控目录，自动识别 BDMV 原盘并校验稳定等待时间及未完成临时文件；2) 自动补齐缺失的标准 BDMV/CERTIFICATE 空目录；3) 调用 mkisofs/genisoimage/xorriso 原子打包为 UDF ISO（支持 50GB+ 超大原盘），默认保留源目录做种并支持通知与历史记录看板；4) 全程后台守护线程执行，不占用 MP 生命周期准入锁。"
     }
   },

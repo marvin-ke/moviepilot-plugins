@@ -28,7 +28,7 @@ class NavidromeRadioPro(_PluginBase):
         "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/"
         "main/icons/NavidromeRadioPro.png"
     )
-    plugin_version = "1.0.0"
+    plugin_version = "3.0.1"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "navidromeradiopro_"

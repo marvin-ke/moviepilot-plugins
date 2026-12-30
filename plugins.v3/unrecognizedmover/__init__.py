@@ -368,7 +368,7 @@ class UnrecognizedMover(_PluginBase):
         "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/"
         "main/icons/UnrecognizedMover.png"
     )
-    plugin_version = "3.4.5"
+    plugin_version = "3.4.6"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "unrecognizedmover_"
@@ -820,6 +820,66 @@ class UnrecognizedMover(_PluginBase):
         except Exception as err:
             return False, f"归入文件夹失败: {err}"
 
+    @staticmethod
+    def _is_rate_limit_text(text: str) -> bool:
+        low = str(text or "").lower()
+        return any(tok in low for tok in ("405", "403", "429", "method not allowed", "频繁", "captcha", "verify"))
+
+    def _wait_for_rate_limit_recovery(self, p115_client: Any, reason: str, remaining: int) -> bool:
+        """
+        触发 405/403/429 后挂起等待（每 5 分钟轻探 1 次根目录，最多等 6 小时）。
+        恢复返回 True（自动从断点继续），被 stop_service 取消或超时返回 False。
+        """
+        self._report_rate_limit_to_disk(reason)
+        if p115_client is None:
+            return False
+        self._last_error = f"触发 115 风控，挂起等待恢复: {reason}"
+        logger.warning(f"【UnrecognizedMover】触发 115 风控，已挂起等待恢复（每 5 分钟探测 1 次，剩余 {remaining} 部）: {reason}")
+        if self._notify:
+            try:
+                self.post_message(
+                    mtype=NotificationType.Manual,
+                    title="⏸️ 未识别媒体分拣暂停（等待风控恢复）",
+                    text=(
+                        f"原因：{reason[:180]}\n"
+                        f"剩余待处理：{remaining} 部\n"
+                        f"策略：每 5 分钟自动轻探 1 次（最多等 6 小时），恢复后自动从断点继续！"
+                    ),
+                )
+            except Exception:
+                pass
+
+        for attempt in range(1, 73):
+            self._progress_text = f"风控挂起等待恢复 ({attempt}/72，每 5 分钟探测 1 次)"
+            if self._stop_event.wait(300.0):
+                logger.info("【UnrecognizedMover】风控等待期间收到停止信号，退出")
+                return False
+            try:
+                resp = p115_client.fs_files({"cid": 0, "limit": 1})
+                if isinstance(resp, dict) and not resp.get("state", True):
+                    err_msg = str(resp.get("error") or resp.get("message") or resp)
+                    if self._is_rate_limit_text(err_msg):
+                        logger.info(f"【UnrecognizedMover】第 {attempt} 次探测仍在风控中，继续等待 5 分钟...")
+                        continue
+                    raise RuntimeError(err_msg)
+                logger.info(f"【UnrecognizedMover】第 {attempt} 次探测成功，115 风控已恢复！继续处理剩余 {remaining} 部")
+                self._last_error = ""
+                if self._notify:
+                    try:
+                        self.post_message(
+                            mtype=NotificationType.Manual,
+                            title="▶️ 115 风控已恢复，继续整理任务",
+                            text=f"探测已恢复正常，自动从断点继续处理剩余 {remaining} 部文件。",
+                        )
+                    except Exception:
+                        pass
+                return True
+            except Exception as err:
+                err_msg = str(err)
+                logger.info(f"【UnrecognizedMover】第 {attempt} 次探测异常，继续等待 5 分钟: {err_msg}")
+        logger.error("【UnrecognizedMover】等待 6 小时仍未恢复风控，本次任务退出")
+        return False
+
     def _report_rate_limit_to_disk(self, err_text: str):
         """通知 115网盘Pro/Pro2 的风控监视器，便于恢复后自动 MP 机器人提醒。"""
         try:
@@ -1105,21 +1165,33 @@ class UnrecognizedMover(_PluginBase):
                     display_target = f"{folder_name}/{rename_hint}" if (self._create_movie_folder and folder_name) else rename_hint
                     rename_status = "preview"
                     rename_note = "仅预览"
+                    abort_run = False
                     if self._rename_mode == "rename_recognized" and rename_hint:
-                        if self._create_movie_folder and folder_name:
-                            if self._storage == "local":
-                                rok, rmsg = self._organize_into_folder_local(fpath, scan_root, folder_name, rename_hint)
+                        rok, rmsg = True, ""
+                        for _try in range(2):
+                            rename_status = "preview"
+                            if self._create_movie_folder and folder_name:
+                                if self._storage == "local":
+                                    rok, rmsg = self._organize_into_folder_local(fpath, scan_root, folder_name, rename_hint)
+                                else:
+                                    rok, rmsg = self._organize_into_folder_cloud(
+                                        p115_client, fileitem, fpath, scan_root, fname, folder_name, rename_hint, dir_cache
+                                    )
+                            elif fname == rename_hint:
+                                rok, rmsg = True, "已是规范名"
+                                rename_status = "skipped"
+                            elif self._storage == "local":
+                                rok, rmsg = self._rename_local(fpath, rename_hint)
                             else:
-                                rok, rmsg = self._organize_into_folder_cloud(
-                                    p115_client, fileitem, fpath, scan_root, fname, folder_name, rename_hint, dir_cache
-                                )
-                        elif fname == rename_hint:
-                            rok, rmsg = True, "已是规范名"
-                            rename_status = "skipped"
-                        elif self._storage == "local":
-                            rok, rmsg = self._rename_local(fpath, rename_hint)
-                        else:
-                            rok, rmsg = self._rename_cloud(storage_chain, fileitem, fname, rename_hint, p115_client=p115_client)
+                                rok, rmsg = self._rename_cloud(storage_chain, fileitem, fname, rename_hint, p115_client=p115_client)
+
+                            if self._storage != "local" and rename_status != "skipped" and self._is_rate_limit_text(rmsg):
+                                remaining = max(0, total - idx + 1)
+                                if _try == 0 and self._wait_for_rate_limit_recovery(p115_client, rmsg, remaining):
+                                    continue
+                                abort_run = True
+                            break
+
                         if rename_status != "skipped":
                             if rok:
                                 renamed_count += 1
@@ -1128,10 +1200,7 @@ class UnrecognizedMover(_PluginBase):
                                 rename_failed_count += 1
                                 rename_status = "failed"
                         rename_note = rmsg
-                        if any(tok in rmsg.lower() for tok in ("405", "403", "429", "method not allowed", "频繁", "captcha", "verify")):
-                            self._last_error = f"触发 115 频率风控，已停止后续改名/建目录: {rmsg}"
-                            logger.error("【UnrecognizedMover】检测到 115 频率风控 (405/403/429)，已熔断停止！")
-                            self._report_rate_limit_to_disk(rmsg)
+                        if abort_run:
                             break
                         if self._storage != "local" and rename_status != "skipped":
                             if self._stop_event.wait(self._throttle_sec):

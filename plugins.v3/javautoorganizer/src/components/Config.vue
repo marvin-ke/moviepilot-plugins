@@ -4,18 +4,21 @@
     <!-- 顶部标题栏 -->
     <div class="jav-header-bar">
       <div class="jav-header-brand">
-        <div class="jav-brand-badge">JAV</div>
+        <div class="jav-brand-badge" aria-hidden="true">
+          <v-icon icon="mdi-movie-search-outline" size="18" />
+        </div>
         <div>
           <div class="jav-eyebrow">JAV AUTO ORGANIZER · CONFIG</div>
-          <div class="jav-header-title">番号刮削与整理 - 插件配置</div>
+          <div class="jav-header-title">番号刮削与整理</div>
         </div>
       </div>
-      <div class="d-flex align-center ga-2">
+      <div class="d-flex align-center ga-1">
         <v-btn
           icon="mdi-close"
           size="small"
           variant="text"
           aria-label="关闭"
+          class="jav-icon-btn"
           @click="emit('close')"
         />
       </div>
@@ -302,49 +305,60 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .jav-config-shell {
-  --jav-primary: #4f6ef7;
-  --jav-border: #dbe2f0;
-  --jav-glass: rgba(248, 250, 255, 0.72);
-  --jav-glass-strong: rgba(243, 246, 255, 0.9);
+  --jav-bg: #f8fafc;
+  --jav-surface: #ffffff;
+  --jav-surface-2: #f1f5f9;
+  --jav-border: #e2e8f0;
+  --jav-border-strong: #cbd5e1;
   --jav-text: #0f172a;
-  --jav-muted: #64748b;
+  --jav-muted: #475569;
+  --jav-primary: #0284c7;
+  --jav-accent: #16a34a;
+  --jav-danger: #dc2626;
+  --jav-font-sans: 'IBM Plex Sans', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', system-ui, -apple-system, sans-serif;
+  --jav-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
   display: flex;
   flex-direction: column;
   width: 100%;
-  padding: 16px 20px 14px;
+  padding: 16px;
   box-sizing: border-box;
   border-radius: 14px;
+  font-family: var(--jav-font-sans);
   color: var(--jav-text);
-  background:
-    radial-gradient(820px 520px at 4% -6%, rgb(96 165 250 / 22%), transparent 60%),
-    radial-gradient(720px 520px at 104% 0%, rgb(139 92 246 / 18%), transparent 62%),
-    linear-gradient(165deg, #f8faff, #f1f5ff 46%, #f4f7ff);
+  background: var(--jav-bg);
+  border: 1px solid var(--jav-border);
 }
 
 .jav-config-shell[data-theme='dark'] {
-  --jav-primary: #60a5fa;
-  --jav-border: rgba(148, 163, 184, 0.16);
-  --jav-glass: rgba(20, 26, 40, 0.7);
-  --jav-glass-strong: rgba(14, 19, 30, 0.9);
+  --jav-bg: #0f172a;
+  --jav-surface: #1b2336;
+  --jav-surface-2: #243047;
+  --jav-border: #2e3b55;
+  --jav-border-strong: #475569;
   --jav-text: #f8fafc;
   --jav-muted: #94a3b8;
-  background:
-    radial-gradient(820px 520px at 4% -6%, rgb(56 189 248 / 14%), transparent 60%),
-    radial-gradient(720px 520px at 104% 0%, rgb(139 92 246 / 14%), transparent 62%),
-    radial-gradient(820px 580px at 46% 112%, rgb(96 165 250 / 10%), transparent 60%),
-    linear-gradient(165deg, #0d121d, #0f1522 48%, #0b0f19);
+  --jav-primary: #38bdf8;
+  --jav-accent: #22c55e;
+  --jav-danger: #ef4444;
+}
+
+.jav-theme-provider {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  background: transparent;
 }
 
 .jav-header-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 12px 16px;
-  margin-bottom: 14px;
-  border-radius: 12px;
+  padding: 11px 16px;
+  margin-bottom: 12px;
+  border-radius: 10px;
   border: 1px solid var(--jav-border);
-  background: var(--jav-glass-strong);
-  backdrop-filter: blur(20px) saturate(150%);
+  background: var(--jav-surface);
 }
 
 .jav-header-brand {
@@ -356,87 +370,119 @@ onBeforeUnmount(() => {
 .jav-brand-badge {
   width: 34px;
   height: 34px;
-  border-radius: 10px;
-  background: linear-gradient(135deg, #3b82f6, #6366f1);
-  color: #fff;
+  border-radius: 8px;
+  background: var(--jav-surface-2);
+  border: 1px solid var(--jav-border-strong);
+  color: var(--jav-accent);
   display: flex;
   align-items: center;
   justify-content: center;
-  font-weight: 700;
-  font-size: 12px;
   flex-shrink: 0;
 }
 
 .jav-eyebrow {
+  font-family: var(--jav-font-mono);
   font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  color: var(--jav-primary);
+  font-weight: 600;
+  letter-spacing: 0.09em;
+  color: var(--jav-muted);
+  line-height: 1.2;
 }
 
 .jav-header-title {
   font-size: 15px;
-  font-weight: 700;
+  font-weight: 600;
+  letter-spacing: -0.01em;
   color: var(--jav-text);
+  line-height: 1.35;
 }
+
+.jav-icon-btn {
+  color: var(--jav-muted);
+  cursor: pointer;
+  transition: color 150ms ease;
+}
+.jav-icon-btn:hover { color: var(--jav-text); }
+.jav-icon-btn:focus-visible { outline: 2px solid var(--jav-primary); outline-offset: 2px; }
 
 .jav-split-layout {
   display: flex;
-  gap: 14px;
+  gap: 12px;
   align-items: stretch;
   height: clamp(460px, 68vh, 740px);
 }
 
 .jav-side-nav {
-  width: 176px;
+  width: 180px;
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
-  gap: 5px;
-  padding: 10px;
-  border-radius: 14px;
+  gap: 4px;
+  padding: 8px;
+  border-radius: 10px;
   border: 1px solid var(--jav-border);
-  background: var(--jav-glass);
-  backdrop-filter: blur(20px) saturate(150%);
+  background: var(--jav-surface);
   height: 100%;
   overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--jav-border-strong) transparent;
 }
 
 .jav-nav-item {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 10px;
   width: 100%;
-  padding: 10px 12px;
-  border: 0;
-  border-radius: 9px;
+  padding: 9px 12px;
+  border: 1px solid transparent;
+  border-radius: 8px;
   background: transparent;
-  color: var(--jav-text);
-  opacity: 0.84;
+  color: var(--jav-muted);
   font-size: 13.5px;
-  font-weight: 600;
+  font-weight: 500;
   line-height: 1.25;
   text-align: left;
   cursor: pointer;
-  transition: background-color 0.16s ease, color 0.16s ease, opacity 0.16s ease;
+  transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease;
   white-space: nowrap;
 }
 
 .jav-nav-item:hover {
-  opacity: 1;
-  background: rgba(96, 165, 250, 0.12);
+  color: var(--jav-text);
+  background: var(--jav-surface-2);
+}
+
+.jav-nav-item:focus-visible {
+  outline: 2px solid var(--jav-primary);
+  outline-offset: -2px;
 }
 
 .jav-nav-item.is-active {
-  opacity: 1;
-  background: rgba(96, 165, 250, 0.18);
-  color: var(--jav-primary);
-  font-weight: 700;
+  color: var(--jav-text);
+  background: var(--jav-surface-2);
+  border-color: var(--jav-border-strong);
+  font-weight: 600;
+}
+
+.jav-nav-item.is-active::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 7px;
+  bottom: 7px;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--jav-accent);
 }
 
 .jav-nav-icon {
   flex-shrink: 0;
-  opacity: 0.9;
+  color: inherit;
+}
+
+.jav-nav-item.is-active .jav-nav-icon {
+  color: var(--jav-accent);
 }
 
 .jav-nav-text {
@@ -447,108 +493,115 @@ onBeforeUnmount(() => {
 .jav-main-pane {
   flex: 1;
   min-width: 0;
-  border-radius: 14px;
+  border-radius: 10px;
   border: 1px solid var(--jav-border);
-  background: var(--jav-glass);
-  backdrop-filter: blur(20px) saturate(150%);
-  padding: 16px;
+  background: var(--jav-surface);
+  padding: 16px 18px;
   height: 100%;
   overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--jav-border-strong) transparent;
 }
 
 .jav-main-scroll {
   width: 100%;
 }
 
+.jav-main-pane :deep(.v-card),
+.jav-main-pane :deep(.v-expansion-panel) {
+  background: var(--jav-bg) !important;
+  color: var(--jav-text) !important;
+  border: 1px solid var(--jav-border) !important;
+  border-radius: 8px !important;
+  box-shadow: none !important;
+  transition: border-color 180ms ease;
+}
+
+.jav-main-pane :deep(.v-expansion-panel:hover) {
+  border-color: var(--jav-border-strong) !important;
+}
+
+.jav-main-pane :deep(.v-expansion-panel-title) {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--jav-text) !important;
+}
+
+.jav-main-pane :deep(.v-table) {
+  background: transparent !important;
+  color: var(--jav-text) !important;
+  font-variant-numeric: tabular-nums;
+}
+
+.jav-main-pane :deep(.v-table th) {
+  font-family: var(--jav-font-mono);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  color: var(--jav-muted) !important;
+  border-bottom: 1px solid var(--jav-border-strong) !important;
+}
+
+.jav-main-pane :deep(.v-table td) {
+  font-size: 13px;
+  border-bottom: 1px solid var(--jav-border) !important;
+}
+
+.jav-main-pane :deep(.v-field) {
+  border-radius: 8px;
+}
+
+.jav-main-pane :deep(.v-label),
+.jav-main-pane :deep(.v-field__input) {
+  color: var(--jav-text) !important;
+}
+
+.jav-main-pane :deep(.v-messages__message) {
+  color: var(--jav-muted) !important;
+}
+
+.jav-main-pane :deep(.v-btn),
+.jav-footer-bar :deep(.v-btn) {
+  cursor: pointer;
+}
+
 .jav-footer-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 12px 16px;
-  margin-top: 14px;
-  border-radius: 12px;
+  padding: 11px 16px;
+  margin-top: 12px;
+  border-radius: 10px;
   border: 1px solid var(--jav-border);
-  background: var(--jav-glass-strong);
+  background: var(--jav-surface);
 }
 
 .jav-save-notice {
-  font-size: 13px;
+  font-family: var(--jav-font-mono);
+  font-size: 12px;
   font-weight: 500;
-  color: #4ade80;
+  color: var(--jav-accent);
 }
 
 .jav-save-notice.is-error {
-  color: #f87171;
+  color: var(--jav-danger);
 }
 
 @media (max-width: 760px) {
-  .jav-config-shell {
-    padding: 10px 12px;
-  }
-
-  .jav-header-title {
-    font-size: 15px;
-  }
-
-  .jav-split-layout {
-    flex-direction: column;
-    height: auto;
-    gap: 10px;
-  }
-
-  .jav-side-nav {
-    width: 100%;
-    height: auto;
-    flex-direction: row;
-    overflow-x: auto;
-    -webkit-overflow-scrolling: touch;
-    padding: 6px;
-  }
-
-  .jav-nav-item {
-    width: auto;
-    flex-shrink: 0;
-    padding: 7px 10px;
-    font-size: 13px;
-  }
-
-  .jav-main-pane {
-    height: auto;
-    max-height: 60vh;
-    padding: 12px;
-  }
-
-  .jav-footer-bar {
-    flex-wrap: wrap;
-    gap: 8px;
-  }
+  .jav-config-shell { padding: 10px; }
+  .jav-split-layout { flex-direction: column; height: auto; gap: 10px; }
+  .jav-side-nav { width: 100%; height: auto; flex-direction: row; overflow-x: auto; -webkit-overflow-scrolling: touch; padding: 6px; }
+  .jav-nav-item { width: auto; flex-shrink: 0; padding: 7px 10px; font-size: 13px; }
+  .jav-nav-item.is-active::before { left: 8px; right: 8px; top: auto; bottom: 0; width: auto; height: 2px; }
+  .jav-main-pane { height: auto; max-height: 60vh; padding: 12px; }
+  .jav-footer-bar { flex-wrap: wrap; gap: 8px; }
 }
 
-.jav-theme-provider {
-  display: flex;
-  flex-direction: column;
-  width: 100%;
-  background: transparent;
-}
-
-.jav-config-shell[data-theme='light'] .jav-main-pane :deep(.v-card),
-.jav-config-shell[data-theme='light'] .jav-main-pane :deep(.v-expansion-panel),
-.jav-config-shell[data-theme='light'] .jav-main-pane :deep(.v-expansion-panel-text__wrapper),
-.jav-config-shell[data-theme='light'] .jav-main-pane :deep(.v-table) {
-  background: rgba(255, 255, 255, 0.78) !important;
-  color: #0f172a !important;
-  border-color: rgba(15, 23, 42, 0.1) !important;
-}
-
-.jav-config-shell[data-theme='light'] .jav-main-pane :deep(.v-expansion-panel-title),
-.jav-config-shell[data-theme='light'] .jav-main-pane :deep(.v-label),
-.jav-config-shell[data-theme='light'] .jav-main-pane :deep(.v-field__input) {
-  color: #0f172a !important;
-}
-
-.jav-config-shell[data-theme='dark'] .jav-main-pane :deep(.v-card),
-.jav-config-shell[data-theme='dark'] .jav-main-pane :deep(.v-expansion-panel),
-.jav-config-shell[data-theme='dark'] .jav-main-pane :deep(.v-table) {
-  background: rgba(15, 23, 42, 0.56) !important;
+@media (prefers-reduced-motion: reduce) {
+  .jav-nav-item,
+  .jav-icon-btn,
+  .jav-main-pane :deep(.v-card),
+  .jav-main-pane :deep(.v-expansion-panel) {
+    transition: none !important;
+  }
 }
 </style>

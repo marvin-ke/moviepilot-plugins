@@ -4,18 +4,21 @@
     <!-- 顶部标题栏：简洁标题 + 主题切换 + 关闭按钮 -->
     <div class="jav-page-header">
       <div class="jav-header-brand">
-        <div class="jav-brand-badge">JAV</div>
+        <div class="jav-brand-badge" aria-hidden="true">
+          <v-icon icon="mdi-movie-search-outline" size="18" />
+        </div>
         <div>
           <div class="jav-eyebrow">JAV AUTO ORGANIZER · STATUS</div>
-          <div class="jav-page-title">番号刮削与整理 - 运行数据</div>
+          <div class="jav-page-title">番号刮削与整理 · 运行数据</div>
         </div>
       </div>
-      <div class="d-flex align-center ga-2">
+      <div class="d-flex align-center ga-1">
         <v-btn
           icon="mdi-close"
           size="small"
           variant="text"
           aria-label="关闭"
+          class="jav-icon-btn"
           @click="emit('close')"
         />
       </div>
@@ -154,35 +157,40 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .jav-page-shell {
-  --jav-primary: #4f6ef7;
-  --jav-border: #dbe2f0;
-  --jav-glass: rgba(248, 250, 255, 0.72);
-  --jav-glass-strong: rgba(243, 246, 255, 0.9);
+  --jav-bg: #f8fafc;
+  --jav-surface: #ffffff;
+  --jav-surface-2: #f1f5f9;
+  --jav-border: #e2e8f0;
+  --jav-border-strong: #cbd5e1;
   --jav-text: #0f172a;
+  --jav-muted: #475569;
+  --jav-primary: #0284c7;
+  --jav-accent: #16a34a;
+  --jav-font-sans: 'IBM Plex Sans', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', system-ui, -apple-system, sans-serif;
+  --jav-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
   display: flex;
   flex-direction: column;
   width: 100%;
-  padding: 16px 20px 14px;
+  padding: 16px;
   box-sizing: border-box;
   border-radius: 14px;
+  font-family: var(--jav-font-sans);
   color: var(--jav-text);
-  background:
-    radial-gradient(820px 520px at 4% -6%, rgb(96 165 250 / 22%), transparent 60%),
-    radial-gradient(720px 520px at 104% 0%, rgb(139 92 246 / 18%), transparent 62%),
-    linear-gradient(165deg, #f8faff, #f1f5ff 46%, #f4f7ff);
+  background: var(--jav-bg);
+  border: 1px solid var(--jav-border);
 }
 
 .jav-page-shell[data-theme='dark'] {
-  --jav-primary: #60a5fa;
-  --jav-border: rgba(148, 163, 184, 0.16);
-  --jav-glass: rgba(20, 26, 40, 0.7);
-  --jav-glass-strong: rgba(14, 19, 30, 0.9);
+  --jav-bg: #0f172a;
+  --jav-surface: #1b2336;
+  --jav-surface-2: #243047;
+  --jav-border: #2e3b55;
+  --jav-border-strong: #475569;
   --jav-text: #f8fafc;
-  background:
-    radial-gradient(820px 520px at 4% -6%, rgb(56 189 248 / 14%), transparent 60%),
-    radial-gradient(720px 520px at 104% 0%, rgb(139 92 246 / 14%), transparent 62%),
-    radial-gradient(820px 580px at 46% 112%, rgb(96 165 250 / 10%), transparent 60%),
-    linear-gradient(165deg, #0d121d, #0f1522 48%, #0b0f19);
+  --jav-muted: #94a3b8;
+  --jav-primary: #38bdf8;
+  --jav-accent: #22c55e;
 }
 
 .jav-theme-provider {
@@ -192,34 +200,15 @@ onBeforeUnmount(() => {
   background: transparent;
 }
 
-.jav-page-shell[data-theme='light'] .jav-page-body :deep(.v-card),
-.jav-page-shell[data-theme='light'] .jav-page-body :deep(.v-table) {
-  background: rgba(255, 255, 255, 0.78) !important;
-  color: #0f172a !important;
-  border-color: rgba(15, 23, 42, 0.1) !important;
-}
-
-.jav-page-shell[data-theme='light'] .jav-page-body :deep(.v-table th),
-.jav-page-shell[data-theme='light'] .jav-page-body :deep(.v-table td) {
-  color: #0f172a !important;
-  border-bottom-color: rgba(15, 23, 42, 0.08) !important;
-}
-
-.jav-page-shell[data-theme='dark'] .jav-page-body :deep(.v-card),
-.jav-page-shell[data-theme='dark'] .jav-page-body :deep(.v-table) {
-  background: rgba(15, 23, 42, 0.56) !important;
-}
-
 .jav-page-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 12px 16px;
-  margin-bottom: 14px;
-  border-radius: 12px;
+  padding: 11px 16px;
+  margin-bottom: 12px;
+  border-radius: 10px;
   border: 1px solid var(--jav-border);
-  background: var(--jav-glass-strong);
-  backdrop-filter: blur(20px) saturate(150%);
+  background: var(--jav-surface);
 }
 
 .jav-header-brand {
@@ -231,44 +220,99 @@ onBeforeUnmount(() => {
 .jav-brand-badge {
   width: 34px;
   height: 34px;
-  border-radius: 10px;
-  background: linear-gradient(135deg, #3b82f6, #6366f1);
-  color: #fff;
+  border-radius: 8px;
+  background: var(--jav-surface-2);
+  border: 1px solid var(--jav-border-strong);
+  color: var(--jav-accent);
   display: flex;
   align-items: center;
   justify-content: center;
-  font-weight: 700;
-  font-size: 12px;
   flex-shrink: 0;
 }
 
 .jav-eyebrow {
+  font-family: var(--jav-font-mono);
   font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  color: var(--jav-primary);
+  font-weight: 600;
+  letter-spacing: 0.09em;
+  color: var(--jav-muted);
+  line-height: 1.2;
 }
 
 .jav-page-title {
   font-size: 15px;
-  font-weight: 700;
+  font-weight: 600;
+  letter-spacing: -0.01em;
   color: var(--jav-text);
+  line-height: 1.35;
 }
+
+.jav-icon-btn {
+  color: var(--jav-muted);
+  cursor: pointer;
+  transition: color 150ms ease;
+}
+.jav-icon-btn:hover { color: var(--jav-text); }
+.jav-icon-btn:focus-visible { outline: 2px solid var(--jav-primary); outline-offset: 2px; }
 
 .jav-page-body {
   height: auto;
   max-height: calc(88vh - 150px);
   overflow-y: auto;
   padding: 14px;
-  border-radius: 14px;
+  border-radius: 10px;
   border: 1px solid var(--jav-border);
-  background: var(--jav-glass);
-  backdrop-filter: blur(20px) saturate(150%);
+  background: var(--jav-surface);
+  scrollbar-width: thin;
+  scrollbar-color: var(--jav-border-strong) transparent;
+}
+
+.jav-page-body :deep(.v-card) {
+  background: var(--jav-bg) !important;
+  color: var(--jav-text) !important;
+  border: 1px solid var(--jav-border) !important;
+  border-radius: 8px !important;
+  box-shadow: none !important;
+  transition: border-color 180ms ease;
+}
+
+.jav-page-body :deep(.v-card:hover) {
+  border-color: var(--jav-border-strong) !important;
+}
+
+.jav-page-body :deep(.v-table) {
+  background: transparent !important;
+  color: var(--jav-text) !important;
+  font-variant-numeric: tabular-nums;
 }
 
 .jav-page-body :deep(.v-table > .v-table__wrapper > table) {
   width: 100%;
   table-layout: auto;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+.jav-page-body :deep(.v-table thead th) {
+  font-family: var(--jav-font-mono);
+  font-size: 11px !important;
+  font-weight: 600 !important;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--jav-muted) !important;
+  background: var(--jav-surface-2) !important;
+  border-bottom: 1px solid var(--jav-border-strong) !important;
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+
+.jav-page-body :deep(.v-table tbody tr) {
+  transition: background-color 140ms ease;
+}
+
+.jav-page-body :deep(.v-table tbody tr:hover td) {
+  background: var(--jav-surface-2) !important;
 }
 
 .jav-page-body :deep(.v-table th),
@@ -276,6 +320,12 @@ onBeforeUnmount(() => {
   white-space: nowrap;
   padding-left: 10px;
   padding-right: 10px;
+}
+
+.jav-page-body :deep(.v-table tbody td) {
+  font-size: 13px;
+  color: var(--jav-text) !important;
+  border-bottom: 1px solid var(--jav-border) !important;
 }
 
 .jav-page-body :deep(.jav-col-title) {
@@ -302,21 +352,27 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 12px 16px;
-  margin-top: 14px;
-  border-radius: 12px;
+  padding: 11px 16px;
+  margin-top: 12px;
+  border-radius: 10px;
   border: 1px solid var(--jav-border);
-  background: var(--jav-glass-strong);
+  background: var(--jav-surface);
+}
+
+.jav-page-footer :deep(.v-btn) {
+  cursor: pointer;
 }
 
 @media (max-width: 760px) {
-  .jav-page-shell {
-    padding: 10px 12px;
-  }
+  .jav-page-shell { padding: 10px; }
+  .jav-page-body { height: auto; max-height: 64vh; padding: 10px; }
+}
 
-  .jav-page-body {
-    height: auto;
-    max-height: 64vh;
+@media (prefers-reduced-motion: reduce) {
+  .jav-icon-btn,
+  .jav-page-body :deep(.v-card),
+  .jav-page-body :deep(.v-table tbody tr) {
+    transition: none !important;
   }
 }
 </style>

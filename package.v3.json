@@ -426,7 +426,7 @@
     "name": "115网盘Pro",
     "description": "更快更强的独立 115 网盘存储模块。",
     "labels": "云盘,115",
-    "version": "3.2.3",
+    "version": "3.2.4",
     "release": true,
     "v3": true,
     "icon": "https://raw.githubusercontent.com/jxxghp/MoviePilot-Frontend/refs/heads/v2/src/assets/images/misc/u115.png",
@@ -434,6 +434,7 @@
     "system_version": ">=3.2.12",
     "level": 1,
     "history": {
+      "v3.2.4": "1) 修复新版 concurrenttools 移除 run_as_thread（改名为 run_in_thread）导致 p115client 导入失败、插件加载报错的问题：在导入 p115client 前自动补充兼容别名。",
       "v3.2.3": "1) 为回退 StorageChain.list_files 增加 60 秒硬超时自动中断保护，防止云盘响应异常时卡死调度线程。",
       "v3.2.2": "1) 修复风控关键词误判 Bug：改为严格匹配 HTTP 403/405/429 状态码，避免片名里的 tmdbid（如 40351）被误判为风控。",
       "v3.2.1": "1) 统一插件库版本号规范（自 .1 起递增，便于顺序管理）。",
@@ -458,7 +459,7 @@
     "name": "115网盘Pro2",
     "description": "第二个独立 115 网盘存储模块，可同时挂载第二个 115 账号（支持官方扫码登录）。",
     "labels": "云盘,115",
-    "version": "3.2.3",
+    "version": "3.2.4",
     "release": true,
     "v3": true,
     "icon": "https://raw.githubusercontent.com/jxxghp/MoviePilot-Frontend/refs/heads/v2/src/assets/images/misc/u115.png",
@@ -466,6 +467,7 @@
     "system_version": ">=3.2.12",
     "level": 1,
     "history": {
+      "v3.2.4": "1) 修复新版 concurrenttools 移除 run_as_thread（改名为 run_in_thread）导致 p115client 导入失败、插件加载报错的问题：在导入 p115client 前自动补充兼容别名。",
       "v3.2.3": "1) 为回退 StorageChain.list_files 增加 60 秒硬超时自动中断保护，防止云盘响应异常时卡死调度线程。",
       "v3.2.2": "1) 修复风控关键词误判 Bug：改为严格匹配 HTTP 403/405/429 状态码，避免片名里的 tmdbid（如 40351）被误判为风控。",
       "v3.2.1": "1) 统一插件库版本号规范（自 .1 起递增，便于顺序管理）。",

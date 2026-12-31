@@ -4,6 +4,14 @@ import time
 from pathlib import Path, PurePosixPath
 from typing import Any, List, Dict, Tuple, Optional
 
+# Compat shim: newer concurrenttools renamed run_as_thread -> run_in_thread, breaking p115client
+try:
+    import concurrenttools as _ct
+    if not hasattr(_ct, "run_as_thread") and hasattr(_ct, "run_in_thread"):
+        _ct.run_as_thread = _ct.run_in_thread
+except Exception:
+    pass
+
 from p115client.const import ID_TO_DIRNODE_CACHE
 
 from app.sdk.plugin import _PluginBase
@@ -39,7 +47,7 @@ class P115DiskPro2(_PluginBase):
         "refs/heads/v2/src/assets/images/misc/u115.png"
     )
     # 插件版本
-    plugin_version = "3.2.3"
+    plugin_version = "3.2.4"
     # 插件作者
     plugin_author = "marvin"
     # 作者主页

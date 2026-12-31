@@ -3,6 +3,27 @@ from pathlib import Path
 import re
 import shutil
 import threading
+
+
+def _call_with_timeout(fn, timeout_sec: float = 60.0, label: str = "云盘操作"):
+    """Run a blocking cloud/storage call in a daemon thread and abort waiting after timeout_sec."""
+    box = {"ok": False, "val": None, "err": None}
+
+    def _runner():
+        try:
+            box["val"] = fn()
+            box["ok"] = True
+        except BaseException as exc:
+            box["err"] = exc
+
+    t = threading.Thread(target=_runner, name=f"mp-timeout-{int(timeout_sec)}s", daemon=True)
+    t.start()
+    t.join(timeout=timeout_sec)
+    if t.is_alive():
+        raise TimeoutError(f"{label} 超时（超过 {int(timeout_sec)} 秒已自动中断）")
+    if not box["ok"]:
+        raise box["err"] or RuntimeError(f"{label} 执行失败")
+    return box["val"]
 import time
 import unicodedata
 from typing import Any, Dict, List, Optional, Tuple
@@ -433,7 +454,7 @@ class UnrecognizedMover(_PluginBase):
         "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/"
         "main/icons/UnrecognizedMover.png"
     )
-    plugin_version = "3.4.9"
+    plugin_version = "3.4.10"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "unrecognizedmover_"
@@ -893,14 +914,22 @@ class UnrecognizedMover(_PluginBase):
                 return False, f"115 移动失败: {err}"
         try:
             dest_p = Path(dest)
-            ok = storage_chain.move_file(
-                fileitem,
-                dest_p.parent,
-                dest_p.name,
+            ok = _call_with_timeout(
+                lambda: storage_chain.move_file(
+                    fileitem,
+                    dest_p.parent,
+                    dest_p.name,
+                ),
+                timeout_sec=60.0,
+                label=f"移动云盘文件 {dest_p.name}",
             )
             if ok:
                 return True, f"已移动到 {dest}"
-            src_dir = storage_chain.get_file_item(self._storage, dest_p.parent)
+            src_dir = _call_with_timeout(
+                lambda: storage_chain.get_file_item(self._storage, dest_p.parent),
+                timeout_sec=60.0,
+                label=f"查询云盘目录 {dest_p.parent}",
+            )
             if not src_dir:
                 storage_chain.get_folder(
                     schemas_mod.FileItem(storage=self._storage, path=str(dest_p.parent), type="dir")
@@ -1226,10 +1255,14 @@ class UnrecognizedMover(_PluginBase):
                 continue
             self._progress_text = f"正在列出 {self._storage} 目录: {root_dir}"
             try:
-                items = storage_chain.list_files(
-                    schemas_mod.FileItem(storage=self._storage, path=root_dir, type="dir"),
-                    recursion=True,
-                ) or []
+                items = _call_with_timeout(
+                    lambda: storage_chain.list_files(
+                        schemas_mod.FileItem(storage=self._storage, path=root_dir, type="dir"),
+                        recursion=True,
+                    ) or [],
+                    timeout_sec=60.0,
+                    label=f"列出云盘目录 {root_dir}",
+                )
             except Exception as err:
                 logger.error(f"【UnrecognizedMover】列出 {root_dir} 失败: {err}")
                 self._last_error = f"{root_dir}: {err}"

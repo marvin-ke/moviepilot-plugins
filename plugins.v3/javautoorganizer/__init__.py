@@ -11,6 +11,53 @@ import sqlite3
 import sys
 import tempfile
 import threading
+
+
+_CLOUD_CALL_TIMEOUT = 60.0
+_TIMEOUT_SC_METHODS = frozenset({
+    "list_files", "download_file", "get_file_item",
+    "move_file", "rename_file", "delete_file",
+})
+
+
+class _TimeoutStorageChainProxy:
+    """Proxy StorageChain so blocking cloud operations auto-abort after timeout_sec."""
+
+    def __init__(self, inner, timeout_sec: float = _CLOUD_CALL_TIMEOUT):
+        self._inner = inner
+        self._timeout_sec = timeout_sec
+
+    def __getattr__(self, name: str):
+        attr = getattr(self._inner, name)
+        if name in _TIMEOUT_SC_METHODS and callable(attr):
+            def _wrapped(*args, **kwargs):
+                box = {"ok": False, "val": None, "err": None}
+
+                def _runner():
+                    try:
+                        box["val"] = attr(*args, **kwargs)
+                        box["ok"] = True
+                    except BaseException as exc:
+                        box["err"] = exc
+
+                t = threading.Thread(
+                    target=_runner,
+                    name=f"jav-sc-{name}-{int(self._timeout_sec)}s",
+                    daemon=True,
+                )
+                t.start()
+                t.join(timeout=self._timeout_sec)
+                if t.is_alive():
+                    raise TimeoutError(f"云盘 {name} 超时（超过 {int(self._timeout_sec)} 秒已自动中断）")
+                if not box["ok"]:
+                    raise box["err"] or RuntimeError(f"云盘 {name} 执行失败")
+                return box["val"]
+            return _wrapped
+        return attr
+
+
+def _safe_storage_chain(timeout_sec: float = _CLOUD_CALL_TIMEOUT):
+    return _TimeoutStorageChainProxy(StorageChain(), timeout_sec=timeout_sec)
 import time
 from collections import deque
 from concurrent.futures import ThreadPoolExecutor
@@ -107,7 +154,7 @@ class JavAutoOrganizer(_PluginBase):
     plugin_name = "番号刮削与整理"
     plugin_desc = "自动识别、多源刮削、本地/115 整理入库。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavAutoOrganizerV3.png"
-    plugin_version = "3.1.50"
+    plugin_version = "3.1.51"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "javautoorganizer_"
@@ -2089,7 +2136,7 @@ class JavAutoOrganizer(_PluginBase):
                     return res_out
 
                 with _U115_LOCK:
-                    sc = StorageChain()
+                    sc = _safe_storage_chain()
                     dest_dir = Cloud115Watcher.ensure_u115_folder(sc, folder_abs, self._cloud_storage_name())
                     if not dest_dir:
                         logger.warning(f"[JavOrganizer] 自动接管失败 ({parsed.number}): 无法创建 115 目录 {folder_abs}")
@@ -2255,7 +2302,7 @@ class JavAutoOrganizer(_PluginBase):
         pre_sub_res: Optional[SubtitleResult] = None,
     ) -> str:
         is_local = target_item.storage == "local"
-        storagechain = None if is_local else StorageChain()
+        storagechain = None if is_local else _safe_storage_chain()
         parsed = self._enrich_parsed_from_mteam(parsed)
         target_path = PurePosixPath(target_item.path)
         target_folder = str(target_path.parent)
@@ -3005,7 +3052,7 @@ class JavAutoOrganizer(_PluginBase):
             if not _U115_LOCK.acquire(blocking=False):
                 return {**summary, "skipped": True, "reason": "u115_busy"}
             try:
-                storagechain = StorageChain()
+                storagechain = _safe_storage_chain()
                 u115_oper = Cloud115Watcher.get_u115_oper(storagechain, self._cloud_storage_name())
                 if not u115_oper:
                     return {**summary, "skipped": True, "reason": "u115_not_configured"}
@@ -4088,7 +4135,7 @@ class JavAutoOrganizer(_PluginBase):
         return {"success": True, "data": self.run_local_watch()}
 
     def api_list_115_dirs(self, path: str = "/", storage: str = "", include_files: int = 0):
-        sc = StorageChain()
+        sc = _safe_storage_chain()
         cloud_name = str(storage or "").strip()
         if not cloud_name:
             cloud_name = self._cloud_storage_name()
@@ -4166,7 +4213,7 @@ class JavAutoOrganizer(_PluginBase):
             pass
 
         if not use_local:
-            sc = StorageChain()
+            sc = _safe_storage_chain()
             with _U115_LOCK:
                 u115_oper = Cloud115Watcher.get_u115_oper(sc, self._cloud_storage_name())
                 root_item = sc.get_item(FileItem(storage=self._cloud_storage_name(), path=clean_path + "/")) or sc.get_item(
@@ -4277,7 +4324,7 @@ class JavAutoOrganizer(_PluginBase):
         )
 
     def api_move_115(self, src_folder: str, dest_folder: str, only_ext: str = ""):
-        sc = StorageChain()
+        sc = _safe_storage_chain()
         u115_oper = Cloud115Watcher.get_u115_oper(sc, self._cloud_storage_name())
         if not u115_oper:
             return {"success": False, "message": "u115 未初始化"}
@@ -4324,7 +4371,7 @@ class JavAutoOrganizer(_PluginBase):
         if not base.exists():
             return {"success": False, "message": f"本地目录不存在: {base}"}
 
-        sc = StorageChain()
+        sc = _safe_storage_chain()
         triggered: List[Dict[str, Any]] = []
         for sub in sorted(base.iterdir()):
             if not sub.is_dir():
@@ -4357,7 +4404,7 @@ class JavAutoOrganizer(_PluginBase):
             return {"success": False, "message": "请提供 115 视频文件或目录路径"}
 
         with _U115_LOCK:
-            sc = StorageChain()
+            sc = _safe_storage_chain()
             item = sc.get_item(FileItem(storage=self._cloud_storage_name(), path=clean))
             if not item:
                 item = sc.get_item(FileItem(storage=self._cloud_storage_name(), path=clean + "/"))
@@ -4501,7 +4548,7 @@ class JavAutoOrganizer(_PluginBase):
 
         use_stem = stem or parsed.output_stem
         folder_clean = "/" + folder_115.strip().strip("/")
-        sc = StorageChain()
+        sc = _safe_storage_chain()
         u115_oper = Cloud115Watcher.get_u115_oper(sc, self._cloud_storage_name())
         dir_item = Cloud115Watcher.ensure_u115_folder(sc, folder_clean, self._cloud_storage_name())
 
@@ -5093,7 +5140,7 @@ class JavAutoOrganizer(_PluginBase):
                 continue
 
             # 115 cloud library scan
-            sc = StorageChain()
+            sc = _safe_storage_chain()
             storage_name = self._cloud_storage_name()
             u115_oper = Cloud115Watcher.get_u115_oper(sc, storage_name)
             root_item = sc.get_item(FileItem(storage=storage_name, path=clean + "/")) or sc.get_item(
@@ -5264,7 +5311,7 @@ class JavAutoOrganizer(_PluginBase):
                         if sname in oper_cache:
                             return oper_cache[sname]
                         if sc_cached is None:
-                            sc_cached = StorageChain()
+                            sc_cached = _safe_storage_chain()
                         op = Cloud115Watcher.get_u115_oper(sc_cached, sname)
                         oper_cache[sname] = op
                         return op
@@ -5408,7 +5455,7 @@ class JavAutoOrganizer(_PluginBase):
                 storage_name = self._cloud_storage_name()
                 if storage_name and storage_name != "local":
                     try:
-                        sc = StorageChain()
+                        sc = _safe_storage_chain()
                         clean_115 = "/" + d_str.strip().strip("/")
                         root_115 = sc.get_item(FileItem(storage=storage_name, path=clean_115 + "/")) or sc.get_item(
                             FileItem(storage=storage_name, path=clean_115)
@@ -6077,7 +6124,7 @@ class JavAutoOrganizer(_PluginBase):
                     continue
 
                 if sc is None:
-                    sc = StorageChain()
+                    sc = _safe_storage_chain()
                 item = None
                 u115_found: List[Tuple[str, FileItem, FileItem, List[FileItem], bool]] = []
                 with _U115_LOCK:
@@ -6374,7 +6421,7 @@ class JavAutoOrganizer(_PluginBase):
                                 shutil.copy2(sub_file_p, Path(src_folder) / sub_file_p.name)
                             else:
                                 if sc is None:
-                                    sc = StorageChain()
+                                    sc = _safe_storage_chain()
                                 with _U115_LOCK:
                                     u115_oper = Cloud115Watcher.get_u115_oper(sc, self._cloud_storage_name())
                                     target_dir = src_diritem or Cloud115Watcher.ensure_u115_folder(sc, src_folder, self._cloud_storage_name())
@@ -6437,7 +6484,7 @@ class JavAutoOrganizer(_PluginBase):
                         ):
                             if not is_local_source:
                                 if sc is None:
-                                    sc = StorageChain()
+                                    sc = _safe_storage_chain()
                                 sub_folder = f"{src_folder.rstrip('/')}/{video_stem_folder}"
                                 with _U115_LOCK:
                                     u115_oper = Cloud115Watcher.get_u115_oper(sc, self._cloud_storage_name())
@@ -6496,7 +6543,7 @@ class JavAutoOrganizer(_PluginBase):
 
                         if not is_local_source:
                             if sc is None:
-                                sc = StorageChain()
+                                sc = _safe_storage_chain()
                             final_file_abs = self._post_process_item(
                                 entry_type="手动重刮",
                                 parsed=parsed,
@@ -6563,7 +6610,7 @@ class JavAutoOrganizer(_PluginBase):
                     # Branch A: 115 source -> 115 target library
                     if not is_local_source:
                         if sc is None:
-                            sc = StorageChain()
+                            sc = _safe_storage_chain()
                         same_dir = src_folder.rstrip("/") == dest_folder.rstrip("/")
                         target_video_item: Optional[FileItem] = None
                         dest_dir_item: Optional[FileItem] = None
@@ -6920,7 +6967,7 @@ class JavAutoOrganizer(_PluginBase):
                     src_local_path = Path(video_item.path)
                     if self._target_storage() != "local":
                         if sc is None:
-                            sc = StorageChain()
+                            sc = _safe_storage_chain()
                         uploaded_item: Optional[FileItem] = None
                         dest_dir_item = None
                         err_reason = ""
@@ -7397,7 +7444,7 @@ class JavAutoOrganizer(_PluginBase):
                                             status["extrafanart_unavailable"] += 1
                             elif upload_115:
                                 if sc is None:
-                                    sc = StorageChain()
+                                    sc = _safe_storage_chain()
                                 dir_item = None
                                 with _U115_LOCK:
                                     u115_oper = Cloud115Watcher.get_u115_oper(sc, self._cloud_storage_name())
@@ -7712,7 +7759,7 @@ class JavAutoOrganizer(_PluginBase):
                 folder_clean = "/" + str(PurePosixPath(dest_s).parent).strip("/")
                 entries.append((u_num, dest_s, folder_clean))
 
-            sc: Optional[StorageChain] = StorageChain() if upload_115 else None
+            sc: Optional[StorageChain] = _safe_storage_chain() if upload_115 else None
             emby_pool = ThreadPoolExecutor(max_workers=2)
 
             # A. Fix multi-version STRM folders missing companion .nfo / .jpg
@@ -8117,7 +8164,7 @@ class JavAutoOrganizer(_PluginBase):
         self._group_actress_status = status
 
         try:
-            sc = StorageChain()
+            sc = _safe_storage_chain()
             with _U115_LOCK:
                 u115_oper = Cloud115Watcher.get_u115_oper(sc, storage_name)
                 if not u115_oper:
@@ -8531,7 +8578,7 @@ class JavAutoOrganizer(_PluginBase):
         self._merge_actress_status = status
 
         try:
-            sc = StorageChain()
+            sc = _safe_storage_chain()
             with _U115_LOCK:
                 u115_oper = Cloud115Watcher.get_u115_oper(sc, storage_name)
                 if not u115_oper:
@@ -9268,7 +9315,7 @@ class JavAutoOrganizer(_PluginBase):
             return
         try:
             real_opts: List[str] = []
-            sc = StorageChain()
+            sc = _safe_storage_chain()
             root_item = sc.get_item(FileItem(storage=cloud_name, path="/")) or FileItem(
                 storage=cloud_name, path="/", type="dir"
             )

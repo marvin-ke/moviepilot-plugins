@@ -3,6 +3,27 @@ from datetime import datetime
 from pathlib import Path
 import re
 import threading
+
+
+def _call_with_timeout(fn, timeout_sec: float = 60.0, label: str = "云盘操作"):
+    """Run a blocking cloud/storage call in a daemon thread and abort waiting after timeout_sec."""
+    box = {"ok": False, "val": None, "err": None}
+
+    def _runner():
+        try:
+            box["val"] = fn()
+            box["ok"] = True
+        except BaseException as exc:
+            box["err"] = exc
+
+    t = threading.Thread(target=_runner, name=f"mp-timeout-{int(timeout_sec)}s", daemon=True)
+    t.start()
+    t.join(timeout=timeout_sec)
+    if t.is_alive():
+        raise TimeoutError(f"{label} 超时（超过 {int(timeout_sec)} 秒已自动中断）")
+    if not box["ok"]:
+        raise box["err"] or RuntimeError(f"{label} 执行失败")
+    return box["val"]
 import time
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -309,7 +330,7 @@ class P115Dedup(_PluginBase):
         "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/"
         "main/icons/P115Dedup.png"
     )
-    plugin_version = "3.5.4"
+    plugin_version = "3.5.5"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "p115dedup_"
@@ -755,10 +776,14 @@ class P115Dedup(_PluginBase):
                 continue
             self._progress_text = f"正在通过 StorageChain 扫描: {root_dir}"
             try:
-                items = sc.list_files(
-                    schemas.FileItem(storage=self._storage, path=root_dir, type="dir"),
-                    recursion=True,
-                ) or []
+                items = _call_with_timeout(
+                    lambda: sc.list_files(
+                        schemas.FileItem(storage=self._storage, path=root_dir, type="dir"),
+                        recursion=True,
+                    ) or [],
+                    timeout_sec=60.0,
+                    label=f"扫描云盘目录 {root_dir}",
+                )
             except Exception as err:
                 logger.error(f"【P115Dedup】StorageChain 扫描 {root_dir} 失败: {err}")
                 self._last_error = f"{root_dir}: {err}"

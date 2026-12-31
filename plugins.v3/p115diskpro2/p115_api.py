@@ -1,7 +1,28 @@
 import os
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
-from threading import RLock
+from threading import RLock, Thread
+
+
+def _call_with_timeout(fn, timeout_sec: float = 60.0, label: str = "云盘操作"):
+    """Run a blocking cloud/storage call in a daemon thread and abort waiting after timeout_sec."""
+    box = {"ok": False, "val": None, "err": None}
+
+    def _runner():
+        try:
+            box["val"] = fn()
+            box["ok"] = True
+        except BaseException as exc:
+            box["err"] = exc
+
+    t = Thread(target=_runner, name=f"mp-timeout-{int(timeout_sec)}s", daemon=True)
+    t.start()
+    t.join(timeout=timeout_sec)
+    if t.is_alive():
+        raise TimeoutError(f"{label} 超时（超过 {int(timeout_sec)} 秒已自动中断）")
+    if not box["ok"]:
+        raise box["err"] or RuntimeError(f"{label} 执行失败")
+    return box["val"]
 from time import monotonic, sleep, time
 from typing import Dict, List, Optional, Set, Tuple
 
@@ -372,8 +393,10 @@ class P115Api:
                     storage="u115",
                     **fallback_dict,
                 )
-                fallback_items = storage_chain.list_files(
-                    fileitem=fileitem, recursion=False
+                fallback_items = _call_with_timeout(
+                    lambda: storage_chain.list_files(fileitem=fileitem, recursion=False),
+                    timeout_sec=60.0,
+                    label="115 回退列目录",
                 )
                 if fallback_items:
                     result_items = []

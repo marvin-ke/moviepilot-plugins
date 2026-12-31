@@ -45,6 +45,27 @@ import os
 import random
 import re
 import threading
+
+
+def _call_with_timeout(fn, timeout_sec: float = 60.0, label: str = "云盘操作"):
+    """Run a blocking cloud/storage call in a daemon thread and abort waiting after timeout_sec."""
+    box = {"ok": False, "val": None, "err": None}
+
+    def _runner():
+        try:
+            box["val"] = fn()
+            box["ok"] = True
+        except BaseException as exc:
+            box["err"] = exc
+
+    t = threading.Thread(target=_runner, name=f"mp-timeout-{int(timeout_sec)}s", daemon=True)
+    t.start()
+    t.join(timeout=timeout_sec)
+    if t.is_alive():
+        raise TimeoutError(f"{label} 超时（超过 {int(timeout_sec)} 秒已自动中断）")
+    if not box["ok"]:
+        raise box["err"] or RuntimeError(f"{label} 执行失败")
+    return box["val"]
 import time
 import unicodedata
 from concurrent.futures import ThreadPoolExecutor
@@ -862,7 +883,7 @@ class MusicScraper(_PluginBase):
         "侧栏「整理」下常驻数据页，失败与有缺项逐文件可查可补。"
     )
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/MusicScraper.png"
-    plugin_version = "3.1.5"
+    plugin_version = "3.1.6"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "musicscraper_"
@@ -2533,7 +2554,11 @@ class MusicScraper(_PluginBase):
             if self._stop_event().is_set():
                 break
             try:
-                items = sc.list_files(schemas.FileItem(storage=storage, path=root, type="dir"), recursion=True) or []
+                items = _call_with_timeout(
+                    lambda: sc.list_files(schemas.FileItem(storage=storage, path=root, type="dir"), recursion=True) or [],
+                    timeout_sec=60.0,
+                    label=f"枚举云盘目录 {storage}:{root}",
+                )
                 for it in items:
                     if getattr(it, "type", "") == "file" and Path(getattr(it, "name", "")).suffix.lower() in allowed_ext:
                         cloud_items.append((storage, it))
@@ -2563,7 +2588,11 @@ class MusicScraper(_PluginBase):
             tmp_path: Optional[Path] = None
             try:
                 with tempfile.TemporaryDirectory(prefix="ms_cloud_") as tmpdir:
-                    dl = sc.download_file(it, Path(tmpdir))
+                    dl = _call_with_timeout(
+                        lambda: sc.download_file(it, Path(tmpdir)),
+                        timeout_sec=60.0,
+                        label=f"下载云盘文件 {it.name}",
+                    )
                     if not dl or not Path(dl).exists():
                         raise RuntimeError("云盘文件下载失败")
                     tmp_path = Path(dl)

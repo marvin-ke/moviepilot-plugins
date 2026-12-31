@@ -1,62 +1,67 @@
 import { importShared } from './__federation_fn_import-JrT3xvdd.js';
 import { _ as _export_sfc } from './_plugin-vue_export-helper-pcqpp-6-.js';
 
-const {createElementVNode:_createElementVNode,resolveComponent:_resolveComponent,createVNode:_createVNode,createTextVNode:_createTextVNode,withCtx:_withCtx,openBlock:_openBlock,createBlock:_createBlock,createCommentVNode:_createCommentVNode,toDisplayString:_toDisplayString,renderList:_renderList,Fragment:_Fragment,createElementBlock:_createElementBlock,normalizeClass:_normalizeClass} = await importShared('vue');
+const {resolveComponent:_resolveComponent,createVNode:_createVNode,createElementVNode:_createElementVNode,createTextVNode:_createTextVNode,withCtx:_withCtx,openBlock:_openBlock,createBlock:_createBlock,createCommentVNode:_createCommentVNode,toDisplayString:_toDisplayString,renderList:_renderList,Fragment:_Fragment,createElementBlock:_createElementBlock,normalizeClass:_normalizeClass} = await importShared('vue');
 
 
 const _hoisted_1 = ["data-theme"];
 const _hoisted_2 = { class: "ms-header-bar" };
-const _hoisted_3 = { class: "d-flex align-center ga-2" };
-const _hoisted_4 = { class: "ms-split-layout" };
-const _hoisted_5 = { class: "ms-side-nav" };
-const _hoisted_6 = ["onClick"];
-const _hoisted_7 = { class: "ms-nav-text" };
-const _hoisted_8 = { class: "ms-main-pane" };
-const _hoisted_9 = { class: "ms-main-scroll" };
-const _hoisted_10 = { class: "ms-section-head" };
-const _hoisted_11 = { class: "d-flex align-center flex-wrap ga-2" };
-const _hoisted_12 = { class: "ms-stats-strip mb-4" };
-const _hoisted_13 = { class: "ms-stat-pill" };
-const _hoisted_14 = { class: "ms-stat-pill" };
+const _hoisted_3 = { class: "ms-header-brand" };
+const _hoisted_4 = {
+  class: "ms-brand-badge",
+  "aria-hidden": "true"
+};
+const _hoisted_5 = { class: "d-flex align-center ga-1" };
+const _hoisted_6 = { class: "ms-split-layout" };
+const _hoisted_7 = { class: "ms-side-nav" };
+const _hoisted_8 = ["onClick"];
+const _hoisted_9 = { class: "ms-nav-text" };
+const _hoisted_10 = { class: "ms-main-pane" };
+const _hoisted_11 = { class: "ms-main-scroll" };
+const _hoisted_12 = { class: "ms-section-head" };
+const _hoisted_13 = { class: "d-flex align-center flex-wrap ga-2" };
+const _hoisted_14 = { class: "ms-stats-strip mb-4" };
 const _hoisted_15 = { class: "ms-stat-pill" };
 const _hoisted_16 = { class: "ms-stat-pill" };
-const _hoisted_17 = { class: "ms-card mb-3" };
-const _hoisted_18 = { class: "ms-setting-row ms-setting-row--featured" };
-const _hoisted_19 = { class: "ms-grid-2 mt-3" };
-const _hoisted_20 = { class: "ms-setting-row" };
-const _hoisted_21 = { class: "ms-setting-row" };
-const _hoisted_22 = { class: "ms-card" };
-const _hoisted_23 = { class: "ms-grid-2" };
-const _hoisted_24 = {
+const _hoisted_17 = { class: "ms-stat-pill" };
+const _hoisted_18 = { class: "ms-stat-pill" };
+const _hoisted_19 = { class: "ms-card mb-3" };
+const _hoisted_20 = { class: "ms-setting-row ms-setting-row--featured" };
+const _hoisted_21 = { class: "ms-grid-2 mt-3" };
+const _hoisted_22 = { class: "ms-setting-row" };
+const _hoisted_23 = { class: "ms-setting-row" };
+const _hoisted_24 = { class: "ms-card" };
+const _hoisted_25 = { class: "ms-grid-2" };
+const _hoisted_26 = {
   key: 0,
   class: "ms-grid-2 mt-4"
 };
-const _hoisted_25 = {
+const _hoisted_27 = {
   key: 1,
   class: "mt-4"
 };
-const _hoisted_26 = { class: "ms-card mb-3" };
-const _hoisted_27 = { class: "ms-grid-2" };
-const _hoisted_28 = { class: "ms-setting-row" };
-const _hoisted_29 = { class: "ms-setting-row" };
-const _hoisted_30 = { class: "ms-setting-row mt-3" };
-const _hoisted_31 = { class: "ms-card" };
-const _hoisted_32 = { class: "ms-grid-2" };
-const _hoisted_33 = { class: "ms-card ms-stack" };
-const _hoisted_34 = { class: "ms-card mb-3" };
-const _hoisted_35 = { class: "ms-grid-2" };
-const _hoisted_36 = { class: "ms-setting-row" };
-const _hoisted_37 = { class: "ms-setting-row" };
-const _hoisted_38 = { class: "ms-card" };
-const _hoisted_39 = { class: "ms-grid-2" };
-const _hoisted_40 = { class: "ms-setting-row" };
-const _hoisted_41 = { class: "ms-footer-bar" };
-const _hoisted_42 = { class: "d-flex align-center ga-3" };
-const _hoisted_43 = {
+const _hoisted_28 = { class: "ms-card mb-3" };
+const _hoisted_29 = { class: "ms-grid-2" };
+const _hoisted_30 = { class: "ms-setting-row" };
+const _hoisted_31 = { class: "ms-setting-row" };
+const _hoisted_32 = { class: "ms-setting-row mt-3" };
+const _hoisted_33 = { class: "ms-card" };
+const _hoisted_34 = { class: "ms-grid-2" };
+const _hoisted_35 = { class: "ms-card ms-stack" };
+const _hoisted_36 = { class: "ms-card mb-3" };
+const _hoisted_37 = { class: "ms-grid-2" };
+const _hoisted_38 = { class: "ms-setting-row" };
+const _hoisted_39 = { class: "ms-setting-row" };
+const _hoisted_40 = { class: "ms-card" };
+const _hoisted_41 = { class: "ms-grid-2" };
+const _hoisted_42 = { class: "ms-setting-row" };
+const _hoisted_43 = { class: "ms-footer-bar" };
+const _hoisted_44 = { class: "d-flex align-center ga-3" };
+const _hoisted_45 = {
   key: 0,
   class: "ms-save-notice"
 };
-const _hoisted_44 = { class: "d-flex align-center ga-3" };
+const _hoisted_46 = { class: "d-flex align-center ga-3" };
 
 const {computed,onBeforeUnmount,onMounted,ref,watch} = await importShared('vue');
 
@@ -278,9 +283,9 @@ onBeforeUnmount(() => {
 });
 
 return (_ctx, _cache) => {
+  const _component_v_icon = _resolveComponent("v-icon");
   const _component_v_btn = _resolveComponent("v-btn");
   const _component_v_alert = _resolveComponent("v-alert");
-  const _component_v_icon = _resolveComponent("v-icon");
   const _component_v_switch = _resolveComponent("v-switch");
   const _component_v_select = _resolveComponent("v-select");
   const _component_v_text_field = _resolveComponent("v-text-field");
@@ -299,19 +304,25 @@ return (_ctx, _cache) => {
     }, {
       default: _withCtx(() => [
         _createElementVNode("div", _hoisted_2, [
-          _cache[34] || (_cache[34] = _createElementVNode("div", { class: "ms-header-brand" }, [
-            _createElementVNode("div", { class: "ms-brand-badge" }, "MS"),
-            _createElementVNode("div", null, [
-              _createElementVNode("div", { class: "ms-eyebrow" }, "MEDIA SERVER MANAGER · CONFIG"),
-              _createElementVNode("div", { class: "ms-header-title" }, "元数据刷新 - 插件配置")
-            ])
-          ], -1)),
           _createElementVNode("div", _hoisted_3, [
+            _createElementVNode("div", _hoisted_4, [
+              _createVNode(_component_v_icon, {
+                icon: "mdi-database-refresh-outline",
+                size: "18"
+              })
+            ]),
+            _cache[34] || (_cache[34] = _createElementVNode("div", null, [
+              _createElementVNode("div", { class: "ms-eyebrow" }, "MEDIA SERVER MANAGER · CONFIG"),
+              _createElementVNode("div", { class: "ms-header-title" }, "元数据刷新")
+            ], -1))
+          ]),
+          _createElementVNode("div", _hoisted_5, [
             _createVNode(_component_v_btn, {
               icon: "mdi-close",
               size: "small",
               variant: "text",
               "aria-label": "关闭",
+              class: "ms-icon-btn",
               onClick: _cache[0] || (_cache[0] = $event => (emit('close')))
             })
           ])
@@ -347,8 +358,8 @@ return (_ctx, _cache) => {
               _: 1
             }, 8, ["type"]))
           : _createCommentVNode("", true),
-        _createElementVNode("div", _hoisted_4, [
-          _createElementVNode("aside", _hoisted_5, [
+        _createElementVNode("div", _hoisted_6, [
+          _createElementVNode("aside", _hoisted_7, [
             (_openBlock(), _createElementBlock(_Fragment, null, _renderList(navTabs, (tab) => {
               return _createElementVNode("button", {
                 key: tab.value,
@@ -361,20 +372,20 @@ return (_ctx, _cache) => {
                   size: "19",
                   class: "ms-nav-icon"
                 }, null, 8, ["icon"]),
-                _createElementVNode("span", _hoisted_7, _toDisplayString(tab.title), 1)
-              ], 10, _hoisted_6)
+                _createElementVNode("span", _hoisted_9, _toDisplayString(tab.title), 1)
+              ], 10, _hoisted_8)
             }), 64))
           ]),
-          _createElementVNode("div", _hoisted_8, [
-            _createElementVNode("div", _hoisted_9, [
+          _createElementVNode("div", _hoisted_10, [
+            _createElementVNode("div", _hoisted_11, [
               (activeTab.value === 'base_tab')
                 ? (_openBlock(), _createElementBlock(_Fragment, { key: 0 }, [
-                    _createElementVNode("div", _hoisted_10, [
+                    _createElementVNode("div", _hoisted_12, [
                       _cache[38] || (_cache[38] = _createElementVNode("div", null, [
                         _createElementVNode("div", { class: "ms-section-title" }, "基础与调度"),
                         _createElementVNode("div", { class: "ms-section-desc" }, "控制总开关、刷新范围、刷新模式与定时计划，支持一键立即执行或清理冷却游标。")
                       ], -1)),
-                      _createElementVNode("div", _hoisted_11, [
+                      _createElementVNode("div", _hoisted_13, [
                         _createVNode(_component_v_btn, {
                           size: "small",
                           color: "primary",
@@ -402,26 +413,26 @@ return (_ctx, _cache) => {
                         }, 8, ["loading"])
                       ])
                     ]),
-                    _createElementVNode("div", _hoisted_12, [
-                      _createElementVNode("div", _hoisted_13, [
+                    _createElementVNode("div", _hoisted_14, [
+                      _createElementVNode("div", _hoisted_15, [
                         _cache[39] || (_cache[39] = _createElementVNode("span", null, "累计运行", -1)),
                         _createElementVNode("strong", null, _toDisplayString(stats.value.total_runs || 0), 1)
                       ]),
-                      _createElementVNode("div", _hoisted_14, [
+                      _createElementVNode("div", _hoisted_16, [
                         _cache[40] || (_cache[40] = _createElementVNode("span", null, "累计刷新", -1)),
                         _createElementVNode("strong", null, _toDisplayString(stats.value.total_refreshed || 0), 1)
                       ]),
-                      _createElementVNode("div", _hoisted_15, [
+                      _createElementVNode("div", _hoisted_17, [
                         _cache[41] || (_cache[41] = _createElementVNode("span", null, "跳过完整/冷却", -1)),
                         _createElementVNode("strong", null, _toDisplayString(stats.value.total_skipped || 0), 1)
                       ]),
-                      _createElementVNode("div", _hoisted_16, [
+                      _createElementVNode("div", _hoisted_18, [
                         _cache[42] || (_cache[42] = _createElementVNode("span", null, "冷却缓存 / 游标", -1)),
                         _createElementVNode("strong", null, _toDisplayString(cooldownCount.value) + " / " + _toDisplayString(cursorCount.value), 1)
                       ])
                     ]),
-                    _createElementVNode("div", _hoisted_17, [
-                      _createElementVNode("div", _hoisted_18, [
+                    _createElementVNode("div", _hoisted_19, [
+                      _createElementVNode("div", _hoisted_20, [
                         _cache[43] || (_cache[43] = _createElementVNode("div", null, [
                           _createElementVNode("strong", null, "启用插件"),
                           _createElementVNode("span", null, "开启媒体库元数据定时、入库事件与手动刷新总开关")
@@ -433,8 +444,8 @@ return (_ctx, _cache) => {
                           "hide-details": ""
                         }, null, 8, ["modelValue"])
                       ]),
-                      _createElementVNode("div", _hoisted_19, [
-                        _createElementVNode("div", _hoisted_20, [
+                      _createElementVNode("div", _hoisted_21, [
+                        _createElementVNode("div", _hoisted_22, [
                           _cache[44] || (_cache[44] = _createElementVNode("div", null, [
                             _createElementVNode("strong", null, "启用定时元数据刷新"),
                             _createElementVNode("span", null, "按下方指定时间或间隔自动触发元数据补缺/刷新")
@@ -446,7 +457,7 @@ return (_ctx, _cache) => {
                             "hide-details": ""
                           }, null, 8, ["modelValue"])
                         ]),
-                        _createElementVNode("div", _hoisted_21, [
+                        _createElementVNode("div", _hoisted_23, [
                           _cache[45] || (_cache[45] = _createElementVNode("div", null, [
                             _createElementVNode("strong", null, "保存后立即执行一次"),
                             _createElementVNode("span", null, "点击底部「保存」后立即在后台执行一次")
@@ -460,8 +471,8 @@ return (_ctx, _cache) => {
                         ])
                       ])
                     ]),
-                    _createElementVNode("div", _hoisted_22, [
-                      _createElementVNode("div", _hoisted_23, [
+                    _createElementVNode("div", _hoisted_24, [
+                      _createElementVNode("div", _hoisted_25, [
                         _createVNode(_component_v_select, {
                           modelValue: draft.value.meta_refresh_scope,
                           "onUpdate:modelValue": _cache[7] || (_cache[7] = $event => ((draft.value.meta_refresh_scope) = $event)),
@@ -506,7 +517,7 @@ return (_ctx, _cache) => {
                             }, null, 8, ["modelValue"]))
                       ]),
                       (isRecentScope.value)
-                        ? (_openBlock(), _createElementBlock("div", _hoisted_24, [
+                        ? (_openBlock(), _createElementBlock("div", _hoisted_26, [
                             _createVNode(_component_v_select, {
                               modelValue: draft.value.meta_refresh_mode,
                               "onUpdate:modelValue": _cache[10] || (_cache[10] = $event => ((draft.value.meta_refresh_mode) = $event)),
@@ -532,7 +543,7 @@ return (_ctx, _cache) => {
                               "persistent-hint": ""
                             }, null, 8, ["modelValue"])
                           ]))
-                        : (_openBlock(), _createElementBlock("div", _hoisted_25, [
+                        : (_openBlock(), _createElementBlock("div", _hoisted_27, [
                             _createVNode(_component_v_text_field, {
                               modelValue: scheduleModel.value,
                               "onUpdate:modelValue": _cache[12] || (_cache[12] = $event => ((scheduleModel).value = $event)),
@@ -555,9 +566,9 @@ return (_ctx, _cache) => {
                           _createElementVNode("div", { class: "ms-section-desc" }, "先逐条预检缺失再做父子去重，避免完整剧集误跳过缺失单集；入库事件精准匹配新入库条目。")
                         ])
                       ], -1)),
-                      _createElementVNode("div", _hoisted_26, [
-                        _createElementVNode("div", _hoisted_27, [
-                          _createElementVNode("div", _hoisted_28, [
+                      _createElementVNode("div", _hoisted_28, [
+                        _createElementVNode("div", _hoisted_29, [
+                          _createElementVNode("div", _hoisted_30, [
                             _cache[46] || (_cache[46] = _createElementVNode("div", null, [
                               _createElementVNode("strong", null, "智能缺失预检"),
                               _createElementVNode("span", null, "仅对缺少所选字段的条目发起刷新请求，已完整的直接跳过")
@@ -570,7 +581,7 @@ return (_ctx, _cache) => {
                               "hide-details": ""
                             }, null, 8, ["modelValue", "disabled"])
                           ]),
-                          _createElementVNode("div", _hoisted_29, [
+                          _createElementVNode("div", _hoisted_31, [
                             _cache[47] || (_cache[47] = _createElementVNode("div", null, [
                               _createElementVNode("strong", null, "入库事件实时增量刷新"),
                               _createElementVNode("span", null, "监听 TransferComplete 事件，延迟精准补全刚入库的条目")
@@ -583,7 +594,7 @@ return (_ctx, _cache) => {
                             }, null, 8, ["modelValue"])
                           ])
                         ]),
-                        _createElementVNode("div", _hoisted_30, [
+                        _createElementVNode("div", _hoisted_32, [
                           _cache[48] || (_cache[48] = _createElementVNode("div", null, [
                             _createElementVNode("strong", null, "单集占位标题自动更新"),
                             _createElementVNode("span", null, "检测到「第 5 集 / 第五集 / Episode 5 / EP05」等占位标题时，仅刷新标题与简介（不覆盖已有封面）")
@@ -597,8 +608,8 @@ return (_ctx, _cache) => {
                           }, null, 8, ["modelValue", "disabled"])
                         ])
                       ]),
-                      _createElementVNode("div", _hoisted_31, [
-                        _createElementVNode("div", _hoisted_32, [
+                      _createElementVNode("div", _hoisted_33, [
+                        _createElementVNode("div", _hoisted_34, [
                           _createVNode(_component_v_select, {
                             modelValue: checkFieldsModel.value,
                             "onUpdate:modelValue": _cache[16] || (_cache[16] = $event => ((checkFieldsModel).value = $event)),
@@ -694,7 +705,7 @@ return (_ctx, _cache) => {
                             _createElementVNode("div", { class: "ms-section-desc" }, "指定作用的媒体服务器、包含白名单与排除黑名单；黑名单优先级高于白名单。")
                           ])
                         ], -1)),
-                        _createElementVNode("div", _hoisted_33, [
+                        _createElementVNode("div", _hoisted_35, [
                           _createVNode(_component_v_select, {
                             modelValue: draft.value.mediaservers,
                             "onUpdate:modelValue": _cache[22] || (_cache[22] = $event => ((draft.value.mediaservers) = $event)),
@@ -752,9 +763,9 @@ return (_ctx, _cache) => {
                               _createElementVNode("div", { class: "ms-section-desc" }, "配置刷新完成通知、TG 机器人推送与网络代理策略。")
                             ])
                           ], -1)),
-                          _createElementVNode("div", _hoisted_34, [
-                            _createElementVNode("div", _hoisted_35, [
-                              _createElementVNode("div", _hoisted_36, [
+                          _createElementVNode("div", _hoisted_36, [
+                            _createElementVNode("div", _hoisted_37, [
+                              _createElementVNode("div", _hoisted_38, [
                                 _cache[51] || (_cache[51] = _createElementVNode("div", null, [
                                   _createElementVNode("strong", null, "刷新完成发送通知"),
                                   _createElementVNode("span", null, "填写下方 TG 机器人后优先走 TG，留空默认用 MP 通知")
@@ -766,7 +777,7 @@ return (_ctx, _cache) => {
                                   "hide-details": ""
                                 }, null, 8, ["modelValue"])
                               ]),
-                              _createElementVNode("div", _hoisted_37, [
+                              _createElementVNode("div", _hoisted_39, [
                                 _cache[52] || (_cache[52] = _createElementVNode("div", null, [
                                   _createElementVNode("strong", null, "空跑也发送通知"),
                                   _createElementVNode("span", null, "没有需要补全的条目时也发送一条巡检完成通知")
@@ -781,8 +792,8 @@ return (_ctx, _cache) => {
                               ])
                             ])
                           ]),
-                          _createElementVNode("div", _hoisted_38, [
-                            _createElementVNode("div", _hoisted_39, [
+                          _createElementVNode("div", _hoisted_40, [
+                            _createElementVNode("div", _hoisted_41, [
                               _createVNode(_component_v_text_field, {
                                 modelValue: draft.value.proxy,
                                 "onUpdate:modelValue": _cache[27] || (_cache[27] = $event => ((draft.value.proxy) = $event)),
@@ -794,7 +805,7 @@ return (_ctx, _cache) => {
                                 hint: "用于 TG 机器人通知；开启右侧「使用系统代理」时忽略此项",
                                 "persistent-hint": ""
                               }, null, 8, ["modelValue"]),
-                              _createElementVNode("div", _hoisted_40, [
+                              _createElementVNode("div", _hoisted_42, [
                                 _cache[53] || (_cache[53] = _createElementVNode("div", null, [
                                   _createElementVNode("strong", null, "使用系统代理"),
                                   _createElementVNode("span", null, "使用 MoviePilot 系统设置中的代理服务器")
@@ -851,8 +862,8 @@ return (_ctx, _cache) => {
             ])
           ])
         ]),
-        _createElementVNode("div", _hoisted_41, [
-          _createElementVNode("div", _hoisted_42, [
+        _createElementVNode("div", _hoisted_43, [
+          _createElementVNode("div", _hoisted_44, [
             _createVNode(_component_v_btn, {
               color: "info",
               variant: "tonal",
@@ -865,10 +876,10 @@ return (_ctx, _cache) => {
               _: 1
             }),
             (saved.value)
-              ? (_openBlock(), _createElementBlock("span", _hoisted_43, "✓ 已保存配置"))
+              ? (_openBlock(), _createElementBlock("span", _hoisted_45, "✓ 已保存配置"))
               : _createCommentVNode("", true)
           ]),
-          _createElementVNode("div", _hoisted_44, [
+          _createElementVNode("div", _hoisted_46, [
             _createVNode(_component_v_btn, {
               variant: "text",
               onClick: _cache[33] || (_cache[33] = $event => (emit('close')))
@@ -899,6 +910,6 @@ return (_ctx, _cache) => {
 }
 
 };
-const Config = /*#__PURE__*/_export_sfc(_sfc_main, [['__scopeId',"data-v-4aa33bc1"]]);
+const Config = /*#__PURE__*/_export_sfc(_sfc_main, [['__scopeId',"data-v-be65aaef"]]);
 
 export { Config as default };

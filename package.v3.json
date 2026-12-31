@@ -219,7 +219,7 @@
     "name": "元数据刷新",
     "description": "定时或按入库事件增量刷新 Emby / Jellyfin / Plex 缺失元数据，支持大库游标巡检与冷却防重。",
     "labels": "媒体库,元数据刷新",
-    "version": "3.1.11",
+    "version": "3.1.12",
     "icon": "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/MediaServerManager.png",
     "author": "marvin",
     "level": 1,
@@ -227,6 +227,7 @@
     "v3": true,
     "system_version": ">=3.0.0",
     "history": {
+      "v3.1.12": "1) 基于 UI/UX Pro Max 重构前端界面（OLED 深色/浅色双主题语义令牌、去除冗余渐变与重模糊）：升级为 IBM Plex Sans + JetBrains Mono 等宽数字排版、MDI 图标徽标、左侧激活指示条、1px 分层边框与悬停反馈、键盘焦点及减少动态效果无障碍支持（完整保留无手动主题开关与无边框历史明细标签）。",
       "v3.1.11": "1) 移除顶栏多余的「浅色 / 深色」手动切换按钮。",
       "v3.1.10": "1) 去除「历史更新记录」中影片/剧集名称外框白圈，改为柔和半透明浅底标签，观感更清爽不刺眼。",
       "v3.1.9": "1) 优化「历史更新记录」条目展示：明细较多时默认只显示一行，多余部分自动折叠，点击右侧「展开全部 / 收起」可随时查看完整清单。",

@@ -1,0 +1,326 @@
+
+.ms-config-shell[data-v-be65aaef] {
+  --ms-bg: #f8fafc;
+  --ms-surface: #ffffff;
+  --ms-surface-2: #f1f5f9;
+  --ms-border: #e2e8f0;
+  --ms-border-strong: #cbd5e1;
+  --ms-text: #0f172a;
+  --ms-muted: #475569;
+  --ms-primary: #0284c7;
+  --ms-accent: #16a34a;
+  --ms-accent-soft: rgba(22, 163, 74, 0.1);
+  --ms-font-sans: 'IBM Plex Sans', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', system-ui, -apple-system, sans-serif;
+  --ms-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  padding: 16px;
+  box-sizing: border-box;
+  border-radius: 14px;
+  font-family: var(--ms-font-sans);
+  color: var(--ms-text);
+  background: var(--ms-bg);
+  border: 1px solid var(--ms-border);
+}
+.ms-config-shell[data-theme='dark'][data-v-be65aaef] {
+  --ms-bg: #0f172a;
+  --ms-surface: #1b2336;
+  --ms-surface-2: #243047;
+  --ms-border: #2e3b55;
+  --ms-border-strong: #475569;
+  --ms-text: #f8fafc;
+  --ms-muted: #94a3b8;
+  --ms-primary: #38bdf8;
+  --ms-accent: #22c55e;
+  --ms-accent-soft: rgba(34, 197, 94, 0.12);
+}
+.ms-theme-provider[data-v-be65aaef] {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  background: transparent;
+}
+.ms-header-bar[data-v-be65aaef] {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 11px 16px;
+  margin-bottom: 12px;
+  border-radius: 10px;
+  border: 1px solid var(--ms-border);
+  background: var(--ms-surface);
+}
+.ms-header-brand[data-v-be65aaef] {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.ms-brand-badge[data-v-be65aaef] {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  background: var(--ms-surface-2);
+  border: 1px solid var(--ms-border-strong);
+  color: var(--ms-accent);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.ms-eyebrow[data-v-be65aaef] {
+  font-family: var(--ms-font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.09em;
+  color: var(--ms-muted);
+  line-height: 1.2;
+}
+.ms-header-title[data-v-be65aaef] {
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--ms-text);
+  line-height: 1.35;
+}
+.ms-icon-btn[data-v-be65aaef] {
+  color: var(--ms-muted);
+  cursor: pointer;
+  transition: color 150ms ease;
+}
+.ms-icon-btn[data-v-be65aaef]:hover { color: var(--ms-text);
+}
+.ms-icon-btn[data-v-be65aaef]:focus-visible { outline: 2px solid var(--ms-primary); outline-offset: 2px;
+}
+.ms-split-layout[data-v-be65aaef] {
+  display: flex;
+  gap: 12px;
+  height: clamp(460px, 66vh, 720px);
+  min-height: 0;
+  align-items: stretch;
+}
+.ms-side-nav[data-v-be65aaef] {
+  width: 180px;
+  flex-shrink: 0;
+  height: 100%;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px;
+  border-radius: 10px;
+  border: 1px solid var(--ms-border);
+  background: var(--ms-surface);
+}
+.ms-nav-item[data-v-be65aaef] {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 12px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ms-muted);
+  font-size: 13.5px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease;
+}
+.ms-nav-item[data-v-be65aaef]:hover {
+  color: var(--ms-text);
+  background: var(--ms-surface-2);
+}
+.ms-nav-item[data-v-be65aaef]:focus-visible {
+  outline: 2px solid var(--ms-primary);
+  outline-offset: -2px;
+}
+.ms-nav-item.is-active[data-v-be65aaef] {
+  color: var(--ms-text);
+  background: var(--ms-surface-2);
+  border-color: var(--ms-border-strong);
+  font-weight: 600;
+}
+.ms-nav-item.is-active[data-v-be65aaef]::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 7px;
+  bottom: 7px;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--ms-accent);
+}
+.ms-nav-icon[data-v-be65aaef] {
+  flex-shrink: 0;
+  color: inherit;
+}
+.ms-nav-item.is-active .ms-nav-icon[data-v-be65aaef] {
+  color: var(--ms-accent);
+}
+.ms-nav-text[data-v-be65aaef] {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ms-main-pane[data-v-be65aaef] {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  overflow-y: auto;
+  padding: 16px 18px;
+  border-radius: 10px;
+  border: 1px solid var(--ms-border);
+  background: var(--ms-surface);
+  scrollbar-width: thin;
+  scrollbar-color: var(--ms-border-strong) transparent;
+}
+.ms-main-scroll[data-v-be65aaef] {
+  min-width: 0;
+}
+.ms-section-head[data-v-be65aaef] {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+.ms-section-title[data-v-be65aaef] {
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--ms-text);
+}
+.ms-section-desc[data-v-be65aaef] {
+  margin-top: 3px;
+  font-size: 12.5px;
+  color: var(--ms-muted);
+}
+.ms-stats-strip[data-v-be65aaef] {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+.ms-stat-pill[data-v-be65aaef] {
+  padding: 11px 14px;
+  border-radius: 8px;
+  border: 1px solid var(--ms-border);
+  background: var(--ms-bg);
+  transition: border-color 180ms ease;
+}
+.ms-stat-pill[data-v-be65aaef]:hover {
+  border-color: var(--ms-border-strong);
+}
+.ms-stat-pill span[data-v-be65aaef] {
+  display: block;
+  font-size: 11.5px;
+  color: var(--ms-muted);
+}
+.ms-stat-pill strong[data-v-be65aaef] {
+  display: block;
+  margin-top: 4px;
+  font-family: var(--ms-font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 19px;
+  font-weight: 700;
+  color: var(--ms-text);
+}
+.ms-card[data-v-be65aaef] {
+  padding: 16px;
+  border-radius: 8px;
+  border: 1px solid var(--ms-border);
+  background: var(--ms-bg);
+}
+.ms-stack[data-v-be65aaef] {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.ms-grid-2[data-v-be65aaef] {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  align-items: start;
+}
+.ms-setting-row[data-v-be65aaef] {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 12px 14px;
+  border-radius: 8px;
+  border: 1px solid var(--ms-border);
+  background: var(--ms-surface);
+  transition: border-color 180ms ease;
+}
+.ms-setting-row[data-v-be65aaef]:hover {
+  border-color: var(--ms-border-strong);
+}
+.ms-setting-row--featured[data-v-be65aaef] {
+  border-color: var(--ms-accent);
+  background: var(--ms-accent-soft);
+}
+.ms-setting-row strong[data-v-be65aaef] {
+  display: block;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ms-text);
+}
+.ms-setting-row span[data-v-be65aaef] {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--ms-muted);
+}
+.ms-main-pane[data-v-be65aaef] .v-field {
+  border-radius: 8px;
+}
+.ms-footer-bar[data-v-be65aaef] {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 11px 16px;
+  margin-top: 12px;
+  border-radius: 10px;
+  border: 1px solid var(--ms-border);
+  background: var(--ms-surface);
+}
+.ms-footer-bar[data-v-be65aaef] .v-btn,
+.ms-section-head[data-v-be65aaef] .v-btn {
+  cursor: pointer;
+}
+.ms-save-notice[data-v-be65aaef] {
+  font-family: var(--ms-font-mono);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ms-accent);
+}
+@media (max-width: 760px) {
+.ms-config-shell[data-v-be65aaef] { padding: 10px;
+}
+.ms-split-layout[data-v-be65aaef] { flex-direction: column; height: auto; gap: 10px;
+}
+.ms-side-nav[data-v-be65aaef] { width: 100%; height: auto; flex-direction: row; overflow-x: auto; padding: 6px;
+}
+.ms-nav-item[data-v-be65aaef] { width: auto; flex-shrink: 0; padding: 7px 10px; font-size: 13px;
+}
+.ms-nav-item.is-active[data-v-be65aaef]::before { left: 8px; right: 8px; top: auto; bottom: 0; width: auto; height: 2px;
+}
+.ms-main-pane[data-v-be65aaef] { height: auto; max-height: 60vh; padding: 12px;
+}
+.ms-grid-2[data-v-be65aaef],
+  .ms-stats-strip[data-v-be65aaef] { grid-template-columns: 1fr;
+}
+}
+@media (prefers-reduced-motion: reduce) {
+.ms-nav-item[data-v-be65aaef],
+  .ms-icon-btn[data-v-be65aaef],
+  .ms-stat-pill[data-v-be65aaef],
+  .ms-setting-row[data-v-be65aaef] {
+    transition: none !important;
+}
+}

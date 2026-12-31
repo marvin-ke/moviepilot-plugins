@@ -4,18 +4,21 @@
       <!-- 顶部标题栏 -->
       <div class="ms-header-bar">
         <div class="ms-header-brand">
-          <div class="ms-brand-badge">MS</div>
+          <div class="ms-brand-badge" aria-hidden="true">
+            <v-icon icon="mdi-database-refresh-outline" size="18" />
+          </div>
           <div>
             <div class="ms-eyebrow">MEDIA SERVER MANAGER · CONFIG</div>
-            <div class="ms-header-title">元数据刷新 - 插件配置</div>
+            <div class="ms-header-title">元数据刷新</div>
           </div>
         </div>
-        <div class="d-flex align-center ga-2">
+        <div class="d-flex align-center ga-1">
           <v-btn
             icon="mdi-close"
             size="small"
             variant="text"
             aria-label="关闭"
+            class="ms-icon-btn"
             @click="emit('close')"
           />
         </div>
@@ -704,39 +707,42 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .ms-config-shell {
-  --ms-primary: #4f6ef7;
-  --ms-border: #dbe2f0;
-  --ms-glass: rgba(248, 250, 255, 0.72);
-  --ms-glass-strong: rgba(243, 246, 255, 0.9);
-  --ms-card: rgba(255, 255, 255, 0.74);
+  --ms-bg: #f8fafc;
+  --ms-surface: #ffffff;
+  --ms-surface-2: #f1f5f9;
+  --ms-border: #e2e8f0;
+  --ms-border-strong: #cbd5e1;
   --ms-text: #0f172a;
-  --ms-muted: #64748b;
+  --ms-muted: #475569;
+  --ms-primary: #0284c7;
+  --ms-accent: #16a34a;
+  --ms-accent-soft: rgba(22, 163, 74, 0.1);
+  --ms-font-sans: 'IBM Plex Sans', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', system-ui, -apple-system, sans-serif;
+  --ms-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
   display: flex;
   flex-direction: column;
   width: 100%;
-  padding: 16px 20px 14px;
+  padding: 16px;
   box-sizing: border-box;
   border-radius: 14px;
+  font-family: var(--ms-font-sans);
   color: var(--ms-text);
-  background:
-    radial-gradient(820px 520px at 4% -6%, rgb(96 165 250 / 22%), transparent 60%),
-    radial-gradient(720px 520px at 104% 0%, rgb(139 92 246 / 18%), transparent 62%),
-    linear-gradient(165deg, #f8faff, #f1f5ff 46%, #f4f7ff);
+  background: var(--ms-bg);
+  border: 1px solid var(--ms-border);
 }
 
 .ms-config-shell[data-theme='dark'] {
-  --ms-primary: #60a5fa;
-  --ms-border: rgba(148, 163, 184, 0.16);
-  --ms-glass: rgba(20, 26, 40, 0.7);
-  --ms-glass-strong: rgba(14, 19, 30, 0.9);
-  --ms-card: rgba(15, 23, 42, 0.56);
+  --ms-bg: #0f172a;
+  --ms-surface: #1b2336;
+  --ms-surface-2: #243047;
+  --ms-border: #2e3b55;
+  --ms-border-strong: #475569;
   --ms-text: #f8fafc;
-  --ms-muted: rgba(226, 232, 240, 0.65);
-  background:
-    radial-gradient(820px 520px at 4% -6%, rgb(56 189 248 / 14%), transparent 60%),
-    radial-gradient(720px 520px at 104% 0%, rgb(139 92 246 / 14%), transparent 62%),
-    radial-gradient(820px 580px at 46% 112%, rgb(96 165 250 / 10%), transparent 60%),
-    linear-gradient(165deg, #0d121d, #0f1522 48%, #0b0f19);
+  --ms-muted: #94a3b8;
+  --ms-primary: #38bdf8;
+  --ms-accent: #22c55e;
+  --ms-accent-soft: rgba(34, 197, 94, 0.12);
 }
 
 .ms-theme-provider {
@@ -750,12 +756,11 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 12px 16px;
-  margin-bottom: 14px;
-  border-radius: 12px;
+  padding: 11px 16px;
+  margin-bottom: 12px;
+  border-radius: 10px;
   border: 1px solid var(--ms-border);
-  background: var(--ms-glass-strong);
-  backdrop-filter: blur(20px) saturate(150%);
+  background: var(--ms-surface);
 }
 
 .ms-header-brand {
@@ -767,40 +772,51 @@ onBeforeUnmount(() => {
 .ms-brand-badge {
   width: 34px;
   height: 34px;
-  border-radius: 10px;
-  background: linear-gradient(135deg, #3b82f6, #6366f1);
-  color: #fff;
+  border-radius: 8px;
+  background: var(--ms-surface-2);
+  border: 1px solid var(--ms-border-strong);
+  color: var(--ms-accent);
   display: flex;
   align-items: center;
   justify-content: center;
-  font-weight: 700;
-  font-size: 12px;
   flex-shrink: 0;
 }
 
 .ms-eyebrow {
+  font-family: var(--ms-font-mono);
   font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  color: var(--ms-primary);
+  font-weight: 600;
+  letter-spacing: 0.09em;
+  color: var(--ms-muted);
+  line-height: 1.2;
 }
 
 .ms-header-title {
   font-size: 15px;
-  font-weight: 700;
+  font-weight: 600;
+  letter-spacing: -0.01em;
   color: var(--ms-text);
+  line-height: 1.35;
 }
+
+.ms-icon-btn {
+  color: var(--ms-muted);
+  cursor: pointer;
+  transition: color 150ms ease;
+}
+.ms-icon-btn:hover { color: var(--ms-text); }
+.ms-icon-btn:focus-visible { outline: 2px solid var(--ms-primary); outline-offset: 2px; }
 
 .ms-split-layout {
   display: flex;
-  gap: 16px;
+  gap: 12px;
   height: clamp(460px, 66vh, 720px);
   min-height: 0;
   align-items: stretch;
 }
 
 .ms-side-nav {
-  width: 184px;
+  width: 180px;
   flex-shrink: 0;
   height: 100%;
   overflow-y: auto;
@@ -808,44 +824,64 @@ onBeforeUnmount(() => {
   flex-direction: column;
   gap: 4px;
   padding: 8px;
-  border-radius: 14px;
+  border-radius: 10px;
   border: 1px solid var(--ms-border);
-  background: var(--ms-glass);
-  backdrop-filter: blur(20px) saturate(150%);
+  background: var(--ms-surface);
 }
 
 .ms-nav-item {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 10px;
   width: 100%;
   padding: 9px 12px;
-  border: none;
-  border-radius: 10px;
+  border: 1px solid transparent;
+  border-radius: 8px;
   background: transparent;
-  color: var(--ms-text);
-  opacity: 0.78;
+  color: var(--ms-muted);
   font-size: 13.5px;
   font-weight: 500;
   text-align: left;
   cursor: pointer;
-  transition: background-color 0.15s ease, color 0.15s ease, opacity 0.15s ease;
+  transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease;
 }
 
 .ms-nav-item:hover {
-  opacity: 1;
-  background: rgba(96, 165, 250, 0.12);
+  color: var(--ms-text);
+  background: var(--ms-surface-2);
+}
+
+.ms-nav-item:focus-visible {
+  outline: 2px solid var(--ms-primary);
+  outline-offset: -2px;
 }
 
 .ms-nav-item.is-active {
-  opacity: 1;
-  background: rgba(79, 110, 247, 0.16);
-  color: var(--ms-primary);
+  color: var(--ms-text);
+  background: var(--ms-surface-2);
+  border-color: var(--ms-border-strong);
   font-weight: 600;
+}
+
+.ms-nav-item.is-active::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 7px;
+  bottom: 7px;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--ms-accent);
 }
 
 .ms-nav-icon {
   flex-shrink: 0;
+  color: inherit;
+}
+
+.ms-nav-item.is-active .ms-nav-icon {
+  color: var(--ms-accent);
 }
 
 .ms-nav-text {
@@ -860,10 +896,11 @@ onBeforeUnmount(() => {
   height: 100%;
   overflow-y: auto;
   padding: 16px 18px;
-  border-radius: 14px;
+  border-radius: 10px;
   border: 1px solid var(--ms-border);
-  background: var(--ms-glass);
-  backdrop-filter: blur(20px) saturate(150%);
+  background: var(--ms-surface);
+  scrollbar-width: thin;
+  scrollbar-color: var(--ms-border-strong) transparent;
 }
 
 .ms-main-scroll {
@@ -881,7 +918,8 @@ onBeforeUnmount(() => {
 
 .ms-section-title {
   font-size: 16px;
-  font-weight: 700;
+  font-weight: 600;
+  letter-spacing: -0.01em;
   color: var(--ms-text);
 }
 
@@ -898,10 +936,15 @@ onBeforeUnmount(() => {
 }
 
 .ms-stat-pill {
-  padding: 10px 14px;
-  border-radius: 12px;
+  padding: 11px 14px;
+  border-radius: 8px;
   border: 1px solid var(--ms-border);
-  background: var(--ms-card);
+  background: var(--ms-bg);
+  transition: border-color 180ms ease;
+}
+
+.ms-stat-pill:hover {
+  border-color: var(--ms-border-strong);
 }
 
 .ms-stat-pill span {
@@ -912,17 +955,19 @@ onBeforeUnmount(() => {
 
 .ms-stat-pill strong {
   display: block;
-  margin-top: 2px;
-  font-size: 18px;
+  margin-top: 4px;
+  font-family: var(--ms-font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 19px;
   font-weight: 700;
   color: var(--ms-text);
 }
 
 .ms-card {
   padding: 16px;
-  border-radius: 12px;
+  border-radius: 8px;
   border: 1px solid var(--ms-border);
-  background: var(--ms-card);
+  background: var(--ms-bg);
 }
 
 .ms-stack {
@@ -944,19 +989,25 @@ onBeforeUnmount(() => {
   justify-content: space-between;
   gap: 14px;
   padding: 12px 14px;
-  border-radius: 12px;
+  border-radius: 8px;
   border: 1px solid var(--ms-border);
-  background: rgba(148, 163, 184, 0.05);
+  background: var(--ms-surface);
+  transition: border-color 180ms ease;
+}
+
+.ms-setting-row:hover {
+  border-color: var(--ms-border-strong);
 }
 
 .ms-setting-row--featured {
-  border-color: rgba(79, 110, 247, 0.35);
-  background: rgba(79, 110, 247, 0.08);
+  border-color: var(--ms-accent);
+  background: var(--ms-accent-soft);
 }
 
 .ms-setting-row strong {
   display: block;
   font-size: 13.5px;
+  font-weight: 600;
   color: var(--ms-text);
 }
 
@@ -967,57 +1018,50 @@ onBeforeUnmount(() => {
   color: var(--ms-muted);
 }
 
+.ms-main-pane :deep(.v-field) {
+  border-radius: 8px;
+}
+
 .ms-footer-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 12px 16px;
-  margin-top: 14px;
-  border-radius: 12px;
+  padding: 11px 16px;
+  margin-top: 12px;
+  border-radius: 10px;
   border: 1px solid var(--ms-border);
-  background: var(--ms-glass-strong);
+  background: var(--ms-surface);
+}
+
+.ms-footer-bar :deep(.v-btn),
+.ms-section-head :deep(.v-btn) {
+  cursor: pointer;
 }
 
 .ms-save-notice {
-  font-size: 13px;
-  color: #4ade80;
+  font-family: var(--ms-font-mono);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ms-accent);
 }
 
 @media (max-width: 760px) {
-  .ms-config-shell {
-    padding: 10px 12px;
-  }
-
-  .ms-split-layout {
-    flex-direction: column;
-    height: auto;
-    gap: 10px;
-  }
-
-  .ms-side-nav {
-    width: 100%;
-    height: auto;
-    flex-direction: row;
-    overflow-x: auto;
-    padding: 6px;
-  }
-
-  .ms-nav-item {
-    width: auto;
-    flex-shrink: 0;
-    padding: 7px 10px;
-    font-size: 13px;
-  }
-
-  .ms-main-pane {
-    height: auto;
-    max-height: 60vh;
-    padding: 12px;
-  }
-
+  .ms-config-shell { padding: 10px; }
+  .ms-split-layout { flex-direction: column; height: auto; gap: 10px; }
+  .ms-side-nav { width: 100%; height: auto; flex-direction: row; overflow-x: auto; padding: 6px; }
+  .ms-nav-item { width: auto; flex-shrink: 0; padding: 7px 10px; font-size: 13px; }
+  .ms-nav-item.is-active::before { left: 8px; right: 8px; top: auto; bottom: 0; width: auto; height: 2px; }
+  .ms-main-pane { height: auto; max-height: 60vh; padding: 12px; }
   .ms-grid-2,
-  .ms-stats-strip {
-    grid-template-columns: 1fr;
+  .ms-stats-strip { grid-template-columns: 1fr; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ms-nav-item,
+  .ms-icon-btn,
+  .ms-stat-pill,
+  .ms-setting-row {
+    transition: none !important;
   }
 }
 </style>

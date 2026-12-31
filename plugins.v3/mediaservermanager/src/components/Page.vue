@@ -4,23 +4,26 @@
       <!-- 顶部标题栏 -->
       <div class="ms-page-header">
         <div class="ms-header-brand">
-          <div class="ms-brand-badge">MS</div>
+          <div class="ms-brand-badge" aria-hidden="true">
+            <v-icon icon="mdi-database-refresh-outline" size="18" />
+          </div>
           <div>
             <div class="ms-eyebrow">MEDIA SERVER MANAGER · STATUS</div>
             <div class="ms-page-title">
-              元数据刷新 - 运行数据
+              元数据刷新 · 运行数据
               <v-chip size="x-small" :color="running ? 'info' : 'success'" variant="tonal" class="ms-2">
                 {{ running ? '运行中' : '空闲' }}
               </v-chip>
             </div>
           </div>
         </div>
-        <div class="d-flex align-center ga-2">
+        <div class="d-flex align-center ga-1">
           <v-btn
             icon="mdi-close"
             size="small"
             variant="text"
             aria-label="关闭"
+            class="ms-icon-btn"
             @click="emit('close')"
           />
         </div>
@@ -300,39 +303,40 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .ms-page-shell {
-  --ms-primary: #4f6ef7;
-  --ms-border: #dbe2f0;
-  --ms-glass: rgba(248, 250, 255, 0.72);
-  --ms-glass-strong: rgba(243, 246, 255, 0.9);
-  --ms-card: rgba(255, 255, 255, 0.74);
+  --ms-bg: #f8fafc;
+  --ms-surface: #ffffff;
+  --ms-surface-2: #f1f5f9;
+  --ms-border: #e2e8f0;
+  --ms-border-strong: #cbd5e1;
   --ms-text: #0f172a;
-  --ms-muted: #64748b;
+  --ms-muted: #475569;
+  --ms-primary: #0284c7;
+  --ms-accent: #16a34a;
+  --ms-font-sans: 'IBM Plex Sans', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', system-ui, -apple-system, sans-serif;
+  --ms-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
   display: flex;
   flex-direction: column;
   width: 100%;
-  padding: 16px 20px 14px;
+  padding: 16px;
   box-sizing: border-box;
   border-radius: 14px;
+  font-family: var(--ms-font-sans);
   color: var(--ms-text);
-  background:
-    radial-gradient(820px 520px at 4% -6%, rgb(96 165 250 / 22%), transparent 60%),
-    radial-gradient(720px 520px at 104% 0%, rgb(139 92 246 / 18%), transparent 62%),
-    linear-gradient(165deg, #f8faff, #f1f5ff 46%, #f4f7ff);
+  background: var(--ms-bg);
+  border: 1px solid var(--ms-border);
 }
 
 .ms-page-shell[data-theme='dark'] {
-  --ms-primary: #60a5fa;
-  --ms-border: rgba(148, 163, 184, 0.16);
-  --ms-glass: rgba(20, 26, 40, 0.7);
-  --ms-glass-strong: rgba(14, 19, 30, 0.9);
-  --ms-card: rgba(15, 23, 42, 0.56);
+  --ms-bg: #0f172a;
+  --ms-surface: #1b2336;
+  --ms-surface-2: #243047;
+  --ms-border: #2e3b55;
+  --ms-border-strong: #475569;
   --ms-text: #f8fafc;
-  --ms-muted: rgba(226, 232, 240, 0.65);
-  background:
-    radial-gradient(820px 520px at 4% -6%, rgb(56 189 248 / 14%), transparent 60%),
-    radial-gradient(720px 520px at 104% 0%, rgb(139 92 246 / 14%), transparent 62%),
-    radial-gradient(820px 580px at 46% 112%, rgb(96 165 250 / 10%), transparent 60%),
-    linear-gradient(165deg, #0d121d, #0f1522 48%, #0b0f19);
+  --ms-muted: #94a3b8;
+  --ms-primary: #38bdf8;
+  --ms-accent: #22c55e;
 }
 
 .ms-theme-provider {
@@ -346,12 +350,11 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 12px 16px;
-  margin-bottom: 14px;
-  border-radius: 12px;
+  padding: 11px 16px;
+  margin-bottom: 12px;
+  border-radius: 10px;
   border: 1px solid var(--ms-border);
-  background: var(--ms-glass-strong);
-  backdrop-filter: blur(20px) saturate(150%);
+  background: var(--ms-surface);
 }
 
 .ms-header-brand {
@@ -363,41 +366,53 @@ onBeforeUnmount(() => {
 .ms-brand-badge {
   width: 34px;
   height: 34px;
-  border-radius: 10px;
-  background: linear-gradient(135deg, #3b82f6, #6366f1);
-  color: #fff;
+  border-radius: 8px;
+  background: var(--ms-surface-2);
+  border: 1px solid var(--ms-border-strong);
+  color: var(--ms-accent);
   display: flex;
   align-items: center;
   justify-content: center;
-  font-weight: 700;
-  font-size: 12px;
   flex-shrink: 0;
 }
 
 .ms-eyebrow {
+  font-family: var(--ms-font-mono);
   font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  color: var(--ms-primary);
+  font-weight: 600;
+  letter-spacing: 0.09em;
+  color: var(--ms-muted);
+  line-height: 1.2;
 }
 
 .ms-page-title {
   display: flex;
   align-items: center;
   font-size: 15px;
-  font-weight: 700;
+  font-weight: 600;
+  letter-spacing: -0.01em;
   color: var(--ms-text);
+  line-height: 1.35;
 }
+
+.ms-icon-btn {
+  color: var(--ms-muted);
+  cursor: pointer;
+  transition: color 150ms ease;
+}
+.ms-icon-btn:hover { color: var(--ms-text); }
+.ms-icon-btn:focus-visible { outline: 2px solid var(--ms-primary); outline-offset: 2px; }
 
 .ms-page-body {
   height: auto;
   max-height: calc(88vh - 150px);
   overflow-y: auto;
   padding: 16px;
-  border-radius: 14px;
+  border-radius: 10px;
   border: 1px solid var(--ms-border);
-  background: var(--ms-glass);
-  backdrop-filter: blur(20px) saturate(150%);
+  background: var(--ms-surface);
+  scrollbar-width: thin;
+  scrollbar-color: var(--ms-border-strong) transparent;
 }
 
 .ms-toolbar {
@@ -416,14 +431,19 @@ onBeforeUnmount(() => {
 .ms-stats-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px;
+  gap: 10px;
 }
 
 .ms-stat-card {
   border: 1px solid var(--ms-border);
-  border-radius: 12px;
+  border-radius: 8px;
   padding: 12px 14px;
-  background: var(--ms-card);
+  background: var(--ms-bg);
+  transition: border-color 180ms ease;
+}
+
+.ms-stat-card:hover {
+  border-color: var(--ms-border-strong);
 }
 
 .ms-stat-card span {
@@ -435,6 +455,8 @@ onBeforeUnmount(() => {
 .ms-stat-card strong {
   display: block;
   margin-top: 4px;
+  font-family: var(--ms-font-mono);
+  font-variant-numeric: tabular-nums;
   font-size: 20px;
   font-weight: 700;
   color: var(--ms-text);
@@ -442,16 +464,16 @@ onBeforeUnmount(() => {
 
 .ms-history-card {
   border: 1px solid var(--ms-border);
-  border-radius: 12px;
+  border-radius: 8px;
   padding: 14px 16px;
-  background: var(--ms-card);
+  background: var(--ms-bg);
 }
 
 .ms-history-title {
   display: flex;
   align-items: center;
-  font-size: 14.5px;
-  font-weight: 700;
+  font-size: 14px;
+  font-weight: 600;
   margin-bottom: 12px;
   color: var(--ms-text);
 }
@@ -461,21 +483,26 @@ onBeforeUnmount(() => {
   text-align: center;
   font-size: 13px;
   color: var(--ms-muted);
-  border: 1px dashed var(--ms-border);
-  border-radius: 10px;
+  border: 1px dashed var(--ms-border-strong);
+  border-radius: 8px;
 }
 
 .ms-history-list {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
 }
 
 .ms-history-item {
   border: 1px solid var(--ms-border);
-  border-radius: 10px;
+  border-radius: 8px;
   padding: 10px 14px;
-  background: rgba(148, 163, 184, 0.04);
+  background: var(--ms-surface);
+  transition: border-color 150ms ease;
+}
+
+.ms-history-item:hover {
+  border-color: var(--ms-border-strong);
 }
 
 .ms-history-item__top {
@@ -495,17 +522,21 @@ onBeforeUnmount(() => {
 }
 
 .ms-history-time {
+  font-family: var(--ms-font-mono);
   color: var(--ms-muted);
   font-variant-numeric: tabular-nums;
 }
 
 .ms-history-tag {
   color: var(--ms-text);
+  font-weight: 500;
 }
 
 .ms-history-summary {
+  font-family: var(--ms-font-mono);
   font-size: 12px;
   color: var(--ms-muted);
+  font-variant-numeric: tabular-nums;
 }
 
 .ms-history-chips-wrap {
@@ -548,20 +579,28 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 12px 16px;
-  margin-top: 14px;
-  border-radius: 12px;
+  padding: 11px 16px;
+  margin-top: 12px;
+  border-radius: 10px;
   border: 1px solid var(--ms-border);
-  background: var(--ms-glass-strong);
+  background: var(--ms-surface);
+}
+
+.ms-page-footer :deep(.v-btn),
+.ms-toolbar :deep(.v-btn) {
+  cursor: pointer;
 }
 
 @media (max-width: 760px) {
-  .ms-page-shell {
-    padding: 10px 12px;
-  }
+  .ms-page-shell { padding: 10px; }
+  .ms-stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 
-  .ms-stats-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+@media (prefers-reduced-motion: reduce) {
+  .ms-icon-btn,
+  .ms-stat-card,
+  .ms-history-item {
+    transition: none !important;
   }
 }
 </style>

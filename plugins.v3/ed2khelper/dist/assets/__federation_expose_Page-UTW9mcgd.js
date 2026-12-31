@@ -183,9 +183,24 @@ async function fetchDashboard(silent = false) {
   if (!props.api?.get) return
   if (!silent) loading.value = true;
   try {
-    const res = await props.api.get(`plugin/${props.pluginId}/dashboard`);
+    const url = silent
+      ? `plugin/${props.pluginId}/dashboard?lite=1`
+      : `plugin/${props.pluginId}/dashboard`;
+    const res = await props.api.get(url);
     if (res?.success) {
-      data.value = res;
+      if (silent && res.lite) {
+        data.value = {
+          ...data.value,
+          enabled: res.enabled,
+          running: res.running,
+          status: res.status,
+          stats: { ...data.value.stats, ...res.stats },
+          progress: res.progress || data.value.progress,
+          records: res.records || data.value.records,
+        };
+      } else {
+        data.value = res;
+      }
       syncPolling(Boolean(res.running));
     }
   } catch (err) {
@@ -911,6 +926,6 @@ return (_ctx, _cache) => {
 }
 
 };
-const Page = /*#__PURE__*/_export_sfc(_sfc_main, [['__scopeId',"data-v-8620c8da"]]);
+const Page = /*#__PURE__*/_export_sfc(_sfc_main, [['__scopeId',"data-v-e7012da6"]]);
 
 export { Page as default };

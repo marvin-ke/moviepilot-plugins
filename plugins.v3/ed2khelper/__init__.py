@@ -21,6 +21,7 @@ from pydantic import BaseModel, Field
 from app.api.dependencies.auth import get_current_active_superuser
 from app.chain.storage import StorageChain
 from app.helper.storage import StorageHelper
+from app.log import logger
 from app.plugins import _PluginBase
 from app.schemas import FileItem
 from app.schemas.types import MessageType, NotificationChannel
@@ -315,7 +316,7 @@ class Ed2kHelper(_PluginBase):
     plugin_name = "ed2k生成助手"
     plugin_desc = "为本地视频/文件并行生成 eD2k 链接，支持断点续跑、历史去重与 Excel 报表导出。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/Ed2kHelper.png"
-    plugin_version = "3.0.4"
+    plugin_version = "3.0.5"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "ed2khelper_"
@@ -341,6 +342,7 @@ class Ed2kHelper(_PluginBase):
         self._cleanup_choice = None
         self._status = "尚未提交计算。"
         self._progress_info = None
+        self._cloud_dir_cache = {}
 
     def init_plugin(self, config=None):
         config = config or {}
@@ -356,6 +358,7 @@ class Ed2kHelper(_PluginBase):
             self._report_choice = (None, 1)
             self._cleanup_choice = None
             self._status = "尚未提交计算。"
+            self._cloud_dir_cache = {}
 
     def get_state(self):
         return self._enabled
@@ -556,7 +559,7 @@ class Ed2kHelper(_PluginBase):
         except Exception as err:
             return _result(False, f"清空失败：{err}")
 
-    def api_dashboard(self, _=Depends(get_current_active_superuser)):
+    def api_dashboard(self, lite: int = 0, _=Depends(get_current_active_superuser)):
         with self._state_lock:
             enabled = self._enabled
             view = self._view
@@ -567,6 +570,42 @@ class Ed2kHelper(_PluginBase):
             roots = self._roots() if enabled else ()
             all_roots = self._all_roots() if enabled else []
         running = enabled and _JOB_LOCK.locked()
+
+        if lite:
+            try:
+                saved_prog = dict(self._progress_info or self.get_data("ed2k_progress") or {})
+            except Exception:
+                saved_prog = {}
+            try:
+                st = dict(self.get_data("ed2k_stats") or {})
+            except Exception:
+                st = {}
+            today_str = datetime.now().strftime("%Y-%m-%d")
+            today_cnt = int(st.get("today_generated") or 0) if st.get("today_date") == today_str else 0
+            try:
+                records = list(self.get_data("ed2k_records") or [])[:50]
+            except Exception:
+                records = []
+            return {
+                "success": True,
+                "lite": True,
+                "enabled": enabled,
+                "running": running,
+                "status": status,
+                "stats": {
+                    "total_generated": int(st.get("total_generated") or 0),
+                    "today_generated": today_cnt,
+                    "state_label": "计算中" if running else ("空闲" if enabled else "未启用"),
+                },
+                "progress": saved_prog if saved_prog else {
+                    "running": False, "label": "空闲", "mode": "-", "target_path": "",
+                    "percent": 0.0, "done_text": "0 B", "total_text": "0 B",
+                    "speed_text": "-", "eta_text": "-", "saved": 0, "skipped": 0,
+                    "failed": 0, "processed_files": 0, "total_files": 0, "updated_at": "-",
+                },
+                "records": records,
+            }
+
         storage_options = self._storage_options()
 
         # Channels for Config.vue
@@ -662,8 +701,15 @@ class Ed2kHelper(_PluginBase):
             else:
                 try:
                     norm_path = "/" + str(b_path).strip("/") if str(b_path).strip("/") else "/"
-                    sc = StorageChain()
-                    raw_items = sc.list_files(FileItem(storage=b_storage, path=norm_path, type="dir"), recursion=False) or []
+                    cache_key = (b_storage, norm_path)
+                    now_ts = time.monotonic()
+                    cached = self._cloud_dir_cache.get(cache_key)
+                    if cached and (now_ts - cached[0]) < 30.0:
+                        raw_items = cached[1]
+                    else:
+                        sc = StorageChain()
+                        raw_items = sc.list_files(FileItem(storage=b_storage, path=norm_path, type="dir"), recursion=False) or []
+                        self._cloud_dir_cache[cache_key] = (now_ts, raw_items)
                     children = []
                     for it in raw_items:
                         if getattr(it, "type", "") == "dir":
@@ -1090,7 +1136,8 @@ class Ed2kHelper(_PluginBase):
                 except InterruptedError:
                     status = "任务已中断。"
                     return
-                except Exception:
+                except Exception as err:
+                    logger.warning(f"ed2k生成助手: 115 流式计算失败 ({fitem.name}): {err}")
                     row = None
 
                 # 2) 仅对 <= 2GB 小文件允许回退临时下载，防止大文件/原盘拖死 MoviePilot
@@ -1102,7 +1149,8 @@ class Ed2kHelper(_PluginBase):
                                 row = file_link(Path(dl_path), cancelled=lambda: self._cancelled(epoch), extensions=extensions)
                                 if row:
                                     row = (fitem.name, row[1])
-                    except Exception:
+                    except Exception as err:
+                        logger.warning(f"ed2k生成助手: 临时下载回退失败 ({fitem.name}): {err}")
                         row = None
                 if row:
                     if report is None:

@@ -3,18 +3,21 @@
     <v-theme-provider :theme="theme" class="dc-theme-provider">
     <div class="dc-page-header">
       <div class="dc-header-brand">
-        <div class="dc-brand-badge">DC</div>
+        <div class="dc-brand-badge" aria-hidden="true">
+          <v-icon icon="mdi-tag-multiple-outline" size="18" />
+        </div>
         <div>
           <div class="dc-eyebrow">DOWNLOADER CLASSIFIER · STATUS</div>
-          <div class="dc-page-title">下载器分类与标签 - 运行数据</div>
+          <div class="dc-page-title">下载器分类与标签 · 运行数据</div>
         </div>
       </div>
-      <div class="d-flex align-center ga-2">
+      <div class="d-flex align-center ga-1">
         <v-btn
           icon="mdi-close"
           size="small"
           variant="text"
           aria-label="关闭"
+          class="dc-icon-btn"
           @click="emit('close')"
         />
       </div>
@@ -144,35 +147,40 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .dc-page-shell {
-  --dc-primary: #4f6ef7;
-  --dc-border: #dbe2f0;
-  --dc-glass: rgba(248, 250, 255, 0.72);
-  --dc-glass-strong: rgba(243, 246, 255, 0.9);
+  --dc-bg: #f8fafc;
+  --dc-surface: #ffffff;
+  --dc-surface-2: #f1f5f9;
+  --dc-border: #e2e8f0;
+  --dc-border-strong: #cbd5e1;
   --dc-text: #0f172a;
+  --dc-text-muted: #475569;
+  --dc-primary: #0284c7;
+  --dc-accent: #16a34a;
+  --dc-font-sans: 'IBM Plex Sans', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', system-ui, -apple-system, sans-serif;
+  --dc-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
   display: flex;
   flex-direction: column;
   width: 100%;
-  padding: 16px 20px 14px;
+  padding: 16px;
   box-sizing: border-box;
   border-radius: 14px;
+  font-family: var(--dc-font-sans);
   color: var(--dc-text);
-  background:
-    radial-gradient(820px 520px at 4% -6%, rgb(96 165 250 / 22%), transparent 60%),
-    radial-gradient(720px 520px at 104% 0%, rgb(139 92 246 / 18%), transparent 62%),
-    linear-gradient(165deg, #f8faff, #f1f5ff 46%, #f4f7ff);
+  background: var(--dc-bg);
+  border: 1px solid var(--dc-border);
 }
 
 .dc-page-shell[data-theme='dark'] {
-  --dc-primary: #60a5fa;
-  --dc-border: rgba(148, 163, 184, 0.16);
-  --dc-glass: rgba(20, 26, 40, 0.7);
-  --dc-glass-strong: rgba(14, 19, 30, 0.9);
+  --dc-bg: #0f172a;
+  --dc-surface: #1b2336;
+  --dc-surface-2: #243047;
+  --dc-border: #2e3b55;
+  --dc-border-strong: #475569;
   --dc-text: #f8fafc;
-  background:
-    radial-gradient(820px 520px at 4% -6%, rgb(56 189 248 / 14%), transparent 60%),
-    radial-gradient(720px 520px at 104% 0%, rgb(139 92 246 / 14%), transparent 62%),
-    radial-gradient(820px 580px at 46% 112%, rgb(96 165 250 / 10%), transparent 60%),
-    linear-gradient(165deg, #0d121d, #0f1522 48%, #0b0f19);
+  --dc-text-muted: #94a3b8;
+  --dc-primary: #38bdf8;
+  --dc-accent: #22c55e;
 }
 
 .dc-page-header,
@@ -180,15 +188,15 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 12px 16px;
-  border-radius: 12px;
+  padding: 11px 16px;
+  border-radius: 10px;
   border: 1px solid var(--dc-border);
-  background: var(--dc-glass-strong);
-  backdrop-filter: blur(20px) saturate(150%);
+  background: var(--dc-surface);
+  transition: border-color 180ms ease, background-color 180ms ease;
 }
 
-.dc-page-header { margin-bottom: 14px; }
-.dc-page-footer { margin-top: 14px; }
+.dc-page-header { margin-bottom: 12px; }
+.dc-page-footer { margin-top: 12px; }
 
 .dc-header-brand {
   display: flex;
@@ -199,29 +207,40 @@ onBeforeUnmount(() => {
 .dc-brand-badge {
   width: 34px;
   height: 34px;
-  border-radius: 10px;
-  background: linear-gradient(135deg, #3b82f6, #6366f1);
-  color: #fff;
+  border-radius: 8px;
+  background: var(--dc-surface-2);
+  border: 1px solid var(--dc-border-strong);
+  color: var(--dc-accent);
   display: flex;
   align-items: center;
   justify-content: center;
-  font-weight: 700;
-  font-size: 12px;
   flex-shrink: 0;
 }
 
 .dc-eyebrow {
+  font-family: var(--dc-font-mono);
   font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  color: var(--dc-primary);
+  font-weight: 600;
+  letter-spacing: 0.09em;
+  color: var(--dc-text-muted);
+  line-height: 1.2;
 }
 
 .dc-page-title {
   font-size: 15px;
-  font-weight: 700;
+  font-weight: 600;
+  letter-spacing: -0.01em;
   color: var(--dc-text);
+  line-height: 1.35;
 }
+
+.dc-icon-btn {
+  color: var(--dc-text-muted);
+  cursor: pointer;
+  transition: color 150ms ease, background-color 150ms ease;
+}
+.dc-icon-btn:hover { color: var(--dc-text); }
+.dc-icon-btn:focus-visible { outline: 2px solid var(--dc-primary); outline-offset: 2px; }
 
 .dc-theme-provider {
   display: flex;
@@ -230,38 +249,76 @@ onBeforeUnmount(() => {
   background: transparent;
 }
 
-.dc-page-shell[data-theme='light'] .dc-page-body :deep(.v-card),
-.dc-page-shell[data-theme='light'] .dc-page-body :deep(.v-table) {
-  background: rgba(255, 255, 255, 0.78) !important;
-  color: #0f172a !important;
-  border-color: rgba(15, 23, 42, 0.1) !important;
-}
-
-.dc-page-shell[data-theme='light'] .dc-page-body :deep(.v-table th),
-.dc-page-shell[data-theme='light'] .dc-page-body :deep(.v-table td) {
-  color: #0f172a !important;
-  border-bottom-color: rgba(15, 23, 42, 0.08) !important;
-}
-
-.dc-page-shell[data-theme='dark'] .dc-page-body :deep(.v-card),
-.dc-page-shell[data-theme='dark'] .dc-page-body :deep(.v-table) {
-  background: rgba(15, 23, 42, 0.56) !important;
-}
-
 .dc-page-body {
   height: auto;
   max-height: calc(88vh - 150px);
   overflow-y: auto;
   padding: 14px;
-  border-radius: 14px;
+  border-radius: 10px;
   border: 1px solid var(--dc-border);
-  background: var(--dc-glass);
-  backdrop-filter: blur(20px) saturate(150%);
+  background: var(--dc-surface);
+  scrollbar-width: thin;
+  scrollbar-color: var(--dc-border-strong) transparent;
+}
+
+.dc-page-body :deep(.v-card) {
+  background: var(--dc-bg) !important;
+  color: var(--dc-text) !important;
+  border: 1px solid var(--dc-border) !important;
+  border-radius: 8px !important;
+  box-shadow: none !important;
+  transition: border-color 180ms ease;
+}
+
+.dc-page-body :deep(.v-card:hover) {
+  border-color: var(--dc-border-strong) !important;
+}
+
+.dc-page-body :deep(.v-table) {
+  background: transparent !important;
+  color: var(--dc-text) !important;
+  font-variant-numeric: tabular-nums;
 }
 
 .dc-page-body :deep(.v-table > .v-table__wrapper > table) {
   width: 100%;
   table-layout: auto;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+.dc-page-body :deep(.v-table thead th) {
+  font-family: var(--dc-font-mono);
+  font-size: 11px !important;
+  font-weight: 600 !important;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--dc-text-muted) !important;
+  background: var(--dc-surface-2) !important;
+  border-bottom: 1px solid var(--dc-border-strong) !important;
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+
+.dc-page-body :deep(.v-table tbody tr) {
+  transition: background-color 140ms ease;
+}
+
+.dc-page-body :deep(.v-table tbody tr:hover td) {
+  background: var(--dc-surface-2) !important;
+}
+
+.dc-page-body :deep(.v-table tbody td) {
+  font-size: 13px;
+  color: var(--dc-text) !important;
+  border-bottom: 1px solid var(--dc-border) !important;
+}
+
+.dc-page-body :deep(.v-chip) {
+  font-family: var(--dc-font-mono);
+  font-weight: 500;
+  letter-spacing: 0.01em;
 }
 
 .dc-page-body :deep(.dc-col-name) {
@@ -275,5 +332,29 @@ onBeforeUnmount(() => {
   white-space: normal;
   word-break: break-word;
   overflow-wrap: anywhere;
+}
+
+.dc-page-footer :deep(.v-btn) {
+  cursor: pointer;
+  letter-spacing: 0.01em;
+  transition: background-color 150ms ease, border-color 150ms ease;
+}
+
+@media (max-width: 768px) {
+  .dc-page-shell { padding: 10px; }
+  .dc-page-header,
+  .dc-page-footer { padding: 10px 12px; flex-wrap: wrap; gap: 8px; }
+  .dc-page-body { padding: 10px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dc-page-header,
+  .dc-page-footer,
+  .dc-icon-btn,
+  .dc-page-body :deep(.v-card),
+  .dc-page-body :deep(.v-table tbody tr),
+  .dc-page-footer :deep(.v-btn) {
+    transition: none !important;
+  }
 }
 </style>

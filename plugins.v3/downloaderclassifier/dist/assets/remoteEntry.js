@@ -2,11 +2,11 @@ const currentImports = {};
       const exportSet = new Set(['Module', '__esModule', 'default', '_export_sfc']);
       let moduleMap = {
 "./Page":()=>{
-      dynamicLoadingCss(["__federation_expose_Page-B-_0y9Pi.css","_plugin-vue_export-helper-dIfc2C5c.css"], false, './Page');
-      return __federation_import('./__federation_expose_Page-B7EG5iMd.js').then(module =>Object.keys(module).every(item => exportSet.has(item)) ? () => module.default : () => module)},
+      dynamicLoadingCss(["__federation_expose_Page-DZ6Fvnmz.css","_plugin-vue_export-helper-dIfc2C5c.css"], false, './Page');
+      return __federation_import('./__federation_expose_Page-DsHsliuJ.js').then(module =>Object.keys(module).every(item => exportSet.has(item)) ? () => module.default : () => module)},
 "./Config":()=>{
-      dynamicLoadingCss(["__federation_expose_Config-OvTZWJha.css","_plugin-vue_export-helper-dIfc2C5c.css"], false, './Config');
-      return __federation_import('./__federation_expose_Config-B5w_ofLh.js').then(module =>Object.keys(module).every(item => exportSet.has(item)) ? () => module.default : () => module)},};
+      dynamicLoadingCss(["__federation_expose_Config-CVlkEp8B.css","_plugin-vue_export-helper-dIfc2C5c.css"], false, './Config');
+      return __federation_import('./__federation_expose_Config-ds63VMDF.js').then(module =>Object.keys(module).every(item => exportSet.has(item)) ? () => module.default : () => module)},};
       const seen = {};
       const dynamicLoadingCss = (cssFilePaths, dontAppendStylesToHead, exposeItemName) => {
         const metaUrl = import.meta.url;

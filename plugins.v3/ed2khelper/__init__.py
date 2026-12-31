@@ -44,6 +44,29 @@ _CHANNEL_NAMES = {
 }
 _PAGE_SIZE = 30
 _REPORT_PAGE_SIZE = 8
+_CLOUD_UI_TIMEOUT = 20.0
+_CLOUD_JOB_TIMEOUT = 60.0
+
+
+def _call_with_timeout(fn, timeout_sec: float, label: str = "云盘操作"):
+    """Run a blocking callable in a daemon thread and abort waiting after timeout_sec."""
+    box = {"ok": False, "val": None, "err": None}
+
+    def _runner():
+        try:
+            box["val"] = fn()
+            box["ok"] = True
+        except BaseException as exc:
+            box["err"] = exc
+
+    t = threading.Thread(target=_runner, name=f"ed2k-timeout-{int(timeout_sec)}s", daemon=True)
+    t.start()
+    t.join(timeout=timeout_sec)
+    if t.is_alive():
+        raise TimeoutError(f"{label} 超时（超过 {int(timeout_sec)} 秒已自动中断）")
+    if not box["ok"]:
+        raise box["err"] or RuntimeError(f"{label} 执行失败")
+    return box["val"]
 _DIRECTORY_LIMIT = 30_000
 _ROOT_FIELDS = tuple(f"local_root_{i}" for i in range(1, 9))
 # Reactive in Vue, but omitted from the JSON the host saves.
@@ -316,7 +339,7 @@ class Ed2kHelper(_PluginBase):
     plugin_name = "ed2k生成助手"
     plugin_desc = "为本地视频/文件并行生成 eD2k 链接，支持断点续跑、历史去重与 Excel 报表导出。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/Ed2kHelper.png"
-    plugin_version = "3.0.5"
+    plugin_version = "3.0.6"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "ed2khelper_"
@@ -708,7 +731,11 @@ class Ed2kHelper(_PluginBase):
                         raw_items = cached[1]
                     else:
                         sc = StorageChain()
-                        raw_items = sc.list_files(FileItem(storage=b_storage, path=norm_path, type="dir"), recursion=False) or []
+                        raw_items = _call_with_timeout(
+                            lambda: sc.list_files(FileItem(storage=b_storage, path=norm_path, type="dir"), recursion=False) or [],
+                            timeout_sec=_CLOUD_UI_TIMEOUT,
+                            label=f"读取 {b_storage} 目录",
+                        )
                         self._cloud_dir_cache[cache_key] = (now_ts, raw_items)
                     children = []
                     for it in raw_items:
@@ -895,7 +922,11 @@ class Ed2kHelper(_PluginBase):
             dirs = []
             try:
                 sc = StorageChain()
-                items = sc.list_files(FileItem(storage=st, path=norm, type="dir"), recursion=False) or []
+                items = _call_with_timeout(
+                    lambda: sc.list_files(FileItem(storage=st, path=norm, type="dir"), recursion=False) or [],
+                    timeout_sec=_CLOUD_UI_TIMEOUT,
+                    label=f"读取 {st} 目录",
+                )
                 for item in items:
                     if getattr(item, "type", "") == "dir":
                         dirs.append({"name": item.name, "path": item.path})
@@ -999,7 +1030,11 @@ class Ed2kHelper(_PluginBase):
         client, api = resolved
         pickcode = str(getattr(fitem, "pickcode", "") or "").strip()
         if not pickcode and api is not None:
-            detail = api.get_item(Path(fitem.path))
+            detail = _call_with_timeout(
+                lambda: api.get_item(Path(fitem.path)),
+                timeout_sec=_CLOUD_JOB_TIMEOUT,
+                label=f"获取 115 文件信息 ({fitem.name})",
+            )
             if detail:
                 pickcode = str(getattr(detail, "pickcode", "") or "").strip()
                 if not int(getattr(fitem, "size", 0) or 0):
@@ -1008,7 +1043,11 @@ class Ed2kHelper(_PluginBase):
             return None
 
         ua = str(getattr(settings, "USER_AGENT", "") or "Mozilla/5.0")
-        download_info = client.download_url(pickcode, user_agent=ua)
+        download_info = _call_with_timeout(
+            lambda: client.download_url(pickcode, user_agent=ua),
+            timeout_sec=_CLOUD_JOB_TIMEOUT,
+            label=f"获取 115 下载直链 ({fitem.name})",
+        )
         download_url = download_info.geturl() if download_info else None
         if not download_url:
             return None
@@ -1017,7 +1056,7 @@ class Ed2kHelper(_PluginBase):
         headers.update({str(k).lower(): str(v) for k, v in (download_info.get("headers") or {}).items()})
 
         import httpx
-        timeout = httpx.Timeout(connect=20.0, read=60.0, write=30.0, pool=15.0)
+        timeout = httpx.Timeout(connect=15.0, read=60.0, write=30.0, pool=15.0)
         fsize = int(getattr(fitem, "size", 0) or 0)
         t_start = time.monotonic()
         last_ui = t_start
@@ -1082,13 +1121,21 @@ class Ed2kHelper(_PluginBase):
         try:
             sc = StorageChain()
             if batch:
-                raw_items = sc.list_files(FileItem(storage=storage, path=norm_path, type="dir"), recursion=False) or []
+                raw_items = _call_with_timeout(
+                    lambda: sc.list_files(FileItem(storage=storage, path=norm_path, type="dir"), recursion=False) or [],
+                    timeout_sec=_CLOUD_JOB_TIMEOUT,
+                    label=f"列出 {storage} 目录",
+                )
                 file_items = [it for it in raw_items if getattr(it, "type", "") != "dir" and matches_extension(it.name, extensions)]
                 file_items.sort(key=lambda it: (it.name.casefold(), it.name))
             else:
                 file_items = [FileItem(storage=storage, path=norm_path, name=PurePosixPath(norm_path).name, type="file")]
                 try:
-                    info = sc.get_file_item(storage=storage, path=Path(norm_path))
+                    info = _call_with_timeout(
+                        lambda: sc.get_file_item(storage=storage, path=Path(norm_path)),
+                        timeout_sec=_CLOUD_JOB_TIMEOUT,
+                        label=f"读取 {storage} 文件信息",
+                    )
                     if info:
                         file_items = [info]
                 except Exception:
@@ -1144,7 +1191,11 @@ class Ed2kHelper(_PluginBase):
                 if row is None and 0 < fsize <= 2 * 1024 * 1024 * 1024:
                     try:
                         with tempfile.TemporaryDirectory(prefix="ed2k115_") as tmp_dir:
-                            dl_path = sc.download_file(fitem, Path(tmp_dir))
+                            dl_path = _call_with_timeout(
+                                lambda: sc.download_file(fitem, Path(tmp_dir)),
+                                timeout_sec=_CLOUD_JOB_TIMEOUT,
+                                label=f"临时下载 ({fitem.name})",
+                            )
                             if dl_path and Path(dl_path).exists():
                                 row = file_link(Path(dl_path), cancelled=lambda: self._cancelled(epoch), extensions=extensions)
                                 if row:

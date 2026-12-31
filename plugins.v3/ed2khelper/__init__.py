@@ -28,7 +28,8 @@ from app.sdk.config import settings
 from app.sdk.services import NotificationHelper
 
 from . import jobs
-from .hashing import (VIDEO_EXTENSIONS, absolute_path, checked_path, file_link, file_stamp,
+from urllib.parse import quote
+from .hashing import (PART_SIZE, VIDEO_EXTENSIONS, _md4, absolute_path, checked_path, file_link, file_stamp,
                       matches_extension, matching_root, parse_extensions)
 from .reports import MIME, Report, read_report, remove_report, report_names, report_stamp, validate_report
 
@@ -314,7 +315,7 @@ class Ed2kHelper(_PluginBase):
     plugin_name = "ed2k生成助手"
     plugin_desc = "为本地视频/文件并行生成 eD2k 链接，支持断点续跑、历史去重与 Excel 报表导出。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/Ed2kHelper.png"
-    plugin_version = "3.0.3"
+    plugin_version = "3.0.4"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "ed2khelper_"
@@ -919,6 +920,117 @@ class Ed2kHelper(_PluginBase):
             return _result(False, self._status)
         return _result(True, message)
 
+    def _get_p115_client_for_storage(self, storage: str):
+        """Directly obtain P115Client from P115DiskPro/P115DiskPro2 without going through dispatcher download_file."""
+        try:
+            from app.core.plugin import PluginManager
+            pm = PluginManager()
+            inst = pm.get_plugin_instance(storage)
+            if inst is None:
+                for pid in ("P115DiskPro", "P115DiskPro2"):
+                    cand = pm.get_plugin_instance(pid)
+                    if cand is not None and getattr(cand, "_disk_name", None) == storage:
+                        inst = cand
+                        break
+            if inst is None:
+                return None
+            api = getattr(inst, "_p115_api", None)
+            if api is not None and getattr(api, "client", None) is not None:
+                return api.client, api
+            client = getattr(inst, "client", None)
+            if client is not None:
+                return client, None
+        except Exception:
+            pass
+        return None
+
+    def _stream_ed2k_from_115(self, storage: str, fitem: FileItem, epoch: int, idx: int, total_cnt: int,
+                              mode_label: str, norm_path: str, saved: int, failed: int):
+        """Stream file bytes from 115 direct URL directly into MD4 eD2k hasher with strict timeouts and cancellation."""
+        resolved = self._get_p115_client_for_storage(storage)
+        if not resolved:
+            return None
+        client, api = resolved
+        pickcode = str(getattr(fitem, "pickcode", "") or "").strip()
+        if not pickcode and api is not None:
+            detail = api.get_item(Path(fitem.path))
+            if detail:
+                pickcode = str(getattr(detail, "pickcode", "") or "").strip()
+                if not int(getattr(fitem, "size", 0) or 0):
+                    fitem.size = int(getattr(detail, "size", 0) or 0)
+        if not pickcode:
+            return None
+
+        ua = str(getattr(settings, "USER_AGENT", "") or "Mozilla/5.0")
+        download_info = client.download_url(pickcode, user_agent=ua)
+        download_url = download_info.geturl() if download_info else None
+        if not download_url:
+            return None
+
+        headers = {"user-agent": ua}
+        headers.update({str(k).lower(): str(v) for k, v in (download_info.get("headers") or {}).items()})
+
+        import httpx
+        timeout = httpx.Timeout(connect=20.0, read=60.0, write=30.0, pool=15.0)
+        fsize = int(getattr(fitem, "size", 0) or 0)
+        t_start = time.monotonic()
+        last_ui = t_start
+        done_bytes = 0
+        buf = bytearray()
+        final_hash = _md4()
+
+        with httpx.stream("GET", download_url, headers=headers, timeout=timeout, follow_redirects=True) as resp:
+            resp.raise_for_status()
+            cl = resp.headers.get("content-length")
+            if cl and cl.isdigit():
+                fsize = int(cl)
+            for chunk in resp.iter_bytes(chunk_size=1024 * 1024):
+                if self._cancelled(epoch):
+                    raise InterruptedError("Cancelled")
+                if not chunk:
+                    continue
+                done_bytes += len(chunk)
+                if fsize < PART_SIZE and fsize > 0:
+                    final_hash.update(chunk)
+                else:
+                    buf.extend(chunk)
+                    while len(buf) >= PART_SIZE:
+                        part_hash = _md4()
+                        part_hash.update(buf[:PART_SIZE])
+                        final_hash.update(part_hash.digest())
+                        del buf[:PART_SIZE]
+                now = time.monotonic()
+                if now - last_ui >= 2.0:
+                    last_ui = now
+                    elapsed = max(0.1, now - t_start)
+                    speed_mb = (done_bytes / (1024 * 1024)) / elapsed
+                    pct = round((done_bytes / fsize * 100.0), 1) if fsize > 0 else 0.0
+                    eta_s = int((fsize - done_bytes) / max(1.0, done_bytes / elapsed)) if fsize > done_bytes else 0
+                    self._save_progress_snapshot({
+                        "running": True, "label": "进行中", "mode": mode_label,
+                        "target_path": f"[{storage}] {norm_path}",
+                        "percent": round(((idx - 1) + (pct / 100.0)) / total_cnt * 100.0, 1),
+                        "done_text": f"第 {idx}/{total_cnt} 个 ({pct}%)", "total_text": fitem.name,
+                        "speed_text": f"流式 {speed_mb:.1f} MB/s",
+                        "eta_text": f"{eta_s}s" if eta_s > 0 else "-",
+                        "saved": saved, "skipped": 0, "failed": failed,
+                        "processed_files": idx - 1, "total_files": total_cnt,
+                        "updated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+                    })
+
+        if self._cancelled(epoch):
+            raise InterruptedError("Cancelled")
+        if fsize <= 0:
+            fsize = done_bytes
+        elif done_bytes != fsize:
+            raise OSError(f"Incomplete stream read: {done_bytes}/{fsize}")
+        if fsize >= PART_SIZE:
+            tail_hash = _md4()
+            tail_hash.update(buf)
+            final_hash.update(tail_hash.digest())
+        digest = final_hash.hexdigest()
+        return (fitem.name, f"ed2k://|file|{quote(fitem.name, safe='')}|{fsize}|{digest}|/")
+
     def _run_cloud_job(self, data_path: Path, storage: str, norm_path: str, batch: bool, selected: str, epoch: int, extensions):
         status = "云盘计算任务未完成。"
         try:
@@ -969,14 +1081,29 @@ class Ed2kHelper(_PluginBase):
                 })
                 row = None
                 try:
-                    with tempfile.TemporaryDirectory(prefix="ed2k115_") as tmp_dir:
-                        dl_path = sc.download_file(fitem, Path(tmp_dir))
-                        if dl_path and Path(dl_path).exists():
-                            row = file_link(Path(dl_path), cancelled=lambda: self._cancelled(epoch), extensions=extensions)
-                            if row:
-                                row = (fitem.name, row[1])
+                    # 1) 优先直连 115 URL 流式分块计算（零落盘、带超时、不阻塞 dispatcher）
+                    row = self._stream_ed2k_from_115(
+                        storage=storage, fitem=fitem, epoch=epoch, idx=idx,
+                        total_cnt=total_cnt, mode_label=mode_label,
+                        norm_path=norm_path, saved=saved, failed=failed,
+                    )
+                except InterruptedError:
+                    status = "任务已中断。"
+                    return
                 except Exception:
                     row = None
+
+                # 2) 仅对 <= 2GB 小文件允许回退临时下载，防止大文件/原盘拖死 MoviePilot
+                if row is None and 0 < fsize <= 2 * 1024 * 1024 * 1024:
+                    try:
+                        with tempfile.TemporaryDirectory(prefix="ed2k115_") as tmp_dir:
+                            dl_path = sc.download_file(fitem, Path(tmp_dir))
+                            if dl_path and Path(dl_path).exists():
+                                row = file_link(Path(dl_path), cancelled=lambda: self._cancelled(epoch), extensions=extensions)
+                                if row:
+                                    row = (fitem.name, row[1])
+                    except Exception:
+                        row = None
                 if row:
                     if report is None:
                         report = Report(data_path, None)

@@ -2,13 +2,14 @@
   "JavAutoOrganizer": {
     "name": "番号刮削与整理",
     "description": "自动识别、多源刮削、本地/115 整理入库。",
-    "version": "3.1.51",
+    "version": "3.1.52",
     "icon": "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavAutoOrganizerV3.png",
     "author": "marvin",
     "level": 1,
     "v3": true,
     "system_version": ">=3.0.0",
     "history": {
+      "v3.1.52": "1) 本地目录定时扫描（run_local_watch）补充详细扫描与跳过原因日志（未稳定/历史已完成/未识别/目录不存在），方便排查为何未触发整理；2) 修正本地扫描启动通知文案与监控目录显示（原误显示为 115 转存任务）。",
       "v3.1.51": "1) 新增统一硬超时保护（_TimeoutStorageChainProxy）：所有云盘 list_files / download_file / get_file_item / move_file / rename_file / delete_file 调用超过 60 秒自动中断返回，防止云盘卡死阻塞调度线程或插件生命周期锁。",
       "v3.1.50": "1) 基于 UI/UX Pro Max 重构前端界面（OLED 深色/浅色双主题语义令牌、去除冗余渐变与重模糊）：升级为 IBM Plex Sans + JetBrains Mono 等宽数字排版、MDI 图标徽标、左侧激活指示条、吸顶表头与悬停高亮表格、1px 分层边框、键盘焦点及减少动态效果无障碍支持（完整保留无手动主题开关与弹性折行路径列）。",
       "v3.1.49": "1) 移除顶栏多余的「浅色 / 深色」手动切换按钮。",

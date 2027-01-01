@@ -154,7 +154,7 @@ class JavAutoOrganizer(_PluginBase):
     plugin_name = "番号刮削与整理"
     plugin_desc = "自动识别、多源刮削、本地/115 整理入库。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavAutoOrganizerV3.png"
-    plugin_version = "3.1.51"
+    plugin_version = "3.1.52"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "javautoorganizer_"
@@ -3998,17 +3998,32 @@ class JavAutoOrganizer(_PluginBase):
 
         summary: Dict[str, Any] = {"success": True, "scanned": 0, "processed": 0, "failed": 0, "items": []}
         try:
+            watch_dirs = self._watch_local_dirs()
+            if not watch_dirs:
+                logger.info("[JavOrganizer] 本地扫描跳过：未配置 qB / 本地待整理目录")
+                return {"skipped": True, "reason": "no_watch_dirs"}
             done_nums = self._done_numbers_from_history()
             candidates: List[Path] = []
-            for wdir in self._watch_local_dirs():
+            skip_unsettled = 0
+            skip_done = 0
+            skip_unparsed = 0
+            for wdir in watch_dirs:
                 root = Path(wdir)
                 if not root.exists():
+                    logger.warning(f"[JavOrganizer] 本地监控目录不存在: {wdir}")
                     continue
                 for f in sorted(root.rglob("*")):
-                    if not f.is_file() or not is_video_file(f) or not self._is_file_settled(f):
+                    if not f.is_file() or not is_video_file(f):
+                        continue
+                    if not self._is_file_settled(f):
+                        skip_unsettled += 1
                         continue
                     parsed = parse_file(f)
-                    if not parsed or parsed.number.upper() in done_nums:
+                    if not parsed:
+                        skip_unparsed += 1
+                        continue
+                    if parsed.number.upper() in done_nums:
+                        skip_done += 1
                         continue
                     candidates.append(f)
 
@@ -4022,11 +4037,20 @@ class JavAutoOrganizer(_PluginBase):
                 "current": "",
                 "updated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
             }
-            if candidates:
-                self._send_plugin_notify(
-                    "▶️ JavOrganizer 开始 115 转存任务",
-                    f"• 扫描到待整理影片：{len(candidates)} 部\n• 监控目录：{', '.join(self._cloud115_watch_dirs())}",
+            if not candidates:
+                logger.info(
+                    f"[JavOrganizer] 本地扫描完成: 待整理 0 部 | 目录={', '.join(watch_dirs)} "
+                    f"| 跳过(未稳定={skip_unsettled}, 历史已完成={skip_done}, 未识别={skip_unparsed})"
                 )
+                return summary
+            logger.info(
+                f"[JavOrganizer] 本地扫描发现 {len(candidates)} 部待整理影片，开始整理... "
+                f"(跳过: 未稳定={skip_unsettled}, 历史已完成={skip_done}, 未识别={skip_unparsed})"
+            )
+            self._send_plugin_notify(
+                "▶️ JavOrganizer 开始本地目录整理任务",
+                f"• 扫描到待整理影片：{len(candidates)} 部\n• 监控目录：{', '.join(watch_dirs)}",
+            )
             item_delay = max(0.0, float((self._config or {}).get("local_watch_item_delay", 0) or 0))
             for idx, fp in enumerate(candidates):
                 if not self._enabled:
@@ -4044,6 +4068,9 @@ class JavAutoOrganizer(_PluginBase):
                     summary["items"].append({"number": res.get("number"), "dest": res.get("dest"), "mode": res.get("mode")})
                 else:
                     summary["failed"] += 1
+            logger.info(
+                f"[JavOrganizer] 本地扫描结束: 成功 {summary['processed']} / 失败 {summary['failed']} / 待整理 {summary['scanned']}"
+            )
             return summary
         finally:
             self._local_scan_lock.release()

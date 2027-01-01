@@ -34,7 +34,7 @@ const _sfc_main = {
   props: {
   initialConfig: { type: Object, default: () => ({}) },
   api: { type: Object, default: () => ({}) },
-  pluginId: { type: String, default: 'P115DiskPro' },
+  pluginId: { type: String, default: 'P115DiskPro2' },
   sourcePluginId: { type: String, default: '' },
   nativeSubscribe: { type: Function, default: null },
 },
@@ -221,8 +221,8 @@ return (_ctx, _cache) => {
           _cache[17] || (_cache[17] = _createElementVNode("div", { class: "p115-header-brand" }, [
             _createElementVNode("div", { class: "p115-brand-badge" }, "115"),
             _createElementVNode("div", null, [
-              _createElementVNode("div", { class: "p115-eyebrow" }, "115 CLOUD DISK PRO · CONFIG"),
-              _createElementVNode("div", { class: "p115-header-title" }, "115网盘Pro - 插件配置")
+              _createElementVNode("div", { class: "p115-eyebrow" }, "115 CLOUD DISK PRO 2 · CONFIG"),
+              _createElementVNode("div", { class: "p115-header-title" }, "115网盘Pro2 - 插件配置")
             ])
           ], -1)),
           _createElementVNode("div", _hoisted_2, [
@@ -242,7 +242,7 @@ return (_ctx, _cache) => {
               _createElementVNode("div", _hoisted_6, [
                 _cache[18] || (_cache[18] = _createElementVNode("div", null, [
                   _createElementVNode("strong", null, "启用插件"),
-                  _createElementVNode("span", null, "开启 115网盘Pro 独立存储模块")
+                  _createElementVNode("span", null, "开启 115网盘Pro2 独立存储模块")
                 ], -1)),
                 _createVNode(_component_v_switch, {
                   modelValue: draft.value.enabled,
@@ -459,7 +459,7 @@ return (_ctx, _cache) => {
           }, {
             default: _withCtx(() => [...(_cache[22] || (_cache[22] = [
               _createElementVNode("div", null, "• 所有操作均为 Cookie 接口调用，请确保 Cookie 有效", -1),
-              _createElementVNode("div", null, "• 支持多账号隔离：如需第二个 115 账号可同时安装「115网盘Pro2」", -1)
+              _createElementVNode("div", null, "• 支持多账号隔离：如需第二个 115 账号可与「115网盘Pro」同时安装", -1)
             ]))]),
             _: 1
           })
@@ -567,6 +567,6 @@ return (_ctx, _cache) => {
 }
 
 };
-const Config = /*#__PURE__*/_export_sfc(_sfc_main, [['__scopeId',"data-v-1ee40ef9"]]);
+const Config = /*#__PURE__*/_export_sfc(_sfc_main, [['__scopeId',"data-v-62a6f73c"]]);
 
 export { Config as default };

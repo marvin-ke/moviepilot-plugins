@@ -196,13 +196,24 @@ onMounted(loadStatus)
 </script>
 
 <style scoped>
-.ndrp-shell,
-.ndrp-theme-provider {
-  background: radial-gradient(circle at top right, rgba(34, 211, 238, 0.12), transparent 38%),
-    radial-gradient(circle at bottom left, rgba(168, 85, 247, 0.14), transparent 42%),
-    #0b1021;
-  color: #e2e8f0;
+.ndrp-shell {
+  --ndrp-bg: #f8fafc;
+  --ndrp-surface: #ffffff;
+  --ndrp-surface-2: #f1f5f9;
+  --ndrp-border: #e2e8f0;
+  --ndrp-border-strong: #cbd5e1;
+  --ndrp-text: #0f172a;
+  --ndrp-muted: #475569;
+  --ndrp-primary: #0284c7;
+  --ndrp-accent: #16a34a;
+  --ndrp-font-sans: 'IBM Plex Sans', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', system-ui, -apple-system, sans-serif;
+  --ndrp-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  background: var(--ndrp-bg);
+  color: var(--ndrp-text);
+  font-family: var(--ndrp-font-sans);
+  border: 1px solid var(--ndrp-border);
   border-radius: 14px;
+  padding: 16px;
   overflow: hidden;
   display: flex;
   flex-direction: column;
@@ -210,122 +221,108 @@ onMounted(loadStatus)
   box-sizing: border-box;
 }
 
+.ndrp-shell[data-theme='dark'] {
+  --ndrp-bg: #0f172a;
+  --ndrp-surface: #1b2336;
+  --ndrp-surface-2: #243047;
+  --ndrp-border: #2e3b55;
+  --ndrp-border-strong: #475569;
+  --ndrp-text: #f8fafc;
+  --ndrp-muted: #94a3b8;
+  --ndrp-primary: #38bdf8;
+  --ndrp-accent: #22c55e;
+}
+
+.ndrp-theme-provider { background: transparent; width: 100%; }
+
 .ndrp-header-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 14px 18px;
-  background: rgba(15, 23, 42, 0.88);
-  border-bottom: 1px solid rgba(56, 189, 248, 0.18);
+  padding: 11px 16px;
+  margin-bottom: 12px;
+  border-radius: 10px;
+  background: var(--ndrp-surface);
+  border: 1px solid var(--ndrp-border);
 }
 
-.ndrp-header-brand {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
+.ndrp-header-brand { display: flex; align-items: center; gap: 12px; }
 
 .ndrp-brand-badge {
-  width: 38px;
-  height: 38px;
-  border-radius: 10px;
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-weight: 800;
-  font-size: 14px;
-  color: #f8fafc;
-  background: linear-gradient(135deg, #06b6d4 0%, #8b5cf6 100%);
-  box-shadow: 0 4px 14px rgba(34, 211, 238, 0.28);
+  font-family: var(--ndrp-font-mono);
+  font-weight: 700;
+  font-size: 12px;
+  color: var(--ndrp-primary);
+  background: var(--ndrp-surface-2);
+  border: 1px solid var(--ndrp-border-strong);
 }
 
 .ndrp-eyebrow {
+  font-family: var(--ndrp-font-mono);
   font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 1.2px;
-  color: #22d3ee;
+  font-weight: 600;
+  letter-spacing: 0.09em;
+  color: var(--ndrp-muted);
 }
 
 .ndrp-header-title {
-  font-size: 16px;
-  font-weight: 700;
-  color: #f8fafc;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ndrp-text);
   display: flex;
   align-items: center;
   flex-wrap: wrap;
 }
 
 .ndrp-main-pane {
-  padding: 16px 18px;
+  padding: 14px;
+  border-radius: 10px;
+  border: 1px solid var(--ndrp-border);
+  background: var(--ndrp-surface);
   overflow-y: auto;
   max-height: 78vh;
 }
 
 .ndrp-card {
-  background: rgba(15, 23, 42, 0.72);
-  border: 1px solid rgba(148, 163, 184, 0.16);
-  border-radius: 12px;
+  background: var(--ndrp-bg);
+  border: 1px solid var(--ndrp-border);
+  border-radius: 10px;
   padding: 14px 16px;
-  backdrop-filter: blur(10px);
 }
 
-.ndrp-section-title {
-  font-size: 14px;
-  font-weight: 700;
-  color: #f1f5f9;
-}
-
-.ndrp-stats-row {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
-  gap: 10px;
-}
+.ndrp-section-title { font-size: 14px; font-weight: 600; color: var(--ndrp-text); }
+.ndrp-stats-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; }
 
 .ndrp-stat-item {
   padding: 10px 12px;
-  border-radius: 10px;
-  background: rgba(30, 41, 59, 0.52);
-  border: 1px solid rgba(148, 163, 184, 0.12);
+  border-radius: 9px;
+  background: var(--ndrp-surface-2);
+  border: 1px solid var(--ndrp-border);
 }
 
-.ndrp-stat-item.is-success {
-  border-color: rgba(52, 211, 153, 0.32);
-}
-
-.ndrp-stat-item.is-info {
-  border-color: rgba(56, 189, 248, 0.32);
-}
-
-.ndrp-stat-item.is-warning {
-  border-color: rgba(251, 191, 36, 0.32);
-}
-
-.ndrp-stat-label {
-  display: block;
-  font-size: 11px;
-  color: #94a3b8;
-}
+.ndrp-stat-item.is-success { border-left: 3px solid var(--ndrp-accent); }
+.ndrp-stat-item.is-info { border-left: 3px solid var(--ndrp-primary); }
+.ndrp-stat-item.is-warning { border-left: 3px solid #f59e0b; }
+.ndrp-stat-label { display: block; font-size: 11px; color: var(--ndrp-muted); }
 
 .ndrp-stat-value {
   display: block;
+  font-family: var(--ndrp-font-mono);
+  font-variant-numeric: tabular-nums;
   font-size: 20px;
-  font-weight: 800;
-  color: #f8fafc;
+  font-weight: 700;
+  color: var(--ndrp-text);
   margin-top: 2px;
 }
 
-.ndrp-meta-text {
-  font-size: 12px;
-  color: #94a3b8;
-}
-
-.ndrp-radio-list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  max-height: 300px;
-  overflow-y: auto;
-}
+.ndrp-meta-text { font-size: 12px; color: var(--ndrp-muted); }
+.ndrp-radio-list { display: flex; flex-direction: column; gap: 6px; max-height: 300px; overflow-y: auto; }
 
 .ndrp-radio-row {
   display: flex;
@@ -333,23 +330,15 @@ onMounted(loadStatus)
   justify-content: space-between;
   gap: 12px;
   padding: 8px 12px;
-  border-radius: 8px;
-  background: rgba(30, 41, 59, 0.45);
-  border: 1px solid rgba(148, 163, 184, 0.1);
+  border-radius: 7px;
+  background: var(--ndrp-surface-2);
+  border: 1px solid var(--ndrp-border);
 }
 
-.ndrp-radio-name {
-  font-size: 13px;
-  font-weight: 600;
-  color: #f1f5f9;
-  white-space: nowrap;
-}
+.ndrp-radio-name { font-size: 13px; font-weight: 600; color: var(--ndrp-text); white-space: nowrap; }
+.ndrp-radio-url { font-family: var(--ndrp-font-mono); font-size: 11px; color: var(--ndrp-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-.ndrp-radio-url {
-  font-size: 11px;
-  color: #94a3b8;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+@media (prefers-reduced-motion: reduce) {
+  .ndrp-shell * { transition: none !important; }
 }
 </style>

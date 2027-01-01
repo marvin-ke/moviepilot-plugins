@@ -252,13 +252,24 @@ async function sendTestNotify() {
 </script>
 
 <style scoped>
-.ptka-shell,
-.ptka-theme-provider {
-  background: radial-gradient(circle at top right, rgba(34, 211, 238, 0.12), transparent 38%),
-    radial-gradient(circle at bottom left, rgba(168, 85, 247, 0.14), transparent 42%),
-    #0b1021;
-  color: #e2e8f0;
+.ptka-shell {
+  --ptka-bg: #f8fafc;
+  --ptka-surface: #ffffff;
+  --ptka-surface-2: #f1f5f9;
+  --ptka-border: #e2e8f0;
+  --ptka-border-strong: #cbd5e1;
+  --ptka-text: #0f172a;
+  --ptka-muted: #475569;
+  --ptka-primary: #0284c7;
+  --ptka-accent: #16a34a;
+  --ptka-font-sans: 'IBM Plex Sans', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', system-ui, -apple-system, sans-serif;
+  --ptka-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  background: var(--ptka-bg);
+  color: var(--ptka-text);
+  font-family: var(--ptka-font-sans);
+  border: 1px solid var(--ptka-border);
   border-radius: 14px;
+  padding: 16px;
   overflow: hidden;
   display: flex;
   flex-direction: column;
@@ -266,68 +277,75 @@ async function sendTestNotify() {
   box-sizing: border-box;
 }
 
+.ptka-shell[data-theme='dark'] {
+  --ptka-bg: #0f172a;
+  --ptka-surface: #1b2336;
+  --ptka-surface-2: #243047;
+  --ptka-border: #2e3b55;
+  --ptka-border-strong: #475569;
+  --ptka-text: #f8fafc;
+  --ptka-muted: #94a3b8;
+  --ptka-primary: #38bdf8;
+  --ptka-accent: #22c55e;
+}
+
+.ptka-theme-provider { background: transparent; width: 100%; }
+
 .ptka-header-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 14px 18px;
-  background: rgba(15, 23, 42, 0.88);
-  border-bottom: 1px solid rgba(56, 189, 248, 0.18);
+  padding: 11px 16px;
+  margin-bottom: 12px;
+  border-radius: 10px;
+  background: var(--ptka-surface);
+  border: 1px solid var(--ptka-border);
 }
 
-.ptka-header-brand {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
+.ptka-header-brand { display: flex; align-items: center; gap: 12px; }
 
 .ptka-brand-badge {
-  width: 38px;
-  height: 38px;
-  border-radius: 10px;
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-weight: 800;
-  font-size: 14px;
-  letter-spacing: 0.5px;
-  color: #f8fafc;
-  background: linear-gradient(135deg, #06b6d4 0%, #8b5cf6 100%);
-  box-shadow: 0 4px 14px rgba(34, 211, 238, 0.28);
+  font-family: var(--ptka-font-mono);
+  font-weight: 700;
+  font-size: 12px;
+  color: var(--ptka-accent);
+  background: var(--ptka-surface-2);
+  border: 1px solid var(--ptka-border-strong);
 }
 
 .ptka-eyebrow {
+  font-family: var(--ptka-font-mono);
   font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 1.2px;
-  color: #22d3ee;
+  font-weight: 600;
+  letter-spacing: 0.09em;
+  color: var(--ptka-muted);
 }
 
-.ptka-header-title {
-  font-size: 16px;
-  font-weight: 700;
-  color: #f8fafc;
-}
+.ptka-header-title { font-size: 15px; font-weight: 600; color: var(--ptka-text); }
 
 .ptka-main-pane {
-  padding: 16px 18px;
+  padding: 14px;
+  border-radius: 10px;
+  border: 1px solid var(--ptka-border);
+  background: var(--ptka-surface);
   overflow-y: auto;
   max-height: 74vh;
 }
 
 .ptka-card {
-  background: rgba(15, 23, 42, 0.72);
-  border: 1px solid rgba(148, 163, 184, 0.16);
-  border-radius: 12px;
+  background: var(--ptka-bg);
+  border: 1px solid var(--ptka-border);
+  border-radius: 10px;
   padding: 14px 16px;
-  backdrop-filter: blur(10px);
 }
 
-.ptka-section-title {
-  font-size: 14px;
-  font-weight: 700;
-  color: #f1f5f9;
-}
+.ptka-section-title { font-size: 14px; font-weight: 600; color: var(--ptka-text); }
 
 .ptka-switch-box {
   display: flex;
@@ -335,35 +353,16 @@ async function sendTestNotify() {
   justify-content: space-between;
   gap: 12px;
   padding: 10px 12px;
-  border-radius: 10px;
-  background: rgba(30, 41, 59, 0.52);
-  border: 1px solid rgba(148, 163, 184, 0.12);
+  border-radius: 8px;
+  background: var(--ptka-surface-2);
+  border: 1px solid var(--ptka-border);
 }
 
-.ptka-switch-box strong {
-  display: block;
-  font-size: 13px;
-  color: #f1f5f9;
-}
+.ptka-switch-box strong { display: block; font-size: 13px; color: var(--ptka-text); }
+.ptka-switch-box span { display: block; font-size: 11.5px; color: var(--ptka-muted); margin-top: 2px; }
 
-.ptka-switch-box span {
-  display: block;
-  font-size: 11px;
-  color: #94a3b8;
-  margin-top: 2px;
-}
-
-.ptka-grid-2 {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-  gap: 12px;
-}
-
-.ptka-grid-3 {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-  gap: 12px;
-}
+.ptka-grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+.ptka-grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
 
 .ptka-footer-bar {
   display: flex;
@@ -371,8 +370,14 @@ async function sendTestNotify() {
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 10px;
-  padding: 12px 18px;
-  background: rgba(15, 23, 42, 0.9);
-  border-top: 1px solid rgba(56, 189, 248, 0.16);
+  margin-top: 12px;
+  padding: 10px 16px;
+  border-radius: 10px;
+  background: var(--ptka-surface);
+  border: 1px solid var(--ptka-border);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ptka-shell * { transition: none !important; }
 }
 </style>

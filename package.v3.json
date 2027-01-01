@@ -429,7 +429,7 @@
     "name": "115网盘Pro",
     "description": "更快更强的独立 115 网盘存储模块。",
     "labels": "云盘,115",
-    "version": "3.2.4",
+    "version": "3.2.5",
     "release": true,
     "v3": true,
     "icon": "https://raw.githubusercontent.com/jxxghp/MoviePilot-Frontend/refs/heads/v2/src/assets/images/misc/u115.png",
@@ -437,6 +437,7 @@
     "system_version": ">=3.2.12",
     "level": 1,
     "history": {
+      "v3.2.5": "1) 基于 UI/UX Pro Max 统一重构前端界面（OLED 深色/浅色双主题语义令牌、去除冗余渐变与重模糊）：升级为 IBM Plex Sans + JetBrains Mono 等宽数字排版、扁平分层边框、粘性等宽表头及减少动态效果无障碍支持。",
       "v3.2.4": "1) 修复新版 concurrenttools 移除 run_as_thread（改名为 run_in_thread）导致 p115client 导入失败、插件加载报错的问题：在导入 p115client 前自动补充兼容别名。",
       "v3.2.3": "1) 为回退 StorageChain.list_files 增加 60 秒硬超时自动中断保护，防止云盘响应异常时卡死调度线程。",
       "v3.2.2": "1) 修复风控关键词误判 Bug：改为严格匹配 HTTP 403/405/429 状态码，避免片名里的 tmdbid（如 40351）被误判为风控。",
@@ -462,7 +463,7 @@
     "name": "115网盘Pro2",
     "description": "第二个独立 115 网盘存储模块，可同时挂载第二个 115 账号（支持官方扫码登录）。",
     "labels": "云盘,115",
-    "version": "3.2.4",
+    "version": "3.2.5",
     "release": true,
     "v3": true,
     "icon": "https://raw.githubusercontent.com/jxxghp/MoviePilot-Frontend/refs/heads/v2/src/assets/images/misc/u115.png",
@@ -470,6 +471,7 @@
     "system_version": ">=3.2.12",
     "level": 1,
     "history": {
+      "v3.2.5": "1) 基于 UI/UX Pro Max 统一重构前端界面（OLED 深色/浅色双主题语义令牌、去除冗余渐变与重模糊）：升级为 IBM Plex Sans + JetBrains Mono 等宽数字排版、扁平分层边框、粘性等宽表头及减少动态效果无障碍支持。",
       "v3.2.4": "1) 修复新版 concurrenttools 移除 run_as_thread（改名为 run_in_thread）导致 p115client 导入失败、插件加载报错的问题：在导入 p115client 前自动补充兼容别名。",
       "v3.2.3": "1) 为回退 StorageChain.list_files 增加 60 秒硬超时自动中断保护，防止云盘响应异常时卡死调度线程。",
       "v3.2.2": "1) 修复风控关键词误判 Bug：改为严格匹配 HTTP 403/405/429 状态码，避免片名里的 tmdbid（如 40351）被误判为风控。",
@@ -490,7 +492,7 @@
     "name": "Docker管理Pro",
     "description": "直连 docker.sock 与远程 Docker API 自动检测镜像更新、白名单安全升级容器（支持失败自动回滚）与清理无用镜像。",
     "labels": "Docker,容器,清理",
-    "version": "3.2.5",
+    "version": "3.2.6",
     "release": true,
     "v3": true,
     "icon": "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/DockerCopilotPro.png",
@@ -498,6 +500,7 @@
     "system_version": ">=3.0.0",
     "level": 1,
     "history": {
+      "v3.2.6": "1) 基于 UI/UX Pro Max 统一重构前端界面（OLED 深色/浅色双主题语义令牌、去除冗余渐变与重模糊）：升级为 IBM Plex Sans + JetBrains Mono 等宽数字排版、扁平分层边框、粘性等宽表头及减少动态效果无障碍支持。",
       "v3.2.5": "1) 移除顶栏多余的「浅色 / 深色」手动切换按钮。",
       "v3.2.4": "1) 取消内容区最大宽度限制，100% 铺满当前容器宽度；2) 表格区域改为随视口高度自适应（`clamp(260px, 46vh, 620px)`）并支持鼠标拖拽右下角自由调整高度（`resize: vertical`）。",
       "v3.2.3": "1) 接入宿主环境自适应（`hostEnv.js`）：自动跟随 MoviePilot 网页/App 壳的浅色/深色主题与视口尺寸，表格高度随窗口自适应伸缩（`clamp`），App 壳内自动全屏贴边展示。",
@@ -530,7 +533,7 @@
     "name": "ed2k生成助手",
     "description": "为本地视频/文件并行生成 eD2k 链接，支持断点续跑、历史去重与 Excel 报表导出。",
     "labels": "文件管理,通知,eD2k",
-    "version": "3.0.6",
+    "version": "3.0.7",
     "release": true,
     "v3": true,
     "icon": "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/Ed2kHelper.png",
@@ -538,6 +541,7 @@
     "level": 1,
     "system_version": ">=3.2.6",
     "history": {
+      "v3.0.7": "1) 基于 UI/UX Pro Max 统一重构前端界面（OLED 深色/浅色双主题语义令牌、去除冗余渐变与重模糊）：升级为 IBM Plex Sans + JetBrains Mono 等宽数字排版、扁平分层边框、粘性等宽表头及减少动态效果无障碍支持。",
       "v3.0.6": "1) 新增硬超时保护（_call_with_timeout）：云盘目录查询/文件列表（UI 20 秒、任务 60 秒）、115 下载直链获取与 <=2GB 回退临时下载超过 60 秒自动中断返回，不再无限阻塞 MoviePilot 调度线程；2) 流式连接超时收紧为 15 秒连接 / 60 秒读取无数据自动中断。",
       "v3.0.5": "1) 修复任务运行期间每 2 秒轮询 dashboard 反复触发 115网盘Pro2 list_files 导致接口刷屏与插件加载失败的问题：新增 ?lite=1 轻量进度轮询接口（跳过目录枚举、报表与通知渠道查询），并对云盘目录列表增加 30 秒内存缓存；2) 补充 115 流式计算与回退失败的警告日志，便于排查。",
       "v3.0.4": "1) 修复 115 云盘算 eD2k 调用 download_file 导致 MoviePilot 调度线程卡死的问题：改为直连 115 下载链接流式分块计算（零落盘、带 20s 连接 / 60s 读取超时、实时显示 MB/s 与 ETA 并随时响应取消），且对超过 2GB 的文件禁止回退临时下载。",
@@ -551,7 +555,7 @@
     "name": "PT站保活提醒",
     "description": "追踪各 PT 站上次登录时间与保活周期，临期/逾期自动推送提醒，支持一键打卡与 TG Bot 通知。",
     "labels": "站点,PT,提醒",
-    "version": "3.0.1",
+    "version": "3.0.2",
     "release": true,
     "v3": true,
     "icon": "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/PTKeepAlive.png",
@@ -559,6 +563,7 @@
     "level": 2,
     "system_version": ">=3.2.12",
     "history": {
+      "v3.0.2": "1) 基于 UI/UX Pro Max 统一重构前端界面（OLED 深色/浅色双主题语义令牌、去除冗余渐变与重模糊）：升级为 IBM Plex Sans + JetBrains Mono 等宽数字排版、扁平分层边框、粘性等宽表头及减少动态效果无障碍支持。",
       "v3.0.1": "1) 统一插件库版本号规范至 3.0.x 序列（3.0.1 起递增）。",
       "v1.0.0": "1) 初始发布：支持自动同步 MoviePilot 已启用站点及手动添加自定义站点；2) 支持每站独立保活周期（默认 30 天）与提前提醒天数（默认 5 天），看板按逾期/临期/安全紧迫度排序展示剩余天数与进度条；3) 支持一键「刚登录」打卡与修改上次登录日期，支持 Cron 定时巡检及独立 TG Bot / MoviePilot 系统通知推送。"
     }
@@ -567,7 +572,7 @@
     "name": "Navidrome电台源Pro",
     "description": "自动同步公开电台（央广网、云听、喜马拉雅）到 Navidrome 网络电台。",
     "labels": "媒体工具,音乐,Navidrome",
-    "version": "3.0.1",
+    "version": "3.0.2",
     "release": true,
     "v3": true,
     "icon": "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/NavidromeRadioPro.png",
@@ -575,6 +580,7 @@
     "level": 1,
     "system_version": ">=3.0.0",
     "history": {
+      "v3.0.2": "1) 基于 UI/UX Pro Max 统一重构前端界面（OLED 深色/浅色双主题语义令牌、去除冗余渐变与重模糊）：升级为 IBM Plex Sans + JetBrains Mono 等宽数字排版、扁平分层边框、粘性等宽表头及减少动态效果无障碍支持。",
       "v3.0.1": "1) 统一插件库版本号规范至 3.0.x 序列（3.0.1 起递增）。",
       "v1.0.0": "1) 独立迁移并升级为深海午夜蓝 + 电光青紫玻璃拟态 Vue 前端（支持配置页与同步状态看板）；2) 支持自动读取 MoviePilot 中的 Navidrome 服务器并同步央广网、云听、喜马拉雅公开电台，支持一键立即同步与 Cron 定时刷新。"
     }

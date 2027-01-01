@@ -18,6 +18,24 @@ from app.log import logger
 from app.plugins import _PluginBase
 from app.schemas.types import NotificationType
 
+try:
+    from app.core.event import Event, eventmanager
+except ImportError:
+    Event = Any  # type: ignore
+
+    class _NoopEventManager:
+        @staticmethod
+        def register(*_a: Any, **_kw: Any):
+            return lambda fn: fn
+
+    eventmanager = _NoopEventManager()
+
+try:
+    from app.schemas.types import EventType
+except ImportError:
+    class EventType:  # type: ignore
+        PluginAction = "plugin.action"
+
 
 class MTeamRateLimitError(Exception):
     """M-Team API rate limit (HTTP 429 or code=4)."""
@@ -27,7 +45,7 @@ class MTeamTorrentFetcher(_PluginBase):
     plugin_name = "PT下载"
     plugin_desc = "按关键词、分类与发布时间范围搜索 M-Team 种子，支持直接推送下载器或保存 .torrent 到本地目录。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/PTDownload.png"
-    plugin_version = "3.0.14"
+    plugin_version = "3.0.15"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "mteamtorrentfetcher_"
@@ -74,7 +92,55 @@ class MTeamTorrentFetcher(_PluginBase):
 
     @staticmethod
     def get_command() -> List[Dict[str, Any]]:
-        return []
+        return [
+            {
+                "cmd": "/pt_run",
+                "event": EventType.PluginAction,
+                "desc": "立即运行一次 PT 下载",
+                "category": "下载",
+                "data": {"action": "mteam_fetch_run"},
+            }
+        ]
+
+    @eventmanager.register(EventType.PluginAction)
+    def on_plugin_action(self, event: Event) -> None:
+        """处理 MoviePilot 机器人 /pt_run 命令，触发立即运行一次 PT 下载。"""
+        if not event:
+            return
+        event_data = getattr(event, "event_data", None) or {}
+        if str(event_data.get("action") or "").strip() != "mteam_fetch_run":
+            return
+
+        channel = event_data.get("channel")
+        source = event_data.get("source")
+        user = event_data.get("user")
+
+        def _reply(title: str, text: str) -> None:
+            self.post_message(
+                mtype=NotificationType.Plugin,
+                channel=channel,
+                source=source,
+                title=title,
+                text=text,
+                userid=user,
+            )
+
+        if not self._enabled:
+            _reply("🧲 PT下载", "插件未启用，请先在插件配置中开启「启用插件」。")
+            return
+
+        if self._running or self._lock.locked():
+            _reply("🧲 PT下载", "已有抓种任务正在运行中，请等待本次任务完成后再试。")
+            return
+
+        logger.info("[MTeamFetcher] 收到 Bot 命令 /pt_run，触发立即运行一次")
+        _reply("🧲 PT下载", "已启动 PT 下载任务（立即运行一次），完成后将推送结果。")
+        threading.Thread(
+            target=self.run_fetch_job,
+            kwargs={"trigger": "manual"},
+            name="MTeamFetcher-Bot",
+            daemon=True,
+        ).start()
 
     def get_api(self) -> List[Dict[str, Any]]:
         return []

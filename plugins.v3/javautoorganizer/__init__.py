@@ -154,7 +154,7 @@ class JavAutoOrganizer(_PluginBase):
     plugin_name = "番号刮削与整理"
     plugin_desc = "自动识别、多源刮削、本地/115 整理入库。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/JavAutoOrganizerV3.png"
-    plugin_version = "3.1.52"
+    plugin_version = "3.1.53"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "javautoorganizer_"
@@ -4002,7 +4002,8 @@ class JavAutoOrganizer(_PluginBase):
             if not watch_dirs:
                 logger.info("[JavOrganizer] 本地扫描跳过：未配置 qB / 本地待整理目录")
                 return {"skipped": True, "reason": "no_watch_dirs"}
-            done_nums = self._done_numbers_from_history()
+            skip_history = bool((self._config or {}).get("local_watch_skip_history", True))
+            done_nums = self._done_numbers_from_history() if skip_history else set()
             candidates: List[Path] = []
             skip_unsettled = 0
             skip_done = 0
@@ -9777,6 +9778,9 @@ class JavAutoOrganizer(_PluginBase):
                 _switch("local_watch_run_once", "保存后立即扫描一次本地目录", md=3),
             ),
             _row(
+                _switch("local_watch_skip_history", "跳过历史已完成番号（关闭可重新整理）", md=6),
+            ),
+            _row(
                 _field(
                     "VTextarea",
                     "routing_rules",
@@ -11018,6 +11022,7 @@ class JavAutoOrganizer(_PluginBase):
             "local_watch_enabled": False,
             "local_watch_interval": 5,
             "local_watch_item_delay": 0,
+            "local_watch_skip_history": True,
             "local_watch_run_once": False,
             "watch_local_dirs": "/vol3/1000/3E14T/downloads/LTX",
             "target_115_root": DEFAULT_TARGET_ROOT,

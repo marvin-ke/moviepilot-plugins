@@ -27,7 +27,7 @@ class MTeamTorrentFetcher(_PluginBase):
     plugin_name = "PT下载"
     plugin_desc = "按关键词、分类与发布时间范围搜索 M-Team 种子，支持直接推送下载器或保存 .torrent 到本地目录。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/PTDownload.png"
-    plugin_version = "3.0.12"
+    plugin_version = "3.0.13"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "mteamtorrentfetcher_"
@@ -79,10 +79,30 @@ class MTeamTorrentFetcher(_PluginBase):
     def get_api(self) -> List[Dict[str, Any]]:
         return []
 
+    def _run_hourly_async(self) -> None:
+        if not self._enabled:
+            return
+        threading.Thread(
+            target=self.run_fetch_job,
+            kwargs={"trigger": "hourly"},
+            name="MTeamFetcher-Hourly",
+            daemon=True,
+        ).start()
+
     def get_service(self) -> List[Dict[str, Any]]:
         if not self._enabled:
             return []
         services: List[Dict[str, Any]] = []
+        if bool(self._config.get("hourly_run_enabled", False)):
+            services.append(
+                {
+                    "id": "MTeamTorrentFetcher-HourlyRun",
+                    "name": "馒头每小时自动执行（同立即运行）",
+                    "func": self._run_hourly_async,
+                    "trigger": IntervalTrigger(hours=1),
+                    "kwargs": {},
+                }
+            )
         cron_expr = str(self._config.get("cron") or "").strip()
         if cron_expr:
             try:
@@ -1092,10 +1112,11 @@ class MTeamTorrentFetcher(_PluginBase):
                         },
                     },
                     _row(
-                        _col("VSwitch", {"model": "enabled", "label": "启用插件"}, md=3),
-                        _col("VSwitch", {"model": "run_once", "label": "立即执行一次"}, md=3),
-                        _col("VSwitch", {"model": "dry_run", "label": "试运行（仅预览不推送）"}, md=3),
-                        _col("VSwitch", {"model": "notify", "label": "推送结果通知"}, md=3),
+                        _col("VSwitch", {"model": "enabled", "label": "启用插件"}, md=2),
+                        _col("VSwitch", {"model": "run_once", "label": "立即执行一次"}, md=2),
+                        _col("VSwitch", {"model": "hourly_run_enabled", "label": "每小时定时运行一次"}, md=3),
+                        _col("VSwitch", {"model": "dry_run", "label": "试运行（仅预览）"}, md=3),
+                        _col("VSwitch", {"model": "notify", "label": "推送结果通知"}, md=2),
                     ),
                     _row(
                         _col(
@@ -1288,6 +1309,7 @@ class MTeamTorrentFetcher(_PluginBase):
         defaults = {
             "enabled": False,
             "run_once": False,
+            "hourly_run_enabled": False,
             "dry_run": False,
             "notify": True,
             "mode": "adult",

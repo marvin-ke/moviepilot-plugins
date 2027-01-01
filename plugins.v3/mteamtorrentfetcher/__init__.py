@@ -27,7 +27,7 @@ class MTeamTorrentFetcher(_PluginBase):
     plugin_name = "PT下载"
     plugin_desc = "按关键词、分类与发布时间范围搜索 M-Team 种子，支持直接推送下载器或保存 .torrent 到本地目录。"
     plugin_icon = "https://raw.githubusercontent.com/marvin-ke/moviepilot-plugins/main/icons/PTDownload.png"
-    plugin_version = "3.0.13"
+    plugin_version = "3.0.14"
     plugin_author = "marvin"
     author_url = "https://github.com/marvin-ke"
     plugin_config_prefix = "mteamtorrentfetcher_"
@@ -82,9 +82,10 @@ class MTeamTorrentFetcher(_PluginBase):
     def _run_hourly_async(self) -> None:
         if not self._enabled:
             return
+        logger.info("[MTeamFetcher] 每小时定时任务触发（按立即执行模式运行）")
         threading.Thread(
             target=self.run_fetch_job,
-            kwargs={"trigger": "hourly"},
+            kwargs={"trigger": "manual"},
             name="MTeamFetcher-Hourly",
             daemon=True,
         ).start()
